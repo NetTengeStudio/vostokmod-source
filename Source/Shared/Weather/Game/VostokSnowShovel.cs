@@ -50,6 +50,7 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
     private ShovelSnowSurface snowSurface;
     private bool predictedStroke;
     private double predictedStrokeStartedAt;
+    private float lastServerStamp = float.NegativeInfinity;
     private float clientParticleResidue;
 #endif
 
@@ -98,11 +99,20 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         SnowField cover = SnowRuntime.Field;
         if (cover == null) return false;
 
+        // A held trigger must unload a full pan before the next bite. Reuse
+        // the normal throw stroke and its mass reservations. An explicit aim
+        // always retains the player's direction, even for a partial load.
+        if (!aim && (authority ? payload.Mass >= MaxMassPerSpan - 1e-5 : shownMass == 255))
+        {
+            float side = MathF.Abs(cursor.X - origin.X) < .05f
+                ? character.AnimController.Dir : MathF.Sign(cursor.X - origin.X);
+            cursor = origin + new Vec2(side * 1.65f, .8f);
+            aim = true;
+        }
         int support = -1;
         Vec2 surface = cursor;
         if (!aim)
         {
-            if (authority ? payload.Mass >= MaxMassPerSpan - 1e-5 : shownMass >= 254) return false;
             support = ShovelExcavator.ResolveDigTarget(cover, origin, cursor, out surface);
             if (support < 0) return false;
         }
@@ -186,6 +196,7 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
                 if (changed) Spill();
                 if (changed || strokeState.Active) Finish();
             }
+            else if (strokeState.Active) Finish();
             return;
         }
 
@@ -205,7 +216,7 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         if (!strokeState.TryResolveAnchor(out Submarine anchor))
         {
             rig.Restore();
-            if (authority) Finish();
+            Finish();
             return;
         }
 
@@ -301,6 +312,7 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         strokeState.Reset();
 #if CLIENT
         snowSim.Reset();
+        lastServerStamp = float.NegativeInfinity;
         snowSurface?.MarkDirty();
         predictedStroke = false;
         clientParticleResidue = 0f;
@@ -398,13 +410,19 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         byte mass = r.U8();
         byte volume = r.U8();
         if (r.Failed) return;
+        EnterRound();
         ushort prevId = strokeState.Id;
+        // Server uptime orders packets from this round only. It has no
+        // shared origin with client uptime, especially on late join.
+        bool awaitingStart = predictedStroke && Timing.TotalTime - predictedStrokeStartedAt <
+            Math.Clamp(WeatherService.Clock.Latency + .10, .15, .55);
         if (kind == ShovelStroke.None)
         {
+            if (sendingTime < lastServerStamp) return;
+            lastServerStamp = sendingTime;
             shownMass = mass;
             shownVolume = volume;
-            if (predictedStroke && (sendingTime < predictedStrokeStartedAt - 0.02 || Timing.TotalTime - predictedStrokeStartedAt < 0.25))
-                return;
+            if (awaitingStart) return;
             predictedStroke = false;
             strokeState.Kind = ShovelStroke.None;
             return;
@@ -422,9 +440,12 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
             !float.IsFinite(time + initial + depth + entry.X + entry.Y + aim.X + aim.Y) ||
             time < 0f || time > ends || initial is < 0f or > 1f || depth is < 0f or > CutDepth)
             return;
-        float lag = Math.Clamp((float)Timing.TotalTime - sendingTime, 0f, .12f);
+        if (sendingTime < lastServerStamp) return;
+        lastServerStamp = sendingTime;
+        if (awaitingStart && unchecked((short)(id - prevId)) < 0) return;
+        float lag = (float)Math.Clamp(WeatherService.Clock.Latency * .5, 0, .12);
         float compensated = MathF.Min(ends, time + lag);
-        bool matchedPrediction = predictedStroke && strokeState.Kind == kind;
+        bool matchedPrediction = predictedStroke && strokeState.Kind == kind && id == prevId;
         strokeState.Elapsed = (id == strokeState.Id || matchedPrediction) ? MathF.Max(strokeState.Elapsed, compensated) : compensated;
         strokeState.Id = id;
         strokeState.AnchorId = anchor;

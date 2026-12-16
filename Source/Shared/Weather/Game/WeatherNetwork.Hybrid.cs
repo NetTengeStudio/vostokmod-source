@@ -450,7 +450,8 @@ internal static partial class WeatherNetwork
         if(replica==null || !replica.Loaded || clientReplicaField!=SnowRuntime.Field) return;
         if(adoptPending && !replica.Replaying && !replica.Waiting && replica.Tick>=joinTarget)
         {
-            float lagSeconds = (float)Math.Clamp(WeatherService.Clock.Latency * .5 + Math.Max(0.0, WeatherService.Clock.Seconds - replica.Seconds), 0.0, .25);
+            // The synchronized clock already includes half the measured RTT.
+            float lagSeconds = (float)Math.Clamp(WeatherService.Clock.Seconds - replica.Seconds, 0.0, .25);
             clientReplicaField.Adopt(replica.Confirmed,clientFieldSynced,replica.Tick,lagSeconds);
             adoptPending=false; clientFieldSynced=true;
         }

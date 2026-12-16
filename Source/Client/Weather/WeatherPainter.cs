@@ -133,19 +133,20 @@ namespace Vostok.Weather {
             fallbackField.Prepare(snow, bounds, baseMaskWidth, state, air);
             Prepare(fallbackField, zoneBounds, cameraView, bounds, observer, state, sun, seconds, day, dayOfYear, sceneLight, skyline);
         }
-        internal void Prepare(WeatherViewField field, in WeatherRect zoneBounds, in WeatherRect cameraView, in WeatherRect bounds, Vec2 observer, in WeatherState state, in SolarState sun, double seconds, double day, float dayOfYear, LightColor sceneLight, float skyline, bool hasMask = true) {
+        internal void Prepare(WeatherViewField field, in WeatherRect zoneBounds, in WeatherRect cameraView, in WeatherRect bounds, Vec2 observer, in WeatherState state, in SolarState sun, double seconds, double day, float dayOfYear, LightColor sceneLight, float skyline, bool hasMask = true, double particleTime = double.NaN) {
             using var span = FrameProfiler.Section(ProfileSection.Weather);
             cachedFlakeCount = -1; cachedFlakeBufferUploaded = false;
             view = bounds; zone = zoneBounds; skylineY = skyline; sunDirection = new Vector2(-sun.Sun.X, sun.Sun.Y);
             observerPosition = new Vector2(observer.X, observer.Y);
             exteriorLuma = Math.Clamp(sceneLight.Luma * LightMapGain, .045f, .98f);
+            if (!double.IsFinite(particleTime)) particleTime = seconds;
             if (double.IsFinite(previousTime)) {
-                double dt = Math.Clamp(seconds - previousTime, 0d, .25d);
+                double dt = Math.Max(0d, particleTime - previousTime);
                 visualAge += dt;
                 windTravel += dt * (previousWind.X + state.Wind.X) * .5;
                 verticalTravel += dt * (previousWind.Y + state.Wind.Y) * .5;
             }
-            previousTime = seconds; previousWind = state.Wind;
+            previousTime = particleTime; previousWind = state.Wind;
             RenderSky(cameraView, state, sun, seconds, day, dayOfYear, sceneLight);
             float dx = MathF.Max(MathF.Abs(bounds.Left - observer.X), MathF.Abs(bounds.Right - observer.X)), dy = MathF.Max(MathF.Abs(bounds.Bottom - observer.Y), MathF.Abs(bounds.Top - observer.Y));
             distanceScale = MathF.Max(1, MathF.Sqrt(dx * dx + dy * dy));

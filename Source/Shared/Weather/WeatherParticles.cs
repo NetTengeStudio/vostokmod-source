@@ -23,7 +23,6 @@ namespace Vostok.Weather {
         private const int StrataSide = 8; // 8x8 = 64 stratified 0.75m x 0.75m cells per 6m x 6m world tile
         private const int StrataPerTile = StrataSide * StrataSide;
         private const float ExposureSeconds = 1f / 140f;
-        private const float TickSeconds = 1f / 60f;
         private const float DriftColumnMetres = 0.85f;
         private const int DriftSlotsPerColumn = 4;
 
@@ -38,7 +37,6 @@ namespace Vostok.Weather {
         private readonly float[] layerSettling = new float[4];
 
         private double simTime;
-        private float pendingTime;
         private float renderLead;
         private WeatherState lastState;
         private Snow.SnowField activeSnow;
@@ -147,23 +145,14 @@ namespace Vostok.Weather {
         }
 
         internal void Frame(in WeatherState state, double time, float dt, int active, in WeatherRect view, Snow.SnowField snow, WeatherAirflow air) {
-            if (disposed) return;
-            lastState = state;
-            activeAir = air;
-            driftActive = state.Drifting > .001f || state.WindSpeed >= 2.5f;
-            EnsurePrepared(view, snow);
-
-            pendingTime = MathF.Min(pendingTime + MathF.Max(0f, dt), TickSeconds * 3f);
-            while (pendingTime + 1e-7f >= TickSeconds) {
-                pendingTime = MathF.Max(0f, pendingTime - TickSeconds);
-                Step(state, time - pendingTime, TickSeconds, active, view, snow, air);
-            }
-            renderLead = pendingTime;
+            // World.Step already supplies fixed physics time. Phase must be
+            // monotone even when a server clock snapshot corrects time of day.
+            if (!disposed) Step(state, simTime + dt, dt, active, view, snow, air);
         }
 
-        internal void Present(float interpolationSeconds) {
-            renderLead = pendingTime + MathF.Max(0f, interpolationSeconds);
-        }
+        internal double PresentationTime => simTime + renderLead;
+        internal void Present(float interpolationSeconds) =>
+            renderLead = MathF.Max(0f, interpolationSeconds);
 
         public int Collect(in WeatherState state, in WeatherRect view, int active, Span<SnowParticle> output) {
             if (disposed || activeSnow == null || output.IsEmpty || active <= 0) return 0;

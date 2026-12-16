@@ -76,7 +76,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
     private uint rotorStamp;
     private bool rotorPrepared;
     private WeatherRect rotorView;
-    private float rotorPixel;
+    private float rotorPixel, rotorFraction;
     private Vector2 lastSunDir = new(0.45f, 0.88f);
     private float lastDirectSun = 0.6f;
     private Vector3 lastSkyTint = new(0.75f, 0.84f, 0.94f);
@@ -119,6 +119,8 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             profileParam = Param("SnowProfile");
             lightMapParamsParam = Param("LightMapParams");
             lightMapTexParam = Param("LightMapTex");
+            EnsureVertexBuffer(ref powderBuffer, PowderCapacity);
+            EnsureVertexBuffer(ref clodBuffer, ClodCapacity);
             LoadAlbedo();
         }
         catch { Dispose(); throw; }
@@ -608,7 +610,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         if (particles == null || particles.Count == 0) return;
         foreach (int id in particles.Active)
         {
-            ref readonly SnowParticles.Item p = ref particles.At(id);
+            SnowParticles.Item p = particles.Sample(id);
             if (p.LegacyRotor) continue;
             float life = Math.Clamp(p.Age / MathF.Max(0.05f, p.Lifetime), 0f, 1f);
             float alpha = p.Opacity * (1f - life * life) * (p.Kind == SnowParticles.Kind.Mist ? MathF.Min(1f, 0.35f + p.Age * 6f) : 1f);
@@ -689,7 +691,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
     {
         if (buffer != null && !buffer.IsDisposed && !buffer.IsContentLost && buffer.VertexCount >= required) return;
         buffer?.Dispose();
-        buffer = new DynamicVertexBuffer(device, SnowVertex.Declaration, Math.Max(256, required + required / 2), BufferUsage.WriteOnly);
+        buffer = new DynamicVertexBuffer(device, SnowVertex.Declaration, Math.Max(256, required), BufferUsage.WriteOnly);
     }
 
     // Existing rotor outwash keeps its compiled powder technique and its scene slot.
@@ -701,13 +703,13 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             view.Bottom < rotorView.Bottom || view.Top > rotorView.Top;
         if (moved) rotorView = new WeatherRect(view.Left - 1.5f, view.Bottom - 1.5f, view.Right + 1.5f, view.Top + 1.5f);
         float pixel = 1f / MathF.Max(1f, pixelsPerMetre);
-        if (moved || rotorStamp != p.Revision || !mask && MathF.Abs(pixel - rotorPixel) > .001f ||
+        if (moved || rotorStamp != p.Revision || rotorFraction != p.RenderFraction || !mask && MathF.Abs(pixel - rotorPixel) > .001f ||
             rotorBuffer is { IsContentLost: true })
         {
             rotorCount = 0;
             foreach (int id in p.Active)
             {
-                ref readonly SnowParticles.Item piece = ref p.At(id);
+                SnowParticles.Item piece = p.Sample(id);
                 if (!piece.LegacyRotor) continue;
                 float reach = MathF.Max(piece.Radius, piece.Length) * 1.6f;
                 if (!rotorView.Overlaps(new WeatherRect(piece.Position.X - reach, piece.Position.Y - reach,
@@ -749,6 +751,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             }
             rotorPrepared = true;
             rotorStamp = p.Revision;
+            rotorFraction = p.RenderFraction;
             rotorPixel = pixel;
         }
         if (rotorCount == 0) return;

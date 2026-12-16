@@ -292,7 +292,8 @@ float4 AirPowderPS(SnowVertexOut input) : COLOR0 {
         if (MaterialPass > 0.5) return float4(0, 0, 0, alpha);
 
         float2 sunDir2 = length(Sun.xy) > 0.001 ? normalize(Sun.xy) : float2(0.45, 0.88);
-        float dirLit = saturate(0.55 + 0.45 * dot(normalize(float2(uv.x * 0.5, uv.y + 0.42)), sunDir2));
+        float2 facetNormal = float2(uv.x * .5, uv.y + .42);
+        float dirLit = saturate(.55 + .45 * dot(facetNormal, sunDir2) * rsqrt(.0001 + dot(facetNormal, facetNormal)));
         float3 shadowCol = float3(0.74, 0.83, 0.93);
         float3 litCol = float3(0.95, 0.97, 0.99);
         float3 albedo = lerp(shadowCol, litCol, dirLit * (0.76 + 0.24 * grainTex.r));
@@ -436,7 +437,9 @@ ChainVertexOut ChainCoverVS(ChainVertexIn input) {
     ChainVertexOut o;
     o.Position = mul(float4(input.Position.xy, 0.0, 1.0), MatrixTransform);
     o.WorldPos = float2(input.Position.x, -input.Position.y);
-    o.SegOT = input.SegOT;
+    // Subtract the origin at vertices, before interpolating over a long
+    // roof. This preserves fractional column positions far from (0,0).
+    o.SegOT = float4(o.WorldPos - input.SegOT.xy, input.SegOT.zw);
     o.SegRA = input.SegRA;
     o.EaveP = input.EaveP;
     o.ClipPos = o.Position;
@@ -499,7 +502,7 @@ float3 Firn(float2 wp, float depth, float height, float packing, float warp, flo
 }
 
 float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
-    float2 A = input.SegOT.xy;
+    float2 offset = input.SegOT.xy;
     float2 T = input.SegOT.zw;
     float segLen = max(input.SegRA.x, 1e-4);
 
@@ -507,11 +510,10 @@ float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
     float txSafe = max(T.x, 0.002);
     float spanX = max(segLen * T.x, 1e-4);
     float segSlope = T.y / txSafe;
-    float dxFromA = wp.x - A.x;
+    float dxFromA = offset.x;
     float uRaw = dxFromA / txSafe;
     float uClamped = clamp(uRaw, 0.0, segLen);
-    float groundYAtX = A.y + clamp(dxFromA, 0.0, spanX) * segSlope;
-    float hPerp = wp.y - groundYAtX;
+    float hPerp = offset.y - clamp(dxFromA, 0.0, spanX) * segSlope;
 
     // Smooth vertex-averaged seam tangent slope (bit-identical across every vertical seam!)
     float smoothSlope = input.EaveP.z;
@@ -695,17 +697,19 @@ float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
     float fineH = (matHi.r - .5) * detailFade;
     float2 microN = (matLo.gb * 2.0 - 1.0) * .24 + (matHi.gb * 2.0 - 1.0) * (.27 * detailFade);
     float powder = (1.0 - comp) * (1.0 - .65 * crust);
-    float2 driftUv = float2(wp.x * 3.7 + macroH * .25, wp.y * 11.0);
+    float2 driftUv = float2(wp.x * 3.7, wp.y * 11.0);
     float3 fold = NoiseGrad(driftUv);
     float windFold = fold.x - .5;
     float clump = Noise(driftUv * float2(3.2, 2.6) + fold.x) - .5;
     // World-space silhouette relief is strictly zoom-invariant (keep zoom-faded fineH for shading/normals only).
-    float relief = (windFold * .024 + macroH * .010 + clump * .007) *
-                   smoothstep(.012,.065,H) * (.38 + .62 * powder);
+    // Analytic coverage of a unit-normal edge. A mip change or a
+    // neighbouring clipped pixel must never change the silhouette.
+    float relief = (windFold * .020 + clump * .006) *
+                   smoothstep(.012,.065,H) * (.32 + .68 * powder);
     float sdEdge = sd - relief;
-    float aa = max(.00035, .45 * fwidth(sdEdge));
+    float aa = max(.00035, .62 * PixelMetres);
     float alpha = 1.0 - smoothstep(-aa, aa, sdEdge);
-    float baseCut = -0.010 + macroH * 0.016 + fineH * 0.009;
+    float baseCut = -.009 + .005 * windFold;
     alpha *= smoothstep(baseCut - 0.008, baseCut + 0.004, hPerp);
     alpha *= lerp(1.0, frontMask * skirtMask, isFrontPass);
     clip(alpha - 0.015);
@@ -728,7 +732,8 @@ float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
     float skin = exp(-depth / .065);
     float ridge = exp(-depth / .018);
     float tread = exp(-abs(hTread - hPerp) / .05);
-    float packed = comp * max(tread, .5 * skin);
+    // The newly exposed packed tread also shows along the loaded lip.
+    float packed = comp * max(tread, skin * lerp(.48,.92,isFrontPass));
     float ice = crust * skin;
     float loose = powder * skin;
     float3 view = normalize(float3((CameraWorld.xy - wp) * .009, 1.0));
@@ -739,13 +744,17 @@ float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
     float reliefLight = (incidence - .65) * lighting.contrast * (.13 + .22 * skin);
 
     float granular = (.155 * macroH + .145 * fineH + .075 * (matBed.r - .5));
-    float grain = (granular + clump * .048 + microN.y * .047) * (1.0 - .55 * packed);
+    float grain = (granular + clump * .072 + microN.y * .064) * (1.0 - .60 * packed);
     float3 color = Firn(wp, depth, hBack, packed, windFold, grain);
     // A soft surface roll, followed by a cooler, porous cross-section.
     float terrace = smoothstep(.025,.11,depth + .022 * windFold);
     float transition = terrace * (1.0 - smoothstep(.11,.27,depth));
     color *= 1.0 + reliefLight - float3(.065,.046,.023) * transition;
     color *= 1.0 - ice * float3(.105,.068,.034);
+    // Cold cut faces and small ridges respond to the same light gradient.
+    float cut = (1.0 - abs(localN.y)) * skin;
+    color *= 1.0 - float3(.19,.132,.068) * cut * (1.0 - incidence);
+    color += float3(.062,.066,.070) * loose * incidence * lighting.contrast;
     // Ambient occlusion from the actual back wall and the loaded front rim.
     float opening = max(0.0, hBack - hFront);
     float cavity = smoothstep(.004, .052, opening);

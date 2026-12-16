@@ -119,9 +119,9 @@ namespace Vostok.Weather.Snow
 
         // Visual compensation belongs to the mesh only, never to support,
         // prediction or physics. Repeated corrections start at the displayed value.
-        private readonly Dictionary<int,(float Back,float Tread,double Born)> visualErrorOffset=new();
-        private readonly List<int> expiredOffsets=new();
-        private readonly Dictionary<int,uint> pendingStamps=new();
+        private readonly Dictionary<int,(float Back,float Tread,double Born)> visualErrorOffset=new(1024);
+        private readonly List<int> expiredOffsets=new(1024);
+        private readonly Dictionary<int,uint> pendingStamps=new(1024);
         private double displayTime;
         internal static float Fade(double seconds)
         {
@@ -161,7 +161,11 @@ namespace Vostok.Weather.Snow
                 float drop=cmd.Depth*RadialFlux(dx*dx,1);
                 if(drop<=0) continue;
                 if(cmd.Op==SnowOp.Deposit) drop=-drop;
-                // Absolute relative to the baseline, so a local stamp is not applied twice.
+                // A local swept contact is more precise than the quantized
+                // radial preview. Never punch a second, wider hole around it.
+                if (predActive[i] && cmd.Op is SnowOp.Foot or SnowOp.Body or SnowOp.Wheel or SnowOp.Belly or SnowOp.Prone)
+                    continue;
+                if (tick.HasValue && pendingStamps.TryGetValue(i,out uint newer) && newer > tick.Value) continue;
                 float back=DisplayHeight(i,false)-VisualBack(i), tread=DisplayHeight(i,true)-VisualTread(i);
                 visualErrorOffset[i]=(MathF.Min(back,-drop*.45f-PredDeltaBack[i]),
                     MathF.Min(tread,-drop-PredDeltaTread[i]),displayTime);
@@ -191,7 +195,8 @@ namespace Vostok.Weather.Snow
                 bool hasPred=predActive[i];
                 bool stateChanged=b!=HBack[i] || t!=HTread[i] || source.Crust[i]!=Crust[i] || source.Stain[i]!=Stain[i]
                     || source.HFront[i]!=HFront[i] || source.FrontMask[i]!=FrontMask[i]
-                    || source.MeltFilm[i]!=MeltFilm[i] || source.ActiveCompaction[i]!=ActiveCompaction[i];
+                    || source.MeltFilm[i]!=MeltFilm[i] || source.ActiveCompaction[i]!=ActiveCompaction[i]
+                    || source.Density[i]!=Density[i];
                 if(!pending && !hasPred && !stateChanged) continue;
                 float prevDispB=DisplayHeight(i,false), prevDispT=DisplayHeight(i,true);
 #if SNOW_RD
@@ -211,10 +216,17 @@ namespace Vostok.Weather.Snow
                 float targetVisT=Math.Clamp(t+PredDeltaTread[i],0f,MathF.Max(0f,targetVisB));
                 // Keep an uncommitted impulse visible across lost or late LOG packets.
                 // Only the residual after confirmation decays over 150 ms.
+                bool confirmed = pending && stampTick < confirmedTick;
+                if (!confirmed && smooth && !predChanged && b == HBack[i] && t == HTread[i])
+                {
+                    // Material-only updates must not restart a geometric correction.
+                    if (stateChanged) TouchNode(i);
+                    continue;
+                }
                 if(smooth || pending)
                 {
                     float db=prevDispB-targetVisB, dt=prevDispT-targetVisT;
-                    if(pending && stampTick<confirmedTick) pendingStamps.Remove(i);
+                    if(confirmed) pendingStamps.Remove(i);
                     if(MathF.Abs(db)+MathF.Abs(dt)>.0001f) visualErrorOffset[i]=(db,dt,displayTime);
                     else visualErrorOffset.Remove(i);
                 }

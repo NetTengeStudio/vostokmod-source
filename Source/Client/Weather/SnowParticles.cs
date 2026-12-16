@@ -22,7 +22,7 @@ internal sealed class SnowParticles
 
     internal struct Item
     {
-        internal Vec2 Position, Velocity;
+        internal Vec2 Position, Velocity, Previous;
         internal float Radius, Length, Angle, Spin;
         internal float Age, Lifetime;
         internal float Opacity, Solidity, Drag, GravityScale;
@@ -66,6 +66,23 @@ internal sealed class SnowParticles
     internal int RotorCount => rotorCount;
     internal float Clock { get; private set; }
     internal uint Revision { get; private set; }
+    internal float RenderFraction { get; set; } = 1f;
+    private float lastStep;
+
+    // Interpolate the actual collision-resolved path. Extrapolating the last
+    // velocity would put bouncing grains inside roofs or across wheel arches.
+    internal Item Sample(int slot)
+    {
+        Item p = items[slot];
+        if (p.Age > 0 && RenderFraction < 1f)
+        {
+            float lag = MathF.Min(p.Age, lastStep * (1f - RenderFraction));
+            p.Position = Vec2.Lerp(p.Previous, p.Position, RenderFraction);
+            p.Age -= lag;
+            p.Angle -= lag * p.Spin;
+        }
+        return p;
+    }
     internal ReadOnlySpan<int> Active => activeSlots.AsSpan(0, Count);
 
     internal SnowParticles()
@@ -132,6 +149,7 @@ internal sealed class SnowParticles
             if (items[slot].LegacyRotor) rotorCount--;
         }
         items[slot] = piece;
+        items[slot].Previous = piece.Position;
         if (piece.LegacyRotor) rotorCount++;
         Revision++;
     }
@@ -789,7 +807,8 @@ internal sealed class SnowParticles
         float supply = depth > 0 ? Math.Clamp((depth + SnowTuning.TyreCoverMetres) / .10f, 0f, 1f)
             * Math.Clamp(normalLoad * 4f, .3f, 1f) * (1f - .28f * compact) : 0f;
         float shed = coating * Math.Clamp((speed * speed / radius + MathF.Abs(acceleration)) / 30f, 0, 1);
-        float rate = supply * (2f * speed + 170f * fast + 460f * spin) + 65f * shed;
+        // Density per metre of travel at crawl speed, then a continuous fan as slip builds.
+        float rate = supply * (18f * MathF.Min(speed, 2f) + 170f * fast + 460f * spin) + 65f * shed;
         residue += dt * rate;
         int count = Math.Min(32, (int)residue);
         residue -= MathF.Floor(residue);
@@ -896,7 +915,7 @@ internal sealed class SnowParticles
     internal void Step(float dt, in WeatherState weather, SnowField snow, WeatherAirflow flow = null)
     {
         if (dt <= 0f || !float.IsFinite(dt)) return;
-        float step = Math.Clamp(dt, 1f / 240f, 0.05f);
+        float step = lastStep = MathF.Min(dt, .05f);
         Clock += step;
         if (Count == 0)
         {
@@ -970,7 +989,7 @@ internal sealed class SnowParticles
                 newVel = new Vec2(newVel.X + MathF.Sin(p.Age * 7.5f + p.Seed) * 0.65f * step, newVel.Y);
             }
 
-            Vec2 prevPos = p.Position;
+            Vec2 prevPos = p.Previous = p.Position;
             Vec2 nextPos = prevPos + (p.Velocity + newVel) * (0.5f * step);
             p.Angle += p.Spin * step;
 

@@ -3690,8 +3690,12 @@ public sealed partial class SnowField
                 activePredNodes.RemoveAt(activePredNodes.Count - 1);
                 continue;
             }
-            predictionHold[idx] = MathF.Max(0f, predictionHold[idx] - dt);
+            predictionHold[idx] -= dt;
             if (predictionHold[idx] > 0f) continue;
+            // Do not fade while the first journal span covering this stamp
+            // is still in flight. Bound the extension on a disconnected link.
+            if (lastConfirmedTick != 0 && unchecked((int)(lastConfirmedTick - predTick[idx])) < SnowJournal.Interval &&
+                predictionHold[idx] > -(MaxPredictionHoldTicks * SnowJournal.Dt - DefaultPredictionHold)) continue;
 #if SNOW_RD
             float oldVisB = VisualBack(idx), oldVisT = VisualTread(idx);
 #endif

@@ -294,9 +294,10 @@ namespace Vostok.Weather {
             Vec2 observer = WeatherMap.Local(listener);
             // Open Antarctic surface/airspace (including Mi-8 approach flights outside station bounds) always receives sky & weather
             immersed = zone.Contains(observer.X, observer.Y) || observer.Y >= zone.Bottom - 40f;
-            painter.Prepare(field, zone, seen, view, observer, state, sun, seconds, WeatherService.Director.Day(seconds), WeatherService.Director.DayOfYear(seconds), WeatherService.OutdoorLight, skyline, hasMask: viewOverlapsZone);
-            float renderLead = (float)(Timing.Alpha * Timing.Step);
+            Particles.RenderFraction = Math.Clamp((float)Timing.Alpha, 0f, 1f);
+            float renderLead = Particles.RenderFraction * (float)Timing.Step;
             particles.Present(WeatherService.Clock.Frozen ? 0 : renderLead);
+            painter.Prepare(field, zone, seen, view, observer, state, sun, seconds, WeatherService.Director.Day(seconds), WeatherService.Director.DayOfYear(seconds), WeatherService.OutdoorLight, skyline, hasMask: viewOverlapsZone, particleTime: particles.PresentationTime);
             SnowRuntime.Field?.Flights.SetRenderLead(renderLead);
             backCalls = 0; covered = false; backSnowDrawn = false; drawing = true;
         }
@@ -481,7 +482,8 @@ namespace Vostok.Weather {
         }
         private static void ResumeFront(SpriteBatch spriteBatch, Camera cam) =>
             spriteBatch.Begin(SpriteSortMode.BackToFront, BlendState.NonPremultiplied, null, DepthStencilState.None, null, null, cam.Transform);
-        private static float PixelsPerMetre(Camera cam) => (cam.WorldToScreen(new Vector2(WeatherService.UnitsPerMetre, 0)) - cam.WorldToScreen(Vector2.Zero)).Length();
+        private static float PixelsPerMetre(Camera cam) =>
+            WeatherService.UnitsPerMetre * new Vector2(cam.Transform.M11, cam.Transform.M12).Length();
         internal static RenderTarget2D BloomSource(RenderTarget2D source)
         {
             if (painter == null || GameMain.GameScreen?.Cam == null) return source;
