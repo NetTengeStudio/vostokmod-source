@@ -10,7 +10,8 @@ internal struct WheelContact
     internal float Load, Grip, Rolling, Compression, SurfaceInverseMass, Impulse, RadiusRatio;
     internal float SnowDepth, SnowCompaction, SnowSinkage, SnowDensity, SnowCohesion;
     internal float SlipRatio, SlipSpeed, GroundSpeed, ShearWork, Travel, PlowWork;
-    internal float SoilResistance, PlowResistance, ResistanceImpulse;
+    internal float SoilResistance, PlowResistance, ResistanceImpulse, TractionForce;
+    internal float SnowForce, HalfPatch;
     internal byte Surface;
 }
 
@@ -44,31 +45,14 @@ internal static class WheeledDrive
 
     private struct WheelConstraint
     {
-        internal float InverseWheel, Softness, InverseContact, Radius, Limit, Stiffness, Drive, BrakeLimit, BrakeImpulse, InitialSlip, ResistanceInverse;
+        internal float InverseWheel, Softness, Radius, Limit, Stiffness, Drive, BrakeLimit, BrakeImpulse;
+        internal float InitialSlip, InitialSide, ResistanceInverse, Arm;
+        internal float Long, Side, Mixed, InvDet, LongImpulse, SideImpulse;
     }
 
-    internal static float AxleShare(ReadOnlySpan<float> axles, float center, int axle)
-    {
-        if (axles.Length < 2 || (uint)axle >= (uint)axles.Length) return 0;
-        float rear = 0;
-        for (int i = 1; i < axles.Length; i++) rear += axles[i];
-        rear /= axles.Length - 1;
-        float front = Math.Clamp((rear - center) / (rear - axles[0]), 0, 1);
-        return axle == 0 ? front : (1 - front) / (axles.Length - 1);
-    }
-
-    internal static float SuspensionForce(float compression, float length, float normalVelocity,
-        float normalGravity, float spring, float damper, float bumpLength, float bumpRate,
-        float inverseMass, float support, float dt)
-    {
-        if (!(support > .2f) || !(dt > 0)) return 0;
-        float penetration = MathF.Max(0, bumpLength - length);
-        float stiffness = spring + (penetration > 0 ? bumpRate : 0);
-        float bumpDamper = penetration > 0 ? damper * 1.45f : damper;
-        float force = (spring * compression + bumpRate * penetration) * support -
-            bumpDamper * (normalVelocity + normalGravity * dt);
-        return MathF.Max(0, force / (1 + (bumpDamper + stiffness * support * dt) * dt * inverseMass));
-    }
+    private static float TangentVelocity(in WheelContact c, Vector2 velocity, float spin) =>
+        Vector2.Dot(velocity + new Vector2(-c.Arm.Y, c.Arm.X) * spin - c.SurfaceVelocity, c.Tangent) +
+        (c.Impulse + c.ResistanceImpulse) * c.SurfaceInverseMass;
 
     internal static void Step(ref TrackedDriveState state, in DrivetrainSpec drivetrain, WheeledSpec spec,
         Span<WheelContact> contacts, byte contactMask, float throttle, float brake, bool running,
@@ -79,7 +63,7 @@ internal static class WheeledDrive
         if (contacts.Length != WheelDriveline.Axles) throw new ArgumentException("A wheeled step requires one contact slot per axle.");
         if (!state.WheelsInitialized)
         {
-            for (int i = 0; i < WheelDriveline.Axles; i++) state.Wheels[i].Speed = state.BeltSpeed;
+            for (int i = 0; i < WheelDriveline.Axles; i++) state.Wheels[i].Speed = state.BeltSpeed != 0 ? state.BeltSpeed : groundSpeed;
             state.WheelsInitialized = true;
         }
         if (!state.WheeledInitialized)
@@ -212,203 +196,185 @@ internal static class WheeledDrive
         }
         float minimumOmega = MathF.Abs(groundSpeed * ratio) < launch ? idle * .65f : idle * .60f;
         float torqueHeadroom = MathF.Max(0, omega - minimumOmega) * drivetrain.EngineInertia / dt;
-        float positiveCapacity = request > .02f
-            ? MathF.Min(capacity, MathF.Max(capacity * .45f * Math.Clamp((omega - idle * .5f) / MathF.Max(1f, launch - idle * .5f), .25f, 1f), torqueHeadroom))
-            : MathF.Min(capacity, torqueHeadroom);
-        float tyreBrake = brake;
-        if (running && direction != 0 && !reversing && supportLoad > 0 && groundSpeed * direction < -.04f && (state.Clutch < .88f || request < .15f))
-        {
-            float rollback = MathF.Max(0, -.04f - groundSpeed * direction);
-            float holdForce = mass * (MathF.Max(0, -direction * gradeLoad / supportLoad) + rollback / .24f);
-            float driveForce = positiveCapacity * MathF.Abs(ratio) * drivetrain.Efficiency;
-            tyreBrake = MathF.Max(tyreBrake, Math.Clamp((holdForce - driveForce) / drivetrain.MaxBrakeForce, 0, 1));
-        }
-        state.AppliedBrake = tyreBrake * (float.IsFinite(brakeCapacity) ? Math.Clamp(brakeCapacity, 0, 1) : 0);
+        float positiveCapacity = MathF.Min(capacity, torqueHeadroom);
+        if (ratio != 0)
+            positiveCapacity = MathF.Min(positiveCapacity, drivetrain.MaxDriveForce / (MathF.Abs(ratio) * drivetrain.Efficiency));
+        state.AppliedBrake = brake * (float.IsFinite(brakeCapacity) ? Math.Clamp(brakeCapacity, 0, 1) : 0);
         Span<WheelConstraint> constraints = stackalloc WheelConstraint[WheelDriveline.Axles];
-        Span<float> zImpulses = stackalloc float[WheelDriveline.Axles];
-        Span<float> zLimits = stackalloc float[WheelDriveline.Axles];
-        Span<float> zInvContacts = stackalloc float[WheelDriveline.Axles];
         constraints.Clear();
-        zImpulses.Clear();
-        zLimits.Clear();
-        float proj = Math.Clamp(tractionProjection, 0, 1);
-        float zProj = MathF.Sqrt(MathF.Max(0f, 1f - proj * proj));
-        float zSpeed = zProj > .01f ? Math.Clamp(state.BeltSpeed * zProj, -4.5f, 4.5f) : 0f;
-        float zInvMass = 1f / mass;
-        float clutchImpulse = 0, shaftInverse = 0;
+        float clutchImpulse = 0, deliveredImpulse = 0, shaftInverse = 0;
         float rearBogieImpulse = 0f, centerDiffImpulse = 0f;
+
+        // The extra coordinate exists only during a 2.5D turn. It stores
+        // momentum acquired through tyre impulses; a spinning shaft cannot
+        // set it. Farseer owns the visible component of translation and pitch.
+        float along = Math.Clamp(tractionProjection, 0, 1);
+        float across = MathF.Sqrt(MathF.Max(0, 1f - along * along));
+        float depthSpeed = state.DepthSpeed;
+        float inverseDepth = 1f / mass;
         for (int i = 0; i < constraints.Length; i++)
         {
-            ref readonly WheelContact contact = ref contacts[i];
-            ref WheelConstraint constraint = ref constraints[i];
-            constraint.InverseWheel = 1 / (drivetrain.TrackEquivalentMass * spec.InertiaShare[i]);
-            constraint.Drive = ratio * spec.DriveShare[i];
-            shaftInverse += constraint.Drive * constraint.Drive * constraint.InverseWheel;
-            float baseRadius = contact.RadiusRatio > 0 ? contact.RadiusRatio : 1;
-            constraint.Radius = baseRadius * proj;
-            constraint.BrakeLimit = drivetrain.MaxBrakeForce * state.AppliedBrake * spec.BrakeShare[i] * dt;
+            ref readonly WheelContact c = ref contacts[i];
+            ref WheelConstraint q = ref constraints[i];
+            q.InverseWheel = 1 / (drivetrain.TrackEquivalentMass * spec.InertiaShare[i]);
+            q.Drive = ratio * spec.DriveShare[i];
+            shaftInverse += q.Drive * q.Drive * q.InverseWheel;
+            q.Radius = c.RadiusRatio > 0 ? c.RadiusRatio : 1;
+            q.BrakeLimit = drivetrain.MaxBrakeForce * state.AppliedBrake * spec.BrakeShare[i] * dt;
             if ((contactMask & (1 << i)) == 0) continue;
-            float zResist = (contact.Load * contact.Rolling + contact.SoilResistance) * baseRadius * zProj;
-            // Ploughing acts at the chassis, only slip dissipates further
-            // work at the shaft. Do not charge the whole rolling loss twice.
-            float snowChurnResist = (contact.SoilResistance - contact.PlowResistance) *
-                MathF.Abs(WheeledSnow.SlipRatio(state.Wheels[i].Speed * constraint.Radius, contact.GroundSpeed)) * constraint.Radius;
-            constraint.BrakeLimit += (contact.Load * contact.Rolling * constraint.Radius + snowChurnResist + zResist) * dt;
-            if (zProj > .01f && contact.Grip * contact.Load > 0f)
-            {
-                float zR = baseRadius * zProj;
-                zLimits[i] = contact.Grip * contact.Load * zProj * dt;
-                float zSoft = 1f / MathF.Max(1f, contact.Grip * contact.Load * drivetrain.SlipGain / spec.TireRelaxation * dt * dt);
-                zInvContacts[i] = zInvMass + constraint.InverseWheel * zR * zR + zSoft;
-            }
-            float arm = Cross(contact.Arm, contact.Tangent);
-            constraint.ResistanceInverse = 1 / mass + arm * arm / inertia + contact.SurfaceInverseMass;
-            constraint.Limit = contact.Grip * contact.Load * dt;
-            if (!(constraint.Limit > 0)) continue;
-            constraint.Stiffness = contact.Grip * contact.Load * drivetrain.SlipGain / spec.TireRelaxation;
-            float localSpeed = Vector2.Dot(predicted + new Vector2(-contact.Arm.Y, contact.Arm.X) * predictedSpin - contact.SurfaceVelocity, contact.Tangent);
-            constraint.InitialSlip = state.Wheels[i].Speed * constraint.Radius - localSpeed;
-            constraint.Softness = (1 + MathF.Abs(localSpeed) * dt / spec.TireRelaxation) / (constraint.Stiffness * dt * dt);
-            constraint.InverseContact = constraint.ResistanceInverse +
-                constraint.InverseWheel * constraint.Radius * constraint.Radius + constraint.Softness;
+            // Carcass losses are a hub torque. Plastic work and ploughing
+            // oppose chassis translation below, and are not charged twice.
+            q.BrakeLimit += c.Load * c.Rolling * q.Radius * dt;
+            q.Arm = Cross(c.Arm, c.Tangent);
+            q.ResistanceInverse = 1 / mass + q.Arm * q.Arm / inertia + c.SurfaceInverseMass;
+            q.Limit = c.Grip * c.Load * dt;
+            if (!(q.Limit > 0)) { state.Wheels[i].Deflection = 0; continue; }
+
+            float x = TangentVelocity(in c, velocity, spin);
+            float longitudinal = along * x + across * depthSpeed;
+            q.InitialSlip = state.Wheels[i].Speed * q.Radius - longitudinal;
+            q.InitialSide = -across * x + along * depthSpeed;
+            // Rubber and snow shear in series. The grain shear length is
+            // the field's loose/packed Janosi displacement scale in metres.
+            float snowFraction = Math.Clamp(c.SnowForce / c.Load, 0, 1);
+            float shearLength = (.038f + .056f * (1f - c.SnowCompaction)) * snowFraction;
+            float shearTravel = spec.TireRelaxation / drivetrain.SlipGain + shearLength;
+            q.Stiffness = c.Grip * c.Load / shearTravel;
+            float renewal = spec.TireRelaxation + c.HalfPatch * snowFraction;
+            q.Softness = (1 + MathF.Abs(longitudinal) * dt / renewal) / (q.Stiffness * dt * dt);
+            // Coupled 2x2 inverse effective mass of longitudinal and lateral
+            // contact. Only the longitudinal row sees the rotating wheel.
+            q.Long = along * along * q.ResistanceInverse + across * across * inverseDepth +
+                q.InverseWheel * q.Radius * q.Radius + q.Softness;
+            q.Side = across * across * q.ResistanceInverse + along * along * inverseDepth;
+            q.Mixed = along * across * (inverseDepth - q.ResistanceInverse);
+            q.InvDet = 1f / (q.Long * q.Side - q.Mixed * q.Mixed);
         }
-        if (zProj > .01f)
-        {
-            float zDrag = 0f;
-            for (int i = 0; i < contacts.Length; i++)
-                if ((contactMask & (1 << i)) != 0) zDrag += (contacts[i].Load * contacts[i].Rolling + contacts[i].SoilResistance) * zProj;
-            zSpeed -= MathF.Sign(zSpeed) * MathF.Min(MathF.Abs(zSpeed), zDrag * zInvMass * dt);
-        }
+
         for (int iteration = 0; iteration < spec.SolverIterations; iteration++)
         {
             if (ratio != 0 && capacity > 0)
             {
                 float shaft = 0;
                 for (int i = 0; i < constraints.Length; i++) shaft += constraints[i].Drive * state.Wheels[i].Speed;
-                float slip = omega - shaft;
-                float efficiency = slip * omega >= 0 ? drivetrain.Efficiency : 1 / drivetrain.Efficiency;
-                float delta = slip / (inverseEngine + shaftInverse * efficiency);
-                float next = Math.Clamp(clutchImpulse + delta, -capacity * dt, positiveCapacity * dt);
-                delta = next - clutchImpulse;
-                clutchImpulse = next;
-                omega -= delta * inverseEngine;
+                // Remove the previous trial before choosing the efficiency
+                // branch. Reversing a solver correction is not engine braking.
+                float freeSlip = omega - shaft + clutchImpulse * inverseEngine + deliveredImpulse * shaftInverse;
+                float efficiency = freeSlip >= 0 ? drivetrain.Efficiency : 1 / drivetrain.Efficiency;
+                float next = Math.Clamp(freeSlip / (inverseEngine + shaftInverse * efficiency),
+                    -capacity * dt, positiveCapacity * dt);
+                omega -= (next - clutchImpulse) * inverseEngine;
+                float delivery = next * efficiency;
                 for (int i = 0; i < constraints.Length; i++)
-                    state.Wheels[i].Speed += delta * constraints[i].Drive * efficiency * constraints[i].InverseWheel;
+                    state.Wheels[i].Speed += (delivery - deliveredImpulse) * constraints[i].Drive * constraints[i].InverseWheel;
+                clutchImpulse = next;
+                deliveredImpulse = delivery;
             }
-            for (int i = 0; i < contacts.Length; i++)
+            for (int k = 0; k < contacts.Length; k++)
             {
+                int i = (iteration & 1) == 0 ? k : contacts.Length - k - 1;
                 if ((contactMask & (1 << i)) == 0) continue;
-                ref WheelContact contact = ref contacts[i];
-                ref readonly WheelConstraint constraint = ref constraints[i];
-                if (constraint.Limit > 0)
+                ref WheelContact c = ref contacts[i];
+                ref WheelConstraint q = ref constraints[i];
+                ref WheelDriveState wheel = ref state.Wheels[i];
+                if (q.Limit > 0)
                 {
-                    ref WheelDriveState wheel = ref state.Wheels[i];
-                    float localSpeed = Vector2.Dot(predicted + new Vector2(-contact.Arm.Y, contact.Arm.X) * predictedSpin -
-                        contact.SurfaceVelocity, contact.Tangent) + (contact.Impulse + contact.ResistanceImpulse) * contact.SurfaceInverseMass;
-                    float arm = Cross(contact.Arm, contact.Tangent);
-                    float delta = (wheel.Speed * constraint.Radius - localSpeed + wheel.Deflection / dt - contact.Impulse * constraint.Softness) /
-                        constraint.InverseContact;
-                    float next = Math.Clamp(contact.Impulse + delta, -constraint.Limit, constraint.Limit);
-                    delta = next - contact.Impulse;
-                    contact.Impulse = next;
-                    wheel.Speed -= delta * constraint.Radius * constraint.InverseWheel;
-                    predicted += contact.Tangent * (delta / mass);
-                    predictedSpin += arm * delta / inertia;
+                    float x = TangentVelocity(in c, predicted, predictedSpin);
+                    float slip = wheel.Speed * q.Radius - (along * x + across * depthSpeed);
+                    float side = -across * x + along * depthSpeed;
+                    float residual = slip + wheel.Deflection / dt - q.LongImpulse * q.Softness;
+                    float nextLong = q.LongImpulse + (q.Side * residual + q.Mixed * side) * q.InvDet;
+                    float nextSide = q.SideImpulse - (q.Long * side + q.Mixed * residual) * q.InvDet;
+                    float squared = nextLong * nextLong + nextSide * nextSide;
+                    if (squared > q.Limit * q.Limit)
+                    {
+                        float scale = q.Limit / MathF.Sqrt(squared);
+                        nextLong *= scale;
+                        nextSide *= scale;
+                    }
+                    float dLong = nextLong - q.LongImpulse, dSide = nextSide - q.SideImpulse;
+                    q.LongImpulse = nextLong;
+                    q.SideImpulse = nextSide;
+                    float dx = along * dLong - across * dSide;
+                    c.Impulse += dx;
+                    wheel.Speed -= dLong * q.Radius * q.InverseWheel;
+                    predicted += c.Tangent * (dx / mass);
+                    predictedSpin += q.Arm * dx / inertia;
+                    depthSpeed += (across * dLong + along * dSide) * inverseDepth;
                 }
-                if (zLimits[i] > 0f)
+                if (c.SoilResistance > 0)
                 {
-                    float zR = (contact.RadiusRatio > 0 ? contact.RadiusRatio : 1) * zProj;
-                    float dZ = (state.Wheels[i].Speed * zR - zSpeed) / zInvContacts[i];
-                    float nextZ = Math.Clamp(zImpulses[i] + dZ, -zLimits[i], zLimits[i]);
-                    float jZ = nextZ - zImpulses[i];
-                    zImpulses[i] = nextZ;
-                    state.Wheels[i].Speed -= jZ * zR * constraint.InverseWheel;
-                    zSpeed += jZ * zInvMass;
+                    float x = TangentVelocity(in c, predicted, predictedSpin);
+                    float limit = c.SoilResistance * dt;
+                    float next = Math.Clamp(c.ResistanceImpulse - x / q.ResistanceInverse, -limit, limit);
+                    float dx = next - c.ResistanceImpulse;
+                    c.ResistanceImpulse = next;
+                    predicted += c.Tangent * (dx / mass);
+                    predictedSpin += q.Arm * dx / inertia;
                 }
-            }
-            for (int i = 0; i < contacts.Length; i++)
-            {
-                if ((contactMask & (1 << i)) == 0) continue;
-                ref WheelContact contact = ref contacts[i];
-                if (!(contact.SoilResistance > 0)) continue;
-                float localSpeed = Vector2.Dot(predicted + new Vector2(-contact.Arm.Y, contact.Arm.X) * predictedSpin - contact.SurfaceVelocity,
-                    contact.Tangent) + (contact.Impulse + contact.ResistanceImpulse) * contact.SurfaceInverseMass;
-                float limit = contact.SoilResistance * dt;
-                float next = Math.Clamp(contact.ResistanceImpulse - localSpeed / constraints[i].ResistanceInverse, -limit, limit);
-                float delta = next - contact.ResistanceImpulse;
-                contact.ResistanceImpulse = next;
-                predicted += contact.Tangent * (delta / mass);
-                predictedSpin += Cross(contact.Arm, contact.Tangent) * delta / inertia;
             }
             for (int i = 0; i < constraints.Length; i++)
             {
-                ref WheelConstraint constraint = ref constraints[i];
+                ref WheelConstraint q = ref constraints[i];
                 ref float speed = ref state.Wheels[i].Speed;
-                float nextBrake = Math.Clamp(constraint.BrakeImpulse - speed / constraint.InverseWheel, -constraint.BrakeLimit, constraint.BrakeLimit);
-                speed += (nextBrake - constraint.BrakeImpulse) * constraint.InverseWheel;
-                constraint.BrakeImpulse = nextBrake;
+                float nextBrake = Math.Clamp(q.BrakeImpulse - speed / q.InverseWheel, -q.BrakeLimit, q.BrakeLimit);
+                speed += (nextBrake - q.BrakeImpulse) * q.InverseWheel;
+                q.BrakeImpulse = nextBrake;
             }
             if (ratio != 0f && transmissionHealth > 0f)
             {
-                float ratioScale = MathF.Abs(ratio);
-                // Low-range 1st/Reverse gear engages Ural pneumatic transfer-case diff-lock bias for deep snow climbing
-                float lockBoost = Math.Abs(state.Gear) == 1 ? 2.4f : 1f;
-                float basePreload = spec.ClutchTorque * .06f * lockBoost * ratioScale * dt;
-                float torsenBias = .35f * lockBoost * MathF.Abs(clutchImpulse) * ratioScale;
-                if (spec.DriveShare[1] > 0f && spec.DriveShare[2] > 0f)
-                {
-                    float inv1 = constraints[1].InverseWheel, inv2 = constraints[2].InverseWheel;
-                    float bogieLimit = (basePreload + torsenBias) * .55f;
-                    float dBogie = (state.Wheels[2].Speed - state.Wheels[1].Speed) / (inv1 + inv2);
-                    float nextBogie = Math.Clamp(rearBogieImpulse + dBogie, -bogieLimit, bogieLimit);
-                    float jBogie = nextBogie - rearBogieImpulse;
-                    rearBogieImpulse = nextBogie;
-                    state.Wheels[1].Speed += jBogie * inv1;
-                    state.Wheels[2].Speed -= jBogie * inv2;
-                }
-                if (spec.DriveShare[0] > 0f && (spec.DriveShare[1] > 0f || spec.DriveShare[2] > 0f))
-                {
-                    float inv0 = constraints[0].InverseWheel, inv1 = constraints[1].InverseWheel, inv2 = constraints[2].InverseWheel;
-                    float bogieMean = (state.Wheels[1].Speed + state.Wheels[2].Speed) * .5f;
-                    float centerInv = inv0 + .25f * (inv1 + inv2);
-                    float centerLimit = basePreload + torsenBias * .85f;
-                    float dCenter = (bogieMean - state.Wheels[0].Speed) / centerInv;
-                    float nextCenter = Math.Clamp(centerDiffImpulse + dCenter, -centerLimit, centerLimit);
-                    float jCenter = nextCenter - centerDiffImpulse;
-                    centerDiffImpulse = nextCenter;
-                    state.Wheels[0].Speed += jCenter * inv0;
-                    state.Wheels[1].Speed -= .5f * jCenter * inv1;
-                    state.Wheels[2].Speed -= .5f * jCenter * inv2;
-                }
+                // Both locks exchange equal and opposite angular impulses.
+                // Their torque budget comes from the actual gearbox and the
+                // configured axle shares, not a special first-gear multiplier.
+                float budget = capacity * MathF.Abs(ratio) * drivetrain.Efficiency * dt;
+                float inv0 = constraints[0].InverseWheel, inv1 = constraints[1].InverseWheel, inv2 = constraints[2].InverseWheel;
+                float rearLimit = budget * MathF.Min(spec.DriveShare[1], spec.DriveShare[2]);
+                float rear = (state.Wheels[2].Speed - state.Wheels[1].Speed) / (inv1 + inv2);
+                float nextRear = Math.Clamp(rearBogieImpulse + rear, -rearLimit, rearLimit);
+                state.Wheels[1].Speed += (nextRear - rearBogieImpulse) * inv1;
+                state.Wheels[2].Speed -= (nextRear - rearBogieImpulse) * inv2;
+                rearBogieImpulse = nextRear;
+
+                float centerLimit = budget * MathF.Min(spec.DriveShare[0], spec.DriveShare[1] + spec.DriveShare[2]);
+                float rearMean = (state.Wheels[1].Speed + state.Wheels[2].Speed) * .5f;
+                float front = (rearMean - state.Wheels[0].Speed) / (inv0 + .25f * (inv1 + inv2));
+                float nextFront = Math.Clamp(centerDiffImpulse + front, -centerLimit, centerLimit);
+                state.Wheels[0].Speed += (nextFront - centerDiffImpulse) * inv0;
+                state.Wheels[1].Speed -= .5f * (nextFront - centerDiffImpulse) * inv1;
+                state.Wheels[2].Speed -= .5f * (nextFront - centerDiffImpulse) * inv2;
+                centerDiffImpulse = nextFront;
             }
         }
-        state.LastTraction = state.BeltSpeed = 0;
+
+        state.LastTraction = state.BeltSpeed = state.CorneringForce = 0;
         for (int i = 0; i < contacts.Length; i++)
         {
-            ref WheelContact contact = ref contacts[i];
             state.BeltSpeed += state.Wheels[i].Speed * spec.DriveShare[i];
-            if ((contactMask & (1 << i)) == 0 || contact.Grip * contact.Load <= 0) { state.Wheels[i].Deflection = 0; continue; }
-            ref readonly WheelConstraint constraint = ref constraints[i];
-            float deflection = contact.Impulse / (dt * constraint.Stiffness);
-            float localSpeed = Vector2.Dot(predicted + new Vector2(-contact.Arm.Y, contact.Arm.X) * predictedSpin - contact.SurfaceVelocity, contact.Tangent) + (contact.Impulse + contact.ResistanceImpulse) * contact.SurfaceInverseMass;
-            contact.SlipSpeed = state.Wheels[i].Speed * constraint.Radius - localSpeed;
-            float slip = .5f * (constraint.InitialSlip + contact.SlipSpeed);
-            float elasticChange = .5f * constraint.Stiffness * (deflection * deflection - state.Wheels[i].Deflection * state.Wheels[i].Deflection);
-            contact.ShearWork = MathF.Max(0, contact.Impulse * slip - elasticChange);
-            if (contact.SnowDepth > 0)
-            {
-                float oldSpeed = Vector2.Dot(velocity + new Vector2(-contact.Arm.Y, contact.Arm.X) * spin - contact.SurfaceVelocity, contact.Tangent);
-                float meanSpeed = .5f * (oldSpeed + localSpeed);
-                contact.GroundSpeed = meanSpeed;
-                contact.Travel = meanSpeed * dt;
-                contact.SlipSpeed = slip;
-                contact.SlipRatio = WheeledSnow.SlipRatio(state.Wheels[i].Speed * constraint.Radius, localSpeed);
-                if (contact.SoilResistance > 0)
-                    contact.PlowWork = MathF.Max(0, -contact.ResistanceImpulse * meanSpeed) * (contact.PlowResistance / contact.SoilResistance);
-            }
+            if ((contactMask & (1 << i)) == 0) continue;
+            ref WheelContact c = ref contacts[i];
+            ref readonly WheelConstraint q = ref constraints[i];
+            float oldX = Vector2.Dot(velocity + new Vector2(-c.Arm.Y, c.Arm.X) * spin - c.SurfaceVelocity, c.Tangent);
+            float newX = TangentVelocity(in c, predicted, predictedSpin);
+            float longitudinal = along * newX + across * depthSpeed;
+            float meanX = .5f * (oldX + newX);
+            c.GroundSpeed = along * meanX + across * .5f * (state.DepthSpeed + depthSpeed);
+            c.Travel = meanX * dt;
+            c.SlipRatio = WheeledSnow.SlipRatio(state.Wheels[i].Speed * q.Radius, longitudinal);
+            c.SlipSpeed = .5f * (q.InitialSlip + state.Wheels[i].Speed * q.Radius - longitudinal);
+            if (c.SoilResistance > 0)
+                c.PlowWork = MathF.Max(0, -c.ResistanceImpulse * meanX) * (c.PlowResistance / c.SoilResistance);
+            if (!(q.Limit > 0)) continue;
+            float deflection = q.LongImpulse / (dt * q.Stiffness);
+            float elasticChange = .5f * q.Stiffness * (deflection * deflection - state.Wheels[i].Deflection * state.Wheels[i].Deflection);
+            float meanSide = .5f * (q.InitialSide - across * newX + along * depthSpeed);
+            float loss = MathF.Max(0, q.LongImpulse * c.SlipSpeed - q.SideImpulse * meanSide - elasticChange);
+            c.ShearWork = loss * Math.Clamp(c.SnowForce / c.Load, 0, 1);
+            c.TractionForce = c.Impulse / dt;
             state.Wheels[i].Deflection = deflection;
-            state.LastTraction += contact.Impulse / dt;
+            state.LastTraction += c.TractionForce;
+            state.CorneringForce += MathF.Sqrt(MathF.Max(0, q.Limit * q.Limit - q.LongImpulse * q.LongImpulse)) / dt;
         }
+        state.DepthSpeed = depthSpeed;
         state.EngineRpm = MathF.Max(0, omega) / RadiansPerRpm;
         state.EngineTorque = running ? combustionTorque - dragBase - dragRate * omega : 0;
         state.ClutchTorque = clutchImpulse / dt;

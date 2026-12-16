@@ -38,8 +38,8 @@ internal static class WeatherLightHalos
     // Same compact radial kernel as the local-light shader.
     internal static float Falloff(float radiusSquared)
     {
-        float t = Math.Clamp(1f - radiusSquared / .9025f, 0, 1);
-        return t * t / (1 + 4.2f * radiusSquared);
+        float t = Math.Clamp(1f - radiusSquared, 0, 1);
+        return t / MathF.Sqrt(1 + 9f * radiusSquared);
     }
 
     internal static void PushTransientFlash(Vec2 stationLocalPos, float radiusMetres, Vector3 rgb, float durationSec)

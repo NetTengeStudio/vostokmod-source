@@ -60,9 +60,6 @@ internal static class WheeledDynamics
         internal Vector2 Point, Normal, SurfaceVelocity, SurfacePoint;
     }
 
-    private static readonly Body[] scratchBodies = new Body[TrackedLayout.MaxRoadWheels];
-    private static readonly Fixture[] scratchFixtures = new Fixture[TrackedLayout.MaxRoadWheels];
-
     internal static void Step(Body body, float direction, float itemScale, bool inWater, World world,
         in VehicleSpec spec, in VehicleDamageState damage, GroundProbe probe, float throttle, float brake,
         float dt, ref TrackedDriveState state, out VehicleTelemetry telemetry,
@@ -71,11 +68,9 @@ internal static class WheeledDynamics
         telemetry = default;
         int count = spec.Geometry.RoadWheelCount;
         Span<WheelContact> contacts = stackalloc WheelContact[count];
-        Span<DeformableSurface> wheelSurfaces = stackalloc DeformableSurface[count];
         Span<ProbeResult> probed = stackalloc ProbeResult[count];
         Span<float> axles = stackalloc float[count];
         contacts.Clear();
-        wheelSurfaces.Clear();
         probed.Clear();
         float scale = ConvertUnits.ToSimUnits(itemScale);
         Vector2 forward = new(-MathF.Cos(body.Rotation) * direction, -MathF.Sin(body.Rotation) * direction);
@@ -103,144 +98,143 @@ internal static class WheeledDynamics
         Vector2 frameOffset = vehicle?.Submarine?.SimPosition ?? Vector2.Zero;
         if (activeTyres && up.Y > .2f)
         {
-            float currentMass = MathF.Max(emptyMass, body.Mass);
-            float massRatio = currentMass / MathF.Max(1f, emptyMass);
+            ref readonly SuspensionSpec suspension = ref spec.Suspension;
+            float rockerLimit = MathF.Max(0, MathF.Min(suspension.RestLength - suspension.BumpStopLength,
+                suspension.ProbeTravel - suspension.RestLength));
+            Span<WheelSpring> springs = stackalloc WheelSpring[count];
+            Span<WheelSupport> loads = stackalloc WheelSupport[count];
+            Span<float> response = stackalloc float[count * count];
+            Span<TyreColumn> columns = probe.TyreColumns;
+            springs.Clear(); response.Clear();
+
+            // 1. Take a read-only snapshot of ALL hard contacts and snow
+            // strips. No tyre has cut a rut or exerted a force at this point.
             for (int i = 0; i < count; i++)
             {
-                float tyreHealth = damage.Tyres(i);
+                float rocker = i == 1 ? 1f : i == 2 ? -1f : 0f;
+                float emptyShare = WheelSupportSolver.AxleShare(axles, emptyCenter.X * direction, i);
+                float loadedShare = WheelSupportSolver.AxleShare(axles, body.LocalCenter.X * direction, i);
+                ref WheelSpring spring = ref springs[i];
+                spring.Rest = suspension.RestLength + rocker * state.BogieArticulation;
+                spring.MaxTravel = suspension.ProbeTravel + MathF.Abs(rocker) * rockerLimit;
+                spring.BumpLength = suspension.BumpStopLength + rocker * state.BogieArticulation;
+                spring.Width = contactWidth;
+                spring.ColumnStart = i * TyreColumn.Capacity;
+                WheelSupportSolver.SetRates(ref spring, emptyMass * emptyShare, body.Mass * loadedShare,
+                    suspension.FrequencyHz, stiffnessScale, suspension.CompressionDampingRatio,
+                    suspension.ReboundDampingRatio, suspension.BumpStopMultiplier, gravity.Length(), suspension.MaxLoadFactor);
+
+                float radius = wheelRadius * TyreRadius(spec.Wheeled, damage.Tyres(i));
                 Vector2 wheel = spec.Geometry.Wheel(i, false) * scale;
-                Vector2 anchor = body.Position - forward * wheel.X + up * (wheel.Y + spec.Suspension.RestLength - staticCompression);
-                Vector2 estimatedSnow = WeatherBridge.SnowAt(ConvertUnits.ToDisplayUnits(anchor - up * (spec.Suspension.RestLength + wheelRadius) + frameOffset));
-                float extraTravel = i >= 1 ? .14f : 0f;
-                if (probe.CastWheel(world, body, anchor, up,
-                    spec.Geometry.WheelRadius * scale * TyreRadius(spec.Wheeled, tyreHealth), spec.Suspension.ProbeTravel + extraTravel + MathF.Max(0f, estimatedSnow.X),
-                    out float length, out Vector2 point, out Vector2 normal))
-                {
-                    probed[i] = new ProbeResult { Hit = true, Length = length, Point = point, Normal = normal, SurfaceVelocity = probe.SurfaceVelocity, SurfacePoint = probe.SurfacePoint };
-                    scratchBodies[i] = probe.SurfaceBody;
-                    scratchFixtures[i] = probe.SurfaceFixture;
-                    probe.RecordSupport(i);
-                }
+                Vector2 anchor = body.Position - forward * wheel.X + up * (wheel.Y + suspension.RestLength - staticCompression);
+                // Sweep through the snow, never against a proxy support
+                // fixture. MaxTravel above (not probe depth) gates the spring.
+                float reach = spring.MaxTravel + (WeatherBridge.HasWheelLoad ? SnowField.MaxWireDepth : 0f);
+                if (!probe.CastWheel(world, body, anchor, up, radius, reach, out float length,
+                    out Vector2 point, out Vector2 normal)) { probe.ReleaseSupport(i); continue; }
+                probe.RecordSupport(i);
+                probed[i] = new ProbeResult { Hit = true, Length = length, Point = point, Normal = normal,
+                    SurfaceVelocity = probe.SurfaceVelocity, SurfacePoint = probe.SurfacePoint };
+                Vector2 relative = body.GetLinearVelocityFromWorldPoint(point) - probe.SurfaceVelocity;
+                Vector2 surfaceGravity = probe.SurfaceBody.BodyType == BodyType.Dynamic
+                    ? world.Gravity * probe.SurfaceBody.GravityScale : Vector2.Zero;
+                spring.Length = length;
+                spring.Support = Vector2.Dot(normal, up);
+                spring.FreeVelocity = Vector2.Dot(relative + (gravity - surfaceGravity) * dt, normal)
+                    - rocker * state.BogieRate * spring.Support;
+                spring.TravelX = MathF.Abs(relative.X) > .01f ? relative.X : forward.X * throttle;
+                if (probe.SurfaceBody.BodyType != BodyType.Dynamic && normal.Y > .2f)
+                    spring.ColumnCount = WeatherBridge.ReadTyre(ConvertUnits.ToDisplayUnits(point + frameOffset),
+                        radius, columns.Slice(spring.ColumnStart, TyreColumn.Capacity));
             }
-            // Smoothly damped tandem rocker-beam bogie equalization (Ural-4320 / C-4310 balance-beam rear suspension).
-            // Handles both dual-ground articulation and single-axle droop over deep snow ruts/crests without sudden jolts.
-            float bogieEq = 0f;
-            if (count == 3)
-            {
-                const float BogieLimit = .16f;
-                float probeMax = spec.Suspension.ProbeTravel + .14f;
-                float targetEq = 0f;
-                if (probed[1].Hit && probed[2].Hit)
-                    targetEq = Math.Clamp((probed[1].Length - probed[2].Length) * .48f, -BogieLimit, BogieLimit);
-                else if (probed[1].Hit)
-                    targetEq = Math.Clamp((probed[1].Length - probeMax) * .32f, -BogieLimit, 0f);
-                else if (probed[2].Hit)
-                    targetEq = Math.Clamp((probeMax - probed[2].Length) * .32f, 0f, BogieLimit);
-                const float BogieOmega = 14f, BogieZeta = .9f;
-                float acc = BogieOmega * BogieOmega * (targetEq - state.BogieArticulation) - 2f * BogieZeta * BogieOmega * state.BogieRate;
-                state.BogieRate += acc * dt;
-                state.BogieArticulation = Math.Clamp(state.BogieArticulation + state.BogieRate * dt, -BogieLimit, BogieLimit);
-                if (MathF.Abs(state.BogieArticulation) >= BogieLimit) state.BogieRate *= .5f;
-                bogieEq = state.BogieArticulation;
-            }
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < count; ++i)
             {
                 if (!probed[i].Hit) continue;
+                ref readonly ProbeResult a = ref probed[i];
+                for (int j = 0; j <= i; ++j)
+                {
+                    if (!probed[j].Hit) continue;
+                    ref readonly ProbeResult b = ref probed[j];
+                    float entry = Response(body, a.Point, a.Normal, b.Point, b.Normal);
+                    if (probe.SupportBody(i) == probe.SupportBody(j))
+                        entry += Response(probe.SupportBody(i), a.SurfacePoint, a.Normal, b.SurfacePoint, b.Normal);
+                    response[i * count + j] = response[j * count + i] = entry;
+                }
+            }
+
+            // 2. Coupled implicit support, then a single driveline solve.
+            WheelSupportSolver.Solve(springs, response, columns, loads, dt);
+            if (count == 3)
+                WheelSupportSolver.AdvanceRocker(loads[1].Load * springs[1].Support, loads[2].Load * springs[2].Support,
+                    spec.Drivetrain.TrackEquivalentMass * (spec.Wheeled.InertiaShare[1] + spec.Wheeled.InertiaShare[2]),
+                    springs[1].CompressionDamper + springs[2].CompressionDamper, rockerLimit, dt,
+                    ref state.BogieArticulation, ref state.BogieRate);
+
+            float depthProjection = MathF.Sqrt(MathF.Max(0, 1 - projection * projection));
+            for (int i = 0; i < count; i++)
+            {
+                ref readonly WheelSupport soil = ref loads[i];
+                float load = soil.Load;
+                if (!(load > 0) || !float.IsFinite(load)) continue;
                 ref readonly ProbeResult hit = ref probed[i];
-                float share = WheeledDrive.AxleShare(axles, emptyCenter.X * direction, i);
-                float tyreHealth = damage.Tyres(i);
-                float sprungMass = currentMass * share;
-                float spring = sprungMass * omega * omega * stiffnessScale;
-                float damperBase = 2 * sprungMass * omega * MathF.Sqrt(stiffnessScale * massRatio);
-                Vector2 point = hit.Point, normal = hit.Normal;
-                Vector2 arm = point - body.WorldCenter;
-                Vector2 relative = body.GetLinearVelocityFromWorldPoint(point) - hit.SurfaceVelocity;
-                float support = Vector2.Dot(normal, up);
-                float normalSpeed = Vector2.Dot(relative, normal);
-                float inverseNormal = InverseAlong(body, arm, normal) +
-                    InverseAlong(scratchBodies[i], hit.SurfacePoint - scratchBodies[i].WorldCenter, normal);
-                float restLen = spec.Suspension.RestLength + (i == 1 ? bogieEq : i == 2 ? -bogieEq : 0f);
-                float compression = restLen - hit.Length;
-                float damper = damperBase * (normalSpeed < 0 ? spec.Suspension.CompressionDampingRatio : spec.Suspension.ReboundDampingRatio);
-                var springContact = new WheelSpring(compression, hit.Length, normalSpeed, Vector2.Dot(gravity, normal),
-                    spring, damper, spec.Suspension.BumpStopLength, spring * spec.Suspension.BumpStopMultiplier,
-                    inverseNormal, support, sprungMass * gravity.Length() * spec.Suspension.MaxLoadFactor);
-                DeformableSurface snow = WeatherBridge.SurfaceAt(ConvertUnits.ToDisplayUnits(point + frameOffset), spec.Suspension.ProbeTravel + wheelRadius,
-                    MathF.Abs(relative.X) > .05f ? relative.X : forward.X * throttle, wheelRadius);
-                Vector2 ground = point;
-                float groundY = point.Y + frameOffset.Y;
-                float snowDepth = scratchBodies[i].BodyType != BodyType.Dynamic && snow.Present && MathF.Abs(snow.Bottom - groundY) <= .04f
-                    ? MathF.Max(0, snow.Top - groundY) * MathF.Max(0, normal.Y) : 0;
-                if (snowDepth > 0f) wheelSurfaces[i] = snow;
-                float radiusRatio = TyreRadius(spec.Wheeled, tyreHealth);
+                ref readonly WheelSpring spring = ref springs[i];
+                Body surface = probe.SupportBody(i);
+                float lift = soil.Height / spring.Support;
+                Vector2 point = hit.Point + up * lift;
+                Vector2 normal = hit.Normal;
                 Vector2 tangent = new(normal.Y, -normal.X);
                 if (Vector2.Dot(tangent, forward) < 0) tangent = -tangent;
-                float groundSpeed = Vector2.Dot(relative, tangent);
-                float rimSpeed = state.Wheels[i].Speed * radiusRatio * Math.Clamp(projection, 0f, 1f);
-                float slipRatio = MathF.Abs(WheeledSnow.SlipRatio(rimSpeed, groundSpeed));
-                WheelSoilLoad soil = WheeledSnow.Support(in springContact, wheelRadius * radiusRatio, contactWidth,
-                    in snow, snowDepth, dt, out float snowHeight, out float load, slipRatio);
-                if (!(load > 0) || !float.IsFinite(load)) continue;
-                point += normal * snowHeight;
-                arm = point - body.WorldCenter;
-                relative = body.GetLinearVelocityFromWorldPoint(point) - hit.SurfaceVelocity;
-                compression += snowHeight * support;
-                VehicleSurfaceDefinition material = VehicleProjectileCatalog.ResolveSurface(scratchFixtures[i], hit.SurfacePoint, inWater);
+                Vector2 relative = body.GetLinearVelocityFromWorldPoint(point) - hit.SurfaceVelocity;
+                float x = Vector2.Dot(relative, tangent);
+                float longitudinal = projection * x + depthProjection * state.DepthSpeed;
+                float tyreHealth = damage.Tyres(i);
+                float compression = suspension.RestLength - hit.Length + lift;
+                Vector2 hub = body.Position - forward * axles[i] +
+                    up * (spec.Geometry.Wheel(i, false).Y * scale + compression - staticCompression);
+                VehicleSurfaceDefinition material = VehicleProjectileCatalog.ResolveSurface(probe.SupportFixture(i), hit.SurfacePoint, inWater);
                 bool soft = material.Kind is VehicleSurfaceKind.Dirt or VehicleSurfaceKind.Sand or VehicleSurfaceKind.Mud or VehicleSurfaceKind.Snow;
-                float grip, rolling;
-                if (snowDepth > 0f)
+                float roadGrip = material.Grip * (1 - material.Slip * .5f) * suspension.Grip *
+                    (soft ? spec.Geometry.Mobility.SoftGrip : 1);
+                float roadRolling = material.RollingResistance * (soft ? spec.Geometry.Mobility.SoftRolling :
+                    spec.Geometry.Mobility.HardRolling) * spec.Drivetrain.RollingCoefficient;
+                if (state.SurfaceGrip != null)
                 {
-                    grip = soil.Traction / load;
-                    rolling = 0;
-                }
-                else
-                {
-                    grip = material.Grip * (1 - material.Slip * .5f) * (soft ? spec.Geometry.Mobility.SoftGrip : 1);
-                    rolling = material.RollingResistance * (soft ? spec.Geometry.Mobility.SoftRolling : spec.Geometry.Mobility.HardRolling) * spec.Drivetrain.RollingCoefficient;
-                }
-                float travel = MathF.Abs(Vector2.Dot(relative, tangent)) * dt;
-                if (state.SurfaceGrip != null && snowDepth <= 0f)
-                {
+                    float travel = MathF.Abs(x) * dt;
                     bool continuous = (state.SurfaceContactMask & (1 << i)) != 0;
                     float transition = spec.Chassis.SurfaceTransitionLength * itemScale;
-                    state.SurfaceGrip[i] = VehicleSurfaceTransition.Advance(state.SurfaceGrip[i], grip, travel, transition, continuous);
-                    state.SurfaceRollingResistance[i] = VehicleSurfaceTransition.Advance(state.SurfaceRollingResistance[i], rolling, travel, transition, continuous);
-                    grip = state.SurfaceGrip[i]; rolling = state.SurfaceRollingResistance[i];
+                    roadGrip = state.SurfaceGrip[i] = VehicleSurfaceTransition.Advance(state.SurfaceGrip[i], roadGrip, travel, transition, continuous);
+                    roadRolling = state.SurfaceRollingResistance[i] = VehicleSurfaceTransition.Advance(state.SurfaceRollingResistance[i], roadRolling, travel, transition, continuous);
                 }
-                float hubTravel = spec.Suspension.RestLength - staticCompression - hit.Length + snowHeight * support;
-                Vector2 hub = body.Position - forward * axles[i] + up * (spec.Geometry.Wheel(i, false).Y * scale + hubTravel);
-                contacts[i] = new WheelContact { Ground = ground, Point = point, Hub = hub, Arm = arm, Normal = normal, Tangent = tangent,
-                    SurfaceVelocity = hit.SurfaceVelocity, Load = load, Grip = grip * (snowDepth > 0f ? 1f : spec.Suspension.Grip) * damage.TrackGrip *
+                float grip = (soil.Traction + soil.RoadLoad * roadGrip) / load;
+                float rolling = (soil.RoadLoad * roadRolling + soil.SnowLoad * spec.Drivetrain.RollingCoefficient) / load;
+                contacts[i] = new WheelContact
+                {
+                    Ground = hit.Point, Point = point, Hub = hub, Arm = point - body.WorldCenter, Normal = normal, Tangent = tangent,
+                    SurfaceVelocity = hit.SurfaceVelocity, Load = load, Grip = grip * damage.TrackGrip *
                         (spec.Wheeled.DeflatedGrip + (1 - spec.Wheeled.DeflatedGrip) * tyreHealth),
                     Rolling = rolling * (1 + (spec.Wheeled.DeflatedRolling - 1) * (1 - tyreHealth)), Compression = compression,
-                    Surface = snowDepth > 0f ? (byte)VehicleSurfaceKind.Snow : (byte)material.Kind,
-                    SnowDepth = snowDepth, SnowCompaction = snow.Compaction, SnowSinkage = snowDepth > 0 ? MathF.Max(.012f, soil.Sinkage) : 0f,
-                    SnowDensity = snow.Density, SnowCohesion = snow.Cohesion,
-                    GroundSpeed = Vector2.Dot(relative, tangent),
-                    SoilResistance = soil.Rolling, PlowResistance = soil.Plowing,
+                    Surface = soil.SnowLoad > 0 ? (byte)VehicleSurfaceKind.Snow : (byte)material.Kind,
+                    SnowForce = soil.SnowLoad, HalfPatch = soil.HalfLength, SnowDepth = soil.Height + soil.Sinkage,
+                    SnowCompaction = soil.Compaction, SnowSinkage = soil.Sinkage, SnowDensity = soil.Density, SnowCohesion = soil.Cohesion,
+                    GroundSpeed = longitudinal, SoilResistance = soil.Rolling + soil.Plowing, PlowResistance = soil.Plowing,
                     RadiusRatio = TyreRadius(spec.Wheeled, tyreHealth),
-                    SurfaceInverseMass = InverseAlong(scratchBodies[i], hit.SurfacePoint - scratchBodies[i].WorldCenter, tangent) };
+                    SurfaceInverseMass = Response(surface, hit.SurfacePoint, tangent, hit.SurfacePoint, tangent)
+                };
                 mask |= (byte)(1 << i);
                 totalLoad += load;
-                weightedSpeed += Vector2.Dot(relative, tangent) * load;
-                telemetry.PackedCompressions |= (ulong)Quantize(compression - (restLen - spec.Suspension.RestLength), spec.Suspension.RestLength) << (i * 8);
-                telemetry.PackedLoads |= (ulong)Quantize(load, sprungMass * gravity.Length() * spec.Suspension.MaxLoadFactor) << (i * 8);
+                weightedSpeed += longitudinal * load;
+                telemetry.PackedCompressions |= (ulong)Quantize(compression, suspension.RestLength) << (i * 8);
+                telemetry.PackedLoads |= (ulong)Quantize(load, spring.Maximum) << (i * 8);
                 telemetry.PackedSurfaces |= (uint)contacts[i].Surface << (i * 4);
-                telemetry.WheelSnow = WheeledSnow.Pack(telemetry.WheelSnow, i, contacts[i].SnowSinkage, snow.Compaction,
-                    load / (sprungMass * gravity.Length() * spec.Suspension.MaxLoadFactor));
+                telemetry.WheelSnow = WheeledSnow.Pack(telemetry.WheelSnow, i, soil.Sinkage, soil.Compaction, load / spring.Maximum);
             }
         }
         float speed = totalLoad > 0 ? weightedSpeed / totalLoad : Vector2.Dot(body.LinearVelocity, forward);
         WheeledDrive.Step(ref state, in spec.Drivetrain, spec.Wheeled, contacts, mask, throttle, brake, engineRunning && activeTyres,
             damage.EngineOutput, damage.TransmissionEfficiency, projection, body.Mass, inertia,
             body.LinearVelocity, body.AngularVelocity, gravity, speed, dt, damage.BrakeCapacity);
-#if SERVER
-        if (WheeledDiagnostics.Streaming)
-#endif
-        {
-            state.WheelContacts ??= new WheelContact[count];
-            contacts.CopyTo(state.WheelContacts);
-        }
+        if (state.WheelContacts != null) contacts.CopyTo(state.WheelContacts);
+        // 3. Commit equal/opposite forces once, and only then mutate snow.
         Span<SnowPayload> tirePickups = stackalloc SnowPayload[count];
         tirePickups.Clear();
         bool reverseOrder = (MathF.Abs(speed) > .05f ? speed : state.BeltSpeed) < 0f;
@@ -252,11 +246,10 @@ internal static class WheeledDynamics
             Vector2 force = contact.Normal * contact.Load + contact.Tangent * ((contact.Impulse + contact.ResistanceImpulse) / dt);
             body.ApplyForce(force, contact.Point);
             probe.ApplyReaction(i, force);
-            if (contact.SnowDepth > 0 && contact.SnowSinkage > 0)
+            if (contact.SnowForce > 0 && contact.SnowSinkage > 0 && contact.HalfPatch > 0)
             {
-                Vector2 display = ConvertUnits.ToDisplayUnits(contact.Point + frameOffset);
-                float half = DeformableSurface.HalfPatch(wheelRadius * contact.RadiusRatio, contact.SnowSinkage);
-                var patch = new WheelSnowLoad(half, contactWidth, contact.Load, dt, contact.SnowSinkage,
+                Vector2 display = ConvertUnits.ToDisplayUnits(contact.Ground + frameOffset);
+                var patch = new WheelSnowLoad(contact.HalfPatch, contactWidth, contact.SnowForce, dt, contact.SnowSinkage,
                     contact.SlipSpeed, contact.ShearWork, contact.Travel, contact.PlowWork,
                     new Vec2(contact.Normal.X, contact.Normal.Y), contact.Tangent.X, ResolvedTyre: true, TyreRadius: wheelRadius * contact.RadiusRatio);
                 WeatherBridge.LoadWheel(display, in patch, surfacePredictor, out tirePickups[i]);
@@ -265,48 +258,11 @@ internal static class WheeledDynamics
                         $"vehicle={vehicle?.ID} axle={i} loadN={patch.Force:F1} slip={patch.Slip:F3} travel={patch.Travel:F4} shearJ={patch.ShearWork:F4} plowJ={patch.PlowWork:F4} sink={patch.Sinkage:F4} dt={dt:F4}");
             }
         }
-        // Vehicle chassis belly / underbody snow interaction in deep snowdrifts (Rankine belly drag + buoyancy + crest leveling)
-        if (!inWater && count >= 2)
-        {
-            float minAxleX = axles[0], maxAxleX = axles[0];
-            float minWheelY = spec.Geometry.Wheel(0, false).Y;
-            for (int a = 1; a < count; a++)
-            {
-                if (axles[a] < minAxleX) minAxleX = axles[a];
-                if (axles[a] > maxAxleX) maxAxleX = axles[a];
-                float wy = spec.Geometry.Wheel(a, false).Y;
-                if (wy < minWheelY) minWheelY = wy;
-            }
-            float bellyHalfSpan = Math.Clamp((maxAxleX - minAxleX) * 0.52f + wheelRadius * 0.45f, 0.45f, 3.4f);
-            float bellyLocalY = (minWheelY * scale) - wheelRadius * 0.22f;
-            Vector2 bellySim = body.Position - forward * ((minAxleX + maxAxleX) * 0.5f) + up * bellyLocalY;
-            Vector2 bellyWorldDisp = ConvertUnits.ToDisplayUnits(bellySim + frameOffset);
-            DeformableSurface bellySnow = WeatherBridge.SurfaceAt(bellyWorldDisp, 1.15f);
-            if (bellySnow.Present)
-            {
-                float bellyYMetres = bellySim.Y + frameOffset.Y;
-                float snowCrestY = bellySnow.Bottom + MathF.Max(bellySnow.Top - bellySnow.Bottom, bellySnow.AheadDepth);
-                float immersion = snowCrestY - bellyYMetres;
-                if (immersion > 0.025f && immersion < 1.35f)
-                {
-                    float bellyWidth = Math.Clamp(contactWidth * 2.4f, 0.9f, 2.6f);
-                    // Soft vertical snow bearing cushion + Rankine belly plowing drag (can bog down wheeled rigs in uncompacted deep drifts!)
-                    float bellyArea = MathF.Min(6.0f, bellyHalfSpan * 2f * bellyWidth * 0.45f);
-                    float maxSupport = body.Mass * gravity.Length() * 0.42f;
-                    float upSupport = MathF.Min(maxSupport, bellySnow.CrushPressure * bellyArea * Math.Clamp(immersion / 0.35f, 0.05f, 1.0f));
-                    float vertVel = Vector2.Dot(body.LinearVelocity, up);
-                    float bellyDamp = vertVel < 0f ? -vertVel * body.Mass * 2.2f * Math.Clamp(immersion / 0.25f, 0f, 1f) : 0f;
-                    float horizSpeed = Vector2.Dot(body.LinearVelocity, forward);
-                    float plowDrag = MathF.Abs(horizSpeed) > 0.05f
-                        ? Vostok.Weather.Snow.SnowMaterial.BulldozingResistance(bellyWidth, MathF.Min(immersion, 0.65f), bellySnow.Density, bellySnow.Cohesion) * (0.45f + 0.55f * (1f - bellySnow.Compaction))
-                        : 0f;
-                    float maxDrag = body.Mass * (MathF.Abs(horizSpeed) / MathF.Max(dt, 0.016f)) * 0.35f;
-                    Vector2 bellyForce = up * (upSupport + bellyDamp) - forward * (MathF.Sign(horizSpeed) * MathF.Min(plowDrag, maxDrag));
-                    body.ApplyForce(bellyForce, bellySim);
-                    WeatherBridge.LoadBelly(bellyWorldDisp, bellyHalfSpan, horizSpeed, dt);
-                }
-            }
-        }
+        if (activeTyres && up.Y > .2f && !inWater && count >= 2)
+            Belly(body, frameOffset, axles[0] * direction, axles[count - 1] * direction,
+                spec.Geometry.WidthMetres * itemScale / spec.Geometry.NominalScale - contactWidth,
+                gravity, inertia, dt, contacts);
+
         if (Vostok.Weather.WeatherService.Authority && vehicle?.GetComponent<VostokVehicleComponent>() is { } tracked && spec.Wheeled != null && count <= WheeledSnow.Axles)
         {
             TreadSnowState ts = tracked.TreadSnow ??= new TreadSnowState();
@@ -323,9 +279,8 @@ internal static class WheeledDynamics
                 float rimSpeed = angularSpeed * rEff;
                 float advance = -angularSpeed * dt;
                 float groundSpeed = onGround && c.SnowDepth > 0f ? c.GroundSpeed : Vector2.Dot(body.LinearVelocity, forward);
-                ref readonly DeformableSurface surf = ref wheelSurfaces[i];
-                float den = surf.Present ? surf.Density : 220f;
-                float coh = surf.Present ? surf.Cohesion : 60f;
+                float den = c.SnowDensity;
+                float coh = c.SnowCohesion;
                 float loadFrac = onGround ? Math.Clamp(c.Load / MathF.Max(1f, loadRef), 0f, 1.5f) : 0f;
                 float immersion = onGround ? c.SnowSinkage : 0f;
 
@@ -389,15 +344,94 @@ internal static class WheeledDynamics
         telemetry.ContactCount = (byte)System.Numerics.BitOperations.PopCount(mask);
     }
 
+    // Sample the lower collision outline, not the sprite or an arbitrary
+    // fraction of the wheel radius. Only the chassis can ride on snow here:
+    // tyres already have their own load path above.
+    private static bool BellyBottom(Body body, float x, out float bottom)
+    {
+        bottom = float.PositiveInfinity;
+        for (int i = 0; i < body.FixtureList.Count; ++i)
+        {
+            Fixture f = body.FixtureList[i];
+            if (f.IsSensor || f.UserData is not (VehicleFixtureRole.Hull or VehicleFixtureRole.SuspensionStop) ||
+                f.Shape is not FarseerPhysics.Collision.Shapes.PolygonShape shape) continue;
+            var vertices = shape.Vertices;
+            for (int j = 0; j < vertices.Count; ++j)
+            {
+                Vector2 a = vertices[j], b = vertices[(j + 1) % vertices.Count];
+                if (a.X == b.X || x < MathF.Min(a.X, b.X) || x > MathF.Max(a.X, b.X)) continue;
+                float y = a.Y + (b.Y - a.Y) * ((x - a.X) / (b.X - a.X));
+                bottom = MathF.Min(bottom, y);
+            }
+        }
+        return float.IsFinite(bottom);
+    }
+
+    private static void Belly(Body body, Vector2 frame, float firstX, float lastX, float width,
+        Vector2 gravity, float inertia, float dt, ReadOnlySpan<WheelContact> wheels)
+    {
+        if (!(width > 0) || !WeatherBridge.HasWheelLoad) return;
+        // Eight narrow strips follow the actual pitch and skid ramps. Solve
+        // their impulses after the wheels, against the predicted velocity,
+        // never against a fresh copy of the chassis momentum per strip.
+        const int strips = 8;
+        float start = MathF.Min(firstX, lastX), end = MathF.Max(firstX, lastX);
+        float pitch = (end - start) / strips;
+        float half = pitch * MathF.Abs(MathF.Cos(body.Rotation)) * .5f;
+        if (!(half > 0)) return;
+        Vector2 velocity = body.LinearVelocity + gravity * dt;
+        float spin = body.AngularVelocity;
+        foreach (ref readonly WheelContact c in wheels)
+        {
+            Vector2 impulse = c.Normal * (c.Load * dt) + c.Tangent * (c.Impulse + c.ResistanceImpulse);
+            velocity += impulse / body.Mass;
+            spin += WheeledDrive.Cross(c.Arm, impulse) / inertia;
+        }
+
+        bool positive = velocity.X > 0;
+        float previousDepth = 0;
+        for (int j = 0; j < strips; ++j)
+        {
+            int i = positive ? strips - j - 1 : j;
+            float x = start + (i + .5f) * pitch;
+            if (!BellyBottom(body, x, out float y)) continue;
+            Vector2 point = body.GetWorldPoint(new Vector2(x, y));
+            Vector2 world = ConvertUnits.ToDisplayUnits(point + frame);
+            if (!WeatherBridge.ReadBelly(world, out BellySample sample)) { previousDepth = 0; continue; }
+
+            Vector2 normal = new(sample.NormalX, sample.NormalY);
+            Vector2 tangent = new(normal.Y, -normal.X);
+            Vector2 arm = point - body.WorldCenter;
+            Vector2 relative = velocity + new Vector2(-arm.Y, arm.X) * spin;
+            float approach = Vector2.Dot(relative, normal);
+            float area = width * (2 * half / normal.Y);
+            float inverse = Response(body, point, normal, point, normal);
+            float support = sample.Reaction(area, approach, inverse, dt);
+            float speed = Vector2.Dot(relative, tangent);
+            // Side-by-side strips must not each plough the full bow wave.
+            float exposed = MathF.Max(0, sample.Stroke - previousDepth);
+            previousDepth = sample.Stroke;
+            float plow = SnowMaterial.BulldozingResistance(width, exposed, sample.Density, sample.Cohesion);
+            float stop = MathF.Abs(speed) / (dt * Response(body, point, tangent, point, tangent));
+            float loss = MathF.Min(stop, sample.Friction * support + plow);
+            Vector2 force = normal * support - tangent * MathF.CopySign(loss, speed);
+            body.ApplyForce(force, point);
+            velocity += force * (dt / body.Mass);
+            spin += WheeledDrive.Cross(arm, force) * dt / inertia;
+            WeatherBridge.LoadBelly(world, half, speed * tangent.X, dt);
+        }
+    }
+
     private static int Quantize(float value, float maximum) => (int)Math.Clamp(MathF.Round(value / maximum * 255), 0, 255);
 
     internal static float TyreRadius(WheeledSpec spec, float health) => spec.DeflatedRadius + (1 - spec.DeflatedRadius) * health;
 
-    private static float InverseAlong(Body body, Vector2 arm, Vector2 axis)
+    private static float Response(Body body, Vector2 a, Vector2 axisA, Vector2 b, Vector2 axisB)
     {
         if (body.BodyType != BodyType.Dynamic || !(body.Mass > 0)) return 0;
         float inertia = BodyInertia.Centroidal(body.Inertia, body.Mass, body.LocalCenter);
-        float cross = WheeledDrive.Cross(arm, axis);
-        return 1 / body.Mass + (inertia > 0 ? cross * cross / inertia : 0);
+        float torqueA = WheeledDrive.Cross(a - body.WorldCenter, axisA);
+        float torqueB = WheeledDrive.Cross(b - body.WorldCenter, axisB);
+        return Vector2.Dot(axisA, axisB) / body.Mass + (inertia > 0 ? torqueA * torqueB / inertia : 0);
     }
 }

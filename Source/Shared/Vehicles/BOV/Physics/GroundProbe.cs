@@ -28,6 +28,11 @@ internal sealed class GroundProbe
     private Vector2 surfacePoint;
     private readonly Body[] supportBodies = new Body[TrackedLayout.MaxRoadWheels];
     private readonly Vector2[] supportPoints = new Vector2[TrackedLayout.MaxRoadWheels];
+    private readonly Fixture[] supportFixtures = new Fixture[TrackedLayout.MaxRoadWheels];
+    internal readonly Vostok.Weather.Snow.TyreColumn[] TyreColumns =
+        new Vostok.Weather.Snow.TyreColumn[WheelDriveline.Axles * Vostok.Weather.Snow.TyreColumn.Capacity];
+    internal Body SupportBody(int index) => supportBodies[index];
+    internal Fixture SupportFixture(int index) => supportFixtures[index];
     internal Vector2 SurfacePoint => surfacePoint;
     internal Body SurfaceBody => hit;
     internal Fixture SurfaceFixture => hitFixture;
@@ -35,13 +40,14 @@ internal sealed class GroundProbe
         (supportFrame?.Velocity ?? Vector2.Zero) - (vehicleFrame?.Velocity ?? Vector2.Zero);
 
     internal void RecordSupport(int index)
-    { supportBodies[index] = hit; supportPoints[index] = surfacePoint; }
+    { supportBodies[index] = hit; supportPoints[index] = surfacePoint; supportFixtures[index] = hitFixture; }
 
-    internal void ReleaseSupport(int index) => supportBodies[index] = null;
+    internal void ReleaseSupport(int index) { supportBodies[index] = null; supportFixtures[index] = null; }
 
     internal void Clear()
     {
         Array.Clear(supportBodies, 0, supportBodies.Length);
+        Array.Clear(supportFixtures);
         ignored = hit = null; hitFixture = null;
         vehicleFrame = queryFrame = supportFrame = null;
     }
@@ -60,7 +66,7 @@ internal sealed class GroundProbe
     {
         ignored = vehicle; hit = null; hitFixture = null; point = normal = default;
         supportUp = up; wheelRadius = radius; wheelTravel = travel; wheelLength = float.PositiveInfinity;
-        vehicleFrame = (vehicle.UserData as Item)?.Submarine;
+        vehicleFrame = (VehicleCollisionPolicy.Owner(vehicle.UserData) as Item)?.Submarine;
         Vector2 worldOffset = vehicleFrame?.SimPosition ?? Vector2.Zero;
         Vector2 end = anchor - up * travel;
         Vector2 start = anchor + up * radius;

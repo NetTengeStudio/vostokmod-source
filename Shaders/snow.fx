@@ -47,7 +47,7 @@ sampler SkyVisibilitySampler = sampler_state {
     MinFilter = Linear; MagFilter = Linear; MipFilter = Point;
     AddressU = Clamp; AddressV = Clamp;
 };
-// Local channel of the light map before sky addition and highlight compression.
+// Directional response proxy of the local FP16 light buffer (not scene brightness).
 texture LightMapTex;
 sampler EmitterSampler = sampler_state {
     Texture = <LightMapTex>;
@@ -99,13 +99,14 @@ float3 NoiseGrad(float2 p) {
     return float3(a + k0 * u.x + k1 * u.y + k2 * u.x * u.y, du * float2(k0 + k2 * u.y, k1 + k2 * u.x));
 }
 
-// Gentle shoulder preserving crisp bright snow albedo (~0.90..0.985) before Barotrauma multiplicative LightMap
-float3 SoftFilmic(float3 c) {
+// Material reflectance is bounded once, before the native light pass.
+// Do not independently tone-map RGB or encode the scene exposure here.
+float3 SnowReflectance(float3 c) {
     float3 x = max(0.0, c);
-    // Monotonic highlight roll-off. The previous rational curve actually
-    // darkened the brightest facets beyond the knee.
-    float3 excess = max(x - .855, 0.0);
-    return min(x, .855) + excess / (1.0 + excess / .105);
+    float peak = max(x.r, max(x.g, x.b));
+    float excess = max(peak - .855, 0.0);
+    float bounded = min(peak, .855) + .105 * excess / (.105 + excess);
+    return x * (bounded / max(peak, .00001));
 }
 
 // -------------------------------------------------------------------------
@@ -159,7 +160,7 @@ float4 Grains(Pixel pixel) : COLOR0 {
         float flash = 0.88 + 0.42 * pow(saturate(core), 2.2) * saturate(Sun.z + 0.40);
         float3 col = lerp(float3(0.88, 0.93, 0.98), float3(1.0, 1.0, 1.0), saturate(core * 1.2)) * flash;
         col *= lerp(1.0, saturate(Sky.rgb + 0.38), 0.14);
-        return float4(SoftFilmic(col * Sun.w), opacity);
+        return float4(SnowReflectance(col * Sun.w), opacity);
     }
 
     float splash = step(1.5, form);
@@ -215,7 +216,7 @@ float4 Grains(Pixel pixel) : COLOR0 {
     float3 colour = lerp(shadowCol, lightCol, saturate(0.40 + 0.60 * scatter));
     colour *= lerp(1.0, saturate(Sky.rgb + 0.38), 0.14);
     colour *= lerp(1.0, float3(0.56, 0.12, 0.18), saturate(pixel.Detail.z));
-    return float4(SoftFilmic(colour * Sun.w), opacity);
+    return float4(SnowReflectance(colour * Sun.w), opacity);
 }
 
 technique Powder {
@@ -294,7 +295,7 @@ float4 AirPowderPS(SnowVertexOut input) : COLOR0 {
         clip(glintAlpha - 0.02);
         if (MaterialPass > 0.5) return float4(0, 0, 0, glintAlpha);
         float3 glintCol = lerp(float3(0.90, 0.95, 0.99), float3(1.0, 1.0, 1.0), core) * (0.88 + 0.14 * sunVis) * lightLevel * skyNeutral;
-        return float4(SoftFilmic(glintCol), glintAlpha);
+        return float4(SnowReflectance(glintCol), glintAlpha);
     }
 
     // Subpixel coverage of a small broken crystal. The mesh sets its screen-space size.
@@ -312,7 +313,7 @@ float4 AirPowderPS(SnowVertexOut input) : COLOR0 {
         float3 litCol = float3(0.95, 0.97, 0.99);
         float3 albedo = lerp(shadowCol, litCol, dirLit * (0.76 + 0.24 * grainTex.r));
         albedo = lerp(albedo, float3(0.48, 0.08, 0.09), stain * 0.85);
-        float3 color = SoftFilmic(albedo * (0.90 + 0.10 * sunVis) * lightLevel * skyNeutral);
+        float3 color = SnowReflectance(albedo * (0.90 + 0.10 * sunVis) * lightLevel * skyNeutral);
         return float4(saturate(color), alpha);
     }
 
@@ -335,7 +336,7 @@ float4 AirPowderPS(SnowVertexOut input) : COLOR0 {
     float3 mistBright = float3(0.95, 0.97, 0.99);
     float3 baseCol = lerp(mistShadow, mistBright, saturate(shadeTop * 0.56 + wisp * 0.44));
     baseCol = lerp(baseCol, float3(0.52, 0.10, 0.11), stain * 0.82);
-    float3 color = SoftFilmic(baseCol * (0.90 + 0.10 * sunVis) * lightLevel * skyNeutral);
+    float3 color = SnowReflectance(baseCol * (0.90 + 0.10 * sunVis) * lightLevel * skyNeutral);
 
     if (MaterialPass > 0.5) return float4(0, 0, 0, saturate(density));
     return float4(saturate(color), saturate(density));
@@ -404,7 +405,7 @@ float4 AirClodsPS(SnowVertexOut input) : COLOR0 {
     float3 albedo = lerp(shadowCol, brightCol, smoothstep(.15,.88,lerp(.54,ndl,.40 + .60 * sunVis))) * (1.0 + grainVar) + topSss + fractureBevel * ndl;
     albedo = lerp(albedo, float3(0.46, 0.07, 0.08), stain * 0.88);
 
-    float3 color = SoftFilmic(albedo * (0.92 + 0.08 * sunVis) * lightLevel * skyNeutral);
+    float3 color = SnowReflectance(albedo * (0.92 + 0.08 * sunVis) * lightLevel * skyNeutral);
 
     if (MaterialPass > 0.5) return float4(0, 0, 0, alpha);
     return float4(saturate(color), alpha);
@@ -477,7 +478,7 @@ SnowLighting ReadSnowLighting(float4 clipPos, float exposure) {
     if (SnowLightWindow.x > 0) {
         sky = tex2Dlod(SkyVisibilitySampler, float4(uv,0,0)).rgb;
         float3 weights = float3(.2126, .7152, .0722);
-        // Direct emitter radiance before the display shoulder. The two
+        // Local emitter response before scene composition. The two
         // offsets are projections of 7.5 cm, also under camera roll.
         float2 x = LightMapParams.xy * .075;
         float2 y = LightMapParams.zw * .075;
@@ -813,7 +814,7 @@ float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
     // Leave diffuse sky light and the lit crown alone.
     float transmission = exp2(-depth * lerp(6.5, 9.0, packed));
     color *= 1.0 - lighting.lamp * (1.0 - transmission) * float3(.43,.39,.33);
-    return float4(saturate(SoftFilmic(color)), alpha);
+    return float4(saturate(SnowReflectance(color)), alpha);
 }
 
 technique ChainCover {

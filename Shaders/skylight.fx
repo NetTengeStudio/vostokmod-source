@@ -9,7 +9,9 @@
 
 float4x4 MatrixTransform;
 float2 Direction, Pixel, CrossTerms, Axis, GroundAxis;
-float4 Cell, Window, Source, Flux, SkyU, SkyV, Sight;
+float4 Cell, Window, Source, Flux, SkyU, SkyV;
+float2 DisplayRange;
+float3 RoomAmbient;
 float Reach;
 float3 Sky, Sun, Moon;
 
@@ -129,14 +131,25 @@ float4 EmitterPS(Varying i) : COLOR0 {
     float g = 1 - f;
     float4 weights = float4(g*g*g, 4 - 6*f*f + 3*f*f*f, 4 - 6*g*g + 3*g*g*g, f*f*f) / 6;
     float visibility = dot(taps, weights);
-    float t = saturate(1 - d2 / .9025);
-    float radial = t * t / (1 + 4.2 * d2);
-    float forward = dot(ray, Axis);
-    float angle = max(0, 1 - forward);
-    float cone = .74 * exp(-angle * 28) + .26 * exp(-angle * 6.8);
-    float spot = (1.13 * cone + .19 * exp(-metres * 1.65)) * t * t / (1 + 2.4 * d2);
-    float3 energy = Flux.rgb * visibility * lerp(radial, spot, Flux.w);
+    // Power, not display RGB, adds in the FP16 emitter buffer. Softened
+    // inverse square times a finite window, continuous at the source radius.
+    // Visibility is fractional area and is applied once, not squared.
+    float window = saturate(1 - d2);
+    float cutoff = window * window;
+    float radial = cutoff / (1 + 9 * d2);
+    float forward = saturate(dot(ray, Axis));
+    float cone = .78 * pow(forward, 26) + .22 * pow(forward, 6);
+    float spill = .04 * exp(-metres * 2.4);
+    float spot = cutoff * (cone + spill) / (1 + 5 * d2);
+    float3 energy = Flux.rgb * Flux.rgb * visibility * lerp(radial, spot, Flux.w);
     return float4(energy, dot(energy, float3(.213,.715,.072)) * Flux.w);
+}
+
+// Bounded *response* only: 8-bit snow gradients and scattering weights.
+// The final world multiplier below never decodes or re-adds this buffer.
+float4 ResponsePS(Varying i) : COLOR0 {
+    float4 energy = max(0, tex2D(Image, i.uv));
+    return sqrt(energy / (1 + energy));
 }
 
 float4 ContactPS(Varying i) : COLOR0 {
@@ -153,40 +166,52 @@ float4 ContactPS(Varying i) : COLOR0 {
     return coverage * smoothstep(.10,.74,i.uv.y) * (1 - smoothstep(.83,1,i.uv.y));
 }
 
-float3 Compress(float3 light) {
-    // The engine applies 2*LightMap in display space. Keep midtones linear
-    // and reserve headroom for emissive surfaces without changing hue.
-    float peak = max(light.r, max(light.g, light.b));
-    float excess = max(0, peak - .42);
-    float mapped = min(peak, .42) + .32 * excess / (.32 + excess);
-    return light * (mapped / max(.00001, peak));
+// The target is UNorm8. Reserve highlight headroom BEFORE DrawMap's
+// 2 * albedo * LightMap. A scalar C1 shoulder preserves chromatic ratios;
+// the post effect cannot recover channels that clipped at this boundary.
+float3 EncodeLightMap(float3 power) {
+    float3 amplitude = sqrt(max(0, power));
+    float peak = max(amplitude.r, max(amplitude.g, amplitude.b));
+    float width = DisplayRange.y - DisplayRange.x;
+    float excess = max(peak - DisplayRange.x, 0);
+    float mapped = min(peak, DisplayRange.x) + width * excess / (width + excess);
+    return amplitude * (mapped / max(peak, 1e-6));
 }
 
 float4 ResolvePS(Varying i) : COLOR0 {
     float4 m = tex2D(Surface, i.uv);
-    float4 v = tex2D(Image, i.uv);
-    float4 lamps = tex2D(Local, i.uv);
+    float4 v = saturate(tex2D(Image, i.uv));
+    float wall = m.r, room = m.g, zenith = m.b;
     float3 native = tex2D(Native, i.uv).rgb;
+    float3 localPower = tex2D(Local, i.uv).rgb;
+
+    // Green is the room *identity*, never a function of sky visibility.
+    // An open hatch admits direct light but does not turn the room into
+    // outside. Closed walls already interrupted the 4-neighbour transport.
+    float transfer = saturate(v.a - v.r);
+    float3 diffuse = Sky * v.r + (Sky + .45 * (Sun + Moon)) * (.54 * transfer);
     float3 direct = Sun * v.g + Moon * v.b;
-    float3 shade = float3(.056,.076,.109);
-    float3 reflected = (Sky + .45 * (Sun + Moon)) * saturate(v.a - v.r) * .54;
-    float3 incident = Sky * v.r + direct + reflected;
-    // Solid cross-sections receive smooth hemisphere sky and direct penumbra
-    // on their visible face without binary zenith cliffs or dark-room glow.
-    float3 facade = Sky * (.74 * v.r) + direct * .48;
-    incident = lerp(incident, facade, m.r);
-    // Integrate a finite contact penumbra parallel to the snow surface.
+    float aperture = saturate(zenith + .65 * v.r);
+    float3 sky = diffuse * lerp(1, .34 + .66 * aperture, room) + direct;
+    sky = lerp(sky, Sky * (.74 * v.r) + direct * .48, wall);
+
     float2 tangent = GroundAxis;
     float contact = m.a * .36 + .22 * (tex2D(Surface,i.uv+tangent).a + tex2D(Surface,i.uv-tangent).a)
                    + .10 * (tex2D(Surface,i.uv+2*tangent).a + tex2D(Surface,i.uv-2*tangent).a);
-    float3 irradiance = sqrt(shade * shade + incident * incident) * (1 - .38 * contact);
-    float3 total = irradiance + native + lamps.rgb;
-    // Optical path in the camera-facing slice. Interior aerosol only enters
-    // with transported sky. A wall face is a receiver, never an air cell.
-    float room = m.g * (1 - m.b);
-    float exterior = max(m.b, smoothstep(.012,.43,v.r));
-    float air = lerp(exterior, .24 * v.r, room) * (1 - m.r);
-    return float4(Compress(total), air);
+    sky *= 1 - .38 * contact;
+
+    // Native sprites, hull colours and background lights have already
+    // been resolved together by LightManager. A dark floor is a lower
+    // bound on ambient, never another light stacked on an authored room.
+    float3 indoors = clamp(.34 * RoomAmbient, .012, .048);
+    float3 floorLight = lerp(float3(.025,.037,.057), indoors, room);
+    float3 basePower = max(floorLight * floorLight, sky * sky + native * native);
+
+    // Air is an optical path mask, not scene coverage and not LOS.
+    float exterior = max(zenith, smoothstep(.012,.43,v.r));
+    float roomAir = saturate(.18 * v.r + .08 * transfer + .10 * zenith);
+    float air = lerp(exterior, roomAir, room) * (1 - wall);
+    return float4(EncodeLightMap(basePower + localPower), air);
 }
 
 float4 BackgroundPS(Varying i) : COLOR0 {
@@ -197,44 +222,10 @@ float4 BackgroundPS(Varying i) : COLOR0 {
     float4 v = tex2D(Visible, i.uv);
     float horizon = max(m.b, smoothstep(.002, .060, v.a));
     float3 rock = float3(.029,.049,.078);
-    return float4(lerp(rock, sky, horizon * (1 - m.r)), 1);
+    return float4(lerp(rock, sky, horizon * (1 - m.r) * (1 - m.g)), 1);
 }
 
-// Isotropic 9-tap rotated-octagon visibility blur avoids both the flat 50%
-// shelf of a 4-corner tap and cardinal step cliffs on horizontal/vertical walls.
-float Hidden(float2 uv) {
-    float2 a = float2(.0035, .00145);
-    float2 b = float2(.00145, .0035);
-    float v = tex2D(Native, uv).r * .12
-            + (tex2D(Native, uv + a).r + tex2D(Native, uv - a).r
-             + tex2D(Native, uv + float2(a.x, -a.y)).r + tex2D(Native, uv + float2(-a.x, a.y)).r
-             + tex2D(Native, uv + b).r + tex2D(Native, uv - b).r
-             + tex2D(Native, uv + float2(b.x, -b.y)).r + tex2D(Native, uv + float2(-b.x, b.y)).r) * .11;
-    return saturate((1 - v) * Sight.x);
-}
-float4 ObscurePS(Varying i) : COLOR0 { return Hidden(i.uv); }
-float4 BackdropPS(Varying i) : COLOR0 {
-    float4 bg = tex2D(Image, i.uv);
-    float4 lamp = tex2D(Local, i.uv);
-    float4 m = tex2D(Surface, i.uv);
-    float4 v = tex2D(Visible, i.uv);
-    float hidden = Hidden(i.uv);
-    float room = m.g * (1 - m.b);
-    if (Sight.z > .5) {
-        // Opaque LOS hides all structures, rooms and underground space in black,
-        // while keeping unobstructed open sky continuous above roofs and eaves.
-        float horizon = max(m.b, smoothstep(.002, .060, v.a));
-        float solidMask = max(max(bg.a, max(m.r, room)), 1 - horizon);
-        return float4(0, 0, 0, solidMask * hidden);
-    }
-    float3 skylight = Sky * (.24 + .58 * m.b) * (1 - room);
-    float3 reflected = .32 * lamp.rgb * (1 - saturate(lamp.a * 4));
-    float3 fill = float3(.081,.108,.156) + skylight + reflected;
-    fill = lerp(fill, float3(.26,.044,.052), Sight.y);
-    return float4(bg.rgb * fill, bg.a) * hidden;
-}
-technique Obscure { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE ObscurePS(); } }
-technique Backdrop { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE BackdropPS(); } }
+technique Response { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE ResponsePS(); } }
 technique Shadow { pass P0 { VertexShader = compile VS_PROFILE EdgeVS(); PixelShader = compile PS_PROFILE Black(); } }
 technique Barrier { pass P0 { VertexShader = compile VS_PROFILE BarrierVS(); PixelShader = compile PS_PROFILE Black(); } }
 technique Solid { pass P0 { VertexShader = compile VS_PROFILE WorldVS(); PixelShader = compile PS_PROFILE White(); } }

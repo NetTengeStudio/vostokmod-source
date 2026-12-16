@@ -1780,14 +1780,15 @@ public sealed partial class SnowField
     public float StampBelly(Vec2 bellyCenter, float halfSpan, float bellyHeightY, float velX, float dt, bool predicted)
     {
         using var entry = predicted ? null : Journal?.Capture(SnowOp.Belly,bellyCenter,halfSpan,0f,[halfSpan,bellyHeightY,velX,dt]);
-        if (dt <= 0f || halfSpan < 0.15f || !float.IsFinite(bellyCenter.X + bellyHeightY + velX)) return 0f;
-        int center = FindCover(new Vec2(bellyCenter.X, bellyHeightY), 0.90f, includePrediction: predicted);
+        if (dt <= 0f || halfSpan <= 0f || !float.IsFinite(bellyCenter.X + bellyHeightY + velX + dt + halfSpan)) return 0f;
+        int center = FindCover(new Vec2(bellyCenter.X, bellyHeightY), 0f, includePrediction: predicted);
         if (center < 0) return 0f;
 
         ref readonly SnowTopologyNode cn = ref Topology.Nodes[center];
         ref readonly SnowChain ch = ref Topology.Chains[cn.ChainId];
 
-        float radius = Math.Clamp(halfSpan, 0.25f, 3.60f);
+        float radius = MathF.Min(halfSpan, 3.60f);
+        float bellyPerp = MathF.Max(0, (bellyHeightY - cn.GroundAt(bellyCenter.X)) * cn.NormalY);
         int spanNodes = (int)MathF.Ceiling((radius + 0.20f) / SnowTopology.NodeSpacing) + 1;
         int k0 = Math.Max(0, cn.LocalIndex - spanNodes), k1 = Math.Min(ch.NodeCount - 1, cn.LocalIndex + spanNodes);
 
@@ -1805,27 +1806,25 @@ public sealed partial class SnowField
             int idx = ch.NodeStart + k;
             ref readonly SnowTopologyNode nd = ref Topology.Nodes[idx];
             float dist = MathF.Abs(nd.X - bellyCenter.X);
-            if (dist >= radius) continue;
+            if (dist >= radius || !Supported(idx)) continue;
 
             float back = predicted ? VisualBack(idx) : HBack[idx];
             float tread = predicted ? VisualTread(idx) : HTread[idx];
-            if (back < 0.06f) continue;
+            if (back <= bellyPerp) continue;
 
-            float bellyPerp = MathF.Max(0.04f, (bellyHeightY - nd.GroundAt(nd.X)) * Math.Clamp(nd.NormalY, 0.01f, 1f));
-            if (back <= bellyPerp + 0.006f) continue;
-
-            float u = dist / radius;
-            float w = u <= 0.72f ? 1f : QuinticFade((u - 0.72f) / 0.28f);
-            float targetBack = MathF.Max(0.05f, back - (back - bellyPerp) * Math.Clamp(dt * (4.5f + speed * 2.2f), 0.12f, 0.85f) * w);
+            // Each sampled strip follows the bed tangent, not a single
+            // horizontal blade spanning the whole wheelbase on a hill.
+            float cut = SnowTyreMaterial.PermanentStroke(back, back - bellyPerp);
+            if (cut < 1e-6f) continue;
+            float targetBack = back - cut;
             float newTread = MathF.Min(tread, targetBack);
-            float cut = back - targetBack;
-            if (cut < 0.001f) continue;
 
             if (predicted) { ApplyPredictedDepression(idx, targetBack, newTread, DefaultPredictionHold); if (cut > maxCut) maxCut = cut; continue; }
 
             float rho = Math.Clamp(Density[idx], SnowMaterial.MinDensity, SnowMaterial.MaxDensity);
             double avail = Math.Max(0.0, receiverBudget - displacedMass);
-            double moved = CompactNodeInPlace(idx, ref targetBack, ref newTread, 0.42f, avail, out bool applied);
+            float swept = MathF.Min(1, speed * dt / (2 * radius));
+            double moved = CompactNodeInPlace(idx, ref targetBack, ref newTread, swept, avail, out bool applied);
             if (!applied) continue;
 #if SNOW_RD
             SnowMutationTrace.Record(idx, SnowMutationSource.Body, back, HBack[idx], tread, HTread[idx], -moved);
@@ -1837,7 +1836,7 @@ public sealed partial class SnowField
                 displacedVol += moved / MathF.Max(SnowMaterial.FreshDensity, rho * 0.92f);
                 displacedStain += moved * Stain[idx];
             }
-            Crust[idx] *= 0.35f;
+            Crust[idx] *= Math.Clamp(1 - cut / back, 0f, 1f);
             if (cut > maxCut) maxCut = cut;
             MarkDirty(idx, isContact: true, queueSlump: true);
         }
@@ -1863,7 +1862,16 @@ public sealed partial class SnowField
         using var entry = predicted ? null : Journal?.Capture(SnowOp.Wheel,contactPos,halfLen+.08f,0f,[halfLen,width,loadForce,velX,slipSpeed,sinkageHint,dt,tracked?1:0,plowWork,shearWork,resolvedTyre?1:0,tyreRadius]);
         pickup = default;
         if (!(loadForce > 0f) || !(dt > 0f) || !float.IsFinite(contactPos.X + contactPos.Y + loadForce)) return 0f;
-        int center = FindCover(contactPos, 0.85f, includePrediction: predicted);
+        int center = resolvedTyre && !tracked
+            ? FindGround(contactPos, .04f, .04f)
+            : FindCover(contactPos, 0.85f, includePrediction: predicted);
+        if (center < 0 && resolvedTyre && !tracked)
+        {
+            // Earlier resolved-tyre journals stored a point on the loaded
+            // surface rather than its bed. Accept that same packet layout.
+            center = FindCover(contactPos, .85f, includePrediction: predicted);
+            if (center >= 0) contactPos = new Vec2(contactPos.X, Topology.Nodes[center].GroundAt(contactPos.X));
+        }
         if (center < 0) return 0f;
 
         ref readonly SnowTopologyNode cn = ref Topology.Nodes[center];
@@ -1872,7 +1880,7 @@ public sealed partial class SnowField
         if (resolvedTyre && !tracked)
         {
             float tyreDrop = RollTyre(in ch, center, contactPos, halfLen, width, loadForce, velX, slipSpeed, dt,
-                predicted, plowWork, shearWork, tyreRadius, out pickup);
+                predicted, plowWork, shearWork, tyreRadius, sinkageHint, out pickup);
             if (!predicted && tyreDrop > 0f) Journal?.SetActualDepth(tyreDrop);
             return tyreDrop;
         }

@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <BuildTarget>Client</BuildTarget>
+    <OutputType>Exe</OutputType>
+    <StartupObject>PredictionChecks</StartupObject>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <Import Project="../Vostok.CompileCheck/Vostok.CompileCheck.csproj"/>
+  <ItemGroup>
+    <Compile Include="Program.cs"/>
+    <Reference Update="@(Reference)" Private="true"/>
+  </ItemGroup>
+</Project>

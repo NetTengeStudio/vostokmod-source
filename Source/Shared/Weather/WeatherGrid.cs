@@ -586,6 +586,21 @@ namespace Vostok.Weather
             return true;
         }
 
+        // A small outdoor pressure hull (walkway or porch) can survive
+        // IsAtmosphereHull. Use the same sealed, closed-gate flood as
+        // IsInterior rather than sparse screen samples or live zenith rays.
+        internal bool HasRoomAir(in WeatherRect hull)
+        {
+            int left = Math.Max(0, (int)MathF.Floor((hull.Left - Origin.X) * invCell));
+            int right = Math.Min(Width, (int)MathF.Ceiling((hull.Right - Origin.X) * invCell));
+            int bottom = Math.Max(0, (int)MathF.Floor((hull.Bottom - Origin.Y) * invCell));
+            int top = Math.Min(Height, (int)MathF.Ceiling((hull.Top - Origin.Y) * invCell));
+            for (int y = bottom; y < top; y++)
+                for (int x = left; x < right; x++)
+                    if (IsInterior(y * Width + x)) return true;
+            return false;
+        }
+
         public void Seal()
         {
             for (int gate = 0; gate < gateCount; gate++)

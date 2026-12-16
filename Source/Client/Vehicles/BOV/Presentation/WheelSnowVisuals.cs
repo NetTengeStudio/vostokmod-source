@@ -97,7 +97,10 @@ internal sealed class WheelSnowVisuals : IDisposable
             float acceleration = (speed - previousSpeed[axle]) / dt;
             previousSpeed[axle] = speed;
             WheeledSnow.Unpack(motion.WheelSnow, axle, out float depth, out float compact, out float normalLoad);
-            if (!WheeledSnow.UnpackTread(motion.TreadState, axle, out float slip, out float coating))
+            bool hasTread = WheeledSnow.UnpackTread(motion.TreadState, axle, out float slip, out float coating);
+            if (motion.UsesLocalContacts)
+                slip = axle < solved.Length ? c.SlipRatio : WheeledSnow.SlipRatio(speed, motion.GroundSpeed);
+            else if (!hasTread)
                 slip = WheeledSnow.SlipRatio(speed, motion.GroundSpeed);
             Vector2 wheel = spec.Geometry.Wheel(axle, false);
             Coat(axle, coating, wheel * modelUnits, spec.Geometry.WheelRadius * modelUnits);

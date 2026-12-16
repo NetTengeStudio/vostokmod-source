@@ -91,6 +91,12 @@ public static class WeatherBridge
         return new Core.DeformableSurface(geometry.X / 100, geometry.Y / 100, geometry.Z, geometry.W,
             strength.X, strength.Y, state.X, strength.Z, strength.W, state.Z, state.Y, state.W);
     }
+    internal static int ReadTyre(Vector2 bed, float radius, Span<TyreColumn> strips)
+    {
+        if (wheelLoad == null || SnowRuntime.Field is not { } field) return 0;
+        return field.ReadTyre(WeatherMap.Local(bed), radius, !WeatherService.Authority, strips);
+    }
+
     internal static void LoadSurface(Vector2 world, Vector4 patch, Vector4 motion, ushort predictor) => surfaceLoad?.Invoke(world, patch, motion, predictor);
     internal static void LoadWheel(Vector2 ground, in WheelSnowLoad patch, ushort predictor)
     {
@@ -108,6 +114,12 @@ public static class WeatherBridge
     {
         if (payload.Mass <= 0) return;
         wheelRelease?.Invoke(worldPos, worldVel, spin, ref payload);
+    }
+    internal static bool ReadBelly(Vector2 point, out BellySample sample)
+    {
+        sample = default;
+        return bellyLoad != null && SnowRuntime.Field is { } field &&
+            field.ReadBelly(WeatherMap.Local(point), !WeatherService.Authority, out sample);
     }
     internal static void LoadBelly(Vector2 bellyCenterWorld, float halfSpanMetres, float velX, float dt)
         => bellyLoad?.Invoke(bellyCenterWorld, halfSpanMetres, velX, dt);
