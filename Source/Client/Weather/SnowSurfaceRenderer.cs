@@ -391,7 +391,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
 
         LoadAlbedo();
 
-        using var pass = GraphicsPass.Capture(device, 4);
+        using var pass = GraphicsPass.CaptureInPlace(device, 4);
         float daylight = Math.Clamp((sunDirection.Y + .03f) / .20f, 0f, 1f);
         float directSun = daylight * (1f - Math.Clamp(state.Cloud, 0f, 1f));
         lastSunDir = sunDirection;
@@ -434,7 +434,9 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         var environment = WeatherLight.FrameLight;
         float diffuse = shadowed ? environment.Ambient.Luma : 0f;
         float beam = shadowed ? environment.Sunlight.Luma : directSun * .22f;
-        sunParam.SetValue(new Vector4(sunDirection.X, sunDirection.Y, beam, 1f));
+        sunParam.SetValue(shadowed
+            ? new Vector4(environment.SunDirection.X, environment.SunDirection.Y, beam, 1f)
+            : new Vector4(sunDirection.X, sunDirection.Y, beam, 1f));
         moonParam.SetValue(shadowed
             ? new Vector4(environment.MoonDirection.X, environment.MoonDirection.Y, environment.Moonlight.Luma, diffuse)
             : Vector4.Zero);
@@ -477,14 +479,17 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         if (powderCount == 0 && clodCount == 0) return;
 
         LoadAlbedo();
-        using var pass = GraphicsPass.Capture(device, 4);
+        using var pass = GraphicsPass.CaptureInPlace(device, 4);
         Viewport vp = device.Viewport;
         matrixParam.SetValue(Matrix.CreateScale(units, units, 1f) * transform *
             Matrix.CreateOrthographicOffCenter(0, vp.Width, vp.Height, 0, 0, 1));
         var renderer = WeatherLight.Renderer;
-        bool lit = !mask && WeatherLight.Composited && renderer?.HasZoneLight == true;
+        bool lit = !mask && WeatherLight.Composited && renderer?.HasZoneLight == true &&
+            GameMain.LightManager is { LightingEnabled: true, LightMap: { IsDisposed: false, IsContentLost: false } };
         var env = WeatherLight.FrameLight;
-        sunParam.SetValue(new Vector4(lastSunDir.X, lastSunDir.Y, lit ? env.Sunlight.Luma : lastDirectSun, 1f));
+        sunParam.SetValue(lit
+            ? new Vector4(env.SunDirection.X, env.SunDirection.Y, env.Sunlight.Luma, 1f)
+            : new Vector4(lastSunDir.X, lastSunDir.Y, lastDirectSun, 1f));
         moonParam.SetValue(lit ? new Vector4(env.MoonDirection.X, env.MoonDirection.Y, env.Moonlight.Luma, env.Ambient.Luma) : Vector4.Zero);
         lightWindowParam.SetValue(lit ? renderer.LastLightWindow : Vector4.Zero);
         emitterTexParam.SetValue(lit ? renderer.LocalTarget : albedo);
@@ -778,7 +783,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             rotorPixel = pixel;
         }
         if (rotorCount == 0) return;
-        using var pass = GraphicsPass.Capture(device);
+        using var pass = GraphicsPass.CaptureInPlace(device, 1);
         Viewport vp = device.Viewport;
         matrixParam.SetValue(Matrix.CreateScale(units, units, 1f) * transform * Matrix.CreateOrthographicOffCenter(0, vp.Width, vp.Height, 0, 0, 1));
         sunParam.SetValue(new Vector4(sunDirection, Math.Clamp(1f - state.Cloud, 0f, 1f), 1f));
@@ -818,7 +823,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
     // Bloom consumes a scene copy in the same native slot as the original snow mask.
     internal RenderTarget2D BloomSource(RenderTarget2D source, SnowField snow, in WeatherRect view,
         in WeatherState state, Vector2 sunDirection, Vector3 skyTint, Matrix transform, float units,
-        float pixelsPerMetre, bool drawSnow, bool needCopy)
+        float pixelsPerMetre, bool drawSnow, bool needCopy, WeatherPainter weather = null)
     {
         if (source == null || (!drawSnow && !needCopy)) return source;
         if (filteredBloom == null || filteredBloom.IsDisposed || filteredBloom.Width != source.Width ||
@@ -826,10 +831,10 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         {
             filteredBloom?.Dispose();
             filteredBloom = new RenderTarget2D(device, source.Width, source.Height, false, source.Format,
-                DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+                DepthFormat.None, 0, RenderTargetUsage.DiscardContents);
         }
         copyScene ??= new SpriteBatch(device);
-        using (GraphicsPass.Capture(device, 3))
+        using (GraphicsPass.Capture(device, 6))
         {
             device.SetRenderTarget(filteredBloom);
             copyScene.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.PointClamp, DepthStencilState.None, RasterizerState.CullNone);
@@ -842,6 +847,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
                 DrawContactEffects(snow, view, transform, units, pixelsPerMetre, mask: true);
                 DrawRotor(view, state, sunDirection, skyTint, transform, units, pixelsPerMetre, mask: true);
             }
+            if (needCopy && weather != null) weather.DrawBloomMask(filteredBloom, state, transform, units, pixelsPerMetre);
         }
         return filteredBloom;
     }

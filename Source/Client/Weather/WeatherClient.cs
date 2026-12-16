@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using FarseerPhysics.Dynamics;
 using System;
 using System.IO;
+using System.Buffers.Binary;
+using System.Threading;
 using Barotrauma;
 using Barotrauma.Lights;
 using HarmonyLib;
@@ -14,6 +16,9 @@ using Vostok.Diagnostics;
 namespace Vostok.Weather {
     internal static class WeatherClient {
         private static WeatherPainter painter;
+        private static GraphicsDevice painterDevice;
+        private static bool painterRejected;
+        private const float ViewRefreshSeconds = 1f / 30f;
         private static WeatherParticles particles;
         private static WeatherAirflow airflow;
         private static WeatherViewField field;
@@ -44,7 +49,14 @@ namespace Vostok.Weather {
         private static float quality = 1;
         internal static float Quality {
             get => quality;
-            set { quality = Math.Clamp(value, .1f, 1); Prefs.Set("weather.quality", quality.ToString(System.Globalization.CultureInfo.InvariantCulture)); painter?.Dispose(); painter = null; }
+            set {
+                float next = Math.Clamp(value, .1f, 1);
+                if (quality == next) return;
+                quality = next;
+                Prefs.Set("weather.quality", quality.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                ReleasePainter();
+                if (WeatherService.Active) PreparePainter(GameMain.Instance?.GraphicsDevice);
+            }
         }
         internal static void Attach(Harmony harmony) {
             MethodInfo drawMap = AccessTools.Method(typeof(GameScreen), nameof(GameScreen.DrawMap));
@@ -131,7 +143,55 @@ namespace Vostok.Weather {
             particles = new WeatherParticles(WeatherService.Config.Particles, WeatherService.Director.Seed);
             airflow = new WeatherAirflow();
             field = new WeatherViewField();
+            Vostok.Rendering.GraphicsPass.Prewarm();
+            if (ReferenceEquals(Thread.CurrentThread, GameMain.MainThread))
+                PreparePainter(GameMain.Instance?.GraphicsDevice);
             WeatherAudio.Start();
+        }
+        private static void ReleasePainter() {
+            painter?.Dispose();
+            painter = null;
+            painterDevice = null;
+            painterRejected = false;
+        }
+        private static bool PreparePainter(GraphicsDevice graphics) {
+            if (graphics == null || graphics.IsDisposed) return false;
+            if (!ReferenceEquals(painterDevice, graphics)) {
+                ReleasePainter();
+                painterDevice = graphics;
+            }
+            if (painter != null) return true;
+            if (painterRejected) return false;
+            // Allocate normal-size render resources at round start (and on explicit
+            // quality/device transitions), not while attaching the world/LOS passes.
+            try {
+                string backend = OperatingSystem.IsWindows() ? "dx11" : "opengl";
+                byte[] weather = LoadEffect("weather", backend);
+                byte[] sky = LoadEffect("sky", backend);
+                byte[] snow = LoadEffect("snow", backend);
+                int width = Math.Max(64, (int)(WeatherService.Config.MaskWidth * quality));
+                int height = Math.Max(32, width * Math.Max(1, GameMain.GraphicsHeight) / Math.Max(1, GameMain.GraphicsWidth));
+                painter = new WeatherPainter(graphics, width, height, weather, sky, snow,
+                    WeatherService.Director.Seed, WeatherService.Config.Altitude, WeatherService.Config.Latitude, Math.Clamp(quality, .5f, 1));
+                painter.Particles = Particles;
+                return true;
+            } catch (Exception error) when (error is not (OutOfMemoryException or StackOverflowException or AccessViolationException)) {
+                painterRejected = true;
+                ModLog.Error("Vostok weather visuals disabled for this graphics device: " + error.Message +
+                    ". Vanilla lighting settings and snow simulation are unchanged.");
+                return false;
+            }
+        }
+        internal static byte[] LoadEffect(string name, string backend) {
+            string relative = "Shaders/" + name + "_" + backend + ".mgfxo";
+            string path = ModAssets.Resolve(relative);
+            if (!File.Exists(path)) throw new FileNotFoundException("Missing MGFX: " + relative, path);
+            byte[] data = File.ReadAllBytes(path);
+            const int signature = 0x5846474D; // "MGFX" in little-endian v8 files.
+            if (data.Length < 14 || BinaryPrimitives.ReadInt32LittleEndian(data) != signature ||
+                data[4] != 8 || data[5] != (backend == "dx11" ? 1 : 0))
+                throw new InvalidDataException("Invalid MGFX v8 envelope for " + relative);
+            return data;
         }
         internal static void Step(float dt) {
             Vostok.Footsteps.Footfall.DrainDeferredAudio();
@@ -166,11 +226,11 @@ namespace Vostok.Weather {
             if (!overlapsZone) return;
             bool moved = MathF.Abs(seen.Left - lastFieldSeen.Left) > .5f || MathF.Abs(seen.Bottom - lastFieldSeen.Bottom) > .5f ||
                 MathF.Abs(seen.Right - lastFieldSeen.Right) > .5f || MathF.Abs(seen.Top - lastFieldSeen.Top) > .5f;
-            fieldTimer += dt;
+            fieldTimer += elapsed;
             ulong surface = snow.SurfaceStamp(seen.Left, seen.Right);
             bool changed = surface != lastFieldSurface || snow.AirRevision != lastAirRevision ||
                 WeatherService.Grid.AirRevision != lastExposureRevision;
-            bool periodic = fieldTimer >= .033f && (MathF.Abs(state.Wind.X) > .25f || state.Snowfall > .01f || state.Drifting > .01f);
+            bool periodic = fieldTimer >= ViewRefreshSeconds && (MathF.Abs(state.Wind.X) > .25f || state.Snowfall > .01f || state.Drifting > .01f);
             if (moved || periodic || changed) {
                 fieldTimer = 0;
                 field.Prepare(snow, WeatherService.Grid.Bounds.Intersect(seen), Math.Max(64, (int)(WeatherService.Config.MaskWidth * quality)), state, airflow);
@@ -277,7 +337,10 @@ namespace Vostok.Weather {
             WeatherRect zone = WeatherService.Grid.Bounds, seen = Covering(camera, WeatherMap.DrawFrame);
             viewOverlapsZone = zone.Overlaps(seen);
             view = viewOverlapsZone ? zone.Intersect(seen) : seen;
-            if (SnowRuntime.Field == null || field == null || particles == null) { WeatherLight.Suspend(); return; }
+            if (SnowRuntime.Field == null || field == null || particles == null || !PreparePainter(graphics)) {
+                WeatherLight.Suspend();
+                return;
+            }
             if (viewOverlapsZone && (field.Width == 0 || view.Left < field.Bounds.Left || view.Right > field.Bounds.Right ||
                 view.Top > field.Bounds.Top || view.Bottom < field.Bounds.Bottom)) {
                 int maskWidth = Math.Max(64, (int)(WeatherService.Config.MaskWidth * quality));
@@ -285,13 +348,6 @@ namespace Vostok.Weather {
                 lastFieldSeen = seen; lastFieldSurface = SnowRuntime.Field.SurfaceStamp(seen.Left, seen.Right);
                 lastAirRevision = SnowRuntime.Field.AirRevision; lastExposureRevision = WeatherService.Grid.AirRevision;
             }
-            if (painter == null) {
-                int width = Math.Max(64, (int)(WeatherService.Config.MaskWidth * quality));
-                string profile = OperatingSystem.IsWindows() ? "dx11" : "opengl";
-                painter = new WeatherPainter(graphics, width, Math.Max(32, width * graphics.Viewport.Height / Math.Max(1, graphics.Viewport.Width)), File.ReadAllBytes(ModAssets.Resolve("Shaders/weather_" + profile + ".mgfxo")), File.ReadAllBytes(ModAssets.Resolve("Shaders/sky_" + profile + ".mgfxo")), File.ReadAllBytes(ModAssets.Resolve("Shaders/snow_" + profile + ".mgfxo")), WeatherService.Director.Seed, WeatherService.Config.Altitude, WeatherService.Config.Latitude, Math.Clamp(quality, .5f, 1));
-                painter.Particles = Particles;
-            }
-            if (SnowRuntime.Field == null) return;
             WeatherState state = WeatherService.Current; double seconds = WeatherService.Clock.Seconds;
             SolarState sun = WeatherService.Sun;
             // Covering already inverted the actual camera transform relative
@@ -502,9 +558,11 @@ namespace Vostok.Weather {
             WeatherService.UnitsPerMetre * new Vector2(cam.Transform.M11, cam.Transform.M12).Length();
         internal static RenderTarget2D BloomSource(RenderTarget2D source)
         {
-            if (painter == null || GameMain.GameScreen?.Cam == null) return source;
+            // The HDR pass can be called without a completed DrawMap; never
+            // replay the previous frame's pre-packed snow in that case.
+            if (source == null || !drawing || !covered || painter == null || GameMain.GameScreen?.Cam == null) return source;
             Camera camera = GameMain.GameScreen.Cam;
-            bool drawSnow = snowVisible && drawing && covered && backSnowDrawn && (SnowRuntime.Ready || SnowRuntime.RenderReady) && SnowRuntime.Field != null;
+            bool drawSnow = snowVisible && backSnowDrawn && (SnowRuntime.Ready || SnowRuntime.RenderReady) && SnowRuntime.Field != null;
             Matrix transform = WeatherMap.DrawTransform(camera.Transform) * Matrix.CreateScale(source.Width / (float)GameMain.GraphicsWidth, source.Height / (float)GameMain.GraphicsHeight, 1);
             return painter.BloomSource(source, SnowRuntime.Field, particles, active, WeatherService.Current, WeatherService.Clock.Seconds, transform, WeatherService.UnitsPerMetre, PixelsPerMetre(camera) * source.Width / GameMain.GraphicsWidth, immersed, drawSnow);
         }
@@ -518,6 +576,6 @@ namespace Vostok.Weather {
             WeatherNetwork.EndSnowDraw();
         }
         private static Exception FinalizeDraw(Exception __exception) { if (__exception != null) End(); return __exception; }
-        internal static void Release() { End(); Vostok.Footsteps.Footfall.ClearDeferredAudio(); SnowDebugOverlay.Reset(); WeatherLight.Release(); WeatherLightHalos.Release(); painter?.Dispose(); painter = null; particles?.Dispose(); particles = null; airflow = null; field = null; skylineGrid = null; blood.Clear(); Particles.Clear(); WeatherAudio.Release(); }
+        internal static void Release() { End(); Vostok.Footsteps.Footfall.ClearDeferredAudio(); SnowDebugOverlay.Reset(); WeatherLight.Release(); WeatherLightHalos.Release(); ReleasePainter(); particles?.Dispose(); particles = null; airflow = null; field = null; skylineGrid = null; blood.Clear(); Particles.Clear(); WeatherAudio.Release(); }
     }
 }

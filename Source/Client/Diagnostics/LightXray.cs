@@ -8,6 +8,7 @@ using Barotrauma.Items.Components;
 using Barotrauma.Lights;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Graphics.PackedVector;
 using Vostok.Core;
 using Vostok.Weather;
 
@@ -68,6 +69,7 @@ internal static partial class GpuPipelineProbe
     private static int xrayMatW, xrayMatH;
     private static Color[] xrayLocal;
     private static int xrayLocalW, xrayLocalH;
+    private static bool xrayLocalHdr;
     private static Color[] xrayGi;
     private static int xrayGiW, xrayGiH;
 
@@ -80,6 +82,7 @@ internal static partial class GpuPipelineProbe
         xrayIllum = null;
         xrayMat = null;
         xrayLocal = null;
+        xrayLocalHdr = false;
         xrayGi = null;
         xrayLmW = xrayLmH = xrayIllumW = xrayIllumH = xrayMatW = xrayMatH = xrayLocalW = xrayLocalH = xrayGiW = xrayGiH = 0;
     }
@@ -87,13 +90,22 @@ internal static partial class GpuPipelineProbe
     private static bool TryReadTarget(RenderTarget2D rt, out Color[] pixels, out int w, out int h)
     {
         pixels = null; w = 0; h = 0;
-        if (rt == null || rt.IsDisposed || rt.IsContentLost || rt.Format != SurfaceFormat.Color) return false;
+        if (rt == null || rt.IsDisposed || rt.IsContentLost || rt.Format is not (SurfaceFormat.Color or SurfaceFormat.HalfVector4)) return false;
         w = rt.Width; h = rt.Height;
         if (w <= 0 || h <= 0) return false;
         try
         {
             pixels = new Color[checked(w * h)];
-            rt.GetData(pixels);
+            if (rt.Format == SurfaceFormat.Color) rt.GetData(pixels);
+            else {
+                // Capture-only readback. This PNG is a monotone preview, not raw HDR data.
+                var half = new HalfVector4[pixels.Length];
+                rt.GetData(half);
+                for (int i = 0; i < pixels.Length; ++i) {
+                    Vector4 v = half[i].ToVector4();
+                    pixels[i] = new Color(Preview(v.X), Preview(v.Y), Preview(v.Z), 1f);
+                }
+            }
             return true;
         }
         catch
@@ -101,6 +113,11 @@ internal static partial class GpuPipelineProbe
             pixels = null; w = h = 0;
             return false;
         }
+    }
+
+    private static float Preview(float linear) {
+        if (float.IsPositiveInfinity(linear)) return 1f;
+        return float.IsFinite(linear) && linear > 0f ? linear / (1f + linear) : 0f;
     }
 
     private static void CaptureLightXrayBeforeSky(RenderTarget2D lightMap)
@@ -116,7 +133,8 @@ internal static partial class GpuPipelineProbe
         if (sr == null) return;
         TryReadTarget(sr.IlluminationTarget, out xrayIllum, out xrayIllumW, out xrayIllumH);
         TryReadTarget(sr.MaterialTarget, out xrayMat, out xrayMatW, out xrayMatH);
-        TryReadTarget(sr.LocalTarget, out xrayLocal, out xrayLocalW, out xrayLocalH);
+        xrayLocalHdr = TryReadTarget(sr.LocalTarget, out xrayLocal, out xrayLocalW, out xrayLocalH) &&
+            sr.LocalTarget.Format == SurfaceFormat.HalfVector4;
         TryReadTarget(sr.GiTarget, out xrayGi, out xrayGiW, out xrayGiH);
     }
 
@@ -151,7 +169,7 @@ internal static partial class GpuPipelineProbe
         string stem = Path.Combine(activeDir, activeTag);
         SavePngAsync(stem + "_raw.png", cropW, cropH, rawCrop);
 
-        // Save exact native-resolution auxiliary buffers (1:1, unscaled) for automated detectors!
+        // Saved 1:1 at native resolution. HDR local emission is a labeled preview.
         if (xrayLmAfter != null) SavePngAsync(stem + "_lightmap.png", xrayLmW, xrayLmH, xrayLmAfter);
         if (xrayLampBefore != null) SavePngAsync(stem + "_lamp.png", xrayLmW, xrayLmH, xrayLampBefore);
         if (xrayIllum != null) SavePngAsync(stem + "_shadow.png", xrayIllumW, xrayIllumH, xrayIllum);
@@ -346,6 +364,7 @@ internal static partial class GpuPipelineProbe
                 cropTop,
                 ppm,
                 lightMapWidth = xrayLmW,
+                localLightPreview = xrayLocalHdr ? "HalfVector4, linear/(1+linear), opaque PNG" : "Color (native bytes)",
                 lightMapHeight = xrayLmH,
                 illumWidth = xrayIllumW,
                 illumHeight = xrayIllumH,
