@@ -35,6 +35,7 @@ public sealed partial class SnowFlights
         internal bool Resting, AwaitingDeposit;
         // Client presentation only. Never journaled, deposited or counted as world mass.
         internal bool Preview;
+        internal float PreviewAge;
     }
 
     private struct Contact { internal ulong Source, Stamp; internal Vec2 Normal; internal bool Bound; }
@@ -539,7 +540,13 @@ public sealed partial class SnowFlights
         for (int i = Count - 1; i >= 0; i--)
         {
             int slot = slots[i];
-            if ((!authoritativeStream || flights[slot].Preview) && now - replicaSeenMs[slot] > ReplicaFlightTimeoutMs) ReplaceCore(slot, default, interpolate: false);
+            // The local arc ages in physics time. Pauses or a stalled renderer
+            // cannot expire it in mid-air. Network silence uses wall time only
+            // for objects actually received on the legacy unreliable stream.
+            ref Flight f = ref flights[slot];
+            bool expired = f.Preview ? (f.PreviewAge += dt) > ReplicaFlightTimeoutMs * .001f :
+                !authoritativeStream && now - replicaSeenMs[slot] > ReplicaFlightTimeoutMs;
+            if (expired) ReplaceCore(slot, default, interpolate: false);
         }
         float step = MathF.Min(dt, .05f);
         float air = weather.Pressure * 100f / (287.05f * (weather.Temperature + 273.15f));

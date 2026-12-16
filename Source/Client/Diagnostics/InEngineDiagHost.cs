@@ -683,7 +683,11 @@ internal static partial class InEngineDiagHost
             if (seq.Captured >= seq.TotalFrames)
             {
                 activeSeq = null;
-                GpuPipelineProbe.FlushPendingSaves();
+                if (!GpuPipelineProbe.FlushPendingSaves() || !seq.Files.TrueForAll(File.Exists))
+                {
+                    seq.Completion.TrySetResult((500, "{\"ok\":false,\"error\":\"Incomplete sequence capture\"}"));
+                    return;
+                }
                 if (seq.Stage1Diag)
                 {
                     var csvLines = new List<string>(seq.TelemetryRows.Count + 1)
@@ -710,7 +714,7 @@ internal static partial class InEngineDiagHost
                     auditWarnings = audit.WarningCount
                 }, JsonOpts)));
             }
-        }, stage1Diag: seq.Stage1Diag);
+        }, stage1Diag: seq.Stage1Diag, sequence:true);
 
         if (!armed)
         {

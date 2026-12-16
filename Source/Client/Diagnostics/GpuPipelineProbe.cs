@@ -58,7 +58,7 @@ internal static partial class GpuPipelineProbe
     private static readonly List<StageStats> stages = new(16);
     private static bool armed;
     private static bool capturingThisFrame;
-    private static bool captureFullStages = true, captureFinalOnly;
+    private static bool captureFullStages = true, captureFinalOnly, sequenceFrame;
     private static bool stage1Mode;
     private static bool stage1Pass1Drawn;
     private static WeatherPainter stage1Pass1Painter;
@@ -117,7 +117,7 @@ internal static partial class GpuPipelineProbe
         Arm(root, string.IsNullOrWhiteSpace(tag) ? "manual" : tag, fullStages: true, exactDir: null, onComplete: null);
     }
 
-    internal static bool ArmForDiag(string exactDir, string tag, bool fullStages, Action<string, int, bool> onComplete, bool stage1Diag = false, bool finalOnly = false, bool lightXray = false)
+    internal static bool ArmForDiag(string exactDir, string tag, bool fullStages, Action<string, int, bool> onComplete, bool stage1Diag = false, bool finalOnly = false, bool lightXray = false, bool sequence = false)
     {
         if (Screen.Selected != GameMain.GameScreen || armed || capturingThisFrame) return false;
         stage1Mode = stage1Diag;
@@ -130,6 +130,7 @@ internal static partial class GpuPipelineProbe
         Array.Fill(TyreCoverM,float.NaN);
         Arm(null, string.IsNullOrWhiteSpace(tag) ? "diag" : tag, (stage1Diag || lightXray) ? false : fullStages, exactDir, onComplete);
         captureFinalOnly = finalOnly;
+        sequenceFrame = sequence;
         return true;
     }
 
@@ -147,15 +148,16 @@ internal static partial class GpuPipelineProbe
         stage1Pass1Drawn = true;
     }
 
-    internal static void FlushPendingSaves()
+    internal static bool FlushPendingSaves()
     {
         var tasks = new List<Task>(16);
         while (pendingPngSaves.TryDequeue(out Task t)) tasks.Add(t);
         if (tasks.Count > 0)
         {
-            try { Task.WaitAll(tasks.ToArray(), TimeSpan.FromSeconds(30)); }
-            catch { }
+            try { return Task.WaitAll(tasks.ToArray(), TimeSpan.FromSeconds(30)); }
+            catch (Exception ex) { ModLog.Error($"[GpuProbe] Sequence write failed: {ex.Message}"); return false; }
         }
+        return true;
     }
 
     private static void Arm(string root, string tag, bool fullStages = true, string exactDir = null, Action<string, int, bool> onComplete = null)
@@ -169,16 +171,21 @@ internal static partial class GpuPipelineProbe
         aircraftCaptured = false;
         captureFullStages = fullStages;
         captureFinalOnly = false;
+        sequenceFrame = false;
         onDiagComplete = onComplete;
         armed = true;
         capturingThisFrame = false;
 
-        endFrameHook?.UnpatchSelf();
-        endFrameHook = new Harmony(HarmonyId);
-        var drawMethod = AccessTools.Method(typeof(GameMain), "Draw", new[] { typeof(GameTime) });
-        if (drawMethod != null)
+        // Reinstalling a Harmony postfix for every frame stalls the client
+        // while the dedicated server continues the simulation.
+        if (endFrameHook == null)
         {
-            endFrameHook.Patch(drawMethod, postfix: new HarmonyMethod(typeof(GpuPipelineProbe), nameof(OnGameDrawEnd)) { priority = Priority.Last });
+            var drawMethod = AccessTools.Method(typeof(GameMain), "Draw", new[] { typeof(GameTime) });
+            if (drawMethod != null)
+            {
+                endFrameHook = new Harmony(HarmonyId);
+                endFrameHook.Patch(drawMethod, postfix: new HarmonyMethod(typeof(GpuPipelineProbe), nameof(OnGameDrawEnd)) { priority = Priority.Last });
+            }
         }
         ModLog.Message($"[GpuProbe] Armed ({tag}) -> {activeDir}");
         LogAuto($"Armed tag={tag} dir={activeDir}");
@@ -652,7 +659,7 @@ internal static partial class GpuPipelineProbe
         }));
     }
 
-    private static void WriteRgbaPng(string fullPath, int width, int height, Color[] pixels)
+    private static void WriteRgbaPng(string fullPath, int width, int height, Color[] pixels, bool keepAlpha = false)
     {
         string dir = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
@@ -678,7 +685,7 @@ internal static partial class GpuPipelineProbe
                 raw[dst++] = c.R;
                 raw[dst++] = c.G;
                 raw[dst++] = c.B;
-                raw[dst++] = 255;
+                raw[dst++] = keepAlpha ? c.A : (byte)255;
             }
         }
         using var comp = new MemoryStream(raw.Length / 3);
@@ -728,8 +735,11 @@ internal static partial class GpuPipelineProbe
         stage1Pass1Drawn = false;
         stage1Pass1Painter = null;
         stage1Pass1Snow = null;
-        try { endFrameHook?.UnpatchSelf(); } catch { }
-        endFrameHook = null;
+        if (!InEngineDiagHost.Running)
+        {
+            try { endFrameHook?.UnpatchSelf(); } catch { }
+            endFrameHook = null;
+        }
 
         Action<string, int, bool> cb = onDiagComplete;
         onDiagComplete = null;
@@ -801,7 +811,15 @@ internal static partial class GpuPipelineProbe
 
     private static void SaveAndAnalyze(GraphicsDevice gd, string name, int w, int h, SurfaceFormat fmt, bool lost, Color[] pixels, string note)
     {
-        using (var copy = new Texture2D(gd, w, h, false, SurfaceFormat.Color))
+        // The sequence already owns the CPU readback. Avoid uploading the
+        // texture again and running the PNG encoder on the simulation thread.
+        // Unique frame names, original RGBA bytes, same per-frame statistics.
+        if (sequenceFrame && !captureFullStages)
+        {
+            string path = Path.Combine(activeDir, name + ".png");
+            pendingPngSaves.Enqueue(Task.Run(() => WriteRgbaPng(path, w, h, pixels, keepAlpha:true)));
+        }
+        else using (var copy = new Texture2D(gd, w, h, false, SurfaceFormat.Color))
         {
             copy.SetData(pixels);
             using FileStream fs = File.Create(Path.Combine(activeDir, name + ".png"));
