@@ -13,11 +13,9 @@ using static Vostok.Intro.IntroTimeline;
 namespace Vostok.Cinematics {
     internal static class CinematicOverlay {
         private const int MaximumTitles = 4;
-        private const string PrimaryTypeSound = "@Primary package/Sounds/pp_type.ogg";
-        private const string LocalTypeSound = "Content/Sound/type_click.ogg";
-        private const string BenderBoldFont = "Content/Font/Bender-Bold.otf";
-        private const string BenderRegularFont = "Content/Font/Bender-Regular.otf";
-        private const string FallbackFont = "Content/Font/Exo2-Bold.ttf";
+        private static Sound typeSound;
+        private static SoundManager soundOwner;
+        private static bool soundProbed;
         private const float SnapSeconds = .15f, DesignHeight = 1080f, SmallScale = .5f, LeftMargin = .07f, TypeGain = .35f, TypePitchSpread = .06f, TypeCharsPerSecond = 13f, TypeSoftChars = 2.5f;
         private const float SyncLineSpacing = 1.42f, SyncParagraphExtra = 0.90f, SyncClickGain = 0.22f;
 
@@ -437,9 +435,9 @@ namespace Vostok.Cinematics {
                 cachedTitleFont != null && cachedIntroFont != null && cachedSubFont != null) return;
             cachedFontGen = gen;
             cachedTitlePx = titlePx; cachedIntroPx = introPx; cachedSubPx = subPx;
-            cachedTitleFont = FontStore.File(BenderBoldFont, titlePx) ?? FontStore.File(FallbackFont, titlePx) ?? GUIStyle.Font?.Value;
-            cachedIntroFont = FontStore.File(BenderRegularFont, introPx) ?? FontStore.File(BenderBoldFont, introPx) ?? FontStore.File(FallbackFont, introPx) ?? GUIStyle.SmallFont?.Value ?? GUIStyle.Font?.Value;
-            cachedSubFont = FontStore.File(BenderRegularFont, subPx) ?? FontStore.File(BenderBoldFont, subPx) ?? FontStore.File(FallbackFont, subPx) ?? GUIStyle.SmallFont?.Value ?? GUIStyle.Font?.Value;
+            cachedTitleFont = FontStore.Optional(IntroResources.Bold, titlePx) ?? FontStore.Optional(IntroResources.Alternate, titlePx) ?? GUIStyle.Font?.Value;
+            cachedIntroFont = FontStore.Optional(IntroResources.Regular, introPx) ?? FontStore.Optional(IntroResources.Bold, introPx) ?? FontStore.Optional(IntroResources.Alternate, introPx) ?? GUIStyle.SmallFont?.Value ?? GUIStyle.Font?.Value;
+            cachedSubFont = FontStore.Optional(IntroResources.Regular, subPx) ?? FontStore.Optional(IntroResources.Bold, subPx) ?? FontStore.Optional(IntroResources.Alternate, subPx) ?? GUIStyle.SmallFont?.Value ?? GUIStyle.Font?.Value;
         }
 
         private static void DrawSyncLoader(SpriteBatch batch, int w, int h, double now, float alpha) {
@@ -656,7 +654,22 @@ namespace Vostok.Cinematics {
 
         private static readonly Random pitch = new Random(17);
 
-        private static Sound ResolveTypeSound() => SoundStore.File(PrimaryTypeSound) ?? SoundStore.File(LocalTypeSound);
+        internal static void PrepareArrival() {
+            if (GameMain.Instance?.GraphicsDevice is not { IsDisposed: false } device) return;
+            Ensure();
+            EnsureFonts(Math.Clamp(GameMain.GraphicsHeight / DesignHeight, .72f, 1.35f));
+            EnsureSpinnerTextures(device);
+            if (cachedIntroFont != null) EnsureSyncIntroLayout(cachedIntroFont, GameMain.GraphicsWidth, GameMain.GraphicsHeight, cachedIntroPx);
+            ResolveTypeSound();
+        }
+
+        private static Sound ResolveTypeSound() {
+            if (!SoundStore.Ready) return null;
+            if (soundProbed && ReferenceEquals(soundOwner, GameMain.SoundManager) && typeSound?.Disposed != true) return typeSound;
+            soundOwner = GameMain.SoundManager;
+            soundProbed = true;
+            return typeSound = SoundStore.Optional(IntroResources.PrimaryClick) ?? SoundStore.Optional(IntroResources.LocalClick);
+        }
 
         private static void PlayTypeClick(float gain) {
             Sound sound = ResolveTypeSound();
@@ -787,6 +800,10 @@ namespace Vostok.Cinematics {
 
         internal static void Reset() {
             DisposeHandles();
+            introFontRef = null;
+            arrival = titleStarted = preparingArrival = soundProbed = false;
+            typeSound = null;
+            soundOwner = null;
             introActive = false;
             introClosing = false;
             syncVeilHeld = false;

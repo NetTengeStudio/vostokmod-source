@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GameVersion Condition="'$(GameVersion)' == ''">1.15.33.2</GameVersion>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Source/Client/Assets/AssetCycle.cs;../../Source/Client/Assets/RelaunchPlan.cs;../../Source/Client/Intro/IntroResources.cs;../../Source/Shared/Intro/IntroReadiness.cs" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="Mono.Cecil" Version="[0.11.6]" />
+    <None Include="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Windows/Barotrauma*.dll" Link="Windows/%(Filename)%(Extension)" CopyToOutputDirectory="Always" />
+    <None Include="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Linux/Barotrauma*.dll" Link="Linux/%(Filename)%(Extension)" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+</Project>

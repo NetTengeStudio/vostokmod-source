@@ -15,7 +15,14 @@ namespace Vostok.Core {
             }
         }
 
-        public static Sound File(string relativePath) {
+        internal static Sound Optional(string relativePath) =>
+            Intro.IntroResources.Optional(relativePath, ModAssets.Resolve, LoadOptional);
+
+        private static Sound LoadOptional(string path) => Load(path, true);
+
+        public static Sound File(string relativePath) => Load(relativePath, false);
+
+        private static Sound Load(string relativePath, bool optional) {
             SoundManager manager = GameMain.SoundManager;
             if (!ReferenceEquals(owner, manager)) { Release(); owner = manager; }
             if (!Ready) { return null; }
@@ -30,7 +37,8 @@ namespace Vostok.Core {
             try {
                 loaded = GameMain.SoundManager.LoadSound(absolute);
             } catch (Exception error) {
-                ModLog.Once($"{relativePath} cannot be loaded: {error.Message}");
+                if (optional) ModLog.Warning($"{relativePath} cannot be loaded: {error.Message}");
+                else ModLog.Once($"{relativePath} cannot be loaded: {error.Message}");
                 return null;
             }
             if (loaded == null) { return null; }

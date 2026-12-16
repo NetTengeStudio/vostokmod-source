@@ -79,8 +79,9 @@ internal static class IntroPerformance
         var lead = a.Facing > 0 ? LimbType.RightFoot : LimbType.LeftFoot;
         Step(lead,first,a.Facing);
         Step(lead == LimbType.LeftFoot ? LimbType.RightFoot : LimbType.LeftFoot,second,-a.Facing);
-        foreach (var type in new[] {LimbType.LeftHand,LimbType.RightHand})
+        for (int i = 0; i < 2; i++)
         {
+            var type = i == 0 ? LimbType.LeftHand : LimbType.RightHand;
             if (__instance.GetLimb(type) is not { Disabled:false, IsSevered:false } hand) continue;
             float side = type == LimbType.LeftHand ? 1 : -1;
             var target = __instance.GetColliderBottom() + new Vector2(.20f*side*glance+.075f*a.Facing,.77f+.21f*sink);

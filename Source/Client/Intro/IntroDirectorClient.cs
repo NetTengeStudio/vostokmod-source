@@ -117,8 +117,9 @@ internal static class IntroDirectorClient
             ReleaseCamera();
             return;
         }
-        if (!cameraOwned && GameMain.GameScreen?.Cam is Camera cam)
+        if (!cameraOwned && latest.HeliItemId != 0 && Screen.Selected is GameScreen && GameMain.GameScreen?.Cam is Camera cam)
         {
+            CinematicOverlay.PrepareArrival();
             savedCamera = cam;
             savedZoom = Math.Clamp(cam.DefaultZoom * new Vector2(GUI.UIWidth, cam.Resolution.Y).Length() / GUI.ReferenceResolution.Length(), cam.MinZoom, cam.MaxZoom);
             savedRotation = cam.Rotation;
@@ -282,5 +283,6 @@ internal static class IntroDirectorClient
         localElapsed = smoothedRtt = 0;
         waiting = lastSnapshotAt = nextPingAt = previousFrameTime = 0;
         savedCamera = null;
+        bov = null;
     }
 }

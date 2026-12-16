@@ -3,59 +3,57 @@ using Barotrauma;
 using HarmonyLib;
 using Vostok.Core;
 
-namespace Vostok.Menu {
-    internal static class MenuRuntime {
-        private const string HarmonyId = "vostok.menu";
-        private static Harmony harmony;
-        private static bool local;
+namespace Vostok.Menu;
 
-        internal static bool Attached => local;
+internal static class MenuRuntime
+{
+    private static Harmony harmony;
+    private static readonly PluginHandleEscapeKeyDelegate escape = MainMenuView.HandleEscape;
+    internal static bool Attached => harmony != null;
 
-        public static void Start() {
-            if (local) { return; }
-            if (string.IsNullOrWhiteSpace(ModAssets.Root)) {
-                ModLog.Error("main menu hook skipped because content package root is unavailable");
-                return;
-            }
-            AttachLocal();
+    public static void Start()
+    {
+        if (Attached) return;
+        if (string.IsNullOrWhiteSpace(ModAssets.Root))
+        {
+            ModLog.Error("Main menu hook skipped: content package root unavailable");
+            return;
         }
-
-        internal static HarmonyMethod Bind(Type type, string method) => new HarmonyMethod(AccessTools.Method(type, method));
-
-        internal static void RegisterHost(Action<string[]> handler) =>
-            ModCommands.Register("createlobby", "client: open the native host-server dialog", handler);
-
-        internal static void Fail(Exception error) {
-            ModLog.Error("Main menu hook failed: " + error.Message);
+        try
+        {
+            harmony = new Harmony("vostok.menu");
+            MainMenuView.Attach(harmony);
+            VostokServices.Hooks?.RegisterHook(escape);
+            ModCommands.Register("createlobby", "client: open the native host-server dialog", MainMenuView.Host);
+        }
+        catch (Exception error)
+        {
             Stop();
+            ModLog.Error("Main menu hook failed: " + error.Message);
         }
+    }
 
-        public static void OnGameLoaded() {
-            if (!local) { Start(); }
-            if (local && Screen.Selected is MainMenuScreen open) { MainMenuView.SelectPostfix(open); }
-        }
+    public static void OnGameLoaded()
+    {
+        if (!Attached) Start();
+        if (Attached && Screen.Selected is MainMenuScreen open) MainMenuView.SelectPostfix(open);
+    }
 
-        private static void AttachLocal() {
-            if (local) { return; }
-            try {
-                harmony = new Harmony(HarmonyId);
-                MainMenuView.Attach(harmony);
-                local = true;
-            } catch (Exception error) {
-                ModLog.Error("Main menu hook failed: " + error.Message);
-                try { harmony?.UnpatchSelf(); } catch { }
-                harmony = null;
-                local = false;
-            }
-        }
+    internal static bool RefreshAssets()
+    {
+        if (!Attached) return false;
+        return GameMain.MainMenuScreen is not { } menu || MainMenuView.Refresh(menu);
+    }
 
-        public static void Stop() {
-            if (local) {
-                MainMenuView.Release();
-                try { harmony?.UnpatchSelf(); } catch { }
-                harmony = null;
-                local = false;
-            }
-        }
+    public static void Stop()
+    {
+        if (!Attached) return;
+        try { VostokServices.Hooks?.DeregisterHook(escape); }
+        catch (Exception error) { ModLog.Warning("Menu escape hook cleanup: " + error.Message); }
+        try { MainMenuView.Release(); }
+        catch (Exception error) { ModLog.Warning("Menu cleanup: " + error.Message); }
+        try { harmony.UnpatchSelf(); }
+        catch (Exception error) { ModLog.Warning("Menu patch cleanup: " + error.Message); }
+        harmony = null;
     }
 }

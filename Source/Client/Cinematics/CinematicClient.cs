@@ -8,6 +8,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Vostok.Core;
 using Vostok.Net;
+using Vostok.Intro;
 
 namespace Vostok.Cinematics;
 
@@ -39,6 +40,7 @@ internal static class CinematicClient
     private static uint readyEpoch, readySession, firstReadySequence, lastReadySequence, serverSyncEpoch;
     private static int syncReadyCount, syncTotalCount;
     private static byte serverSyncState;
+    private static bool weatherReported;
     private static bool bindingsDirty, restoringCamera, drawingCamera, hudHidden, readyPending, readySent, overlayShown, syncVeil, roundSyncDone = true;
 
     internal static bool BlocksInput => camera != null || Intro.IntroDirectorClient.BlocksInput;
@@ -185,6 +187,7 @@ internal static class CinematicClient
     internal static void DetachBindings() { Tagged.Changed -= BindingsChanged; Humans.Changed -= BindingsChanged; }
     internal static void CatalogReady()
     {
+        connection = GameMain.Client;
         readyPending = true;
         bindingsDirty = true;
         roundSyncDone = false;
@@ -215,8 +218,8 @@ internal static class CinematicClient
             if (!Weather.WeatherService.Synchronized || !Weather.SnowRuntime.Ready)
             {
                 if (readyWaitSince <= 0) readyWaitSince = now;
-                if (waited < WeatherSyncTimeout) return false;
-                ModLog.Once("Cinematic weather sync timed out; continuing without full snow readiness");
+                if (IntroReadiness.AwaitWeather(waited, WeatherSyncTimeout, ref weatherReported, out bool warn)) return false;
+                if (warn) ModLog.Warning("Cinematic weather sync timed out; continuing without full snow readiness");
             }
             if (!Weather.WeatherAudio.Warmed && waited < AudioWarmTimeout) return false;
         }
@@ -287,13 +290,14 @@ internal static class CinematicClient
     private static void Pump(GameTime __0)
     {
         float dt = (float)Math.Clamp(__0?.ElapsedGameTime.TotalSeconds ?? (1.0 / 60.0), 0.0, 0.05);
-        if (Screen.Selected is GameScreen && GameMain.GameSession != null && GameMain.GameSession.GameMode?.Paused != true)
+        if (Screen.Selected is GameScreen && GameMain.GameSession != null && !GameMain.Instance.LoadingScreenOpen && GameMain.GameSession.GameMode?.Paused != true)
         {
             Intro.IntroDirectorClient.Update(dt);
         }
         if (Screen.Selected is not GameScreen || !ReferenceEquals(connection, GameMain.Client))
         {
-            bool roundLoading = ReferenceEquals(connection, GameMain.Client) && GameMain.Client?.RoundStarting == true && GameMain.GameSession != null;
+            bool roundLoading = GameMain.GameSession != null &&
+                (GameMain.Instance.LoadingScreenOpen || ReferenceEquals(connection, GameMain.Client) && GameMain.Client?.RoundStarting == true);
             if (!roundLoading && Screen.Selected is not GameScreen && Intro.IntroDirectorClient.IsCameraActive)
                 Intro.IntroDirectorClient.Reset();
             if (!roundLoading && (views.Count > 0 || camera != null || replica.Latest != null || readyPending || syncVeil)) Reset();
@@ -381,7 +385,11 @@ internal static class CinematicClient
                             views.Add(state.Id, view);
                             waitingBindings.Remove(state.Id);
                         }
-                        catch (CinematicBindingUnavailableException error) { waitingBindings.Add(state.Id); ModLog.Once("Cinematic presentation waiting for entities: " + error.Message); continue; }
+                        catch (CinematicBindingUnavailableException error)
+                        {
+                            if (waitingBindings.Add(state.Id)) ModLog.Warning("Cinematic presentation waiting for entities: " + error.Message);
+                            continue;
+                        }
                         catch (Exception error) { hidden.Add(state.Id); ModLog.Once("Cinematic presentation rejected: " + error.Message); continue; }
                     }
                     if (state.Stage >= view.Bindings.Plan.StageCount || state.PlanHash != view.Bindings.Plan.Hash) { hidden.Add(state.Id); continue; }
@@ -673,7 +681,7 @@ internal static class CinematicClient
         nextHello = nextViewport = nextReady = readyWaitSince = readySentAt = 0;
         previousMotion = Motion.MotionClient.Runtime.Time;
         readiness = default;
-        readyPending = readySent = false;
+        readyPending = readySent = weatherReported = false;
         roundSyncDone = true;
         serverSyncState = 0;
         readyEpoch = readySession = firstReadySequence = lastReadySequence = serverSyncEpoch = 0;

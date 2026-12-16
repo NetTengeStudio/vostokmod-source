@@ -7,6 +7,7 @@ using HarmonyLib;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Vostok.Core;
+using Vostok.Assets;
 
 namespace Vostok.Inv {
     public static class InvUi {
@@ -107,6 +108,23 @@ namespace Vostok.Inv {
             MethodInfo drawOwn = AccessTools.Method(typeof(CharacterInventory), nameof(CharacterInventory.DrawOwn));
             if (drawOwn != null) { harmony.Patch(drawOwn, finalizer: ModuleHost.Bind(typeof(InvUi), nameof(DrawOwnFinalizer))); }
             InventoryTrace.Attach();
+        }
+
+        internal static void CheckHooks() {
+            Check(typeof(GameSession), nameof(GameSession.ToggleTabMenu), typeof(InvUi), nameof(ToggleTabMenuPrefix), true);
+            Check(typeof(CharacterInventory), nameof(CharacterInventory.Update), typeof(InvUi), nameof(UpdatePrefix), true);
+            Check(typeof(CharacterInventory), nameof(CharacterInventory.CreateSlots), typeof(InvUi), nameof(SlotsCreatedPostfix), false);
+            Check(typeof(CharacterInventory), nameof(CharacterInventory.DrawOwn), typeof(InvUi), nameof(DrawOwnPrefix), true);
+            Check(typeof(Character), nameof(Character.DrawHUD), typeof(HudFrame), nameof(HudFrame.DrawHudPostfix), false);
+        }
+
+        private static void Check(Type target, string name, Type owner, string patch, bool prefix) {
+            var info = Harmony.GetPatchInfo(AccessTools.Method(target, name));
+            int matches = 0;
+            if (info != null)
+                foreach (var hook in prefix ? info.Prefixes : info.Postfixes)
+                    if (hook.PatchMethod?.DeclaringType == owner && hook.PatchMethod.Name == patch) matches++;
+            if (matches != 1) throw new AssetFault("Не удалось подключить интерфейс: " + name, true);
         }
 
         public static void Reset() {

@@ -10,7 +10,6 @@ namespace Vostok.Core {
 #if CLIENT
             HudFrame.Attach(harmony);
             CharacterCornerPresentation.Attach(harmony);
-            VanillaSlotSprite.Attach(harmony);
             VanillaWorldHighlights.Attach(harmony);
             HandHud.Register();
             VanillaAfflictionHud.Attach(harmony);
@@ -28,7 +27,6 @@ namespace Vostok.Core {
             VanillaLobbyScreen.Release();
             VanillaAfflictionHud.Release();
             CharacterCornerPresentation.Release();
-            VanillaSlotSprite.Release();
             HandHud.Reset();
             HudFrame.Clear();
 #endif

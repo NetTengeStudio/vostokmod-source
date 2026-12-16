@@ -33,6 +33,8 @@ internal static class IntroDirectorServer
     }
 
     private static readonly List<CrewMember> crew = new(16);
+    private static readonly List<Character> passengers = new(32), standby = new(32);
+    private static readonly List<(Character Ch, int Seat)> boardedChars = new(16);
     private static readonly WireWriter writer = new(IntroWire.MaximumPacket);
 
     private static BovCinematicAdapter bov;
@@ -237,19 +239,16 @@ internal static class IntroDirectorServer
                 if (clock >= retryAt)
                 {
                     retryAt = clock + .25f;
-                    var candidates = CinematicSubScenes.PassengerCandidates();
+                    CinematicSubScenes.CollectPassengers(passengers, standby);
 #if SERVER
                     CinematicSubScenes.GetSyncCounts(out int ready, out int total);
                     bool loaded = total > 0 && total == ready;
 #else
                     bool loaded = Character.Controlled != null && !GameMain.Instance.LoadingScreenOpen && CinematicClient.LocalReady;
 #endif
-                    if ((loaded || clock >= 28) && candidates.Count > 0 && obs.Ready)
-                    {
-                        Board(candidates);
-                        TransitionTo(IntroState.Opening);
-                    }
-                    else if (clock > 32) { Finish("no ready crew"); return; }
+                    var request = IntroReadiness.Boarding(clock, loaded, passengers.Count > 0 && obs.Ready);
+                    if (request == BoardingStep.Expired) { Finish("no ready crew or free seats"); return; }
+                    if (request == BoardingStep.Try && TryBoard(passengers)) TransitionTo(IntroState.Opening);
                 }
             }
             else elapsedSec += dt;
@@ -448,14 +447,14 @@ internal static class IntroDirectorServer
         Finish(reason);
     }
 
-    private static void Board(List<Character> candidates)
+    private static bool TryBoard(List<Character> candidates)
     {
         crew.Clear();
         disembarkedMask = 0;
         peopleReleased = false;
         Span<int> seatBuf = stackalloc int[16];
         int seatCount = bov.PassengerSeats(heliItem, seatBuf);
-        var boardedChars = new List<(Character Ch, int Seat)>(Math.Min(candidates.Count, seatCount));
+        boardedChars.Clear();
         int seatCursor = 0;
         for (int i = 0; i < candidates.Count && seatCursor < seatCount; i++)
         {
@@ -464,13 +463,14 @@ internal static class IntroDirectorServer
             while (seatCursor < seatCount && bov.Occupant(heliItem, seatBuf[seatCursor]) != null) seatCursor++;
             if (seatCursor >= seatCount) break;
             int seatIdx = seatBuf[seatCursor];
-            if (bov.Actor(heliItem, ch, seatIdx, 4))
+            if (bov.Actor(heliItem, ch, seatIdx, 4) && ReferenceEquals(bov.Occupant(heliItem, seatIdx), ch))
             {
                 boardedChars.Add((ch, seatIdx));
                 seatCursor++;
             }
         }
 
+        if (boardedChars.Count == 0) return false;
         IntroDisembarkSlot[] plans = IntroTimeline.BuildDisembarkPlan(seed, boardedChars.Count, in anchor);
         for (int i = 0; i < boardedChars.Count; i++)
         {
@@ -485,7 +485,7 @@ internal static class IntroDirectorServer
 
         strides = new IntroStride[crew.Count];
         Log($"seats={crew.Count}/{candidates.Count} opening={IntroTimeline.OpeningDuration:F3}");
-        if (crew.Count == 0) throw new InvalidOperationException("No passengers boarded");
+        return true;
     }
 
     private static void Log(string message) => ModLog.Message("[VostokIntro] " + message);
@@ -731,6 +731,9 @@ internal static class IntroDirectorServer
 
     internal static void Reset(string reason)
     {
+        passengers.Clear();
+        standby.Clear();
+        boardedChars.Clear();
         strides = Array.Empty<IntroStride>();
         StepCount = 0;
         landing = null;

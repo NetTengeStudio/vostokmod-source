@@ -1,462 +1,333 @@
 using System;
-using System.Collections.Generic;
+using System.Threading;
 using Barotrauma;
-using Vostok.Core;
 using HarmonyLib;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using Microsoft.Xna.Framework.Input;
+using Vostok.Assets;
+using Vostok.Core;
+using Tab = Barotrauma.MainMenuScreen.Tab;
 
-namespace Vostok.Menu {
-    // Historical Vostok main menu: logo, four actions, community link and the
-    // version footer. The four actions are the original localisation tags; the
-    // rest of the native menu (new/load/host/tutorials/editors) stays retired,
-    // exactly as it was before the unfinished interface overhaul. Motion is the
-    // only animation system used here: fade, item glow and icon glow are springs
-    // owned by one scope, so a tab switch cannot leave a half-finished tween.
-    internal static class MainMenuView {
-        public const string LogoPath = "Content/UI/logo.png";
-        public const string IconPath = "Content/UI/discord.png";
-        public const string FontPath = "Content/Font/Exo2-Bold.ttf";
-        public const string CommunityUrl = "https://discord.gg/UWzn79J4UT";
-        public const string BannerText = "Lua active";
-        public const string FooterText = "SCP: Into The Darkness";
+namespace Vostok.Menu;
 
-        private const float LogoTop = 0.0444f;
-        private const float LogoWidth = 0.6484f;
-        private const float LogoHeight = 0.2519f;
-        private const float ColumnTop = 0.398f;
-        private const float ColumnWidth = 0.44f;
-        private const float ItemHeight = 0.062f;
-        private const float ItemStride = 0.070f;
-        private const float ItemFont = 0.0425f;
-        private const float IconLeft = 0.0122f;
-        private const float IconBottom = 0.0287f;
-        private const float IconWidth = 0.0330f;
-        private const float IconHeight = 0.02405f;
-        private const float BarHeight = 0.0173f;
-        private const float BarOverhang = 0.0222f;
-        private const float ShadowDrop = 0.0028f;
-        private const float ShadowAlpha = 0.72f;
-        private const float TextFloor = 0.60f;
-        private const float AlarmFloor = 0.40f;
-        private const float GlyphRise = 0.4f;
-        private const int GradientBands = 48;
-        private const float Dim = 0.70f;
-        private const float Rest = 0.72f;
-        private const float Lit = 1.0f;
-        private const float Grow = 0.08f;
-        private const float PaintCutoff = 0.004f;
+internal sealed class MainMenuView
+{
+    private const string LogoPath = "Content/UI/logo.png";
+    private const string IconPath = "Content/UI/discord.png";
+    private const string FontPath = "Content/Font/Exo2-Bold.ttf";
+    private static readonly string CommunityUrl = Uri.UriSchemeHttps + Uri.SchemeDelimiter + "discord.gg/UWzn79J4UT";
+    private static readonly string[] Tags = { "JoinServerButton", "SettingsButton", "settingstab.mods", "QuitButton" };
+    private static readonly MenuCanvas canvas = new();
+    private static MainMenuView current;
+    private static volatile bool pending;
 
-        private static readonly string[] Tags = {
-            "JoinServerButton", "SettingsButton", "settingstab.mods", "QuitButton"
-        };
+    private readonly MainMenuScreen menu;
+    private readonly MenuShelf shelf = new();
+    private readonly GUIButton[] sources;
+    private readonly MenuLabel[] labels = new MenuLabel[MenuMotion.Actions];
+    private readonly HitTarget[] targets = new HitTarget[MenuMotion.Count];
+    private GUICustomComponent panel;
+    private Texture2D logo, icon;
+    private ScalableFont font;
+    private LanguageIdentifier language;
+    private MenuMotion motion, display;
+    private bool reduced;
+    private int prefsRevision;
 
-        private static readonly Motion.MotionRuntime motion = new Motion.MotionRuntime(16);
-        private static Motion.MotionScope motionScope;
-        private static Motion.MotionHandle<float> opacityMotion, iconMotion;
-        private static Motion.MotionHandle<float>[] hoverMotion;
-        private static readonly MenuShelf shelf = new MenuShelf();
+    private sealed class HitTarget : GUICustomComponent
+    {
+        internal readonly MainMenuView Owner;
+        internal readonly int Index;
 
-        private static MainMenuScreen screen;
-        private static GUIButton[] lines;
-        private static GUIButton[] sources;
-        private static string[] labels;
-        private static Color[] tints;
-        private static float[] floors;
-        private static float[] glows;
-        private static GUIComponent logo;
-        private static GUIComponent column;
-        private static GUIComponent link;
-        private static GUIImage icon;
-        private static GUITextBlock banner;
-        private static Action<GUIComponent> bannerUpdate;
-        private static Color bannerColorWas;
-        private static LocalizedString bannerTextWas;
-        private static GUITextBlock footer;
-        private static LocalizedString footerWas;
-        private static LanguageIdentifier language;
-
-        private static float iconGlow;
-        private static float opacity;
-
-        public static void Attach(Harmony harmony) {
-            harmony.Patch(
-                AccessTools.Method(typeof(MainMenuScreen), nameof(MainMenuScreen.Select)),
-                postfix: MenuRuntime.Bind(typeof(MainMenuView), nameof(SelectPostfix)));
-            harmony.Patch(
-                AccessTools.Method(typeof(MainMenuScreen), nameof(MainMenuScreen.DrawBackground)),
-                postfix: MenuRuntime.Bind(typeof(MainMenuView), nameof(DimPostfix)));
-            harmony.Patch(AccessTools.Method(typeof(MainMenuScreen), nameof(MainMenuScreen.Deselect)),
-                postfix: MenuRuntime.Bind(typeof(MainMenuView), nameof(DeselectPostfix)));
-            harmony.Patch(AccessTools.Method(typeof(MainMenuScreen), nameof(MainMenuScreen.Update)),
-                postfix: MenuRuntime.Bind(typeof(MainMenuView), nameof(UpdatePostfix)));
-            MenuRuntime.RegisterHost(Host);
-            // Apply immediately if MainMenuScreen is already active when the plugin
-            // attaches so the menu never shows unstyled native buttons before Select.
-            if (Screen.Selected is MainMenuScreen open) { Apply(open); }
+        internal HitTarget(MainMenuView owner, int index) : base(new RectTransform(Vector2.Zero, owner.panel.RectTransform))
+        {
+            Owner = owner;
+            Index = index;
+            CanBeFocused = AutoUpdate = AutoDraw = false;
+            AlwaysOverrideCursor = true;
+            HoverCursor = CursorState.Hand;
         }
 
-        public static void Release() {
-            People.ProfileLibraryWindow.Close();
-            motionScope?.Dispose(); motionScope = null; hoverMotion = null; motion.Reset();
-            if (banner != null) {
-                banner.OnAddedToGUIUpdateList = bannerUpdate;
-                banner.TextColor = bannerColorWas;
-                banner.Text = bannerTextWas;
-                banner = null;
-                bannerUpdate = null;
-                bannerTextWas = null;
-            }
-            if (footer != null) {
-                footer.Text = footerWas;
-                footer = null;
-                footerWas = null;
-            }
-            shelf.Restore();
-            screen = null;
-            language = default;
-            lines = null;
-            sources = null;
-            labels = null;
-            tints = null;
-            floors = null;
-            glows = null;
-            logo = null;
-            column = null;
-            link = null;
-            icon = null;
-            iconGlow = 0.0f;
-            opacity = 0.0f;
-        }
-
-        public static void DeselectPostfix() {
-            People.ProfileLibraryWindow.Close();
-            motionScope?.Dispose();
-            motionScope = null;
-            hoverMotion = null;
-            motion.Reset();
-        }
-
-        public static void SelectPostfix(MainMenuScreen __instance) {
-            Prefs.Reload();
-            try { Apply(__instance); }
-            catch (Exception error) { MenuRuntime.Fail(error); }
-        }
-
-        public static void UpdatePostfix(MainMenuScreen __instance) {
-            if (!ReferenceEquals(Screen.Selected, __instance) || ReferenceEquals(screen, __instance) && lines != null) { return; }
-            try { Apply(__instance); }
-            catch (Exception error) { MenuRuntime.Fail(error); }
-        }
-
-        private static bool MotionReduced() => Prefs.Flag("motion.reduced", false);
-
-        public static void Advance(float deltaTime, GUICustomComponent component) {
-            double now = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
-            motion.ReducedMotion = MotionReduced();
-            motion.Advance(now, !GameMain.WindowActive || Screen.Selected != screen);
-            if (motionScope?.Alive != true) {
-                motionScope = motion.Scope(); opacityMotion = motionScope.Scalar(); iconMotion = motionScope.Scalar();
-                hoverMotion = new Motion.MotionHandle<float>[lines?.Length ?? 0];
-                for (int i = 0; i < hoverMotion.Length; i++) { hoverMotion[i] = motionScope.Scalar(); }
-            }
-
-            shelf.Hide();
-            AdoptBanner();
-            if (language != GameSettings.CurrentConfig.Language) { Localise(); }
-
-            bool engaged = screen != null && !Occupied(screen);
-            if (screen != null && !engaged && GUI.KeyboardDispatcher.Subscriber == null && PlayerInput.KeyHit(Keys.Escape)) {
-                screen.ReturnToMainMenu(null, null);
-            }
-            opacityMotion.To(engaged ? 1 : 0, Motion.MotionTransition.Tween(engaged ? 0.22f : 0.12f));
-            opacity = opacityMotion.Value;
-            bool painted = opacity > PaintCutoff;
-            if (logo != null) { logo.Visible = painted; }
-            if (column != null) { column.Visible = painted; }
-            if (link != null) { link.Visible = painted; }
-
-            if (lines == null) { return; }
-
-            for (int i = 0; i < lines.Length; i++) {
-                GUIButton line = lines[i];
-                if (line == null) { continue; }
-                if (sources != null && i < sources.Length) { line.Enabled = sources[i]?.Enabled ?? true; }
-                hoverMotion[i].To(Hovered(line) ? 1 : 0, Motion.MotionPresets.Hover);
-                glows[i] = hoverMotion[i].Value;
-            }
-            if (icon == null) { return; }
-            iconMotion.To(Hovered(link) ? 1 : 0, Motion.MotionPresets.Hover);
-            iconGlow = iconMotion.Value;
-            icon.Color = HudPaint.Alpha(HudPaint.Ink, opacity * Scalar.Lerp(Rest, Lit, iconGlow));
-        }
-
-        public static void DrawLogo(SpriteBatch spriteBatch, GUICustomComponent component) {
-            Texture2D art = TextureStore.File(LogoPath);
-            if (art == null) { return; }
-            HudPaint.BeginScreen(spriteBatch);
-            HudPaint.Blit(spriteBatch, art,
-                HudPaint.Contain(component.Rect, art.Width, art.Height),
-                HudPaint.Alpha(HudPaint.Ink, opacity));
-            HudPaint.End(spriteBatch);
-        }
-
-        public static void DrawItems(SpriteBatch spriteBatch, GUICustomComponent component) {
-            if (opacity <= PaintCutoff || lines == null) { return; }
-            ScalableFont font = FontStore.File(FontPath);
-            if (font == null) { return; }
-            int frame = component.Rect.Height;
-            int drop = Scalar.Round(frame * ShadowDrop);
-            int rail = Scalar.Round(frame * BarHeight);
-            int overhang = Scalar.Round(frame * BarOverhang);
-            for (int i = 0; i < lines.Length; i++) {
-                GUIButton line = lines[i];
-                if (line == null) { continue; }
-                float glow = glows[i];
-                float scale = line.Rect.Height * (ItemFont / ItemHeight) / FontStore.Atlas
-                    * (1.0f + Grow * glow);
-                Vector2 extent = font.MeasureString(labels[i]) * scale;
-                Rectangle box = new Rectangle(
-                    Scalar.Round(line.Rect.Center.X - extent.X * 0.5f),
-                    Scalar.Round(line.Rect.Center.Y - extent.Y * 0.5f),
-                    Scalar.Round(extent.X), Scalar.Round(extent.Y));
-
-                HudPaint.Fill(spriteBatch,
-                    new Rectangle(box.X - overhang, box.Center.Y - rail / 2,
-                        box.Width + overhang * 2, rail),
-                    HudPaint.Premultiplied(HudPaint.Alpha(HudPaint.Rail, opacity)));
-                Stamp(spriteBatch, font, labels[i], new Vector2(box.X, box.Y + drop), scale,
-                    HudPaint.Alpha(HudPaint.Plate, opacity * ShadowAlpha));
-                Gradient(spriteBatch, font, i, box, scale, overhang, glow);
+        public override Rectangle MouseRect
+        {
+            get
+            {
+                if (!CanBeFocused || current != Owner) return Rectangle.Empty;
+                MenuPose pose = Owner.display.Pose(Index);
+                return pose.Visible ? pose.Bounds(Owner.panel.Rect, Index) : Rectangle.Empty;
             }
         }
+    }
 
-        public static void DimPostfix(SpriteBatch spriteBatch) {
-            if (Screen.Selected is not MainMenuScreen) { return; }
-            HudPaint.Fill(spriteBatch,
-                new Rectangle(0, 0, GameMain.GraphicsWidth, GameMain.GraphicsHeight),
-                HudPaint.Premultiplied(HudPaint.Alpha(HudPaint.Plate, Dim)));
+    private MainMenuView(MainMenuScreen open)
+    {
+        menu = open;
+        var settings = FindButton(open.buttonsParent, Tab.Settings);
+        if (settings == null || open.joinServerButton == null || open.modsButton == null)
+            throw new InvalidOperationException("Missing native menu controls");
+        sources = new[] { open.joinServerButton, settings, open.modsButton };
+    }
+
+    internal static void Attach(Harmony harmony)
+    {
+        static HarmonyMethod Patch(string name) => new(AccessTools.Method(typeof(MainMenuView), name));
+        harmony.Patch(AccessTools.Method(typeof(MainMenuScreen), nameof(MainMenuScreen.Select)),
+            postfix: Patch(nameof(SelectPostfix)));
+        harmony.Patch(AccessTools.Method(typeof(MainMenuScreen), nameof(MainMenuScreen.Deselect)),
+            postfix: Patch(nameof(DeselectPostfix)));
+        harmony.Patch(AccessTools.Method(typeof(MainMenuScreen), nameof(MainMenuScreen.AddToGUIUpdateList)),
+            prefix: Patch(nameof(BeforeList)));
+        harmony.Patch(AccessTools.Method(typeof(MainMenuScreen), nameof(MainMenuScreen.DrawBackground)),
+            prefix: Patch(nameof(BackgroundPrefix)));
+        pending = Screen.Selected is MainMenuScreen;
+    }
+
+    internal static void Release()
+    {
+        pending = false;
+        MainMenuView view = current;
+        current = null;
+        if (view == null) return;
+        if (GUI.MouseOn is HitTarget target && target.Owner == view) GUI.ForceMouseOn(null);
+        if (view.panel != null)
+        {
+            view.panel.Visible = false;
+            view.panel.RemoveFromGUIUpdateList();
+            view.panel.Parent?.RemoveChild(view.panel);
         }
+        view.shelf.Restore();
+        People.ProfileLibraryWindow.Close();
+    }
 
-        private static void Gradient(SpriteBatch spriteBatch, ScalableFont font, int index,
-            Rectangle box, float scale, int overhang, float glow) {
-            float floor = Scalar.Lerp(floors[index], 1.0f, glow);
-            int ramp = Math.Max(1, Scalar.Round(
-                font.MeasureString(labels[index], removeExtraSpacing: true).Y * scale));
-            int rise = box.Y + Scalar.Round(ramp * GlyphRise);
-            int bands = ramp < GradientBands ? ramp : GradientBands;
-            try {
-                for (int band = 0; band < bands; band++) {
-                    int top = rise + ramp * band / bands;
-                    int bottom = rise + ramp * (band + 1) / bands;
-                    HudPaint.Clip(spriteBatch, new Rectangle(
-                        box.X - overhang,
-                        band == 0 ? box.Y - box.Height : top,
-                        box.Width + overhang * 2,
-                        (band == bands - 1 ? box.Bottom + box.Height : bottom)
-                            - (band == 0 ? box.Y - box.Height : top)));
-                    float shade = Scalar.Lerp(1.0f, floor, (band + 0.5f) / bands);
-                    Stamp(spriteBatch, font, labels[index], new Vector2(box.X, box.Y), scale,
-                        HudPaint.Alpha(HudPaint.Shade(tints[index], shade), opacity));
-                }
-            } finally {
-                HudPaint.Unclip(spriteBatch);
-            }
+    internal static void DeselectPostfix(MainMenuScreen __instance)
+    {
+        if (current?.menu != __instance) return;
+        current.motion = current.display = default;
+        current.Focus(false);
+        People.ProfileLibraryWindow.Close();
+    }
+
+    internal static void SelectPostfix(MainMenuScreen __instance)
+    {
+        pending = true;
+        if (Thread.CurrentThread == GameMain.MainThread) Present(__instance);
+    }
+
+    private static void Present(MainMenuScreen open)
+    {
+        Prefs.Reload();
+        Bind(open, false);
+    }
+
+    internal static bool Refresh(MainMenuScreen open) => Bind(open, true);
+
+    private static bool Bind(MainMenuScreen open, bool refresh)
+    {
+        pending = false;
+        try
+        {
+            if (current != null && current.menu != open) Release();
+            if (!Ready(open.backgroundSprite) || refresh && !MatchesStyle(open.backgroundSprite)) open.OnContentPackagesChanged();
+            if (!Ready(open.backgroundSprite)) throw new InvalidOperationException("MainMenuBackground");
+            current ??= new MainMenuView(open);
+            current.LoadArt();
+            if (current.panel == null) current.Mount();
+            return true;
         }
-
-        private static void Stamp(SpriteBatch spriteBatch, ScalableFont font, string text,
-            Vector2 origin, float scale, Color ink) =>
-            font.DrawString(spriteBatch, text, origin, HudPaint.Premultiplied(ink), 0.0f,
-                Vector2.Zero, scale, SpriteEffects.None, 0.0f);
-
-        private static void Host(string[] args) {
-            if (Screen.Selected is not MainMenuScreen open || open.buttonsParent == null) {
-                ModLog.Error("createlobby needs the main menu");
-                return;
-            }
-            GUIButton host = Vanilla(open.buttonsParent, "HostServer");
-            if (host == null) { return; }
-            if (!host.Enabled) {
-                ModLog.Error("hosting is unavailable");
-                return;
-            }
-            Trigger(host);
-        }
-
-        private static void Localise() {
-            language = GameSettings.CurrentConfig.Language;
-            labels = new string[Tags.Length];
-            for (int i = 0; i < Tags.Length; i++) { labels[i] = TextManager.Get(Tags[i]).Value; }
-        }
-
-        private static void Apply(MainMenuScreen open) {
-            if (screen != null && screen != open) { Release(); }
-            opacity = 0.0f;
-            screen = open;
-
-            if (labels == null || language != GameSettings.CurrentConfig.Language) { Localise(); }
-            if (lines != null) { return; }
-            GUIComponent buttons = open.buttonsParent;
-            if (buttons == null) { return; }
-            if (TextureStore.File(LogoPath) == null || TextureStore.Art(IconPath) == null || FontStore.File(FontPath) == null) {
-                throw new InvalidOperationException("Menu assets are unavailable. The original menu will be restored.");
-            }
-
-            shelf.Retire(buttons);
-            RetireTitle(open);
-            GUIComponent remote = open.remoteContentContainer;
-            if (remote != null) { shelf.Retire(remote); }
-            AdoptFooter(open);
-
-            logo = shelf.Raise(new GUICustomComponent(
-                new RectTransform(new Vector2(LogoWidth, LogoHeight), open.Frame.RectTransform,
-                    Anchor.TopCenter) { RelativeOffset = new Vector2(0.0f, LogoTop) },
-                DrawLogo) { CanBeFocused = false });
-
-            BuildColumn(open, buttons);
-            BuildIcon(open);
-
-            shelf.Raise(new GUICustomComponent(
-                new RectTransform(Vector2.One, open.Frame.RectTransform), DrawItems, Advance) {
-                CanBeFocused = false
-            });
-        }
-
-        private static void BuildColumn(MainMenuScreen open, GUIComponent buttons) {
-            float gap = ItemStride - ItemHeight;
-            float height = ItemHeight * 4.0f + gap * 3.0f;
-
-            column = shelf.Raise(new GUILayoutGroup(
-                new RectTransform(new Vector2(ColumnWidth, height), open.Frame.RectTransform,
-                    Anchor.TopCenter) { RelativeOffset = new Vector2(0.0f, ColumnTop) }) {
-                Stretch = false,
-                RelativeSpacing = gap / height,
-                ChildAnchor = Anchor.TopCenter
-            });
-
-            GUIButton join = Vanilla(buttons, "JoinServer");
-            GUIButton settings = Vanilla(buttons, "Settings");
-            GUIButton mods = Vanilla(buttons, "Mods");
-
-            sources = new[] { join, settings, mods, null };
-            lines = new GUIButton[4];
-            tints = new[] { HudPaint.Ink, HudPaint.Ink, HudPaint.Ink, HudPaint.Alarm };
-            floors = new[] { TextFloor, TextFloor, TextFloor, AlarmFloor };
-            glows = new float[4];
-            lines[0] = Line(ItemHeight / height, (_, _) => Trigger(join));
-            lines[1] = Line(ItemHeight / height, (_, _) => Trigger(settings));
-            lines[2] = Line(ItemHeight / height, (_, _) => Trigger(mods));
-            lines[3] = Line(ItemHeight / height, (_, _) => {
-                GameMain.Instance.Exit();
-                return true;
-            });
-        }
-
-        private static void BuildIcon(MainMenuScreen open) {
-            Sprite art = TextureStore.Art(IconPath);
-            if (art == null) { return; }
-            link = shelf.Raise(new GUIButton(
-                new RectTransform(new Vector2(IconWidth, IconHeight), open.Frame.RectTransform,
-                    Anchor.BottomLeft, scaleBasis: ScaleBasis.BothHeight) {
-                    RelativeOffset = new Vector2(IconLeft, IconBottom)
-                }, style: null) {
-                OnClicked = (_, _) => {
-                    GameMain.ShowOpenUriPrompt(CommunityUrl);
-                    return true;
-                }
-            });
-            icon = new GUIImage(new RectTransform(Vector2.One, link.RectTransform), art,
-                scaleToFit: true) {
-                CanBeFocused = false
-            };
-        }
-
-        private static GUIButton Line(float height, GUIButton.OnClickedHandler onClicked) =>
-            new GUIButton(new RectTransform(new Vector2(1.0f, height), column.RectTransform),
-                style: null) {
-                OnClicked = onClicked
-            };
-
-        private static bool Trigger(GUIButton source) {
-            if (source?.OnClicked == null || !source.Enabled) { return false; }
-            return source.OnClicked(source, source.UserData);
-        }
-
-        private static GUIButton Vanilla(GUIComponent buttons, string tabName) {
-            foreach (GUIComponent child in buttons.GetAllChildren()) {
-                if (child is GUIButton button && button.UserData != null &&
-                    button.UserData.GetType() == typeof(MainMenuScreen.Tab) &&
-                    string.Equals(button.UserData.ToString(), tabName, StringComparison.Ordinal)) {
-                    return button;
-                }
-            }
-            throw new InvalidOperationException($"Main menu {tabName} button is missing.");
-        }
-
-        private static bool Occupied(MainMenuScreen open) {
-            if (People.ProfileLibraryWindow.IsOpen) { return true; }
-            var tabs = open.menuTabs;
-            if (tabs == null) return false;
-            foreach (KeyValuePair<MainMenuScreen.Tab, GUIFrame> tab in tabs) {
-                if (tab.Value is { Visible: true, CountChildren: > 0 }) { return true; }
-            }
+        catch (Exception error)
+        {
+            Release();
+            ModLog.Warning("Vostok menu unavailable, restored native controls: " + error.Message);
             return false;
         }
+    }
 
-        private static bool Hovered(GUIComponent component) =>
-            component != null && (component.State == GUIComponent.ComponentState.Hover
-                || component.State == GUIComponent.ComponentState.HoverSelected
-                || component.State == GUIComponent.ComponentState.Pressed);
+    private static bool MatchesStyle(Sprite art)
+    {
+        var style = GUIStyle.GetComponentStyle("MainMenuBackground");
+        if (style == null || !style.Sprites.TryGetValue(GUIComponent.ComponentState.None, out var sprites)) return false;
+        foreach (var sprite in sprites) if (ReferenceEquals(sprite.Sprite, art)) return true;
+        return false;
+    }
 
-        private static void AdoptBanner() {
-            if (banner != null || screen == null) { return; }
-            GUITextBlock found = null;
-            foreach (RectTransform child in screen.Frame.RectTransform.Children) {
-                if (child.GUIComponent is not GUITextBlock text
-                    || text.OnAddedToGUIUpdateList == null) {
-                    continue;
-                }
-                if (found != null) {
-                    ModLog.Once("main menu banner is ambiguous");
-                    return;
-                }
-                found = text;
-            }
-            if (found == null) { return; }
-            banner = found;
-            bannerUpdate = found.OnAddedToGUIUpdateList;
-            bannerColorWas = found.TextColor;
-            bannerTextWas = found.Text;
-            found.OnAddedToGUIUpdateList = null;
-            found.Text = BannerText;
-            found.TextColor = HudPaint.Ink;
+    private static bool Ready(Sprite art)
+    {
+        Texture2D texture = art?.Texture;
+        if (!TextureStore.Valid(texture)) return false;
+        Rectangle source = art.SourceRect;
+        return source.Width > 0 && source.Height > 0 && source.X >= 0 && source.Y >= 0
+            && source.Right <= texture.Width && source.Bottom <= texture.Height;
+    }
+
+    private void LoadArt()
+    {
+        logo = TextureStore.Optional(LogoPath) ?? throw new InvalidOperationException(LogoPath);
+        icon = TextureStore.Optional(IconPath) ?? throw new InvalidOperationException(IconPath);
+        var face = FontStore.Optional(FontPath, FontStore.Atlas) ?? throw new InvalidOperationException(FontPath);
+        for (int i = 0; i < labels.Length; i++)
+        {
+            string text = TextManager.Get(Tags[i]).Value;
+            if (face == font && labels[i]?.Text == text && labels[i].Ready) continue;
+            var label = new MenuLabel(face, text);
+            if (!label.Ready && GUIStyle.LargeFont.GetFontForStr(text) is { } fallback)
+                label = new MenuLabel(fallback, text);
+            if (!label.Ready) throw new InvalidOperationException(Tags[i]);
+            labels[i] = label;
         }
+        font = face;
+        language = GameSettings.CurrentConfig.Language;
+        ReadPrefs();
+    }
 
-        private static void AdoptFooter(MainMenuScreen open) {
-            GUIComponent group = open.leftTextFooterLayout;
-            if (group == null) { return; }
-            GUITextBlock gaText = open.gameAnalyticsStatusText;
-            if (gaText != null) { shelf.Retire(gaText); }
-            foreach (RectTransform child in group.RectTransform.Children) {
-                if (child.GUIComponent is GUITextBlock text
-                    && text != gaText) {
-                    footer = text;
-                    footerWas = text.Text;
-                    text.Text = $"Barotrauma v{GameMain.Version}. {FooterText}";
-                    return;
-                }
+    private void ReadPrefs()
+    {
+        prefsRevision = Prefs.Revision;
+        reduced = Prefs.Flag("motion.reduced", false);
+    }
+
+    private void Mount()
+    {
+        shelf.Mount(menu);
+        panel = new GUICustomComponent(new RectTransform(Vector2.One, menu.Frame.RectTransform), Draw, Advance)
+        {
+            CanBeFocused = false
+        };
+        for (int i = 0; i < targets.Length; i++) targets[i] = new HitTarget(this, i);
+    }
+
+    private static void BeforeList(MainMenuScreen __instance)
+    {
+        if (Screen.Selected != __instance) return;
+        if (pending) Present(__instance);
+        if (current?.menu != __instance) return;
+        if (current.language != GameSettings.CurrentConfig.Language || !TextureStore.Valid(current.logo) || !TextureStore.Valid(current.icon))
+        {
+            if (!Bind(__instance, false)) return;
+        }
+        if (__instance.selectedTab == Tab.Settings && SettingsMenu.Instance == null &&
+            __instance.menuTabs[Tab.Settings] is { Visible: true, CountChildren: 0 })
+            __instance.SelectTab(Tab.Empty);
+        current.shelf.BeforeList(__instance.Frame);
+        current.Focus(!current.Occupied && InputAvailable());
+    }
+
+    private bool Occupied => GUI.SettingsMenuOpen || People.ProfileLibraryWindow.IsOpen ||
+        menu.menuTabs.TryGetValue(menu.selectedTab, out var frame) && frame.Visible && frame.CountChildren > 0;
+
+    private static bool InputAvailable()
+    {
+        if (!GameMain.WindowActive || DebugConsole.IsOpen) return false;
+        var boxes = GUIMessageBox.MessageBoxes;
+        for (int i = 0; i < boxes.Count; i++)
+            if (boxes[i] is GUIMessageBox { Closed: false, MessageBoxType: GUIMessageBox.Type.Default or GUIMessageBox.Type.Warning }) return false;
+        return true;
+    }
+
+    internal static bool HandleEscape()
+    {
+        var view = current;
+        if (view == null || Screen.Selected != view.menu || !view.Occupied || !InputAvailable() ||
+            GUI.KeyboardDispatcher.Subscriber != null || GUIMessageBox.VisibleBox != null || People.ProfileLibraryWindow.IsOpen) return false;
+        if (view.menu.selectedTab == Tab.Settings && SettingsMenu.Instance is { } settings)
+        {
+            if (settings.CurrentTab == SettingsMenu.Tab.Controls)
+                foreach (var binding in settings.inputButtonValueNameGetters)
+                    if (binding.Key.Selected) return false;
+            GameMain.SoundManager?.ApplySettings();
+        }
+        return view.menu.ReturnToMainMenu(null, null);
+    }
+
+    private bool Enabled(int index) => index >= sources.Length || sources[index].Enabled;
+
+    private void Focus(bool allow)
+    {
+        if (!allow && GUI.MouseOn is HitTarget target && target.Owner == this) GUI.ForceMouseOn(null);
+        for (int i = 0; i < targets.Length; i++) targets[i].CanBeFocused = allow && Enabled(i);
+    }
+
+    private void Advance(float deltaTime, GUICustomComponent component)
+    {
+        if (current != this || Screen.Selected != menu) return;
+        if (prefsRevision != Prefs.Revision) ReadPrefs();
+        int hover = -1;
+        if (!Occupied && InputAvailable() && GUI.MouseOn is HitTarget target && target.Owner == this &&
+            target.MouseRect.Contains(PlayerInput.MousePosition) && Enabled(target.Index))
+        {
+            hover = target.Index;
+            if (PlayerInput.PrimaryMouseButtonClicked())
+            {
+                Activate(hover);
+                if (current != this || Screen.Selected != menu) return;
             }
         }
+        bool show = !Occupied;
+        if (!show) Focus(false);
+        motion.Advance(deltaTime, show, hover, hover >= 0 && PlayerInput.PrimaryMouseButtonHeld(), reduced);
+    }
 
-        private static void RetireTitle(MainMenuScreen open) {
-            GUIComponentStyle title = open.titleText?.Style;
-            if (title == null) { return; }
-            foreach (RectTransform child in open.Frame.RectTransform.Children) {
-                if (child.GUIComponent is GUIImage image && image.Style == title) { shelf.Retire(image); }
-            }
+    private void Activate(int index)
+    {
+        if (index == 0 && !AssetLifecycle.AllowEntry()) return;
+        SoundPlayer.PlayUISound(GUISoundType.Select);
+        if (index == MenuMotion.Community) GameMain.ShowOpenUriPrompt(CommunityUrl);
+        else if (index == MenuMotion.Actions - 1) GameMain.Instance.Exit();
+        else Trigger(sources[index]);
+    }
+
+    private static void Trigger(GUIButton source)
+    {
+        if (source.Enabled) source.OnClicked?.Invoke(source, source.UserData);
+    }
+
+    internal static void Host(string[] args)
+    {
+        if (Screen.Selected is not MainMenuScreen open) { ModLog.Warning("createlobby needs the main menu"); return; }
+        if (!AssetLifecycle.AllowEntry()) return;
+        if (!open.hostServerButton.Enabled) { ModLog.Warning("Hosting is unavailable"); return; }
+        Trigger(open.hostServerButton);
+    }
+
+    private static GUIButton FindButton(GUIComponent parent, Tab tab)
+    {
+        for (int i = 0; i < parent.CountChildren; i++)
+        {
+            var child = parent.GetChild(i);
+            if (child is GUIButton { UserData: Tab type } button && type == tab) return button;
+            if (child.CountChildren > 0 && FindButton(child, tab) is { } nested) return nested;
         }
+        return null;
+    }
 
+    internal static bool BackgroundPrefix(MainMenuScreen __instance, GraphicsDevice graphics, SpriteBatch spriteBatch)
+    {
+        if (Screen.Selected != __instance) return true;
+        Sprite art = __instance.backgroundSprite;
+        if (art == null) return true;
+        var viewport = graphics.Viewport;
+        graphics.Clear(Color.Black);
+        if (Ready(art)) canvas.Background(spriteBatch, art.Texture, art.SourceRect, viewport.Width, viewport.Height);
+        return false;
+    }
+
+    private void Draw(SpriteBatch batch, GUICustomComponent component)
+    {
+        if (current != this || Screen.Selected != menu || logo.IsDisposed || icon.IsDisposed) return;
+        display = motion.Sample(Timing.Alpha * Timing.Step);
+        Rectangle frame = component.Rect;
+        MenuPose link = display.Pose(MenuMotion.Community);
+        if (link.Visible)
+        {
+            Rectangle title = HudPaint.Slice(frame, .1758f, .0444f, .6484f, .2519f);
+            canvas.Image(batch, logo, title, link.Opacity);
+            canvas.Image(batch, icon, link.Bounds(frame, MenuMotion.Community), link.Opacity * (.72f + .28f * link.Light), link.Scale);
+        }
+        for (int i = 0; i < labels.Length; i++)
+        {
+            MenuPose pose = display.Pose(i);
+            if (!pose.Visible) continue;
+            if (!labels[i].Ready) { pending = true; targets[i].CanBeFocused = false; continue; }
+            labels[i].Draw(canvas, batch, GUI.WhiteTexture, pose.Bounds(frame, i), pose, i == labels.Length - 1, Enabled(i));
+        }
     }
 }
-
