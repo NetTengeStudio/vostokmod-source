@@ -11,6 +11,7 @@ namespace Vostok.Vehicles;
 internal sealed class TruckDashboardView : GUIComponent, IDisposable
 {
     private readonly TruckMotion motion = new();
+    private readonly TruckDashboardDriver civilian = new();
     private Item owner;
     private int seat;
     private Texture2D panel, parts, white;
@@ -21,12 +22,15 @@ internal sealed class TruckDashboardView : GUIComponent, IDisposable
     internal TruckDashboardView(RectTransform rect) : base(null, rect) { CanBeFocused = false; }
     internal void Prepare(Item item, int station, string modDirectory)
     {
-        if (owner != item || seat != station) { motion.Dispose(); owner = item; seat = station; }
+        if (owner != item || seat != station) { motion.Dispose(); civilian.Reset(); owner = item; seat = station; }
+        if (item.Prefab.Identifier == "bovc4310" &&
+            item.GetComponent<VostokVehicleComponent>()?.Spec.Geometry.Seats[station].Role == VehicleSeatRole.Driver)
+            civilian.Prepare(GameMain.Instance?.GraphicsDevice, modDirectory);
         directory = modDirectory;
         if (!motion.Start() && !warned) { warned = true; Vostok.Core.ModLog.Error("BOV: Vostok MotionBridge v1 is unavailable; truck instruments are shown without animation."); }
     }
 
-    internal void ReleaseOwner() { motion.Dispose(); owner = null; }
+    internal void ReleaseOwner() { motion.Dispose(); civilian.Reset(); owner = null; }
 
     protected override void Draw(SpriteBatch batch)
     {
@@ -34,6 +38,22 @@ internal sealed class TruckDashboardView : GUIComponent, IDisposable
             owner is not { Removed: false, Condition: > 0, body: { Enabled: true } } ||
             Character.Controlled is not { IsDead: false, Removed: false } character ||
             !VostokVehicleRiderComponent.TryGetSeat(character, out Item seated, out int station) || seated != owner || station != seat) return;
+        if (owner.Prefab.Identifier == "bovc4310")
+        {
+            var truck = owner.GetComponent<VostokVehicleComponent>();
+            if (truck == null) return;
+            if (truck.Spec.Geometry.Seats[seat].Role == VehicleSeatRole.Driver)
+                civilian.Draw(batch, owner, truck, motion.Value(0));
+            else
+            {
+                // A passenger must not need either of the instrument atlases.
+                TruckDashboardState passenger = new() { Russian = VehicleClientSettings.Russian, Reveal = motion.Value(0) };
+                Rectangle position = TruckDashboard.Layout(GameMain.GraphicsWidth, GameMain.GraphicsHeight,
+                    GUI.Scale * VehicleClientSettings.HudScale, HUDLayoutSettings.InventoryTopY, false);
+                TruckDashboard.Draw(batch, null, null, GUI.WhiteTexture, GameSmallFont.Instance, position, in passenger);
+            }
+            return;
+        }
         if (VehicleHudPrimitives.Initialize(batch.GraphicsDevice) is { } error) Vostok.Core.ModLog.Error(error);
         Ensure(batch.GraphicsDevice);
         if (panel == null || parts == null) return;
@@ -86,5 +106,5 @@ internal sealed class TruckDashboardView : GUIComponent, IDisposable
         white = new Texture2D(device, 1, 1); white.SetData(new[] { Color.White });
     }
 
-    public void Dispose() { ReleaseOwner(); panel?.Dispose(); parts?.Dispose(); white?.Dispose(); panel = parts = white = null; RectTransform.Parent = null; }
+    public void Dispose() { ReleaseOwner(); civilian.Dispose(); panel?.Dispose(); parts?.Dispose(); white?.Dispose(); panel = parts = white = null; RectTransform.Parent = null; }
 }
