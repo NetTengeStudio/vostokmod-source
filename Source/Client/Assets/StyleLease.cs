@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Runtime.CompilerServices;
-using System.Xml.Linq;
 using Barotrauma;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using Vostok.Core;
+using Vostok.Menu;
 
 namespace Vostok.Assets;
 
@@ -97,48 +97,72 @@ internal sealed class StyleLease : IDisposable
     private readonly Dictionary<object, GUIComponentStyle> styles = new();
     private readonly Dictionary<object, GUIComponentStyle> owned = new();
     private readonly List<(Edit Control, Edit Frame)> writes = new();
-    private readonly List<UIStyleFile> repaired = new();
+    private readonly List<(UIStyleFile File, HashSet<Identifier> Missing)> repairs = new();
+    private MainMenuScreen menu;
+    private Sprite oldBackground, newBackground;
     private static Dictionary<object, GUIComponentStyle> installed = new();
     private bool committed;
     private static bool applied;
 
-    internal void Prepare(ContentPackage package)
+    internal void Prepare(ContentPackage package) => Stage(package, null);
+
+    internal void Stage(ContentPackage package, AssetPreparation batch)
     {
         int files = 0;
         foreach (var file in package.GetFiles<UIStyleFile>())
         {
             files++;
-            if (!File.Exists(file.Path.FullPath)) throw new AssetFault("Не найден файл стиля Vostok.");
-            var names = new HashSet<Identifier>();
-            Collect(RelaunchPlan.Read(file.Path.FullPath).Root, names);
-            if (names.Count == 0) throw new AssetFault("Файл стиля Vostok пуст.");
+            string path = file.Path.FullPath;
+            List<AssetPreparation.Style> entries;
+            if (batch == null) entries = AssetPreparation.ReadStyle(path);
+            else if (!batch.Styles.TryGetValue(path, out entries)) throw new AssetFault("Изменился состав UIStyle.");
             var found = new HashSet<Identifier>();
             Inspect(file, found);
-            if (found.Count == 0)
+            HashSet<Identifier> missing = null;
+            foreach (var entry in entries)
             {
-                repaired.Add(file);
-                file.LoadFile();
+                var id = entry.Node.Name.LocalName.ToIdentifier();
+                if (!found.Contains(id)) (missing ??= new()).Add(id);
+            }
+            if (missing != null)
+            {
+                repairs.Add((file, missing));
+                foreach (var entry in entries)
+                    if (missing.Contains(entry.Node.Name.LocalName.ToIdentifier()))
+                        file.LoadFromXElement(entry.Node.FromPackage(package), entry.Overriding);
                 file.Sort();
                 Inspect(file, found);
+                foreach (var id in missing)
+                    if (!found.Contains(id)) throw new AssetFault("Не применён стиль: " + id.Value, true);
             }
-            foreach (var id in names)
-                if (!found.Contains(id)) throw new AssetFault("Не применён стиль: " + id.Value, true);
         }
         if (files == 0) throw new AssetFault("В составе Vostok нет UIStyle.");
+        if (batch != null && files != batch.Styles.Count) throw new AssetFault("Изменился состав UIStyle.");
         foreach (var pair in GUIStyle.ComponentStyles.AllPrefabs)
             foreach (var style in pair.Value) Index(style, package);
         if (GUIStyle.SmallFont?.Value == null || GUIStyle.SubHeadingFont?.Value == null || GUIStyle.Font?.Value == null)
             throw new AssetFault("Не инициализированы шрифты интерфейса.", true);
     }
 
-    private static void Collect(XElement node, HashSet<Identifier> names)
+    private static void Revert(UIStyleFile file, HashSet<Identifier> missing)
     {
-        string name = node.Name.LocalName;
-        if (name.Equals("style", StringComparison.OrdinalIgnoreCase) || name.Equals("override", StringComparison.OrdinalIgnoreCase))
+        void Remove<T>(PrefabSelector<T> selector) where T : GUIPrefab
         {
-            foreach (var child in node.Elements()) Collect(child, names);
+            foreach (var prefab in selector)
+                if (ReferenceEquals(prefab.ContentFile, file) && missing.Contains(prefab.Identifier))
+                    selector.RemoveIfContains(prefab);
         }
-        else names.Add(name.ToIdentifier());
+
+        foreach (var pair in GUIStyle.ComponentStyles.AllPrefabs)
+            if (missing.Contains(pair.Key))
+                foreach (var style in pair.Value)
+                    if (ReferenceEquals(style.ContentFile, file)) GUIStyle.ComponentStyles.Remove(style);
+        foreach (var entry in GUIStyle.Fonts.Values) Remove(entry.Prefabs);
+        foreach (var entry in GUIStyle.Sprites.Values) Remove(entry.Prefabs);
+        foreach (var entry in GUIStyle.SpriteSheets.Values) Remove(entry.Prefabs);
+        foreach (var entry in GUIStyle.Colors.Values) Remove(entry.Prefabs);
+        Remove(GUIStyle.CursorSprite.Prefabs);
+        file.Sort();
     }
 
     private static void Inspect(UIStyleFile file, HashSet<Identifier> found)
@@ -207,7 +231,17 @@ internal sealed class StyleLease : IDisposable
         Visit(GameMain.MainMenuScreen?.Frame);
         Visit(GameMain.GameScreen?.Frame);
         Visit(GameMain.NetLobbyScreen?.Frame);
-        RefreshHud();
+    }
+
+    internal void RefreshMenu()
+    {
+        menu = GameMain.MainMenuScreen;
+        oldBackground = menu?.backgroundSprite;
+        try
+        {
+            if (!MenuRuntime.Attached || !MenuRuntime.RefreshAssets()) throw new AssetFault("Не загружены ресурсы главного меню.");
+        }
+        finally { newBackground = menu?.backgroundSprite; }
     }
 
     private void Visit(GUIComponent control)
@@ -259,6 +293,7 @@ internal sealed class StyleLease : IDisposable
 
     internal void Commit()
     {
+        RefreshHud();
         foreach (var (control, frame) in writes)
         {
             control.Commit(owned);
@@ -276,6 +311,7 @@ internal sealed class StyleLease : IDisposable
             if (!applied || GameMain.IsExiting) return;
             var lease = new StyleLease();
             lease.Bind();
+            RefreshHud();
             foreach (var (control, sizing) in sizes)
                 if (control.RectTransform is { } rect && ReferenceEquals(control.sprites, sizing.Sprites))
                     new Bounds(rect).Undo(sizing.Before, sizing.After).Restore(rect);
@@ -303,8 +339,8 @@ internal sealed class StyleLease : IDisposable
         }
         finally
         {
-            foreach (var file in repaired) file.UnloadFile();
-            if (writes.Count != 0) RefreshHud();
+            if (menu != null && ReferenceEquals(newBackground, menu.backgroundSprite)) menu.backgroundSprite = oldBackground;
+            for (int i = repairs.Count - 1; i >= 0; i--) Revert(repairs[i].File, repairs[i].Missing);
         }
     }
 }

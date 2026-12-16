@@ -64,11 +64,15 @@ public sealed class VostokPlugin : IBarotraumaPlugin
             new PaperModule(), new PcModule(), new Pool.PoolModule(), new Bath.BathModule(), new RecModule(), new DocNet(), new Diagnostics.EngineDiagnostics(),
             vehicles,
             new Weather.WeatherModule(), new Thermal.ThermalModule(), new Meteo.MeteoModule(), new Cinematics.CinematicModule(), new Intro.IntroModule(), new GunfireAcoustics());
+#if CLIENT
+        VostokNet.RoutesAttached();
+#endif
         ModCommands.Register("vostok_status", "reports loaded Vostok modules and diagnostics", _ =>
         {
             ModLog.Message("Vostok attached modules: " + ModuleHost.AttachedCount);
 #if CLIENT
             ModLog.Message("Vostok menu hook: " + (MenuRuntime.Attached ? "attached" : "MISSING") + "; UI " + AssetLifecycle.Phase);
+            ModLog.Message("Vostok multiplayer readiness: " + VostokNet.JoinStatus);
 #endif
             foreach (string failure in ModuleHost.Failures) { ModLog.Error("MISSING: " + failure); }
         });
@@ -80,12 +84,13 @@ public sealed class VostokPlugin : IBarotraumaPlugin
         if (!initialized || loaded) return;
         loaded = true;
         vehicles?.OnContentLoaded();
-        if (GameMain.GameSession?.IsRunning == true) ModuleHost.StartRoundPostfix();
 #if CLIENT
         VanillaWorldHighlights.OnModsLoaded();
         MenuRuntime.OnGameLoaded();
         AssetLifecycle.Changed();
+        VostokNet.ClientContentLoaded();
 #endif
+        if (GameMain.GameSession?.IsRunning == true) ModuleHost.StartRoundPostfix();
     }
 
     public void Dispose()
@@ -93,6 +98,7 @@ public sealed class VostokPlugin : IBarotraumaPlugin
         if (!initialized) return;
         initialized = loaded = false;
 #if CLIENT
+        VostokNet.CloseIngress();
         AssetLifecycle.RunUi(MenuRuntime.Stop);
 #endif
         ModuleHost.Release();

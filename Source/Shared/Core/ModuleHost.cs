@@ -141,11 +141,17 @@ namespace Vostok.Core {
                 try { module.RoundStart(); }
                 catch (Exception error) { ReportFailure(Name(module) + " round start", error); }
             }
+#if CLIENT
+            VostokNet.RoundStarted();
+#endif
         }
 
         public static void EndRoundPostfix() {
             if (!roundActive) return;
             roundActive = false;
+#if CLIENT
+            VostokNet.RoundEnded();
+#endif
             for (int i = modules.Count - 1; i >= 0; i--) {
                 if (modules[i].Module is not IRoundEnd ending) continue;
                 try { ending.RoundEnd(); }

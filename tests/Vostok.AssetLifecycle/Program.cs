@@ -56,6 +56,89 @@ static bool Toggle(ref AssetCycle gate)
     return gate.Phase == AssetPhase.Offline;
 }
 
+void TestReadiness()
+{
+    AssetCycle cycle = default;
+    Check(cycle.Read(false, true).Phase == AssetPhase.Offline, "unloaded cannot signal pending");
+    cycle.Request();
+    Check(cycle.Read(true, false).Pending && !cycle.Read(true, false).Ready, "manual activation requested");
+    Check(cycle.Begin(out var manual) && cycle.Complete(manual, true), "manual commit");
+    Check(cycle.Read(true, false) is { Ready: true, Pending: false, Blocked: false, RestartRequired: false }, "manual access");
+    Check(cycle.Read(true, true).Pending, "server reorder invalidates immediately");
+    cycle.Request();
+    Check(cycle.Begin(out var sync), "server enable starts");
+    Check(cycle.Read(true, false).Pending, "server activation is not a permanent failure");
+    cycle.Request();
+    Check(!cycle.Complete(sync, true), "old asynchronous completion ignored");
+    Check(cycle.Begin(out sync) && cycle.Complete(sync, false), "corrupt asset");
+    Check(cycle.Read(true, false) is { Blocked: true, RestartRequired: false }, "repair instead of launch");
+    cycle.Request();
+    Check(cycle.Begin(out sync) && cycle.Complete(sync, false, true), "engine restart required");
+    var fault = cycle.Read(true, false);
+    Check(fault.RestartRequired && !fault.Ready && !fault.Pending && fault.Revision == sync, "explicit restart");
+    Check(cycle.Relaunch(sync) && !cycle.Read(true, false).RestartRequired && !cycle.Relaunch(sync), "no repeated click");
+    cycle.CancelRelaunch();
+    Check(cycle.Read(true, false).RestartRequired, "failed launch keeps gate");
+    cycle.Request();
+    Check(cycle.Begin(out sync) && cycle.Complete(sync, true) && !cycle.Relaunch(fault.Revision), "retry discards old dialog");
+    int total = 0;
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    for (int i = 0; i < 250000; i++)
+    {
+        var state = cycle.Read(true, false);
+        if (state.Ready && !state.Blocked && !state.RestartRequired && !state.Pending && state.Revision == sync) total++;
+    }
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+    Check(bytes == 0 && total == 250000, "read-only snapshot allocations");
+    cycle.Stop();
+    Check(!cycle.Read(false, false).Ready && !cycle.Complete(sync, true), "no obsolete commit after unload");
+    Console.WriteLine($"250000 readiness snapshots: {bytes} B");
+}
+
+void TestRecovery(string dir)
+{
+    const string server = "192.0.2.3:27123";
+    string[] options = ["-skipintro", "-username", "Тест \"А & Б\""];
+    string[] current = ["-connect", "Vostok", server, ..options];
+    Check(RelaunchPlan.Compose(options, server).SequenceEqual(current), "menu join prefixed for native parser");
+    Check(RelaunchPlan.Compose(["-connect", "Старый", "127.0.0.1:1234", ..options], server).SequenceEqual(current), "live peer wins over old argv");
+    Check(RelaunchPlan.Compose(["+connect_lobby", "123", ..options], server).SequenceEqual(current), "lobby to direct");
+    Check(RelaunchPlan.Compose(current, lobby: 456).SequenceEqual(["+connect_lobby", "456", ..options]), "direct to Steam lobby");
+    Check(RelaunchPlan.Compose(current).SequenceEqual(options), "do not rejoin stale server in manual flow");
+    Check(RelaunchPlan.Compose([], "[2001:db8::1]:27015")[2] == "[2001:db8::1]:27015", "IPv6 endpoint");
+    Check(RelaunchPlan.Compose([], "76561198000000000,76561198000000001")[2].Contains(','), "preserve endpoint list");
+    foreach (string[] invalid in new string[][] {
+        ["-connect"], ["+connect_lobby", "0"], ["-skipintro", "-connect", "late", server],
+        ["-connect", "test", server, "+connect_lobby", "1"], ["-auth_password=private"],
+        ["-password", "private"], ["-ownerkey", "0"], ["-username", "-password"], ["-username"],
+        ["-ticket", "value"], ["--access-token=private"], ["-lenienthandshake"], ["-skipintro", "unknown"] })
+        Reject<InvalidDataException>(() => RelaunchPlan.Compose(invalid, server), "ambiguous or sensitive replay");
+    foreach (string invalid in new[] { "", "-password", "user:pass@server", "ab\n-c", "server?token=t", "a,,b" })
+        Reject<InvalidDataException>(() => RelaunchPlan.Compose([], invalid), "invalid endpoint");
+    Reject<InvalidDataException>(() => RelaunchPlan.Compose([], server, 33), "conflicting endpoints");
+    string config = Path.Combine(dir, "rollback.xml");
+    string[] packages = ["LocalMods/Vostok/filelist.xml", "WorkshopMods/Pack/filelist.xml"];
+    const string core = "Vanilla.xml";
+    File.WriteAllText(config, "<config language='Русский'>\r\n<!--preserve--><player name='A'/><contentpackages><corepackage path='old'/><regularpackages/></contentpackages></config>");
+    var original = File.ReadAllBytes(config);
+    Reject<IOException>(() => RelaunchPlan.SaveAndLaunch(config, core, packages, () =>
+    {
+        Check(RelaunchPlan.Matches(RelaunchPlan.Read(config), core, packages), "order committed before launch");
+        throw new IOException();
+    }), "simulated process failure");
+    Check(original.SequenceEqual(File.ReadAllBytes(config)), "byte-identical failed-launch rollback");
+    Reject<IOException>(() => RelaunchPlan.SaveAndLaunch(config, core, packages, () =>
+    {
+        File.WriteAllText(config, "<config newer='true'/>");
+        throw new IOException();
+    }), "race with external config writer");
+    Check(File.ReadAllText(config) == "<config newer='true'/>", "preserve external changes");
+    Reject<InvalidDataException>(() => RelaunchPlan.Save(config, core, [packages[0], packages[0].ToUpperInvariant()]), "duplicate path");
+    File.WriteAllText(config, "<config><contentpackages/><ContentPackages/></config>");
+    Reject<InvalidDataException>(() => RelaunchPlan.Save(config, core, packages), "native case-insensitive duplicate");
+    Check(!Directory.EnumerateFiles(dir, "*.tmp").Any(), "no leftover rollback files");
+}
+
 void TestIntro(string dir)
 {
     Check(IntroReadiness.Boarding(0, true, false) == BoardingStep.Wait, "empty crew");
@@ -139,6 +222,19 @@ void Inspect(string platform)
     MethodDefinition Method(string owner, string name, params string[] parameters) =>
         Type(owner).Methods.Single(m => m.Name == name && m.Parameters.Select(p => p.ParameterType.Name).SequenceEqual(parameters));
     Check(Method("ContentPackageManager/EnabledPackages", "SortContent").IsStatic, "sort hook");
+    Check(Method("Networking.GameClient", "StartGame", "IReadMessage").ReturnType.FullName.Contains("IEnumerable") &&
+        Method("Networking.GameClient", "SendStartGameResponse", "Boolean").ReturnType.Name == "Void" &&
+        Method("Networking.GameClient", "SendJoinOngoingRequest", "GUIButton").ReturnType.Name == "Boolean", "native lobby gates");
+    var activate = Type("ModDownloadScreen").NestedTypes.SelectMany(t => t.Methods)
+        .Where(m => m.HasBody).Select(m => m.Body.Instructions.Where(i => i.Operand is MethodReference)
+            .Select(i => ((MethodReference)i.Operand).Name).ToList()).Where(calls => calls.Contains("RefreshAndSelectLobby")).ToArray();
+    Check(activate.Length >= 2 && activate.All(calls => calls.IndexOf("BackUp") >= 0 &&
+        calls.IndexOf("BackUp") < calls.IndexOf("SetCore") && calls.IndexOf("SetCore") < calls.IndexOf("SetRegular") &&
+        calls.IndexOf("SetRegular") < calls.IndexOf("RefreshAndSelectLobby")), "active package order before lobby");
+    Check(Method("Networking.GameClient", "OnClientPeerDisconnect", "PeerDisconnectPacket").Body.Instructions.Any(i =>
+        i.Operand is MethodReference m && m.Name == "Restore"), "native package restore on disconnect");
+    Check(Method("GameMain", "OnExiting", "Object", "EventArgs").Body.Instructions.Any(i =>
+        i.Operand is MethodReference m && m.Name == "Quit"), "native orderly quit");
     Check(!Method("MainMenuScreen", "SelectTab", "Tab").IsStatic && !Method("GameMain", "Update", "GameTime").IsStatic, "menu and update hooks");
     Check(Type("GameMain").Fields.Any(f => !f.IsStatic && f.Name == "ConnectCommand" && !f.IsInitOnly) &&
         Type("GameMain").Fields.Any(f => f.Name == "ConsoleArguments" && f.IsInitOnly), "mutable queue and immutable original argv");
@@ -160,6 +256,8 @@ string directory = Directory.CreateTempSubdirectory("vostok ui ").FullName;
 try
 {
     TestCycle();
+    TestReadiness();
+    TestRecovery(directory);
     TestIntro(directory);
     TestRestart(directory);
     Inspect("Windows");

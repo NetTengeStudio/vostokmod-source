@@ -199,7 +199,7 @@ namespace Vostok.People {
         }
 
         private static void CheckConnection() {
-            object current = GameMain.Client;
+            object current = GameMain.Client is { connected: true, ClientPeer: { IsActive: true } peer } ? peer.ServerConnection : null;
             if (ReferenceEquals(connection, current)) { return; }
             if (connection != null) {
                 if (scopeKnown) { draftBooks[scope] = drafts; pendingBooks[scope] = pending; }
@@ -224,7 +224,12 @@ namespace Vostok.People {
                 var before = new HashSet<uint>(); for (int i = 0; i < Book.Count; i++) { before.Add(Book[i].Id); }
                 pending[id] = new Mutation { Op = op, Profile = profile, Data = DraftOf(profile) is Draft submitted ? ProfileRules.Normalized(submitted.Data) : null, Before = before, Deadline = Timing.TotalTime + ReplySeconds, Payload = request.Span.ToArray() };
             }
-            if (op == PeopleOp.Book) { bookPending = true; bookDeadline = Timing.TotalTime + 3; }
+            if (op == PeopleOp.Book) {
+                bookPending = true;
+                bookDeadline = Timing.TotalTime + ReplySeconds;
+                VostokNet.SendBook(request.Span);
+                return;
+            }
             VostokNet.SendBytes(Channel, request.Span, DeliveryMethod.Reliable);
         }
 

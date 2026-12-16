@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Xml.Linq;
 using Barotrauma;
@@ -54,6 +55,8 @@ namespace Vostok.People {
         private static readonly WireWriter reply = new WireWriter(1024);
         private static readonly WireWriter push = new WireWriter(4096);
         private static readonly WireWriter disk = new WireWriter(4096);
+        private static readonly ConditionalWeakTable<NetworkConnection, object> arrivals = new();
+        private static readonly object refreshed = new();
         private static bool looksDirty;
         private static bool lobbyDirty;
         private static double nextTick;
@@ -119,6 +122,7 @@ namespace Vostok.People {
             pending.Clear();
             live.Clear();
             dirty.Clear();
+            arrivals.Clear();
             server = null;
         }
 
@@ -276,12 +280,16 @@ namespace Vostok.People {
             VostokNet.SendBytes(Channel, client.Connection, push.Span, DeliveryMethod.Reliable);
         }
 
-        private static void SendLooks(IReadOnlyList<Client> clients) {
+        private static void WriteLooks() {
             entries.Clear();
             foreach (Record record in live.Values) {
                 if (!string.IsNullOrEmpty(record.Look)) { entries.Add(new NameEntry(record.Entity, record.Look)); }
             }
             PeopleServer.WriteNames(push, PeopleOp.Looks, entries);
+        }
+
+        private static void SendLooks(IReadOnlyList<Client> clients) {
+            WriteLooks();
             for (int i = 0; i < clients.Count; i++) {
                 VostokNet.SendBytes(Channel, clients[i].Connection, push.Span, DeliveryMethod.Reliable);
             }
@@ -308,6 +316,13 @@ namespace Vostok.People {
             return store.Book(account)?.Active ?? 0;
         }
 
+        internal static bool FirstBook(NetworkConnection connection, PeopleOp request, ReadOnlySpan<byte> response) {
+            if (request != PeopleOp.Book || connection == null || arrivals.TryGetValue(connection, out _)) return false;
+            var reader = new WireReader(response);
+            return PeopleServer.ReadHeader(ref reader, out PeopleReply header) &&
+                header.Op == PeopleOp.Book && header.Result == PeopleError.Ok && arrivals.TryAdd(connection, refreshed);
+        }
+
         private static void OnRequest(Client sender, uint nonce, uint seq, byte[] payload) {
             if (server == null) { return; }
             ulong account = Access.Id(sender);
@@ -315,6 +330,11 @@ namespace Vostok.People {
             if (!server.Handle(account, sender, nonce, seq, payload, Timing.TotalTime, reply, out PeopleOp op)) { return; }
             VostokNet.SendBytes(Channel, sender.Connection, reply.Span, DeliveryMethod.Reliable);
             lobbyDirty = true;
+            if (FirstBook(sender.Connection, op, reply.Span)) {
+                SendNames(sender, account);
+                WriteLooks();
+                VostokNet.SendBytes(Channel, sender.Connection, push.Span, DeliveryMethod.Reliable);
+            }
             if (store.Revision != revision) {
                 SaveProfiles();
                 dirty.Add(account);
