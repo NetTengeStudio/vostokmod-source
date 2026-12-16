@@ -1,0 +1,238 @@
+<?xml version='1.0' encoding='utf-8'?>
+<VehicleModels version="1">
+  <Model id="c4310" title="C-4310 Utility Truck" titleRu="К-4310 с кузовом-фургоном" vehiclePrefab="bovc4310" renderer="mesh" prefabFile="Items/C4310.xml" meshFile="Items/Authored/c4310/model.bovmesh" class="transport" wreckMeshFile="Items/Authored/c4310/wreck.bovmesh">
+    <Prefab id="bovc4310" />
+    <Mobility type="wheeled" turnRadius="11.3" softRolling="1.7" softGrip=".75" hardRolling=".55" />
+    <Shape drawRadius="958.8" frontExtent="-791.1" rearExtent="759.9" beltFront="-582" beltRear="582" sweepLower="-119.2" sweepUpper="541.8" hullWidth="1551" hullHeight="541.8" nominalScale=".5" widthMetres="2.93" trackGaugeMetres="2.06" startSeconds="2.4" dragAreaSquareMetres="6.3499" />
+    <Tracks beltRadius="121.2" wheelRadius="119.2" idlerRadius="119.2" sprocketRadius="119.2" linkPitch="40" linkCount="16" lowerRun="118.2" linkThickness="2" returnRadius="20" groundY="119.2" />
+    <Idler x="-462.8" y="-0" />
+    <Sprocket x="462.8" y="-0" />
+    <LeftWheels>
+      <Point x="-462.8" y="-0" />
+      <Point x="200" y="-0" />
+      <Point x="462.8" y="-0" />
+    </LeftWheels>
+    <RightWheels>
+      <Point x="-462.8" y="-0" />
+      <Point x="200" y="-0" />
+      <Point x="462.8" y="-0" />
+    </RightWheels>
+    <LeftRollers />
+    <RightRollers />
+    <Access frontLanding="-591.2" rearLanding="666.1" frontClimb="false" rearClimb="false">
+      <FrontGrip x="-671.2" y="223.7" />
+      <RearGrip x="736.1" y="278.7" />
+      <FrontStep x="-631.4" y="153.7" />
+      <RearStep x="753.4" y="178.7" />
+      <Hatches>
+        <Point hinge="leaf-front" x="-580.4" y="116" z="209.8" mount="hull" seatx="-580.4" seaty="186" opticx="-580.4" opticy="276" minzoom="0.75" maxzoom="1.2" seatz="119.8" entry="door" role="driver" />
+        <Point hinge="leaf-front" x="-580.4" y="116" z="-209.8" mount="hull" seatx="-580.4" seaty="186" opticx="-580.4" opticy="276" minzoom="0.75" maxzoom="1.8" seatz="-119.8" entry="door" role="passenger" />
+        <Point hinge="leaf" x="550" y="184" z="229.6" mount="hull" role="passenger" seatx="337" seatz="139.6" seaty="244" opticx="337" opticy="334" minzoom="0.75" maxzoom="1.0" entry="door" />
+        <Point hinge="leaf" x="550" y="184" z="-228.9" mount="hull" role="passenger" seatx="287" seatz="-138.9" seaty="244" opticx="287" opticy="334" minzoom="0.75" maxzoom="1.0" entry="door" />
+        <Point hinge="leaf" x="550" y="184" z="229.6" mount="hull" role="passenger" seatx="437" seatz="139.6" seaty="244" opticx="437" opticy="334" minzoom="0.75" maxzoom="1.0" entry="door" />
+        <Point hinge="leaf" x="550" y="184" z="-228.9" mount="hull" role="passenger" seatx="387" seatz="-138.9" seaty="244" opticx="387" opticy="334" minzoom="0.75" maxzoom="1.0" entry="door" />
+        <Point hinge="leaf" x="550" y="184" z="229.6" mount="hull" role="passenger" seatx="537" seatz="139.6" seaty="244" opticx="537" opticy="334" minzoom="0.75" maxzoom="1.0" entry="door" />
+        <Point hinge="leaf" x="550" y="184" z="-228.9" mount="hull" role="passenger" seatx="487" seatz="-138.9" seaty="244" opticx="487" opticy="334" minzoom="0.75" maxzoom="1.0" entry="door" />
+        <Point hinge="leaf" x="550" y="184" z="229.6" mount="hull" role="passenger" seatx="587" seatz="139.6" seaty="244" opticx="587" opticy="334" minzoom="0.75" maxzoom="1.0" entry="door" />
+        <Point hinge="leaf" x="550" y="184" z="-228.9" mount="hull" role="passenger" seatx="637" seatz="-138.9" seaty="244" opticx="637" opticy="334" minzoom="0.75" maxzoom="1.0" entry="door" />
+      </Hatches>
+    </Access>
+    <Crew>
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+    </Crew>
+    <Cargo reach="260" x="440" y="254" />
+    <WreckCenter x="0" y="541.8" />
+    <ViewBounds left="-602" top="-551.8" right="707" bottom="123.2" />
+    <Weapon kind="none" stowage="belts" />
+    <Tactical commanderGun="false" hatchSeconds="0.7" smokeRadius="340" smokeSeconds="30" smokeInterval="3" wreckClearSeconds="30" concussionRecovery="0.15" />
+    <Optics night="Driver vision" nightRu="Обзор водителя" />
+    <Fuel idleLitresPerSecond=".001" fullLoadLitresPerSecond=".012" />
+    <Audio startExterior="Sounds/C4310/start.ogg" tyreSlip="Sounds/C4310/tyre_slip.ogg" tyreSlipRange="1800">
+      <Loop slot="0" file="" />
+      <Loop slot="1" file="" />
+      <Loop slot="2" file="" />
+      <Loop slot="3" file="" />
+      <Loop slot="4" file="Sounds/C4310/rolling.ogg" />
+      <Loop slot="5" file="" />
+      <Loop slot="6" file="" />
+      <Loop slot="7" file="" />
+      <Loop slot="8" file="@fire" />
+      <Loop slot="9" file="" />
+      <Slot name="shot" file="" />
+      <Slot name="shotInterior" file="" />
+      <Slot name="coaxial" file="" />
+      <Slot name="automatic" file="" />
+      <Slot name="reloadComplete" file="" />
+      <Slot name="shiftUp" file="" />
+      <Slot name="shiftDown" file="" />
+      <Slot name="hatch" file="Sounds/C4310/hatch.ogg" />
+      <Slot name="brake" file="Sounds/C4310/brake.ogg" />
+      <Slot name="collision" file="Sounds/C4310/collision.ogg" />
+      <Slot name="shutdown" file="Sounds/C4310/shutdown.ogg" />
+      <EngineBand rpm="750" gain="0.62" tonal="Sounds/C4310/diesel_0750_tonal.ogg" texture="Sounds/C4310/diesel_0750_texture.ogg" />
+      <EngineBand rpm="940" gain="0.62" tonal="Sounds/C4310/diesel_0940_tonal.ogg" texture="Sounds/C4310/diesel_0940_texture.ogg" />
+      <EngineBand rpm="1110" gain="0.62" tonal="Sounds/C4310/diesel_1110_tonal.ogg" texture="Sounds/C4310/diesel_1110_texture.ogg" />
+      <EngineBand rpm="1300" gain="0.62" tonal="Sounds/C4310/diesel_1300_tonal.ogg" texture="Sounds/C4310/diesel_1300_texture.ogg" />
+      <EngineBand rpm="1520" gain="0.62" tonal="Sounds/C4310/diesel_1520_tonal.ogg" texture="Sounds/C4310/diesel_1520_texture.ogg" />
+      <EngineBand rpm="1790" gain="0.62" tonal="Sounds/C4310/diesel_1790_tonal.ogg" texture="Sounds/C4310/diesel_1790_texture.ogg" />
+      <EngineBand rpm="2010" gain="0.62" tonal="Sounds/C4310/diesel_2010_tonal.ogg" texture="Sounds/C4310/diesel_2010_texture.ogg" />
+      <EngineBand rpm="2260" gain="0.62" tonal="Sounds/C4310/diesel_2260_tonal.ogg" texture="Sounds/C4310/diesel_2260_texture.ogg" />
+      <EngineBand rpm="2530" gain="0.62" tonal="Sounds/C4310/diesel_2530_tonal.ogg" texture="Sounds/C4310/diesel_2530_texture.ogg" />
+      <EngineBand rpm="2710" gain="0.62" tonal="Sounds/C4310/diesel_2710_tonal.ogg" texture="Sounds/C4310/diesel_2710_texture.ogg" />
+    </Audio>
+  </Model>
+
+  <Model id="mi8amtshvn" title="Mi-8AMTSh-VN" titleRu="Ми-8АМТШ-ВН" vehiclePrefab="bovmi8amtshvn" renderer="mesh" prefabFile="Items/Mi8AMTShVN.xml" meshFile="Items/Authored/mi8amtshvn/model.bovmesh" class="helicopter" wreckMeshFile="Items/Authored/mi8amtshvn/wreck.bovmesh">
+    <Prefab id="bovmi8amtshvn" />
+    <Prefab id="bovmi8amtshvntailwreck" />
+    <Mobility type="rotorcraft" />
+    <Rotorcraft gunAzimuthDegrees="0.1146">
+      <Airframe emptyMassKg="8030" fuelMassKg="2090" centerX="0" centerY="2.1" neverExceedKmh="280" loadFactorLimit="2.5" rollInertia="13166.56" yawInertia="151984.5" pitchInertia="150940.52" frontalArea="5.5" verticalArea="28" sideArea="38" downloadArea="18" wingArea="0" wingLiftSlope="4" wingStallDegrees="15" wingIncidenceDegrees="0" stabilizerIncidenceDegrees="0" finArea="2.6" finArm="11" stabilizerArea="3.2" stabilizerArm="10" tailLiftSlope="4" rudderDegrees="0" skinFriction="0.5" maximumTakeoffMassKg="13500" centerZ="-0.0043" lengthMetres="19.712" widthMetres="2.5" skinRollingResistanceMetres="0.005" />
+      <Rotor arrangement="single" liftSlope="6.2832" profileDrag="0.011" twistDegrees="-12" nominalRpm="192" inertia="26448.26" lockNumber="8" hubStiffness="0" inducedFactor="1.15" interferenceFactor="1" collectiveMinDegrees="-2" collectiveMaxDegrees="18" cyclicLongitudinalDegrees="12" cyclicLateralDegrees="10" differentialDegrees="1" wakeShare="0" dragDivergenceMach="0.82" stallLoading="0.14" flapStopDegrees="12" rotationDirection="-1" radiusMetres="10.6466" chordMetres="0.5631" blades="5" separationMetres="0" upperBladePhase="0" lowerBladePhase="0" shaftTiltDegrees="-0" shaftLateralDegrees="-0" hubX="-0" hubY="4.5174" hubZ="-0" meshAxisX="-0" meshAxisY="1" meshAxisZ="0" bladeAzimuthsDegrees="305.2137,233.21114,17.21496,161.21119,89.21307" />
+      <TailRotor arrangement="single" liftSlope="6.2832" profileDrag="0.011" twistDegrees="-5" nominalRpm="1250" inertia="73.39" lockNumber="8" hubStiffness="0" inducedFactor="1.15" interferenceFactor="1" collectiveMinDegrees="-20" collectiveMaxDegrees="30" cyclicLongitudinalDegrees="12" cyclicLateralDegrees="10" differentialDegrees="1" wakeShare="0" dragDivergenceMach="0.82" stallLoading="0.14" flapStopDegrees="12" rotationDirection="1" pedalPitchDegrees="12" radiusMetres="1.9156" chordMetres="0.2757" blades="4" separationMetres="0" upperBladePhase="0" lowerBladePhase="0" shaftTiltDegrees="0" shaftLateralDegrees="0" hubX="-12.6968" hubY="3.8007" hubZ="0.8307" meshAxisX="-0" meshAxisY="0" meshAxisZ="1" bladeAzimuthsDegrees="90.81168,270.81504,55.81567,235.8118" axisX="-0" axisY="0" axisZ="1" />
+      <Engines count="2" takeoffKw="1765.2" emergencyKw="1985.85" idleGasGenerator="0.65" spoolUpSeconds="4" spoolDownSeconds="3" starterSeconds="5" lightOffSeconds="7" auxiliarySeconds="5" transmissionKw="3089.1" transmissionEfficiency="0.96" sfcGramsPerKwh="285.5" governorGain="2" governorIntegral="0.6" accessoryKw="60" rotorBrakeKnm="15" />
+      <Controls maximumTiltDegrees="25" attitudeRateDegrees="25" maximumBankDegrees="45" attitudeGain="2.2" rateGain="1.4" yawRateDegrees="45" yawGain="1.8" hoverTiltDegrees="15" collectiveRate="0.3" assistReleaseSeconds="0.2" assistReturnSeconds="0.7" stickSeconds="0.15" pedalSeconds="0.2" expo="0.3" automationHydraulics="0.3" automationRotorShare="0.8" climbMetresPerSecond="5" touchdownMetresPerSecond="1" />
+      <Impact safeHullSpeed="1" crushStrokeMetres="0.3" bladeFractureJoules="35000" breakupFactor="4" />
+      <Wreck fuelBurnKgPerSecond="5" flameTemperatureC="1000" cookoffTemperatureC="180" storeHeatingSeconds="12" cookoffIntervalSeconds="0.4" fireRadiusMetres="3" autoIgnitionTemperatureC="220" ignitionEnergyJoules="2000" />
+      <Section id="tail" band="tail" module="HullRear" prefab="bovmi8amtshvntailwreck" massKg="250" cutX="-4.8" x="-8.0199" y="2.5246" z="0.0018" rollGyration="0.3224" yawGyration="4.7482" pitchGyration="4.7417" productXY="0.1898" productXZ="0.0086" productYZ="-0.0038" />
+      <Gear retractable="false" seconds="1" unlockSeconds="0.3" emergencySeconds="3" pressureSeconds="0.5" pumpRotorShare="0.5" actuatorLoadShare="0.3" collapseSeconds="0.7" squatStrokeMetres="0.02" castorCentringPerSecond="1.5">
+        <GroundResonance lagHingeMetres="0.3" lagDampingRatio="0.3" />
+        <Leg contactWidthMetres="0.319009" x="3.406" y="0" z="0" hingeX="3.54" hingeY="0.897" hingeZ="0" wheelRadius="0.299" retractDegrees="0" travel="0.2" compressionRatio="6" staticShare="0.45" polytropic="1.1" dampingRatio="0.25" reboundFactor="2" orificeKneeMetresPerSecond="2" ultimateLoadFactor="4" rimShare="0.55" tyreDeflection="0.3" rolling="0.025" sideFriction="0.8" brakeFriction="0" burstLoadFactor="3.5" massKg="40">
+          <Rig shockRootX="-3.5398" shockRootY="0.8974" shockRootZ="0.0002" shockJointX="-3.7309" shockJointY="0.289" shockJointZ="0.0002" strokeAxisX="0.2997" strokeAxisY="0.954" strokeAxisZ="0" stowedWheelX="-3.4061" stowedWheelY="0" stowedWheelZ="0.0002" motion="prismatic" />
+        </Leg>
+        <Leg contactWidthMetres="0.230377" x="-1.003" y="0.153" z="2.154" hingeX="-0.764" hingeY="1.729" hingeZ="1.36" wheelRadius="0.437" retractDegrees="0" travel="0.28" compressionRatio="6" staticShare="0.45" polytropic="1.1" dampingRatio="0.25" reboundFactor="2" orificeKneeMetresPerSecond="2" ultimateLoadFactor="4" rimShare="0.55" tyreDeflection="0.3" rolling="0.025" sideFriction="0.8" brakeFriction="0.6" burstLoadFactor="3.5" massKg="65">
+          <Rig shockRootX="0.7642" shockRootY="1.729" shockRootZ="1.36" shockJointX="0.8523" shockJointY="0.9921" shockJointZ="1.7143" strokeAxisX="-0.1071" strokeAxisY="0.8961" strokeAxisZ="-0.4308" stowedWheelX="1.0033" stowedWheelY="0.1534" stowedWheelZ="2.1542" motion="prismatic" />
+        </Leg>
+        <Leg contactWidthMetres="0.231190" x="-1" y="0.149" z="-2.167" hingeX="-0.765" hingeY="1.729" hingeZ="-1.353" wheelRadius="0.433" retractDegrees="0" travel="0.28" compressionRatio="6" staticShare="0.45" polytropic="1.1" dampingRatio="0.25" reboundFactor="2" orificeKneeMetresPerSecond="2" ultimateLoadFactor="4" rimShare="0.55" tyreDeflection="0.3" rolling="0.025" sideFriction="0.8" brakeFriction="0.6" burstLoadFactor="3.5" massKg="65">
+          <Rig shockRootX="0.7648" shockRootY="1.7286" shockRootZ="-1.3534" shockJointX="0.8755" shockJointY="0.98" shockJointZ="-1.6765" strokeAxisX="-0.1345" strokeAxisY="0.9098" strokeAxisZ="0.3927" stowedWheelX="0.9999" stowedWheelY="0.149" stowedWheelZ="-2.1671" motion="prismatic" />
+        </Leg>
+      </Gear>
+      <Exhaust x="-0.969" y="3.722" z="-0.408" dx="-0.999" dy="-0.049" dz="0.012" />
+      <Exhaust x="-0.969" y="3.722" z="0.408" dx="-0.999" dy="-0.049" dz="-0.012" />
+      <Countermeasures flares="64" chaff="64" intervalSeconds="0.2">
+        <Outlet x="-1.4561" y="2.2512" z="-1.462" dx="0.2008" dy="0.079" dz="-0.9764" />
+        <Outlet x="-1.4301" y="2.2507" z="1.4528" dx="0.2142" dy="0.0544" dz="0.9753" />
+      </Countermeasures>
+      <Stores salvos="2,4,8,80">
+        <Type id="b8v20a" name="B-8V20A (S-8KOM)" nameRu="Б-8В20А (С-8КОМ)" kind="rockets" layout="ring" rounds="20" ammunition="bovs8kom" emptyMassKg="123" roundMassKg="11.3" lengthMetres="2.4" diameterMetres="0.52" calibreMetres="0.08" dragCoefficient="0.9" intervalSeconds="0.05" />
+        <Type id="apu4" name="APU-4 (9M120-1 Ataka)" nameRu="АПУ-4 (9М120-1 Атака)" kind="missiles" layout="grid" columns="2" rounds="4" ammunition="bov9m1201" emptyMassKg="50" roundMassKg="49.5" lengthMetres="2.1" diameterMetres="0.5" calibreMetres="0.13" dragCoefficient="0.7" intervalSeconds="1.5" />
+        <Station x="0.33" y="1.3725" z="2.247" maximumKg="550" store="b8v20a" />
+        <Station x="0.33" y="1.3725" z="2.916" maximumKg="550" store="b8v20a" />
+        <Station x="0.33" y="1.3725" z="3.4815" maximumKg="550" store="apu4" />
+        <Station x="0.33" y="1.3725" z="-2.247" maximumKg="550" store="b8v20a" />
+        <Station x="0.33" y="1.3725" z="-2.916" maximumKg="550" store="b8v20a" />
+        <Station x="0.33" y="1.3725" z="-3.4815" maximumKg="550" store="apu4" />
+      </Stores>
+    </Rotorcraft>
+    <Shape drawRadius="2901.9" frontExtent="-1204.9" rearExtent="2737.4" beltFront="-1204.9" beltRear="2737.4" sweepLower="-59.7" sweepUpper="833.2" hullWidth="3942.3" hullHeight="892.9" nominalScale=".5" widthMetres="2.5" trackGaugeMetres="4.321" startSeconds="25" />
+    <Ground y="59.7" />
+    <Gun mountX="-100.5" mountHeight="328.7" trunnionX="-96.1" mountZ="-0" trunnionZ="0" trunnionHeight="330.1" muzzleDistance="166.5" collisionThickness="24" fixed="true" elevationLimit="0" depressionLimit="0" maximumSpeed="0" maximumAcceleration="0" />
+    <Access frontLanding="-1104.9" rearLanding="2637.4" rearClimb="false">
+      <FrontGrip x="-570" y="300" />
+      <RearGrip x="-530" y="300" />
+      <FrontStep x="-570" y="120" />
+      <RearStep x="-530" y="120" />
+      <Hatches>
+        <Point hinge="sliding" entry="door" x="-570.8" y="188.6" z="243.5" mount="hull" seatx="-845.6" seaty="324.1" seatz="117" opticx="-845.6" opticy="464.1" headroom="573.8" minzoom="0.75" maxzoom="1.3" role="driver" slideTravelMetres="0.8744" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-531.1" y="183.9" z="-243.4" mount="hull" seatx="-845.6" seaty="324.1" seatz="-116.9" opticx="-845.6" opticy="464.1" headroom="573.8" minzoom="0.75" maxzoom="2.4" role="gunner" slideTravelMetres="1.276" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-570.8" y="188.6" z="243.5" mount="hull" seatx="-735.6" seaty="343.6" seatz="-0.2" opticx="-735.6" opticy="483.6" headroom="591" minzoom="0.75" maxzoom="1.3" role="engineer" slideTravelMetres="0.8744" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-531.1" y="183.9" z="-243.4" mount="hull" seatx="-266.7" seaty="276.3" seatz="-185.7" opticx="-266.7" opticy="416.3" headroom="543.9" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="1.276" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-531.1" y="183.9" z="-243.4" mount="hull" seatx="-175.6" seaty="270.9" seatz="-185.7" opticx="-175.6" opticy="410.9" headroom="538.7" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="1.276" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-531.1" y="183.9" z="-243.4" mount="hull" seatx="-84.4" seaty="265.4" seatz="-185.7" opticx="-84.4" opticy="405.4" headroom="533" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="1.276" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-531.1" y="183.9" z="-243.4" mount="hull" seatx="6.8" seaty="260" seatz="-185.7" opticx="6.8" opticy="400" headroom="527.2" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="1.276" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-531.1" y="183.9" z="-243.4" mount="hull" seatx="97.9" seaty="254.5" seatz="-185.7" opticx="97.9" opticy="394.5" headroom="521.1" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="1.276" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-531.1" y="183.9" z="-243.4" mount="hull" seatx="189.1" seaty="249.1" seatz="-185.7" opticx="189.1" opticy="389.1" headroom="514.4" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="1.276" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-531.1" y="183.9" z="-243.4" mount="hull" seatx="280.3" seaty="243.6" seatz="-185.7" opticx="280.3" opticy="383.6" headroom="506.7" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="1.276" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-531.1" y="183.9" z="-243.4" mount="hull" seatx="371.4" seaty="238.2" seatz="-185.7" opticx="371.4" opticy="378.2" headroom="497.6" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="1.276" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-570.8" y="188.6" z="243.5" mount="hull" seatx="-428.9" seaty="286" seatz="185.7" opticx="-428.9" opticy="426" headroom="551.5" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="0.8744" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-570.8" y="188.6" z="243.5" mount="hull" seatx="-339.9" seaty="280.7" seatz="185.7" opticx="-339.9" opticy="420.7" headroom="547.9" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="0.8744" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-570.8" y="188.6" z="243.5" mount="hull" seatx="-250.8" seaty="275.4" seatz="185.7" opticx="-250.8" opticy="415.4" headroom="543.2" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="0.8744" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-570.8" y="188.6" z="243.5" mount="hull" seatx="-161.8" seaty="270.1" seatz="185.7" opticx="-161.8" opticy="410.1" headroom="538" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="0.8744" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-570.8" y="188.6" z="243.5" mount="hull" seatx="-72.7" seaty="264.7" seatz="185.7" opticx="-72.7" opticy="404.7" headroom="532.5" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="0.8744" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-570.8" y="188.6" z="243.5" mount="hull" seatx="16.3" seaty="259.9" seatz="201.9" opticx="16.3" opticy="399.9" headroom="502.1" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="0.8744" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-570.8" y="188.6" z="243.5" mount="hull" seatx="105.4" seaty="254.5" seatz="201.9" opticx="105.4" opticy="394.5" headroom="495.9" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="0.8744" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-570.8" y="188.6" z="243.5" mount="hull" seatx="194.4" seaty="248.8" seatz="185.7" opticx="194.4" opticy="388.8" headroom="514.2" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="0.8744" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-570.8" y="188.6" z="243.5" mount="hull" seatx="283.4" seaty="243.4" seatz="185.7" opticx="283.4" opticy="383.4" headroom="506.5" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="0.8744" restrained="true" crashStrokeMetres="0" />
+        <Point hinge="sliding" entry="door" x="-570.8" y="188.6" z="243.5" mount="hull" seatx="372.5" seaty="238.1" seatz="185.7" opticx="372.5" opticy="378.1" headroom="497.6" minzoom="0.75" maxzoom="1.5" role="passenger" slideTravelMetres="0.8744" restrained="true" crashStrokeMetres="0" />
+      </Hatches>
+    <DoorTraversal meshSha256="0434c3b34be0df51412818a3f46d0d60b278f42852c0c6b9ab0149048614e645">
+  <Floor slope="-0.05976149" intercept="175.32804" minX="-686.17560" maxX="378.50681" part="35" triangle="22779" />
+  <CockpitFloor slope="-0.05954098" intercept="210.41475" minX="-992.07782" maxX="-692.25079" part="35" triangle="28492" />
+  <Route side="1" minX="-658.23816" maxX="-483.40460" ceiling="494.07599" doorPart="26">
+    <LowerStep x="-558.14746" y="109.30419" normalX="0.06276823" normalY="0.99802810" minX="-652.49121" maxX="-510.85126" part="4" triangle="26780" />
+    <UpperStep x="-601.89386" y="167.86427" normalX="0.06441224" normalY="0.99792337" minX="-649.07794" maxX="-508.27356" part="4" triangle="26741" />
+    <UpperGrip x="-655.00323" y="384.92682" part="16" triangle="89120" />
+    <LowerGrip x="-653.22327" y="292.76788" part="35" triangle="41849" />
+  </Route>
+  <Route side="-1" minX="-658.69897" maxX="-403.65958" ceiling="494.08160" doorPart="27">
+    <LowerStep x="-516.14398" y="106.63532" normalX="0.06419132" normalY="0.99793762" minX="-652.49121" maxX="-447.61877" part="4" triangle="12547" />
+    <UpperStep x="-581.06256" y="166.84329" normalX="0.05965541" normalY="0.99821901" minX="-649.07794" maxX="-445.77957" part="4" triangle="12589" />
+    <UpperGrip x="-655.65112" y="384.96552" part="16" triangle="114913" />
+    <LowerGrip x="-653.22327" y="292.76791" part="35" triangle="41529" />
+  </Route>
+    <Motion plantNear="0.22" plantFar="0.3" cockpitPlantNear="0.58" cockpitPlantFar="0.62" />
+</DoorTraversal>
+    </Access>
+    <Crew>
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+      <Seat role="passenger" />
+    </Crew>
+    <WreckCenter x="0" y="432.5" />
+    <ViewBounds left="-2139.3" top="-973.5" right="2747.4" bottom="69.7" />
+    <Weapon kind="automatic" mantlet="false" magazineCapacity="1" reloadSeconds="6" loaderName="Kord pair" loaderNameRu="Пара «Корд»" stowage="belts">
+      <Automatic name="2 x 12.7 mm Kord (fixed)" nameRu="2 × 12,7 мм «Корд» (курсовые)" box="600" reserve="0" interval="0.05" spread="0.002" heatPerShot="0.002" cooling="0.04" reloadSeconds="60" muzzleDrop="-3.5">
+        <Muzzle x="-84.2" y="3.4" z="464.1" />
+        <Muzzle x="-84.2" y="3.6" z="-464.1" />
+        <Belt code="B32" tracer="red" name="12.7 mm AP-I / AP-I-T" nameRu="12,7 мм Б-32 / БЗТ" velocity="820" massKg="0.0483" drag="0.0001" damage="70" penetrationMm="30" rangeMetres="2000" tracerInterval="5" />
+      </Automatic>
+    </Weapon>
+    <Tactical commanderGun="false" traverseSpeed="1" traverseAcceleration="2" hatchSeconds="1.2" gunCapacity="1" reloadSeconds="6" smokeRadius="260" smokeSeconds="6" smokeInterval="1.5" wreckClearSeconds="30" concussionRecovery="0.2" recoilStroke="20" recoilFrequency="20" />
+    <Optics night="EO/IR" nightRu="ТВ/ТПВ" />
+    <Sensors>
+      <Sight x="5.453" y="1.188" z="-0.108" name="OPS-24N-1" mount="hull" module="Optics" azimuthDegrees="120" elevationDegrees="30" depressionDegrees="90" slewDegreesPerSecond="60" slewAccelerationDegrees="300" bandwidthHz="6" stabilizationResidual="0.01" fieldOfViewDegrees="20" opticalZoom="4" maximumZoom="16" rangeMetres="8000" manualDegreesPerSecond="12" laserRangeMetres="8000" beamRangeMetres="6000" visibilityMetres="15000" width="640" height="512" thermal="true" />
+      <Tracker lockSeconds="0.6" coastSeconds="1" gatePixels="24" noiseMilliradians="0.05" minimumContrast="0.08" maximumRateDegrees="25" alpha="0.5" beta="0.12" />
+      <Warning name="RWR/LWR/MAWS" module="WarningReceiver" radar="true" laser="true" missile="true" radarSensitivity="1.5" laserRangeMetres="8000" missileRangeMetres="6000" missileWarningSeconds="5" holdSeconds="1.5" />
+    </Sensors>
+    <Fuel idleLitresPerSecond="0.05" fullLoadLitresPerSecond="0.35" />
+    <RotorAudio directory="Sounds/Mi8AMTShVN" />
+    <Audio>
+      <Loop slot="0" file="" />
+      <Loop slot="1" file="" />
+      <Loop slot="2" file="" />
+      <Loop slot="3" file="" />
+      <Loop slot="4" file="" />
+      <Loop slot="5" file="" />
+      <Loop slot="6" file="" />
+      <Loop slot="7" file="" />
+      <Loop slot="8" file="@fire" />
+      <Loop slot="9" file="" />
+      <Slot name="rocketLaunch" file="Sounds/Ka52/rocket_1.ogg" />
+      <Slot name="missileLaunch" file="Sounds/Ka52/missile_launch.ogg" />
+      <Slot name="automatic" file="Sounds/MG/heavy_shot_1.ogg" />
+    </Audio>
+  </Model>
+
+</VehicleModels>

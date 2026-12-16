@@ -1,0 +1,755 @@
+using System;
+using System.Collections.Generic;
+using Barotrauma;
+using Barotrauma.Networking;
+using FarseerPhysics;
+using Microsoft.Xna.Framework;
+using Vostok.Cinematics;
+using Vostok.Core;
+using Vostok.Net;
+
+namespace Vostok.Intro;
+
+internal static class IntroDirectorServer
+{
+    private const ulong OwnerId = 0x564F53544F4B494EuL; // "VOSTOKIN"
+    private const float UnitsPerMetre = 100f;
+    private sealed class CrewMember
+    {
+        internal Character Character;
+        internal int SeatIndex;
+        internal IntroDisembarkSlot Plan;
+        internal CinematicActorLease Lease;
+        internal bool DisembarkRequested;
+        internal bool TraversalActive;
+        internal bool MoveStarted;
+        internal bool Arrived;
+        internal bool SecondaryLookDone;
+        internal float ArrivalElapsed;
+        internal float Health, MaxDrop, TurnStart, StartWalking, DuckUntil;
+        internal int Facing;
+        internal bool Turning, Walking;
+
+    }
+
+    private static readonly List<CrewMember> crew = new(16);
+    private static readonly WireWriter writer = new(IntroWire.MaximumPacket);
+
+    private static BovCinematicAdapter bov;
+    private static Item heliItem;
+    private static IntroAnchor anchor;
+    private static IntroState state = IntroState.Idle;
+    private static uint epoch = unchecked((uint)Environment.TickCount);
+    private static uint sequence;
+    private static uint seed;
+    private static uint disembarkedMask;
+    private static float elapsedSec;
+#if SERVER
+    private static double nextHeartbeatAt;
+    private static readonly Dictionary<Client,double> observers = new();
+
+    // Vanilla filters remote character updates by distance to the client's
+    // character or its ViewTarget. The server chooses the subject, never a
+    // coordinate supplied by a client. Expire the view if pings stop.
+    private static void UpdateInterest()
+    {
+        if (GameMain.Server == null || heliItem == null) return;
+        foreach (Client client in GameMain.Server.ConnectedClients)
+        {
+            if (client.Character is not { Removed:false } ch) continue;
+            bool watching = state is > IntroState.Idle and < IntroState.Handoff && !skipped && observers.TryGetValue(client,out double until) && clock < until;
+            if (watching && ch.ViewTarget == null && Vector2.DistanceSquared(ch.WorldPosition,heliItem.WorldPosition) > 4000f*4000f)
+                ch.ViewTarget = heliItem;
+            else if (!watching && ch.ViewTarget == heliItem) ch.ViewTarget = null;
+        }
+    }
+
+    private static void ClearInterest()
+    {
+        observers.Clear();
+        UpdateInterest();
+    }
+#endif
+    private static bool heliAcquired;
+    private static bool peopleReleased;
+
+    internal static bool Authority
+    {
+        get
+        {
+#if SERVER
+            return true;
+#else
+            return GameMain.NetworkMember == null;
+#endif
+        }
+    }
+
+    internal static IntroState State => state;
+    internal static int StepCount { get; private set; }
+    internal static string DiagReason { get; private set; } = "init";
+    internal static uint Epoch => epoch;
+    internal static uint Seed => seed;
+    internal static float ElapsedSec => elapsedSec;
+    internal static uint DisembarkedMask => disembarkedMask;
+    internal static bool IsActive => state is > IntroState.Idle and < IntroState.Completed;
+    internal static bool IsPreparing => state == IntroState.Preparing;
+    internal static bool IsCameraActive => state is > IntroState.Idle and <= IntroState.Handoff;
+    internal static bool DoorHeldOpen => doorHeldOpen;
+    internal static IntroAnchor Anchor => anchor;
+    internal static ushort HeliItemId => heliItem is { Removed: false } ? heliItem.ID : (ushort)0;
+    internal static float LastHeliCond { get; private set; }
+    internal static bool LastHeliGrounded { get; private set; }
+    internal static bool LastHeliCritical { get; private set; }
+    internal static Vec2 LastHeliPos { get; private set; }
+
+    internal static IntroSnapshot BuildSnapshot(double clientEchoTime = 0.0) => new()
+    {
+        Epoch = epoch,
+        Sequence = sequence,
+        State = state,
+        Seed = seed,
+        HeliItemId = HeliItemId,
+        PadX = anchor.PadCenterMetres.X,
+        PadY = anchor.PadGroundYMetres,
+        PhaseStart = phaseStart, FlightStart = flightStart, Skipped = skipped, DoorOpen = doorHeldOpen,
+        X = position.X, Y = position.Y, Vx = velocity.X, Vy = velocity.Y,
+        ElapsedSec = elapsedSec,
+        ServerTime = Timing.TotalTime,
+        ClientEchoTime = clientEchoTime,
+        Actors = state is IntroState.Disembark or IntroState.Handoff ? strides : null,
+        DisembarkedMask = disembarkedMask
+    };
+
+    internal static void Attach()
+    {
+#if SERVER
+        VostokNet.ReceiveSpan(IntroWire.Channel, IntroWire.MaximumPacket, ReceiveFromClient);
+#endif
+    }
+
+    private static IntroStride[] strides = Array.Empty<IntroStride>();
+    internal static IntroStride[] Strides => strides;
+    private static Vec2 start, position, velocity, departStart;
+    private static float phaseStart, flightStart, stable, duration, retryAt, post, sampleAt, clock, lastDisembarkedAt = -1f;
+    private static CinematicFlightEnvelope limits;
+    private static VostokCineWaypoint landing;
+    private static bool skipped, doorHeldOpen;
+    private static float Age => elapsedSec - phaseStart;
+    internal static bool OnStation => string.Equals(Submarine.MainSub?.Info?.Name, "ВОСТОК-10", StringComparison.OrdinalIgnoreCase);
+
+    internal static void OnRoundStart()
+    {
+        Reset("round start");
+        if (!Authority || !OnStation) return;
+#if SERVER
+        // A deck test needs a player on foot, before any cinematic claims the passenger seat.
+        if (Environment.GetEnvironmentVariable("VOSTOK_DIAG_READONLY_PREFS") == "1" &&
+            Environment.GetEnvironmentVariable("VOSTOK_DIAG_START_ON_DECK") == "1") return;
+#endif
+        if (++epoch == 0) epoch++;
+        seed = (uint)Environment.TickCount | 1;
+        state = IntroState.Preparing;
+        DiagReason = "binding";
+    }
+
+    internal static void RestartNow()
+    {
+        if (!IsActive && OnStation && Authority) ModLog.Message("[VostokIntro] Start a new round to replay the physical arrival.");
+    }
+
+    internal static void SkipToComplete(string reason = "skip")
+    {
+        if (!Authority || !IsActive) return;
+        Log($"skip presentation at={elapsedSec:F2} ({reason})");
+        skipped = true;
+        SetDoorHold(false);
+        ReleaseAllPeople();
+#if SERVER
+        ClearInterest();
+#endif
+        if (state < IntroState.Cleanup)
+        {
+            if (state < IntroState.Takeoff && heliAcquired && heliItem is { Removed: false } && LastHeliGrounded)
+                TransitionTo(IntroState.Takeoff);
+            else
+                TransitionTo(IntroState.Cleanup);
+        }
+        else
+        {
+            BroadcastSnapshot(DeliveryMethod.Reliable);
+        }
+    }
+
+    private static void SetDoorHold(bool open)
+    {
+        if (doorHeldOpen == open) return;
+        doorHeldOpen = open;
+        if (heliItem is { Removed: false })
+            Vehicles.Physics.VehicleBoardingService.SetDoorHold(heliItem, open);
+        BroadcastSnapshot(DeliveryMethod.Reliable);
+    }
+
+    internal static void Step(float dt)
+    {
+        if (!Authority || state == IntroState.Idle || !(dt > 0) || !float.IsFinite(dt)) return;
+        StepCount++;
+        clock += dt;
+        try
+        {
+            if (state == IntroState.Completed)
+            {
+                if (post > 0 && (post -= dt) <= 0 && heliItem is { Removed:false } && bov.Read(heliItem,out var end))
+                    Log($"post +8s condition={heliItem.Condition} grounded={end.Grounded} critical={end.Critical} velocity={end.Velocity.X:F2},{end.Velocity.Y:F2}");
+                return;
+            }
+            if (state == IntroState.Cleanup) { PerformCleanup(); return; }
+            if (clock > IntroTimeline.HardFailSafeDuration) { PerformCleanup("timeout"); return; }
+            if (state == IntroState.Preparing && !heliAcquired && !Bind())
+            {
+                if (clock > 3) Finish("missing airframe or landing site");
+                return;
+            }
+            if (heliItem == null || heliItem.Removed || !bov.Read(heliItem, out var obs))
+            {
+                if (state >= IntroState.Takeoff) { Finish("airframe removed"); return; }
+                Finish("airframe unavailable");
+                return;
+            }
+            LastHeliPos = position = obs.Position * obs.Scale;
+            velocity = obs.Velocity * obs.Scale;
+            LastHeliCond = heliItem.Condition;
+            LastHeliGrounded = obs.Grounded;
+            LastHeliCritical = obs.Critical;
+            if (clock >= sampleAt)
+            {
+                sampleAt = clock + 1;
+                Log($"{state} t={elapsedSec:F2} x={position.X-anchor.PadCenterMetres.X:F2} h={position.Y-anchor.PadCenterMetres.Y:F2} v={velocity.X:F2},{velocity.Y:F2} rpm={obs.RotorShare:F2} gear={obs.GearReady} ground={obs.Grounded} door={doorHeldOpen} critical={obs.Critical} hp={LastHeliCond:F1}");
+            }
+            if (obs.Critical || heliItem.Condition < heliItem.MaxCondition)
+            {
+                if (state >= IntroState.Takeoff) { PerformCleanup("airframe damage during departure"); return; }
+                Finish("airframe damage");
+                return;
+            }
+            if (state == IntroState.Preparing)
+            {
+                if (clock >= retryAt)
+                {
+                    retryAt = clock + .25f;
+                    var candidates = CinematicSubScenes.PassengerCandidates();
+#if SERVER
+                    CinematicSubScenes.GetSyncCounts(out int ready, out int total);
+                    bool loaded = total > 0 && total == ready;
+#else
+                    bool loaded = Character.Controlled != null && !GameMain.Instance.LoadingScreenOpen && CinematicClient.LocalReady;
+#endif
+                    if ((loaded || clock >= 28) && candidates.Count > 0 && obs.Ready)
+                    {
+                        Board(candidates);
+                        TransitionTo(IntroState.Opening);
+                    }
+                    else if (clock > 32) { Finish("no ready crew"); return; }
+                }
+            }
+            else elapsedSec += dt;
+            if (state == IntroState.Opening && (skipped || Age >= IntroTimeline.OpeningDuration))
+            {
+                flightStart = elapsedSec;
+                TransitionTo(IntroState.SlowDrift);
+            }
+            if (state <= IntroState.Touchdown) Guide(dt, in obs);
+            else if (state == IntroState.Disembark || state == IntroState.Handoff)
+            {
+                // Keep Mi-8 engines at idle & wheels planted during disembark and handoff so Takeoff is immediate and seamless.
+                if (heliAcquired)
+                    bov.Command(heliItem, OwnerId, Vector2.Zero, Vector2.Zero, MathF.PI, 8u | 2u | 1u);
+            }
+            if (state == IntroState.Disembark)
+            {
+                if (!obs.Grounded) { Finish("support lost"); return; }
+                StepDisembark(dt);
+                if (doorHeldOpen && AllCrewDisembarked())
+                {
+                    if (lastDisembarkedAt < 0f) lastDisembarkedAt = elapsedSec;
+                    else if (elapsedSec - lastDisembarkedAt >= IntroTimeline.DoorCloseBufferSec)
+                        SetDoorHold(false);
+                }
+                else if (doorHeldOpen) lastDisembarkedAt = -1;
+                if (AllCrewSettled() && !doorHeldOpen) TransitionTo(IntroState.Handoff);
+                else if (!doorHeldOpen && Age > MathF.Max(55, crew.Count*6+22))
+                {
+                    TransitionTo(IntroState.Handoff);
+                }
+            }
+            if (state == IntroState.Handoff && Age >= IntroTimeline.HandoffDuration)
+            {
+                TransitionTo(IntroState.Takeoff);
+            }
+            if (state == IntroState.Takeoff) GuideTakeoff(dt, in obs);
+            if (state == IntroState.Departure) GuideDeparture(dt, in obs);
+#if SERVER
+            UpdateInterest();
+            if (clock >= nextHeartbeatAt)
+            {
+                nextHeartbeatAt = clock + (state <= IntroState.Opening ? .5 : .10);
+                BroadcastSnapshot(DeliveryMethod.Unreliable);
+            }
+#endif
+        }
+        catch (Exception e) { ModLog.Error("[VostokIntro] " + e); PerformCleanup("exception"); }
+    }
+
+    private static bool Bind()
+    {
+        if (!BovCinematicAdapter.TryCreate(out bov, out _)) return false;
+        foreach (var marker in VostokCineMarker.All)
+        {
+            if (marker.Owner is not { Removed:false } owner || owner.Submarine != Submarine.MainSub) continue;
+            if (marker is VostokCineWaypoint wp && (CinematicWaypointKind)wp.Mode == CinematicWaypointKind.Land) landing = wp;
+            if (marker.MarkerKind == CinematicMarkerKind.Scene)
+                foreach (var linked in owner.linkedTo)
+                    if (linked is Item item && bov.IsRotorcraft(item)) heliItem = item;
+        }
+        if (heliItem == null || landing == null || !bov.Read(heliItem,out var obs)) return false;
+        var live = new LiveRotorcraft(bov, heliItem);
+        if (!live.Envelope(out limits)) return false;
+        float scale = obs.Scale;
+        Vector2 site = landing.Owner.WorldPosition / (UnitsPerMetre * scale);
+        if (!bov.Surface(heliItem,site,out var support) || support.Y < MathF.Cos(landing.MaxSlopeDegrees*MathF.PI/180) ||
+            support.Z > limits.SuspensionTravel) return false;
+        start = obs.Position * scale;
+        anchor = new(new Vec2(site.X*scale,support.X*scale), site.Y*scale);
+        float distance = (anchor.PadCenterMetres.X - start.X)/scale;
+        float accel = MathF.Min(landing.Acceleration, 9.81f * MathF.Tan(obs.MaximumTilt)*.75f);
+        // Minimum-jerk point-to-point reference. Peak velocity 1.875 D/T, acceleration 5.774 D/T².
+        duration = MathF.Max(1.875f*distance/MathF.Min(15,obs.MaximumSpeed*.8f), MathF.Sqrt(5.78f*distance/accel));
+        duration = MathF.Max(duration, MathF.Cbrt(60*distance/landing.Jerk));
+        if (!live.Acquire(OwnerId)) return false;
+        heliAcquired = true;
+        Log($"acquire hp={heliItem.Condition}/{heliItem.MaxCondition} critical={obs.Critical} dx={distance:F2} h={start.Y-anchor.PadCenterMetres.Y:F2} duration={duration:F2} scale={scale} pad={site.X:F2},{site.Y:F2}");
+        if (!live.WarmStart(OwnerId,Vec2.Zero)) { Finish("warm start refused"); return false; }
+        return true;
+    }
+
+    private static void Guide(float dt, in CinematicFlightObservation obs)
+    {
+        Vec2 pad = anchor.PadCenterMetres;
+        float x = position.X-pad.X, h = position.Y-pad.Y;
+        float scale = obs.Scale;
+        bool flying = state >= IntroState.SlowDrift;
+        float u = flying ? Math.Clamp((elapsedSec-flightStart)/duration,0,1) : 0;
+        float travel = pad.X-start.X;
+        float progress = u*u*u*(10+u*(-15+6*u));
+        float dx = travel*30*u*u*(1-u)*(1-u)/duration;
+        float ax = travel*60*u*(1-u)*(1-2*u)/(duration*duration);
+        float gain = MathF.Min(1,limits.PositionGain);
+        float vx = (dx + gain * ((start.X + progress*travel)-position.X))/scale;
+        float remaining = MathF.Max(0,-x/scale);
+        float cruise = (start.Y-pad.Y)/scale;
+        float blend = Math.Clamp(remaining/62,0,1);
+        float targetHeight = landing.Clearance + (cruise-landing.Clearance)*blend*blend*(3-2*blend);
+        float vy = Math.Clamp((targetHeight-h/scale)*gain,-1.7f,1.5f);
+        if (state == IntroState.SlowDrift && x >= IntroTimeline.FlybyX) TransitionTo(IntroState.FlybyPass);
+        if (state == IntroState.FlybyPass && Age > 1.5f) TransitionTo(IntroState.ApproachFlare);
+        bool aligned = MathF.Abs(x/scale) < landing.Radius && MathF.Abs(obs.Velocity.X) < .55f &&
+            MathF.Abs(obs.Tilt) < landing.MaxSlopeDegrees*MathF.PI/180 && obs.GearReady;
+        if (u >= .95f && aligned)
+            vy = -MathF.Min(.9f,MathF.Min(landing.LandingRate,limits.TouchdownRate) + .4f*MathF.Max(0,h/scale-1.0f));
+        if (obs.Grounded && flying)
+        {
+            if (state < IntroState.Touchdown) TransitionTo(IntroState.Touchdown);
+            stable = aligned && obs.Velocity.LengthSquared() < .09f && MathF.Abs(obs.AngularRate)<.15f ? stable+dt : 0;
+            vx = vy = ax = 0;
+        }
+        else stable = 0;
+        bool parked = stable >= landing.SettleSeconds;
+        uint switches = 8u | 2u | (obs.Grounded ? 1u : 0u);
+        if (!bov.Command(heliItem,OwnerId,new Vector2(vx,vy),new Vector2(ax/scale,0),MathF.PI,switches))
+        { Finish("command refused"); return; }
+        if (parked) TransitionTo(IntroState.Disembark);
+    }
+
+    private static void GuideTakeoff(float dt, in CinematicFlightObservation obs)
+    {
+        if (!heliAcquired) { TransitionTo(IntroState.Cleanup); return; }
+        Vec2 pad = anchor.PadCenterMetres;
+        float scale = obs.Scale;
+        float h = position.Y - pad.Y;
+        float u = Math.Clamp(Age / IntroTimeline.TakeoffDuration, 0f, 1f);
+        float smooth = u * u * (3f - 2f * u);
+        float targetY = pad.Y + IntroTimeline.TakeoffClearHeightMetres * smooth;
+        float vx = Math.Clamp((pad.X - position.X) * 0.55f / scale, -1.6f, 1.6f);
+        float vy = Math.Clamp((targetY - position.Y) * 1.15f / scale + 0.55f, 0.35f, MathF.Min(2.8f, obs.ClimbRate));
+        // Keep clean nose-right heading (MathF.PI) through climb-out so 3D orthographic profile stays crisp without yaw-flip doubling.
+        uint switches = 8u | 2u;
+        if (!bov.Command(heliItem, OwnerId, new Vector2(vx, vy), new Vector2(0f, 0.35f), MathF.PI, switches))
+        {
+            TransitionTo(IntroState.Cleanup);
+            return;
+        }
+        if (h >= IntroTimeline.TakeoffClearHeightMetres - 1.2f || Age >= IntroTimeline.TakeoffDuration)
+        {
+            departStart = position;
+            TransitionTo(IntroState.Departure);
+        }
+    }
+
+    private static void GuideDeparture(float dt, in CinematicFlightObservation obs)
+    {
+        if (!heliAcquired) { TransitionTo(IntroState.Cleanup); return; }
+        Vec2 pad = anchor.PadCenterMetres;
+        float scale = obs.Scale;
+        float u = Math.Clamp(Age / 12.0f, 0f, 1f);
+        float ramp = u * u * (3f - 2f * u);
+        float cruiseSpeed = MathF.Min(16.0f, obs.MaximumSpeed * 0.78f);
+        float vx = cruiseSpeed * (0.22f + 0.78f * ramp) / scale;
+        float targetY = pad.Y + 42.0f;
+        float vy = Math.Clamp((targetY - position.Y) * 0.35f / scale, 0.9f, MathF.Min(3.4f, obs.ClimbRate));
+        // Retract gear during forward-right climb-out, engines running, crisp nose-forward profile
+        uint switches = 2u;
+        if (!bov.Command(heliItem, OwnerId, new Vector2(vx, vy), new Vector2(1.4f * (1f - ramp), 0.15f), MathF.PI, switches))
+        {
+            TransitionTo(IntroState.Cleanup);
+            return;
+        }
+        float distFromPad = MathF.Abs(position.X - pad.X);
+        if (distFromPad >= IntroTimeline.DepartureDistanceMetres || Age >= IntroTimeline.DepartureMaxDuration)
+        {
+            TransitionTo(IntroState.Cleanup);
+        }
+    }
+
+    private static void PerformCleanup(string reason = "departed")
+    {
+        SetDoorHold(false);
+        ReleaseAllPeople();
+#if SERVER
+        ClearInterest();
+#endif
+        bool hasOccupants = false;
+        if (heliItem is { Removed: false } && bov != null)
+        {
+            Span<int> seatBuf = stackalloc int[24];
+            int seats = bov.PassengerSeats(heliItem, seatBuf);
+            for (int i = 0; i < seats; i++)
+                if (bov.Occupant(heliItem, seatBuf[i]) is { Removed: false, IsDead: false }) { hasOccupants = true; break; }
+            for (int pilotSeat = 0; pilotSeat < 3; pilotSeat++)
+                if (bov.Occupant(heliItem, pilotSeat) is { Removed: false, IsDead: false }) { hasOccupants = true; break; }
+        }
+        ReleaseHelicopter(true);
+        if (!hasOccupants && heliItem is { Removed: false })
+        {
+            Log($"cleanup removing Mi-8 #{heliItem.ID} ({reason})");
+            if (Entity.Spawner != null) Entity.Spawner.AddEntityToRemoveQueue(heliItem);
+            else heliItem.Remove();
+            heliItem = null;
+        }
+        Finish(reason);
+    }
+
+    private static void Board(List<Character> candidates)
+    {
+        crew.Clear();
+        disembarkedMask = 0;
+        peopleReleased = false;
+        Span<int> seatBuf = stackalloc int[16];
+        int seatCount = bov.PassengerSeats(heliItem, seatBuf);
+        var boardedChars = new List<(Character Ch, int Seat)>(Math.Min(candidates.Count, seatCount));
+        int seatCursor = 0;
+        for (int i = 0; i < candidates.Count && seatCursor < seatCount; i++)
+        {
+            Character ch = candidates[i];
+            if (!CinematicActors.Available(ch)) continue;
+            while (seatCursor < seatCount && bov.Occupant(heliItem, seatBuf[seatCursor]) != null) seatCursor++;
+            if (seatCursor >= seatCount) break;
+            int seatIdx = seatBuf[seatCursor];
+            if (bov.Actor(heliItem, ch, seatIdx, 4))
+            {
+                boardedChars.Add((ch, seatIdx));
+                seatCursor++;
+            }
+        }
+
+        IntroDisembarkSlot[] plans = IntroTimeline.BuildDisembarkPlan(seed, boardedChars.Count, in anchor);
+        for (int i = 0; i < boardedChars.Count; i++)
+        {
+            crew.Add(new CrewMember
+            {
+                Character = boardedChars[i].Ch,
+                SeatIndex = boardedChars[i].Seat, Health = boardedChars[i].Ch.Vitality,
+                Plan = plans[i]
+            });
+        }
+
+
+        strides = new IntroStride[crew.Count];
+        Log($"seats={crew.Count}/{candidates.Count} opening={IntroTimeline.OpeningDuration:F3}");
+        if (crew.Count == 0) throw new InvalidOperationException("No passengers boarded");
+    }
+
+    private static void Log(string message) => ModLog.Message("[VostokIntro] " + message);
+    private static void TransitionTo(IntroState next)
+    {
+        if (next <= state) return;
+        phaseStart = elapsedSec;
+        state = next;
+        DiagReason = next.ToString();
+        Log($"phase={next} at={phaseStart:F3} ground={LastHeliGrounded} stable={stable:F2}");
+        if (state == IntroState.Disembark)
+        {
+            lastDisembarkedAt = -1f;
+            doorHeldOpen = true;
+            if (heliItem is { Removed: false }) Vehicles.Physics.VehicleBoardingService.SetDoorHold(heliItem, true);
+        }
+        else if (state == IntroState.Handoff)
+        {
+            doorHeldOpen = false;
+            if (heliItem is { Removed: false }) Vehicles.Physics.VehicleBoardingService.SetDoorHold(heliItem, false);
+        }
+        else if (state == IntroState.Takeoff)
+        {
+            doorHeldOpen = false;
+            if (heliItem is { Removed: false }) Vehicles.Physics.VehicleBoardingService.SetDoorHold(heliItem, false);
+            ReleaseAllPeople();
+#if SERVER
+            ClearInterest();
+#endif
+        }
+        BroadcastSnapshot(DeliveryMethod.Reliable);
+    }
+
+    private static void Finish(string reason)
+    {
+        Log($"finish={reason} crew={crew.Count} mask={disembarkedMask:X} hp={LastHeliCond:F1}");
+#if SERVER
+        ClearInterest();
+#endif
+        ReleaseAllPeople();
+        ReleaseHelicopter(LastHeliGrounded);
+        TransitionTo(IntroState.Completed);
+        DiagReason = reason;
+        post = 8;
+    }
+
+    private static void StepDisembark(float dt)
+    {
+        bool doorBusy = false;
+        foreach (var actor in crew) doorBusy |= actor.TraversalActive && Vehicles.Physics.VehicleBoardingService.DoorOccupied(actor.Character);
+        for (int i=0;i<crew.Count;i++)
+        {
+            var m = crew[i];
+            var ch = m.Character;
+            if (ch == null || ch.Removed || ch.IsDead) { Finish("passenger unavailable"); return; }
+            if (!m.DisembarkRequested && !doorBusy && Age >= m.Plan.ExitDelaySec && clock >= retryAt)
+            {
+                if (!bov.Actor(heliItem,ch,m.SeatIndex,1))
+                {
+                    Log($"door refused #{ch.ID}: {bov.Refusal(ch)}");
+                    retryAt = clock+.5f;
+                    continue;
+                }
+                Log($"exit start #{ch.ID} at={Age:F2} ground={LastHeliGrounded}");
+                m.DisembarkRequested = m.TraversalActive = doorBusy = true;
+                int next = i+1;
+                retryAt = clock + (next < crew.Count ? crew[next].Plan.ExitDelaySec-m.Plan.ExitDelaySec : 0);
+            }
+            if (m.TraversalActive && bov.Actor(heliItem,ch,0,2))
+            {
+                m.TraversalActive = false;
+                string result = bov.Ending(ch);
+                Log($"door #{ch.ID} {result} dx={ch.WorldPosition.X/100-anchor.PadCenterMetres.X:F2}");
+                if (bov.Occupant(heliItem,m.SeatIndex) == ch || result != "exited") { Finish("door traversal failed"); return; }
+                MarkDisembarked(i);
+
+                StartOrganicScatter(m);
+            }
+            // 3. Step organic scatter & perimeter scanning
+            if (m.Lease != null)
+            {
+                if (!m.Walking && elapsedSec >= m.StartWalking)
+                {
+                    m.Walking = true;
+                    m.Turning = false;
+                    m.DuckUntil = elapsedSec + m.Plan.CrouchDurationSec;
+                    m.Lease.Pose("Crouch",m.Plan.CrouchDurationSec);
+                    m.Lease.MoveTo(new Vector2(m.Plan.ScatterTargetMetres.X*UnitsPerMetre,ch.WorldPosition.Y),
+                        m.Plan.MoveSpeedMetresPerSec,.28f,18,UnitsPerMetre);
+                }
+                m.Lease.Step(dt);
+                if (m.Lease.Failed)
+                {
+                    Log($"movement #{ch.ID} {m.Lease.Failure} dx={ch.WorldPosition.X/100-anchor.PadCenterMetres.X:F2}");
+                    Finish("movement failed");
+                    return;
+                }
+                if (m.Walking && !m.Arrived && m.Lease.Done)
+                {
+                    m.Arrived = true;
+                    m.ArrivalElapsed = 0f;
+                    Log($"arrived #{ch.ID} dx={ch.WorldPosition.X/100-anchor.PadCenterMetres.X:F2} hp={ch.Vitality:F2}/{m.Health:F2} snowDrop={m.MaxDrop:F5}");
+                    Vector2 look1 = m.Character.WorldPosition + new Vector2(m.Plan.InitialLookOffsetMetres.X * UnitsPerMetre, m.Plan.InitialLookOffsetMetres.Y * UnitsPerMetre);
+                    m.Facing = Math.Sign(m.Plan.InitialLookOffsetMetres.X);
+                    m.Lease.Face(look1);
+                }
+                else if (m.Arrived && !m.SecondaryLookDone)
+                {
+                    m.ArrivalElapsed += dt;
+                    if (m.ArrivalElapsed >= m.Plan.PauseBeforeLookSec)
+                    {
+                        if (!m.Turning)
+                        {
+                            m.Turning = true;
+                            m.TurnStart = elapsedSec;
+                            m.Facing = Math.Sign(m.Plan.SecondaryLookOffsetMetres.X);
+                            Log($"turn #{ch.ID} at={elapsedSec:F2} to={m.Facing}");
+                        }
+                        if (elapsedSec - m.TurnStart >= IntroPerformance.Duration(ch.ID)) m.SecondaryLookDone = true;
+                        Vector2 look2 = m.Character.WorldPosition + new Vector2(m.Plan.SecondaryLookOffsetMetres.X * UnitsPerMetre, m.Plan.SecondaryLookOffsetMetres.Y * UnitsPerMetre);
+                        if (elapsedSec - m.TurnStart >= .42f*IntroPerformance.Duration(ch.ID)) m.Lease.Face(look2);
+                    }
+                }
+                byte flags = (byte)((m.Facing > 0 ? 1 : 0) | (m.Turning ? 2 : 0) | (elapsedSec < m.DuckUntil ? 4 : 0));
+                strides[i] = new IntroStride(ch.ID,m.Lease.StrideSpeed,m.TurnStart,flags);
+            }
+        }
+    }
+
+    private static void StartOrganicScatter(CrewMember m)
+    {
+        if (m.MoveStarted || m.Character == null || m.Character.Removed || m.Character.IsDead) return;
+        m.MoveStarted = true;
+        try
+        {
+            if (!CinematicActors.Available(m.Character)) throw new InvalidOperationException("Actor busy");
+            m.Lease = CinematicActors.Acquire(m.Character, OwnerId);
+            m.Facing = m.Plan.ScatterTargetMetres.X * UnitsPerMetre < m.Character.WorldPosition.X ? -1 : 1;
+            m.Turning = Math.Sign(m.Character.AnimController.Dir) != m.Facing;
+            m.TurnStart = elapsedSec;
+            m.StartWalking = elapsedSec + 0.08f;
+        }
+        catch (Exception ex)
+        {
+            ModLog.Error("[VostokIntro] Scatter lease error: " + ex.Message);
+            throw;
+        }
+    }
+
+    internal static void RecordTread(Character ch,float drop)
+    {
+        if (state != IntroState.Disembark || drop <= 0) return;
+        foreach (var m in crew)
+            if (m.Character == ch && m.MoveStarted) m.MaxDrop = MathF.Max(drop,m.MaxDrop);
+    }
+
+    private static void MarkDisembarked(int slotIdx)
+    {
+        if ((uint)slotIdx >= 32u) return;
+        uint bit = 1u << slotIdx;
+        if ((disembarkedMask & bit) != 0) return;
+        disembarkedMask |= bit;
+        BroadcastSnapshot(DeliveryMethod.Reliable);
+    }
+
+    private static bool AllCrewDisembarked()
+    {
+        if (crew.Count == 0) return true;
+        for (int i = 0; i < crew.Count; i++)
+            if (!crew[i].DisembarkRequested || crew[i].TraversalActive) return false;
+        return true;
+    }
+
+    private static bool AllCrewSettled()
+    {
+        if (crew.Count == 0) return false;
+        for (int i = 0; i < crew.Count; i++)
+            if (!crew[i].SecondaryLookDone) return false;
+        return true;
+    }
+
+    private static void ReleaseAllPeople()
+    {
+        if (peopleReleased) return;
+        peopleReleased = true;
+        for (int i = crew.Count - 1; i >= 0; i--)
+        {
+            CrewMember m = crew[i];
+            if (m.TraversalActive && heliItem is { Removed: false } && m.Character is { Removed: false })
+                bov?.Actor(heliItem, m.Character, 0, 3);
+
+            m.Lease?.Dispose();
+            m.Lease = null;
+        }
+        crew.Clear();
+    }
+
+
+    private static void ReleaseHelicopter(bool completed)
+    {
+        if (!heliAcquired) return;
+        heliAcquired = false;
+        if (heliItem is { Removed:false }) bov.Release(heliItem, OwnerId, completed);
+    }
+
+    private static void BroadcastSnapshot(DeliveryMethod delivery)
+    {
+        sequence++;
+#if SERVER
+        if (GameMain.Server == null) return;
+        IntroSnapshot snap = BuildSnapshot(0.0);
+        IntroWire.WriteSnapshot(writer, in snap);
+        foreach (Client client in GameMain.Server.ConnectedClients)
+        {
+            if (client.Connection == null || !client.InGame) continue;
+            VostokNet.SendBytes(IntroWire.Channel, client.Connection, writer.Span, delivery, false);
+        }
+#endif
+    }
+
+#if SERVER
+    private static void ReceiveFromClient(Client sender, uint nonce, uint seq, ReadOnlySpan<byte> payload)
+    {
+        if (sender?.Connection == null || payload.Length < 2 || payload[0] != IntroWire.Version) return;
+        byte op = payload[1];
+        if (op == IntroWire.OpClientPing && IntroWire.ReadClientPing(payload, out _, out double clientTime))
+        {
+            if (IsActive && !skipped) observers[sender] = clock + 5.5;
+            sequence++;
+            IntroSnapshot snap = BuildSnapshot(clientTime);
+            IntroWire.WriteSnapshot(writer, in snap);
+            VostokNet.SendBytes(IntroWire.Channel, sender.Connection, writer.Span, DeliveryMethod.Unreliable, false);
+            return;
+        }
+        if (op == IntroWire.OpSkipRequest && IntroWire.ReadSkipRequest(payload, out uint requestEpoch) && requestEpoch == epoch)
+        {
+            observers.Remove(sender);
+            if (Access.Gm(sender))
+                SkipToComplete("skipped by " + sender.Name);
+        }
+    }
+#endif
+
+    internal static void Reset(string reason)
+    {
+        strides = Array.Empty<IntroStride>();
+        StepCount = 0;
+        landing = null;
+        stable = flightStart = phaseStart = clock = post = sampleAt = retryAt = 0;
+        lastDisembarkedAt = -1f;
+        skipped = doorHeldOpen = LastHeliGrounded = LastHeliCritical = false;
+        anchor = default;
+        position = velocity = departStart = default;
+#if SERVER
+        ClearInterest();
+#endif
+        ReleaseAllPeople();
+        ReleaseHelicopter(completed: false);
+        heliItem = null;
+        state = IntroState.Idle;
+        elapsedSec = 0f;
+        disembarkedMask = 0;
+#if SERVER
+        nextHeartbeatAt = 0;
+#endif
+    }
+}

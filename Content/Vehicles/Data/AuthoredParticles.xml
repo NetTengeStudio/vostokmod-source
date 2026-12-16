@@ -1,0 +1,30 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Override><prefabs>
+  <bovwheelsnow lifetime=".55" startsizemin=".04,.04" startsizemax=".09,.09" sizechange="0,0" startcolor="228,236,244,220" endcolor="200,214,226,0" velocitychange="0,-981" drag=".55" waterdrag="2" usecollision="true" collisionradius="2" deleteoncollision="true" friction=".6" restitution=".05" startrotationmin="0" startrotationmax="360" angularvelocitymin="-18" angularvelocitymax="18" drawtarget="Both" blendstate="AlphaBlend" priority="3">
+    <sprite texture="%ModDir%/Content/Vehicles/Items/Effects/Authored/grit.png" origin="0.5,0.5" premultiplyalpha="false" />
+  </bovwheelsnow>
+  <bovexhauststeam lifetime="1.9" startsizemin="0.2,0.2" startsizemax="0.24,0.24" sizechange="0.35,0.35" startcolor="235,240,236,145" endcolor="130,125,112,0" growtime=".025" velocitychange="0,20" drag=".7" waterdrag="2" velocitychangewater="0,5" usecollision="false" collisionradius="2" deleteoncollision="false" friction=".6" restitution=".1" startrotationmin="0" startrotationmax="360" angularvelocitymin="-25" angularvelocitymax="25" drawtarget="Both" drawontop="false" blendstate="AlphaBlend" priority="5" loopanim="false" animduration="1.9" rotatetodirection="false">
+    <sprite texture="%ModDir%/Content/Vehicles/Items/Effects/Authored/density01.png" origin="0.5,0.5" premultiplyalpha="false" />
+  </bovexhauststeam>
+  <bovtrackgrit lifetime="0.8" startsizemin="0.1,0.1" startsizemax="0.12,0.12" sizechange="0,0" startcolor="100,91,69,220" endcolor="95,86,66,0" growtime=".025" velocitychange="0,-420" drag=".7" waterdrag="2" velocitychangewater="0,5" usecollision="true" collisionradius="2" deleteoncollision="false" friction=".6" restitution=".1" startrotationmin="0" startrotationmax="360" angularvelocitymin="-25" angularvelocitymax="25" drawtarget="Both" drawontop="false" blendstate="AlphaBlend" priority="5" loopanim="false" animduration="0.8" rotatetodirection="false">
+    <sprite texture="%ModDir%/Content/Vehicles/Items/Effects/Authored/grit.png" origin="0.5,0.5" premultiplyalpha="false" />
+  </bovtrackgrit>
+  <bovtrackmud lifetime="0.8" startsizemin="0.1,0.1" startsizemax="0.12,0.12" sizechange="0,0" startcolor="100,91,69,220" endcolor="95,86,66,0" growtime=".025" velocitychange="0,-420" drag=".7" waterdrag="2" velocitychangewater="0,5" usecollision="true" collisionradius="2" deleteoncollision="false" friction=".6" restitution=".1" startrotationmin="0" startrotationmax="360" angularvelocitymin="-25" angularvelocitymax="25" drawtarget="Both" drawontop="false" blendstate="AlphaBlend" priority="5" loopanim="false" animduration="0.8" rotatetodirection="false">
+    <sprite texture="%ModDir%/Content/Vehicles/Items/Effects/Authored/grit.png" origin="0.5,0.5" premultiplyalpha="false" />
+  </bovtrackmud>
+  <bovtracksnow lifetime="0.72" startsizemin="0.06,0.06" startsizemax="0.095,0.095" sizechange="0,0" startcolor="224,232,240,185" endcolor="196,210,224,0" growtime=".025" velocitychange="0,-420" drag=".72" waterdrag="2" velocitychangewater="0,5" usecollision="true" collisionradius="2" deleteoncollision="false" friction=".6" restitution=".1" startrotationmin="0" startrotationmax="360" angularvelocitymin="-25" angularvelocitymax="25" drawtarget="Both" drawontop="false" blendstate="AlphaBlend" priority="5" loopanim="false" animduration="0.72" rotatetodirection="false">
+    <sprite texture="%ModDir%/Content/Vehicles/Items/Effects/Authored/grit.png" origin="0.5,0.5" premultiplyalpha="false" />
+  </bovtracksnow>
+  <bovfuelspill lifetime="0.8" startsizemin="0.1,0.1" startsizemax="0.12,0.12" sizechange="0,0" startcolor="100,91,69,220" endcolor="95,86,66,0" growtime=".025" velocitychange="0,-420" drag=".7" waterdrag="2" velocitychangewater="0,5" usecollision="true" collisionradius="2" deleteoncollision="false" friction=".6" restitution=".1" startrotationmin="0" startrotationmax="360" angularvelocitymin="-25" angularvelocitymax="25" drawtarget="Both" drawontop="false" blendstate="AlphaBlend" priority="5" loopanim="false" animduration="0.8" rotatetodirection="false">
+    <sprite texture="%ModDir%/Content/Vehicles/Items/Effects/Authored/grit.png" origin="0.5,0.5" premultiplyalpha="false" />
+  </bovfuelspill>
+  <bovwaterspray lifetime=".6" startsizemin=".04,.04" startsizemax=".04,.04" startcolor="165,202,211,145" endcolor="125,170,184,0" velocitychange="0,-240" drag=".7" waterdrag="2" usecollision="true" collisionradius="1" deleteoncollision="false" friction=".6" restitution=".1" drawtarget="Both" blendstate="AlphaBlend">
+    <sprite texture="%ModDir%/Content/Vehicles/Items/Effects/Authored/grit.png" origin="0.5,0.5" premultiplyalpha="false" />
+  </bovwaterspray>
+  <boviceshard lifetime=".7" startsizemin=".08,.08" startsizemax=".08,.08" startcolor="186,211,219,210" endcolor="120,160,174,0" velocitychange="0,-320" drag=".7" waterdrag="2" usecollision="true" collisionradius="1" deleteoncollision="false" friction=".6" restitution=".1" drawtarget="Both" blendstate="AlphaBlend">
+    <sprite texture="%ModDir%/Content/Vehicles/Items/Effects/Authored/grit.png" origin="0.5,0.5" premultiplyalpha="false" />
+  </boviceshard>
+  <bovflaresmoke lifetime="7" startsizemin="0.16,0.16" startsizemax="0.2,0.2" sizechange="0.30,0.30" startcolor="235,92,70,170" endcolor="150,120,112,0" growtime=".05" velocitychange="0,26" drag=".55" waterdrag="2" velocitychangewater="0,5" usecollision="false" collisionradius="2" deleteoncollision="false" friction=".6" restitution=".1" startrotationmin="0" startrotationmax="360" angularvelocitymin="-12" angularvelocitymax="12" drawtarget="Both" drawontop="false" blendstate="AlphaBlend" priority="4" loopanim="false" animduration="7" rotatetodirection="false">
+    <sprite texture="%ModDir%/Content/Vehicles/Items/Effects/Authored/density01.png" origin="0.5,0.5" premultiplyalpha="false" />
+  </bovflaresmoke>
+</prefabs></Override>

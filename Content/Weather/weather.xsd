@@ -1,0 +1,130 @@
+<?xml version='1.0' encoding='utf-8'?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:simpleType name="Regime">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Clear" />
+      <xs:enumeration value="Snowfall" />
+      <xs:enumeration value="Drifting" />
+      <xs:enumeration value="Blizzard" />
+      <xs:enumeration value="Storm" />
+      <xs:enumeration value="Recovery" />
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="Season">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="PolarDay" />
+      <xs:enumeration value="PolarNight" />
+      <xs:enumeration value="Equinox" />
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:element name="Weather">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Cycle">
+          <xs:complexType>
+            <xs:attribute name="altitude" type="xs:float" use="optional" />
+            <xs:attribute name="latitude" type="xs:float" use="required" />
+            <xs:attribute name="dayOfYear" type="xs:float" use="required" />
+            <xs:attribute name="season" type="Season" use="required" />
+            <xs:attribute name="minutesPerDay" type="xs:float" use="required" />
+            <xs:attribute name="startHour" type="xs:float" use="required" />
+            <xs:attribute name="moonlight" type="xs:float" use="optional" />
+            <xs:attribute name="lockTime" type="xs:boolean" use="optional" />
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="Snow">
+          <xs:complexType>
+            <xs:attribute name="cellMetres" type="xs:float" use="required" />
+            <xs:attribute name="marginMetres" type="xs:float" use="required" />
+            <xs:attribute name="depositionMetresPerSecond" type="xs:float" use="required" />
+            <xs:attribute name="initialDepth" type="xs:float" use="required" />
+            <xs:attribute name="initialDensity" type="xs:float" use="optional" />
+            <xs:attribute name="spinUpSeconds" type="xs:float" use="optional" />
+            <xs:attribute name="spinUpWind" type="xs:float" use="optional" />
+            <xs:attribute name="maximumDepth" type="xs:float" use="required" />
+            <xs:attribute name="transportPerSecond" type="xs:float" use="required" />
+            <xs:attribute name="windThreshold" type="xs:float" use="required" />
+            <xs:attribute name="carryDepth" type="xs:float" use="required" />
+            <xs:attribute name="reposeSlope" type="xs:float" use="required" />
+            <xs:attribute name="fallSpeedMetresPerSecond" type="xs:float" use="optional" />
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="Gameplay">
+          <xs:complexType>
+            <xs:attribute name="indoorTemperature" type="xs:float" use="required" />
+
+            <xs:attribute name="flightWindLimit" type="xs:float" use="required" />
+            <xs:attribute name="flightVisibility" type="xs:float" use="required" />
+            <xs:attribute name="blockedDoorDepth" type="xs:float" use="required" />
+            <xs:attribute name="deepSnowDepth" type="xs:float" use="required" />
+            <xs:attribute name="snowSupport" type="xs:boolean" use="optional" />
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="Quality">
+          <xs:complexType>
+            <xs:attribute name="particles" type="xs:float" use="required" />
+            <xs:attribute name="maskWidth" type="xs:float" use="required" />
+            <xs:attribute name="maximumCells" type="xs:float" use="required" />
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="Audio">
+          <xs:complexType>
+            <xs:attribute name="wind" type="xs:string" use="required" />
+            <xs:attribute name="gust" type="xs:string" use="required" />
+            <xs:attribute name="siren" type="xs:string" use="required" />
+            <xs:attribute name="whistle" type="xs:string" use="required" />
+            <xs:attribute name="windGain" type="xs:float" use="required" />
+            <xs:attribute name="gustGain" type="xs:float" use="required" />
+            <xs:attribute name="sirenGain" type="xs:float" use="required" />
+            <xs:attribute name="whistleGain" type="xs:float" use="required" />
+            <xs:attribute name="indoorTransmission" type="xs:float" use="required" />
+            <xs:attribute name="muffleBelowExposure" type="xs:float" use="required" />
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="Profile" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="To" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="regime" type="Regime" use="required" />
+                  <xs:attribute name="weight" type="xs:float" use="required" />
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+            <xs:attribute name="id" type="Regime" use="required" />
+            <xs:attribute name="temperature" type="xs:float" use="required" />
+            <xs:attribute name="wind" type="xs:float" use="required" />
+            <xs:attribute name="direction" type="xs:float" use="required" />
+            <xs:attribute name="gustiness" type="xs:float" use="required" />
+            <xs:attribute name="snowfall" type="xs:float" use="required" />
+            <xs:attribute name="drifting" type="xs:float" use="required" />
+            <xs:attribute name="visibility" type="xs:float" use="required" />
+            <xs:attribute name="cloud" type="xs:float" use="required" />
+            <xs:attribute name="humidity" type="xs:float" use="required" />
+            <xs:attribute name="frost" type="xs:float" use="required" />
+            <xs:attribute name="pressure" type="xs:float" use="required" />
+            <xs:attribute name="minimum" type="xs:float" use="required" />
+            <xs:attribute name="maximum" type="xs:float" use="required" />
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="Schedule">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="Change" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:attribute name="at" type="xs:float" use="required" />
+                  <xs:attribute name="regime" type="Regime" use="required" />
+                  <xs:attribute name="blend" type="xs:float" use="required" />
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+      <xs:attribute name="map" type="xs:string" use="required" />
+      <xs:attribute name="blendSeconds" type="xs:float" use="required" />
+      <xs:attribute name="warningSeconds" type="xs:float" use="required" />
+      <xs:attribute name="startRegime" type="Regime" use="optional" />
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

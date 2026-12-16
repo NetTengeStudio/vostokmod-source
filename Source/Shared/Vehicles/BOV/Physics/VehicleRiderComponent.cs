@@ -1,0 +1,516 @@
+using System;
+using System.Collections.Generic;
+using Barotrauma;
+using Barotrauma.Items.Components;
+using Vostok.Vehicles.Animation;
+using Vostok.Vehicles.Core;
+using FarseerPhysics;
+using Microsoft.Xna.Framework;
+
+namespace Vostok.Vehicles.Physics;
+
+public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSource
+{
+    private const float ExitClearanceDisplay = 80f, ExposedHatchFraction = .55f;
+#if CLIENT
+    private const float HiddenRefreshTime = 0.15f;
+#endif
+
+    private static readonly Dictionary<Character, VostokVehicleRiderComponent> seatOwner = new();
+    private static readonly Dictionary<ushort, Controller[]> controllerCache = new();
+    private readonly Vector2 seatOffset;
+    private readonly Vector2 opticOffset;
+    private readonly int controllerIndex;
+    private const float MinimumZoomFactor = .3f;
+    private readonly float minZoomFactor;
+    private readonly float maxZoomFactor;
+    private Controller controller;
+    private Character rider;
+    private Vector2 preBoardPosition;
+    private bool hasPreparedExit;
+    private Character preparedCharacter;
+    private Vector2 preparedExit;
+#if SERVER
+    private Barotrauma.Networking.Client seatedOwner;
+    private float ownerCheckSeconds;
+#endif
+#if CLIENT
+    private float priorInvisibleTimer;
+    private double boardedAt;
+#endif
+
+    public VostokVehicleRiderComponent(Item item, ContentXElement element) : base(item, element)
+    {
+        name = "VehicleRiderComponent";
+        seatOffset = new Vector2(ReadOffset(element, "seatx", 0f), ReadOffset(element, "seaty", 145f));
+        opticOffset = new Vector2(ReadOffset(element, "opticx", seatOffset.X), ReadOffset(element, "opticy", seatOffset.Y));
+        controllerIndex = Math.Clamp(element.GetAttributeInt("seatindex", 0), 0, VehicleSeats.Max - 1);
+        float defaultMinZoom = controllerIndex == 0 ? 0.95f : 0.70f;
+        float defaultMaxZoom = controllerIndex == 0 ? 1.25f : 1.85f;
+        float minimum = element.GetAttributeFloat("minzoom", defaultMinZoom);
+        float maximum = element.GetAttributeFloat("maxzoom", defaultMaxZoom);
+        minZoomFactor = float.IsFinite(minimum) ? Math.Clamp(minimum, MinimumZoomFactor, 2.5f) : defaultMinZoom;
+        maxZoomFactor = float.IsFinite(maximum) ? Math.Clamp(maximum, minZoomFactor, 4f) : MathF.Max(minZoomFactor, defaultMaxZoom);
+        IsActive = true;
+    }
+
+    private static float ReadOffset(ContentXElement source, string name, float fallback)
+    {
+        float value = source.GetAttributeFloat(name, fallback);
+        return float.IsFinite(value) && MathF.Abs(value) <= 2000f ? value : fallback;
+    }
+
+    internal static bool IsSeated(Character character) => character != null && seatOwner.ContainsKey(character);
+
+    internal static void DetachForTraversal(Character character, Item vehicle)
+    {
+        if (!seatOwner.TryGetValue(character, out VostokVehicleRiderComponent owner) || owner.item != vehicle) return;
+        owner.rider = null;
+#if SERVER
+        owner.seatedOwner = null;
+#endif
+        seatOwner.Remove(character);
+        HumanoidPoseDriver.Release(character, owner);
+#if CLIENT
+        owner.RestoreVisibility(character);
+#endif
+    }
+
+    internal static void ReleaseUnavailable(Character character)
+    {
+        if (!seatOwner.TryGetValue(character, out VostokVehicleRiderComponent owner)) return;
+        Controller station = owner.controller ?? ControllerForSeat(owner.item, owner.controllerIndex);
+        if (station?.User == character)
+        {
+            station.CancelUsing(character);
+            station.User = null;
+            station.IsActive = false;
+        }
+        DetachForTraversal(character, owner.item);
+        owner.hasPreparedExit = false;
+        owner.preparedCharacter = null;
+    }
+
+    internal static bool Enclosed(Character character) => IsSeated(character) && !Exposed(character);
+
+    internal static bool Exposed(Character character) => character != null && seatOwner.TryGetValue(character, out var owner) &&
+        owner.controllerIndex == 2 && owner.item.GetComponent<VostokVehicleComponent>() is { TurretDetached: false } tracked &&
+        tracked.Spec.Geometry.Tactical.CommanderGun && tracked.Tactical.HatchFraction > ExposedHatchFraction;
+
+    Item IHumanoidPoseSource.Frame(Character character) => character == rider ? item : null;
+
+    bool IHumanoidPoseSource.Evaluate(Character character, HumanoidSkeleton skeleton, float deltaTime, ref HumanoidPose pose)
+    {
+        if (character != rider || item.Removed || item.body is not { Enabled: true }) return false;
+        if (Exposed(character) && item.GetComponent<VostokVehicleComponent>() is { } tracked)
+            VehicleCrewPoses.Commander(skeleton, character, item, tracked.Tactical,
+                (tracked.Tactical.HatchFraction - ExposedHatchFraction) / (1 - ExposedHatchFraction), ref pose);
+        else if (VehicleGeometry.For(item) is { CrewVisibleSeated: true } geometry && controllerIndex < geometry.SeatCount && float.IsFinite(geometry.Seats[controllerIndex].Headroom))
+            VehicleCrewPoses.Cockpit(skeleton, character, item, SeatWorldPosition(), VehiclePoseSockets.HatchWorld(item, controllerIndex),
+                SeatPoint(SeatLocal(item, controllerIndex).X, geometry.Seats[controllerIndex].Headroom), NoseFacing(), ref pose,
+                geometry.Seats[controllerIndex].Role is VehicleSeatRole.Driver or VehicleSeatRole.Gunner, geometry.Seats[controllerIndex].SeatDepth);
+        else VehicleCrewPoses.Seated(skeleton, character, item, SeatWorldPosition(), character.AnimController.Dir, ref pose);
+        return true;
+    }
+
+    internal static void GetZoomLimits(Item vehicle, int seat, out float minZoom, out float maxZoom)
+    {
+        if (vehicle != null)
+            for (int i = 0; i < vehicle.Components.Count; i++)
+                if (vehicle.Components[i] is VostokVehicleRiderComponent owner && owner.controllerIndex == seat)
+                {
+                    minZoom = owner.minZoomFactor;
+                    maxZoom = owner.maxZoomFactor;
+                    return;
+                }
+        minZoom = seat == 0 ? 0.95f : 0.70f;
+        maxZoom = seat == 0 ? 1.25f : 1.85f;
+    }
+
+    internal static Vector2 SeatLocal(Item vehicle, int seat)
+    {
+        VehicleGeometry geometry = VehicleGeometry.For(vehicle);
+        if (geometry.IsRotorcraft && (uint)seat < (uint)geometry.SeatCount)
+            return new Vector2(geometry.Seats[seat].Seating.X, geometry.Seats[seat].Seating.Y);
+        for (int i = 0; i < vehicle.Components.Count; i++)
+            if (vehicle.Components[i] is VostokVehicleRiderComponent owner && owner.controllerIndex == seat) return owner.seatOffset;
+        return VehicleAccessGeometry.HatchLocal(vehicle, (byte)seat);
+    }
+
+    internal static Vector2 OpticWorldPosition(Item vehicle, int seat)
+    {
+        for (int i = 0; i < vehicle.Components.Count; i++)
+            if (vehicle.Components[i] is VostokVehicleRiderComponent owner && owner.controllerIndex == seat)
+                return owner.SeatPoint(owner.opticOffset.X, owner.opticOffset.Y);
+        return vehicle.WorldPosition;
+    }
+
+    internal static bool PrepareExit(Item vehicle, Character character)
+    {
+        VostokVehicleRiderComponent owner = FindOwner(vehicle, character);
+        if (owner == null) return false;
+        owner.hasPreparedExit = owner.TryFindExitPosition(character, out owner.preparedExit);
+        owner.preparedCharacter = owner.hasPreparedExit ? character : null;
+        return owner.hasPreparedExit;
+    }
+
+    private static VostokVehicleRiderComponent FindOwner(Item vehicle, Character character)
+    {
+        if (seatOwner.TryGetValue(character, out VostokVehicleRiderComponent owner) && owner.item == vehicle) return owner;
+        for (int i = 0; i < vehicle.Components.Count; i++)
+            if (vehicle.Components[i] is VostokVehicleRiderComponent candidate && Occupant(vehicle, candidate.controllerIndex) == character)
+                return candidate;
+        return null;
+    }
+
+    internal static void CommitSeat(Item vehicle, Character character)
+    {
+        VostokVehicleRiderComponent owner = FindOwner(vehicle, character);
+        if (owner != null && owner.rider != character) owner.Board(character);
+    }
+
+    internal static bool RollbackSeat(Item vehicle, Character character)
+    {
+        if (FindOwner(vehicle, character) is not { } owner || owner.rider != character ||
+            ControllerForSeat(vehicle, owner.controllerIndex) is not { } controller || controller.User != character) return false;
+        controller.CancelUsing(character);
+        controller.User = null;
+        controller.IsActive = false;
+        owner.Release(true);
+        character.TeleportTo(owner.preBoardPosition);
+        if (character.SelectedItem == vehicle) character.SelectedItem = null;
+        return true;
+    }
+
+    internal static void CompleteExit(Item vehicle, Character character)
+    {
+        for (int i = 0; i < vehicle.Components.Count; i++)
+        {
+            if (vehicle.Components[i] is not VostokVehicleRiderComponent owner || !owner.hasPreparedExit ||
+                owner.preparedCharacter != character) continue;
+            if (owner.rider == character) owner.Release();
+            else
+            {
+                Vector2 exit = owner.preparedExit;
+                owner.hasPreparedExit = false;
+                owner.preparedCharacter = null;
+                ApplyServerExit(character, exit, VehicleCrewPoses.PointVelocity(vehicle, exit, character) +
+                    (character.Submarine?.Velocity ?? Vector2.Zero));
+            }
+            return;
+        }
+    }
+
+    internal static void ApplyServerExit(Character character, Vector2 position, Vector2 worldVelocity)
+    {
+        if (character?.AnimController == null || character.Removed ||
+            !float.IsFinite(position.X) || !float.IsFinite(position.Y) ||
+            !float.IsFinite(worldVelocity.X) || !float.IsFinite(worldVelocity.Y)) return;
+        if (VehicleBoardingService.IsEmerging(character)) return;
+        if (seatOwner.TryGetValue(character, out VostokVehicleRiderComponent owner))
+        {
+            owner.preparedExit = position;
+            owner.hasPreparedExit = true;
+            owner.preparedCharacter = character;
+            owner.Release();
+        }
+        character.TeleportTo(position);
+        Vector2 velocity = worldVelocity - (character.Submarine?.Velocity ?? Vector2.Zero);
+        character.AnimController.Collider.LinearVelocity = velocity;
+        foreach (Limb limb in character.AnimController.Limbs)
+            if (limb is { Removed: false, IsSevered: false, body: { } body }) body.LinearVelocity = velocity;
+    }
+
+    internal static bool TryGetSeat(Character character, out Item vehicle, out int seatIndex)
+    {
+        if (character != null && seatOwner.TryGetValue(character, out VostokVehicleRiderComponent owner) &&
+            owner.item is { Removed: false } seated && Occupant(seated, owner.controllerIndex) == character)
+        {
+            vehicle = seated;
+            seatIndex = owner.controllerIndex;
+            return true;
+        }
+        if (character?.SelectedItem is { Removed: false } candidate && candidate.HasTag(Plugin.VehicleTagId))
+            for (int seat = 0; seat < VehicleGeometry.For(candidate).SeatCount; seat++)
+            {
+                if (Occupant(candidate, seat) != character) continue;
+                vehicle = candidate; seatIndex = seat; return true;
+            }
+        vehicle = null;
+        seatIndex = -1;
+        return false;
+    }
+
+    internal static int WeaponStation(Item vehicle)
+    {
+        if (vehicle is not { Removed: false, Condition: > 0, body: { Enabled: true } }) return -1;
+        VehicleGeometry geometry = VehicleGeometry.For(vehicle);
+        int driver = -1, gunner = -1;
+        for (int seat = 0; seat < geometry.SeatCount; seat++)
+        {
+            if (geometry.Seats[seat].Role == VehicleSeatRole.Driver && driver < 0) driver = seat;
+            if (geometry.Seats[seat].Role == VehicleSeatRole.Gunner && gunner < 0) gunner = seat;
+        }
+        return CrewStationAuthority.WeaponStation(geometry.Mobility.Kind, driver, gunner, Available(driver), Available(gunner));
+
+        bool Available(int seat) => seat >= 0 && Occupant(vehicle, seat) is { IsIncapacitated: false, Stun: <= 0f };
+    }
+
+    internal static Controller WeaponController(Item vehicle) => ControllerForSeat(vehicle, WeaponStation(vehicle));
+
+    internal static Character WeaponOperator(Item vehicle) => WeaponController(vehicle)?.User;
+
+    internal static Character Occupant(Item vehicle, int seatIndex)
+    {
+        Controller[] controllers = GetControllers(vehicle);
+        if ((uint)seatIndex >= (uint)controllers.Length) return null;
+        Character user = controllers[seatIndex]?.User;
+        return user is { Removed: false, IsDead: false } ? user : null;
+    }
+
+    internal static Controller ControllerForSeat(Item vehicle, int seatIndex)
+    {
+        Controller[] controllers = GetControllers(vehicle);
+        return (uint)seatIndex < (uint)controllers.Length ? controllers[seatIndex] : null;
+    }
+
+    private static Controller[] GetControllers(Item vehicle)
+    {
+        if (vehicle == null) return Array.Empty<Controller>();
+        if (controllerCache.TryGetValue(vehicle.ID, out Controller[] controllers)) return controllers;
+        var components = vehicle.Components;
+        int count = 0;
+        for (int i = 0; i < components.Count; i++) if (components[i] is Controller) count++;
+        controllers = count == 0 ? Array.Empty<Controller>() : new Controller[count];
+        for (int i = 0, write = 0; i < components.Count; i++)
+            if (components[i] is Controller found) controllers[write++] = found;
+        controllerCache.Add(vehicle.ID, controllers);
+        return controllers;
+    }
+
+    internal static void ResetAll()
+    {
+        if (seatOwner.Count > 0)
+            foreach (VostokVehicleRiderComponent owner in new List<VostokVehicleRiderComponent>(seatOwner.Values)) owner?.Release(true);
+        seatOwner.Clear();
+        controllerCache.Clear();
+    }
+
+    public override void Update(float deltaTime, Camera cam)
+    {
+        controller ??= ControllerForSeat(item, controllerIndex);
+        Character user = item.Removed || item.body is not { Enabled: true } ? null : controller?.User;
+#if SERVER
+        if (user != null && user == rider && seatedOwner != null)
+        {
+            ownerCheckSeconds -= deltaTime;
+            if (ownerCheckSeconds <= 0)
+            {
+                ownerCheckSeconds = 1;
+                if (!VehicleCharacterOwnership.StillControls(seatedOwner, user))
+                {
+                    seatedOwner = VehicleCharacterOwnership.OwnerFor(user);
+                    if (seatedOwner == null)
+                    {
+                        controller.CancelUsing(user); controller.User = null; controller.IsActive = false;
+                        user = null;
+                    }
+                }
+            }
+        }
+#endif
+        if (VehicleBoardingService.IsEmerging(user)) user = null;
+        if (user is { IsDead: true } || user is { Removed: true })
+        {
+            if (ReferenceEquals(controller?.User, user) && (GameMain.NetworkMember == null || GameMain.NetworkMember.IsServer))
+            {
+                controller.CancelUsing(user);
+                controller.User = null;
+                controller.IsActive = false;
+            }
+            user = null;
+        }
+        if (!ReferenceEquals(user, rider))
+        {
+            if (user != null && VehicleBoardingService.IsBoarding(user)) return;
+            Release(rider is { IsDead: true } || rider is { Removed: true });
+            if (user is { IsDead: false, Removed: false }) Board(user);
+        }
+        if (rider is { IsDead: true } || rider is { Removed: true }) { Release(true); return; }
+        if (rider == null) return;
+#if CLIENT
+        if (Exposed(rider) || VehicleGeometry.For(item).CrewVisibleSeated) { if (rider.InvisibleTimer <= HiddenRefreshTime + .001f) rider.InvisibleTimer = 0; }
+        else rider.InvisibleTimer = MathF.Max(rider.InvisibleTimer, HiddenRefreshTime);
+#endif
+        VehicleModuleState cabin = item.GetComponent<VostokVehicleComponent>()?.Modules;
+#if CLIENT
+        if (GameMain.NetworkMember != null && VehicleModuleChannel.TryGet(item.ID, out VehicleModuleState remote)) cabin = remote;
+#endif
+        if (!Exposed(rider) && item.Condition > 0f && cabin?.Health(VehicleModuleId.Hatch) > .25f && cabin.Health(VehicleModuleId.HullSide) > 0f)
+        {
+            rider.OxygenAvailable = 100f;
+            rider.Oxygen = MathF.Max(rider.Oxygen, 99f);
+            rider.PressureProtection = float.MaxValue;
+        }
+    }
+
+    private void Board(Character character)
+    {
+        rider = character;
+#if SERVER
+        seatedOwner = VehicleCharacterOwnership.OwnerFor(character);
+        ownerCheckSeconds = 0;
+#endif
+        if (seatOwner.TryGetValue(character, out VostokVehicleRiderComponent previous) && previous != this)
+        {
+            preBoardPosition = previous.preBoardPosition;
+            previous.rider = null;
+#if SERVER
+            previous.seatedOwner = null;
+#endif
+#if CLIENT
+            priorInvisibleTimer = previous.priorInvisibleTimer;
+            boardedAt = previous.boardedAt;
+#endif
+        }
+        else
+        {
+            preBoardPosition = character.WorldPosition;
+#if CLIENT
+            priorInvisibleTimer = character.InvisibleTimer;
+            boardedAt = Timing.TotalTime;
+#endif
+        }
+        seatOwner[character] = this;
+        hasPreparedExit = false;
+        preparedCharacter = null;
+        HumanoidPoseDriver.Acquire(character, this);
+    }
+
+    private float NoseFacing()
+    {
+        if (item.GetComponent<VostokVehicleComponent>() is { Rotor: { } rotor }) return rotor.State.Attitude.Forward.X >= 0f ? 1 : -1;
+        float projection = item.GetComponent<VostokVehicleComponent>()?.Steering.Projection ?? 1;
+        return MathF.Sign(VehicleGeometry.For(item).FrontExtent) * (item.body.Dir < 0f ? -1f : 1f) * projection >= 0 ? 1 : -1;
+    }
+
+#if CLIENT
+    internal Vector3 CabinSeatMetres()
+    {
+        VehicleGeometry geometry = VehicleGeometry.For(item);
+        Vector2 local = SeatLocal(item, controllerIndex);
+        return geometry.ModelMetres(new Vector3(local.X, local.Y, geometry.Seats[controllerIndex].SeatDepth));
+    }
+#endif
+
+    private Vector2 SeatWorldPosition()
+    {
+        Vector2 local = SeatLocal(item, controllerIndex);
+        return SeatPoint(local.X, local.Y);
+    }
+
+    private Vector2 SeatPoint(float x, float y)
+    {
+        VehicleGeometry geometry = VehicleGeometry.For(item);
+        if (!geometry.IsRotorcraft) return LocalToWorld(x, y, projectHeading: true);
+        float depth = controllerIndex < geometry.SeatCount ? geometry.Seats[controllerIndex].SeatDepth : 0f;
+        return VehiclePoseSockets.World(item, new Vector3(x, y, depth));
+    }
+
+    private Vector2 LocalToWorld(float x, float y, bool projectHeading = false)
+    {
+        float rotation = item.body.Rotation, cosine = MathF.Cos(rotation), sine = MathF.Sin(rotation);
+        float flip = item.body.Dir < 0f ? -1f : 1f;
+        if (projectHeading) flip *= item.GetComponent<VostokVehicleComponent>()?.Steering.Projection ?? 1;
+        Vector2 local = new(x * flip * item.Scale, y * item.Scale);
+        return item.WorldPosition + new Vector2(local.X * cosine - local.Y * sine, local.X * sine + local.Y * cosine);
+    }
+
+    private void Release(bool force = false)
+    {
+#if SERVER
+        seatedOwner = null;
+#endif
+        Character character = rider;
+        if (character == null) return;
+        rider = null;
+        if (!force && item is { Removed: false })
+        {
+            Controller[] controllers = GetControllers(item);
+            for (int i = 0; i < controllers.Length; i++)
+                if (i != controllerIndex && controllers[i]?.User == character) return;
+        }
+        if (seatOwner.TryGetValue(character, out VostokVehicleRiderComponent owner) && owner == this) seatOwner.Remove(character);
+        HumanoidPoseDriver.Release(character, this);
+        if (character.Removed || character.AnimController == null) return;
+        Vector2 exit = preparedExit;
+        bool contactDoor = VehicleGeometry.For(item).DoorGeometry != null;
+        if (force && contactDoor) exit = character.WorldPosition;
+        else if (!hasPreparedExit && !TryFindExitPosition(character, out exit))
+            exit = contactDoor ? character.WorldPosition : LocalToWorld(0, seatOffset.Y + VehicleGeometry.For(item).HullHeight + ExitClearanceDisplay);
+        hasPreparedExit = false;
+        Vector2 velocity = item.body != null ? VehicleCrewPoses.PointVelocity(item, exit, character) : Vector2.Zero;
+        bool awaitingServer = !force && GameMain.NetworkMember?.IsClient == true;
+        if (!awaitingServer && (force || !VehicleBoardingService.BeginEmerge(character, item, (byte)controllerIndex, exit)))
+        {
+            if (!contactDoor || force) character.TeleportTo(exit);
+            character.AnimController.Collider.LinearVelocity = velocity;
+            foreach (Limb limb in character.AnimController.Limbs)
+                if (limb is { Removed: false, IsSevered: false, body: { } body }) body.LinearVelocity = velocity;
+        }
+#if CLIENT
+        RestoreVisibility(character);
+#endif
+    }
+
+#if CLIENT
+    private void RestoreVisibility(Character character)
+    {
+        if (character.InvisibleTimer <= HiddenRefreshTime + 0.001f)
+            character.InvisibleTimer = MathF.Max(0f, priorInvisibleTimer - (float)(Timing.TotalTime - boardedAt));
+    }
+#endif
+
+    private bool TryFindExitPosition(Character character, out Vector2 exit)
+    {
+        exit = preBoardPosition;
+        VehicleWorldClearance clearance = new(character, item.Removed ? item : null);
+        if (item.body == null) return clearance.Fits(exit);
+        VehicleWorldClearance path = new(character, item);
+        Vector2 seat = SeatWorldPosition();
+        float boardGap = Vector2.Distance(preBoardPosition, item.WorldPosition);
+        if (boardGap <= 400f && clearance.Fits(preBoardPosition) && path.HasLineOfSight(seat, preBoardPosition)) return true;
+        VehicleGeometry geometry = VehicleGeometry.For(item);
+        if (geometry.DoorGeometry != null)
+        {
+            float height = VehicleClimbPlan.MeasureHeight(item, character);
+            var route = geometry.Seats[controllerIndex].Hatch.Z < 0 ? geometry.DoorGeometry.Negative : geometry.DoorGeometry.Positive;
+            Vector2 candidate = new(Vostok.Vehicles.Animation.DoorChoreography.LandingX(route.LowerGrip.X, MathF.Sign(geometry.FrontExtent), height), -geometry.GroundY + height);
+            if (!VehicleClimbPlan.CaptureDoorGround(item, character, (byte)controllerIndex, candidate, out candidate)) return false;
+            exit = VehicleAccessGeometry.DoorWorld(item, candidate, geometry.Seats[controllerIndex].Hatch.Z);
+
+            if (path.Fits(exit)) return true;
+            Vostok.Core.ModLog.Message("BOV_EXIT door exit does not fit: character #" + character.ID + " exit at " + exit.X.ToString("0.0") + "," + exit.Y.ToString("0.0") + " vehicle at " + item.WorldPosition.X.ToString("0.0") + "," + item.WorldPosition.Y.ToString("0.0") + " blocked by " + (path.Blocker ?? "unknown"), Microsoft.Xna.Framework.Color.Orange);
+            return false;
+        }
+        if (boardGap > 400f)
+            DebugConsole.NewMessage("BOV_EXIT board point is far: character #" + character.ID + " boarded at " + preBoardPosition.X.ToString("0") + "," + preBoardPosition.Y.ToString("0") + ", vehicle #" + item.ID + " now at " + item.WorldPosition.X.ToString("0") + "," + item.WorldPosition.Y.ToString("0") + ", gap " + (boardGap / 100f).ToString("0.0") + " m, return-to-board limit 4.0 m", Microsoft.Xna.Framework.Color.Orange);
+        float localExtent = MathF.Max(-geometry.FrontExtent, geometry.RearExtent) + ExitClearanceDisplay;
+        float roof = seatOffset.Y + geometry.HullHeight + ExitClearanceDisplay;
+        for (int ring = 0; ring <= 6; ring++)
+            for (int side = ring == 0 ? 0 : -1; side <= 1; side++)
+            {
+                Vector2 candidate = ring == 0 ? LocalToWorld(0, roof) :
+                    LocalToWorld(side * (localExtent + (ring - 1) * 80f), side == 0 ? roof + ring * 80f : seatOffset.Y + (ring - 1) * 80f);
+                if (clearance.Fits(candidate) && path.HasLineOfSight(seat, candidate)) { exit = candidate; return true; }
+            }
+        return false;
+    }
+
+    protected override void RemoveComponentSpecific()
+    {
+        Release(true);
+        controllerCache.Remove(item.ID);
+        base.RemoveComponentSpecific();
+    }
+}

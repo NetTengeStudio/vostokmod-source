@@ -1,0 +1,24 @@
+{
+  "source": "Synthesised by Tools/author_shell_flight_audio.py (numpy): band-limited periodic noise and modulation, shaped by audio_dsp.shape",
+  "records": [
+    {
+      "output": "rumble_loop.ogg",
+      "loop": true,
+      "seconds": 3.0,
+      "peakHz": 550.0
+    },
+    {
+      "output": "whoosh_loop.ogg",
+      "loop": true,
+      "seconds": 2.0,
+      "peakHz": 1100.0
+    },
+    {
+      "output": "motor_loop.ogg",
+      "loop": true,
+      "seconds": 3.0,
+      "peakHz": 2400.0
+    }
+  ],
+  "distribution": "Generated; no third-party recording."
+}

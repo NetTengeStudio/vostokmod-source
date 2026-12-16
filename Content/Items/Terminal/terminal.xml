@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Items>
+  <Item name="Компьютер SCPITD" identifier="vostok_terminal" aliases="scpitd_terminal" variantof="statusmonitor"
+        category="Machine,Electrical" tags="command,statusmonitor,vostok_terminal"
+        vostokscreen="8,8,144,100,8" />
+</Items>

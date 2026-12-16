@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <VostokTarget>Client</VostokTarget>
+    <VostokGameAssembly>Barotrauma</VostokGameAssembly>
+    <DefineConstants>$(DefineConstants);CLIENT</DefineConstants>
+    <DefineConstants Condition="'$(SnowRD)'=='1'">$(DefineConstants);SNOW_RD</DefineConstants>
+  </PropertyGroup>
+  <Import Project="../VostokMod.props" />
+</Project>

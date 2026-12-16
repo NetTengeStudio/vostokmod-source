@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Override><Items>
+  <Item identifier="bovmi8amtshvn" name="Mi-8AMTSh-VN" description="Mi-8AMTSh-VN: pilot, copilot/operator, flight engineer and 18 cabin seats. Two VK-2500-03 engines, fixed gear, 2 fixed Kord guns, 80 S-8KOM rockets and 8 beam-riding Ataka missiles. Pilot: J start, W/S collective, A/D cyclic, Q/E pedals, Space hover. Operator: stabilized sight and weapons. Engineer: flight, systems and cabin monitoring. Full fuel, stores and occupied cabin exceed the 13,500 kg takeoff limit; reduce fuel or payload." category="Machine" tags="vostok_vehicle" scale=".5" health="420" maxstacksize="1" interactdistance="560" damagedbyprojectiles="true" spritecolor="0,0,0,0">
+    <Sprite texture="%ModDir%/Content/Vehicles/Items/Authored/mi8amtshvn/overview.png" sourcerect="0,0,4788,1206" depth=".55" origin="0.421058,0.948455" />
+    <InventoryIcon texture="%ModDir%/Content/Vehicles/Items/Authored/mi8amtshvn/overview.png" sourcerect="0,0,4788,1206" origin=".5,.5" />
+    <Body width="3942.3" height="300" density="2000" friction=".4" restitution="0" angulardamping="0" lineardamping="0" waterdragcoefficient="5" />
+    <AiTarget sightrange="2000" soundrange="0" maxsoundrange="20000" staticsight="true" fadeouttime="3" />
+    <VostokVehicleComponent ignitionon="false" machinegunrounds="0" machinegunreserve="0" smokerounds="0" />
+    <VostokVehicleAccessComponent canbeselected="true" selectkey="Select" msg="ItemMsgInteractSelect" hudpriority="10" />
+    <VostokVehicleRiderComponent seatindex="0" seatx="-845.6" seaty="324.1" opticx="-845.6" opticy="464.1" minzoom="0.75" maxzoom="1.3" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Select" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="1" seatx="-845.6" seaty="324.1" opticx="-845.6" opticy="464.1" minzoom="0.75" maxzoom="2.4" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Aim" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="2" seatx="-735.6" seaty="343.6" opticx="-735.6" opticy="483.6" minzoom="0.75" maxzoom="1.3" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="3" seatx="-266.7" seaty="276.3" opticx="-266.7" opticy="416.3" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="4" seatx="-175.6" seaty="270.9" opticx="-175.6" opticy="410.9" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="5" seatx="-84.4" seaty="265.4" opticx="-84.4" opticy="405.4" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="6" seatx="6.8" seaty="260" opticx="6.8" opticy="400" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="7" seatx="97.9" seaty="254.5" opticx="97.9" opticy="394.5" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="8" seatx="189.1" seaty="249.1" opticx="189.1" opticy="389.1" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="9" seatx="280.3" seaty="243.6" opticx="280.3" opticy="383.6" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="10" seatx="371.4" seaty="238.2" opticx="371.4" opticy="378.2" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="11" seatx="-428.9" seaty="286" opticx="-428.9" opticy="426" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="12" seatx="-339.9" seaty="280.7" opticx="-339.9" opticy="420.7" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="13" seatx="-250.8" seaty="275.4" opticx="-250.8" opticy="415.4" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="14" seatx="-161.8" seaty="270.1" opticx="-161.8" opticy="410.1" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="15" seatx="-72.7" seaty="264.7" opticx="-72.7" opticy="404.7" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="16" seatx="16.3" seaty="259.9" opticx="16.3" opticy="399.9" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="17" seatx="105.4" seaty="254.5" opticx="105.4" opticy="394.5" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="18" seatx="194.4" seaty="248.8" opticx="194.4" opticy="388.8" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="19" seatx="283.4" seaty="243.4" opticx="283.4" opticy="383.4" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleRiderComponent seatindex="20" seatx="372.5" seaty="238.1" opticx="372.5" opticy="378.1" minzoom="0.75" maxzoom="1.5" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="" />
+    <VostokVehicleFuelComponent fuel="2612" capacity="2612" />
+    <VostokVehicleVisualComponent />
+  </Item>
+  <Item identifier="bovmi8amtshvntailwreck" name="Mi-8AMTSh-VN tail" category="Machine" tags="bovwreck" scale=".5" health="1000" damagedbyprojectiles="false" interactdistance="0" spritecolor="0,0,0,0">
+    <Sprite texture="%ModDir%/Content/Vehicles/Items/Authored/mi8amtshvn/overview.png" sourcerect="0,0,4788,1206" depth=".55" origin="0.421058,0.948455" />
+    <Body width="1000" height="300" density="2000" friction=".85" restitution=".06" angulardamping=".15" lineardamping=".02" waterdragcoefficient="5" />
+    <VostokVehicleSectionWreckComponent />
+  </Item>
+</Items></Override>

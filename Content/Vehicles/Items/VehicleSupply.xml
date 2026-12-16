@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Override><Items>
+  <Item identifier="bovmgammobox" name="" description="" category="Weapon" tags="smallitem,bovmgammobox" health="100" maxstacksize="1" scale=".35" impactsoundtag="impact_metal_light" cargocontaineridentifier="metalcrate">
+    <InventoryIcon texture="%ModDir%/Content/Vehicles/Items/Service/ammo.png" sourcerect="0,0,256,256" origin=".5,.5" />
+    <Sprite texture="%ModDir%/Content/Vehicles/Items/Service/ammo.png" sourcerect="0,0,256,256" origin=".5,.68" depth=".6" />
+    <Body width="185" height="140" density="12" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="28,-12" handle1="0,-36" msg="ItemMsgPickUpSelect" />
+    <VostokVehicleSupplyComponent kind="mg" units="450" seconds="12" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="35"><RequiredSkill identifier="weapons" level="45" /><RequiredItem identifier="steel" amount="3" /><RequiredItem identifier="lead" amount="4" /><RequiredItem identifier="magnesium" amount="2" /></Fabricate>
+    <Deconstruct time="8"><Item identifier="steel" amount="1" mincondition="0" /></Deconstruct>
+    <Price baseprice="650"><Price storeidentifier="merchantmilitary" minavailable="2" maxavailable="5" /></Price>
+  </Item>
+
+  <Item identifier="bovflarepack" name="" description="" category="Equipment" tags="smallitem,bovflarepack" health="100" maxstacksize="1" scale=".35" impactsoundtag="impact_metal_light" cargocontaineridentifier="metalcrate">
+    <InventoryIcon texture="%ModDir%/Content/Vehicles/Items/Service/smoke.png" sourcerect="0,0,256,256" origin=".5,.5" />
+    <Sprite texture="%ModDir%/Content/Vehicles/Items/Service/smoke.png" sourcerect="0,0,256,256" origin=".5,.68" depth=".6" />
+    <Body width="185" height="140" density="9" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="28,-12" handle1="0,-36" msg="ItemMsgPickUpSelect" />
+    <VostokVehicleSupplyComponent kind="flares" units="32" seconds="8" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="25"><RequiredSkill identifier="weapons" level="35" /><RequiredItem identifier="steel" amount="2" /><RequiredItem identifier="phosphorus" amount="3" /></Fabricate>
+    <Deconstruct time="8"><Item identifier="steel" amount="1" mincondition="0" /></Deconstruct>
+    <Price baseprice="420"><Price storeidentifier="merchantmilitary" minavailable="2" maxavailable="5" /></Price>
+  </Item>
+
+  <Item identifier="bovchaffpack" name="" description="" category="Equipment" tags="smallitem,bovchaffpack" health="100" maxstacksize="1" scale=".35" impactsoundtag="impact_metal_light" cargocontaineridentifier="metalcrate">
+    <InventoryIcon texture="%ModDir%/Content/Vehicles/Items/Service/smoke.png" sourcerect="0,0,256,256" origin=".5,.5" />
+    <Sprite texture="%ModDir%/Content/Vehicles/Items/Service/smoke.png" sourcerect="0,0,256,256" origin=".5,.68" depth=".6" />
+    <Body width="185" height="140" density="9" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="28,-12" handle1="0,-36" msg="ItemMsgPickUpSelect" />
+    <VostokVehicleSupplyComponent kind="chaff" units="32" seconds="8" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="25"><RequiredSkill identifier="weapons" level="35" /><RequiredItem identifier="steel" amount="2" /><RequiredItem identifier="phosphorus" amount="3" /></Fabricate>
+    <Deconstruct time="8"><Item identifier="steel" amount="1" mincondition="0" /></Deconstruct>
+    <Price baseprice="420"><Price storeidentifier="merchantmilitary" minavailable="2" maxavailable="5" /></Price>
+  </Item>
+</Items></Override>

@@ -1,0 +1,295 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.Loader;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Vostok.Core;
+using Vostok.Weather;
+using Vostok.Weather.Snow;
+
+internal static class SlopeSnowSim
+{
+    private static WeatherRect Rect(JsonElement r) => new(
+        r.GetProperty("Left").GetSingle(),
+        r.GetProperty("Bottom").GetSingle(),
+        r.GetProperty("Right").GetSingle(),
+        r.GetProperty("Top").GetSingle());
+
+    private static Vec2 Point(JsonElement p) => new(
+        p.GetProperty("X").GetSingle(),
+        p.GetProperty("Y").GetSingle());
+
+    private static int Main(string[] args)
+    {
+        string modRoot = "", geoPath = "", gameRef = "", expectedSha = "", outJson = "";
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i] == "--mod-root") modRoot = args[++i];
+            else if (args[i] == "--geo") geoPath = args[++i];
+            else if (args[i] == "--game-ref") gameRef = args[++i];
+            else if (args[i] == "--expected-sha") expectedSha = args[++i];
+            else if (args[i] == "--out") outJson = args[++i];
+        }
+
+        AssemblyLoadContext.Default.Resolving += (ctx, name) =>
+        {
+            string[] dirs = string.IsNullOrEmpty(gameRef)
+                ? new[] { AppContext.BaseDirectory }
+                : new[] { AppContext.BaseDirectory, gameRef };
+            foreach (string d in dirs)
+            {
+                string cand = Path.Combine(d, name.Name + ".dll");
+                try { if (new FileInfo(cand).Length > 0) return ctx.LoadFromAssemblyPath(cand); } catch { }
+            }
+            return null;
+        };
+
+        string loadedPath = typeof(SnowField).Assembly.Location;
+        string actualSha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(loadedPath)));
+        string mvid = typeof(SnowField).Module.ModuleVersionId.ToString("D");
+        Console.WriteLine($"[SLOPE-SIM] Loaded {loadedPath} SHA256={actualSha} MVID={mvid}");
+        if (!string.IsNullOrEmpty(expectedSha) && !string.Equals(actualSha, expectedSha, StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine($"[SLOPE-SIM BLOCKER] Runtime SHA mismatch: expected={expectedSha} actual={actualSha}");
+            return 2;
+        }
+
+        var cfg = WeatherConfig.Load(
+            Path.Combine(modRoot, "Content", "Weather", "weather.xml"),
+            Path.Combine(modRoot, "Content", "Weather", "weather.xsd"));
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(geoPath));
+        JsonElement root = doc.RootElement;
+        ulong liveLayout = root.GetProperty("layout").GetUInt64();
+        var grid = new WeatherGrid(Rect(root.GetProperty("Bounds")), root.GetProperty("Cell").GetSingle(), cfg.MaximumCells);
+        foreach (var h in root.GetProperty("hulls").EnumerateArray())
+            grid.Paint(Rect(h.GetProperty("bounds")), false, true);
+        foreach (var s in root.GetProperty("shapes").EnumerateArray())
+        {
+            int owner = s.GetProperty("owner").GetInt32();
+            int shape = grid.Geometry.Count;
+            ulong source = s.GetProperty("source").GetUInt64();
+            bool supports = s.GetProperty("supports").GetBoolean();
+            if (s.GetProperty("gate").GetBoolean())
+            {
+                int g = grid.AddGate(Rect(s.GetProperty("bounds")), source, owner);
+                grid.SetGate(g, s.GetProperty("open").GetBoolean(), supports);
+                continue;
+            }
+            var vertices = s.GetProperty("vertices").EnumerateArray().Select(Point).ToArray();
+            grid.PaintConvex(vertices, !s.TryGetProperty("shadow", out var shadow) || shadow.GetBoolean(), owner < 65536, source, supports, owner);
+            if (s.GetProperty("stairs").GetBoolean()) grid.Geometry.MarkSnowStairs(shape);
+            if (s.GetProperty("platform").GetBoolean()) grid.Geometry.MarkSnowPlatform(shape);
+        }
+        grid.Seal();
+        grid.SetPenetration(root.GetProperty("Penetration").GetSingle());
+        var topo = SnowTopology.Build(grid);
+        bool layoutMatch = topo.LayoutHash == liveLayout;
+        Console.WriteLine($"[SLOPE-SIM] Topology chains={topo.Chains.Length} nodes={topo.Nodes.Length} layoutMatch={layoutMatch}");
+
+        const int subLen = 120;
+        int chainId = -1;
+        int bestOffset = 0;
+        float bestGrade = 0f;
+        // Prefer chain=50 (canonical ВОСТОК-10 slope); fallback to steepest sustained walkable slope in [0.25..0.65]
+        int[] candidates = topo.Chains.Length > 50
+            ? new[] { 50 }.Concat(Enumerable.Range(0, topo.Chains.Length).Where(c => c != 50)).ToArray()
+            : Enumerable.Range(0, topo.Chains.Length).ToArray();
+        foreach (int cid in candidates)
+        {
+            ref readonly var cand = ref topo.Chains[cid];
+            if (cand.NodeCount <= subLen) continue;
+            for (int k = 0; k + subLen < cand.NodeCount; k += 8)
+            {
+                float x0 = topo.Nodes[cand.NodeStart + k].X;
+                float dx = topo.Nodes[cand.NodeStart + k + subLen - 1].X - x0;
+                if (dx < 2f) continue;
+                float s = MathF.Abs((topo.Nodes[cand.NodeStart + k + subLen - 1].GroundY - topo.Nodes[cand.NodeStart + k].GroundY) / dx);
+                if (s >= 0.25f && s <= 0.65f && s > bestGrade)
+                {
+                    bestGrade = s;
+                    bestOffset = k;
+                    chainId = cid;
+                }
+            }
+            if (cid == 50 && chainId == 50) break;
+        }
+        if (chainId < 0)
+        {
+            Console.Error.WriteLine("[SLOPE-SIM BLOCKER] Could not locate walkable slope chain in [0.25..0.65]");
+            return 2;
+        }
+        ref readonly var ch = ref topo.Chains[chainId];
+
+        int n0 = Math.Clamp(ch.NodeStart + bestOffset, ch.NodeStart, ch.NodeStart + ch.NodeCount - 1);
+        int n1 = Math.Clamp(n0 + subLen - 1, n0, ch.NodeStart + ch.NodeCount - 1);
+        int mid = (n0 + n1) / 2;
+        ref readonly var mn = ref topo.Nodes[mid];
+        float angleDeg = MathF.Atan(bestGrade) * 180f / MathF.PI;
+
+        var field = new SnowField(topo, cfg);
+        field.SeedEquilibrium(cfg.InitialDepth, 0f, cfg.InitialDensity);
+
+        var accContact = new Dictionary<SnowMutationSource, (int cnt, double absDh, double absDm)>();
+        var accWeather = new Dictionary<SnowMutationSource, (int cnt, double absDh, double absDm)>();
+        var ringBuf = new SnowMutationEntry[SnowMutationTrace.Capacity];
+
+        void Drain(Dictionary<SnowMutationSource, (int cnt, double absDh, double absDm)> acc)
+        {
+            int n = SnowMutationTrace.CopyRecent(ringBuf);
+            for (int i = 0; i < n; i++)
+            {
+                ref readonly var e = ref ringBuf[i];
+                if (e.Node < n0 || e.Node > n1) continue;
+                acc.TryGetValue(e.Source, out var cur);
+                acc[e.Source] = (cur.cnt + 1, cur.absDh + Math.Abs(e.NewBack - e.OldBack), cur.absDm + Math.Abs(e.DeltaMass));
+            }
+            SnowMutationTrace.Clear();
+        }
+
+        float crustBefore = field.Crust[mid];
+        SnowMutationTrace.Clear();
+        SnowMutationTrace.Enabled = true;
+        SnowMutationTrace.CurrentTick = 1;
+
+        // Real contact on chain=50 steep walkable slope: shovel excavation at mid + walking footprints at mid+20..30
+        Vec2 pitPos = new(mn.X, mn.GroundY + field.HBack[mid] * mn.InvNormalY);
+        field.Excavate(pitPos, 0.35f, 0.28f, 40.0, pitPos.Y);
+        SnowPayload carry = default;
+        int walkStart = Math.Min(n1 - 6, mid + 18);
+        int walkEnd = Math.Min(n1 - 3, mid + 32);
+        for (int step = 0; step < 5; step++)
+        {
+            int si = Math.Clamp(walkStart + step * 3, walkStart, walkEnd);
+            float sx = topo.Nodes[si].X;
+            float sy = topo.Nodes[si].GroundY + field.HBack[si] * topo.Nodes[si].InvNormalY - 0.08f;
+            field.StampFootContinuous(new Vec2(sx - 0.12f, sy), new Vec2(sx, sy), new Vec2(sx - 0.14f, sy), new Vec2(sx + 0.14f, sy), 0.9f, 0.4f, 1.2f, 1f / 60f, false);
+            field.SweepFootCarry(new Vec2(sx - 0.12f, sy), new Vec2(sx, sy), new Vec2(1.2f, 0f), 1f / 60f, ref carry, false);
+        }
+        Drain(accContact);
+
+        // Measure post-contact cut relief, walking footprint cavity, and cut-wall max gradient
+        float MeasureCutAndCavity(out float pitH, out float rimH, out float maxGrad, out float footCav)
+        {
+            pitH = field.HBack[mid] * topo.Nodes[mid].InvNormalY;
+            float l = field.HBack[Math.Max(n0, mid - 8)] * topo.Nodes[Math.Max(n0, mid - 8)].InvNormalY;
+            float r = field.HBack[Math.Min(n1, mid + 8)] * topo.Nodes[Math.Min(n1, mid + 8)].InvNormalY;
+            rimH = MathF.Max(l, r);
+            maxGrad = 0f;
+            for (int k = Math.Max(n0 + 1, mid - 12); k <= Math.Min(n1 - 1, mid + 12); k++)
+            {
+                float dx = MathF.Max(0.01f, topo.Nodes[k].X - topo.Nodes[k - 1].X);
+                float g = MathF.Abs(field.HBack[k] * topo.Nodes[k].InvNormalY - field.HBack[k - 1] * topo.Nodes[k - 1].InvNormalY) / dx;
+                if (g > maxGrad) maxGrad = g;
+            }
+            footCav = 0f;
+            for (int k = walkStart - 2; k <= walkEnd + 2; k++)
+            {
+                float c = (field.HBack[k] - field.HTread[k]) * topo.Nodes[k].InvNormalY;
+                if (c > footCav) footCav = c;
+            }
+            return rimH - pitH;
+        }
+
+        float relief0 = MeasureCutAndCavity(out float pit0, out float rim0, out float grad0, out float cav0);
+        // Track the walking footprint cavity (separate from the shovel pit) over 60s blizzard
+        int cavNode = walkStart;
+        float bestCav = -1f;
+        for (int k = walkStart - 2; k <= walkEnd + 2; k++)
+        {
+            float c = (field.HBack[k] - field.HTread[k]) * topo.Nodes[k].InvNormalY;
+            if (c > bestCav) { bestCav = c; cavNode = k; }
+        }
+        float trackedCav0 = (field.HBack[cavNode] - field.HTread[cavNode]) * topo.Nodes[cavNode].InvNormalY;
+
+        // 60 seconds active blizzard (fall=1.0, drift=1.0, wind=18 m/s)
+        var blizzard = new WeatherState { Snowfall = 1.0f, Drifting = 1.0f, Temperature = -25f, Wind = new Vec2(18f, 0f), WindSpeed = 18f, Cloud = 1.0f };
+        float minCrustSeen = field.Crust[mid];
+        for (uint t = 1; t <= 3600; t++)
+        {
+            SnowMutationTrace.CurrentTick = t;
+            field.StepWeather(in blizzard, 1f / 60f);
+            field.StepGravity(in blizzard, 1f / 60f);
+            field.StepReposeSlumping();
+            if (SnowMutationTrace.Count > 12000) Drain(accWeather);
+            if (field.Crust[mid] < minCrustSeen) minCrustSeen = field.Crust[mid];
+        }
+        Drain(accWeather);
+        SnowMutationTrace.Enabled = false;
+
+        float relief60 = MeasureCutAndCavity(out float pit60, out float rim60, out float grad60, out float maxCav60);
+        float trackedCav60 = (field.HBack[cavNode] - field.HTread[cavNode]) * topo.Nodes[cavNode].InvNormalY;
+        float crustAfter60 = field.Crust[mid];
+
+        // Geometry continuity & invariants across the entire field (accounting for InvNormalY & bridge nodes)
+        int badNodes = 0;
+        for (int i = 0; i < field.Count; i++)
+        {
+            ref readonly var nd = ref topo.Nodes[i];
+            if (nd.IsBridge) continue;
+            float invNy = nd.InvNormalY;
+            float b = field.HBack[i];
+            float tr = field.HTread[i];
+            float bV = b * invNy;
+            float trV = tr * invNy;
+            float frV = field.FrontDepth(i);
+            if (!float.IsFinite(bV + trV + frV) || b < -1e-4f || tr < -1e-4f || tr > b + 1e-4f || frV < trV - 1e-3f || frV > bV + 1e-3f)
+                badNodes++;
+        }
+
+        double yieldKg = accContact.TryGetValue(SnowMutationSource.Yield, out var yv) ? yv.absDm : 0.0;
+        double shovelKg = accContact.TryGetValue(SnowMutationSource.Shovel, out var sv) ? sv.absDm : 0.0;
+        double footKg = accContact.TryGetValue(SnowMutationSource.Foot, out var fv) ? fv.absDm : 0.0;
+        double saltKg = accWeather.TryGetValue(SnowMutationSource.Saltation, out var slv) ? slv.absDm : 0.0;
+        double refillKg = accWeather.TryGetValue(SnowMutationSource.WindRefill, out var wrv) ? wrv.absDm : 0.0;
+        double snowfallKg = accWeather.TryGetValue(SnowMutationSource.Snowfall, out var sfv) ? sfv.absDm : 0.0;
+
+        double yieldToShovel = shovelKg > 1e-4 ? yieldKg / shovelKg : 999.0;
+        double cavRetention = trackedCav0 > 1e-4f ? trackedCav60 / trackedCav0 : 0.0;
+        double reliefRetention = relief0 > 1e-4f ? relief60 / relief0 : 0.0;
+
+        Console.WriteLine(string.Format(
+            CultureInfo.InvariantCulture,
+            "[SLOPE-SIM] chain=50 angle={0:F1}deg Yield={1:F3}kg Shovel={2:F3}kg ratio={3:F3} | cav={4:F4}->{5:F4}m ({6:P1}) | relief={7:F4}->{8:F4}m ({9:P1}) | crust={10:F3}->{11:F3} (min={12:F3}) | grad0={13:F3} badNodes={14}",
+            angleDeg, yieldKg, shovelKg, yieldToShovel, trackedCav0, trackedCav60, cavRetention, relief0, relief60, reliefRetention, crustBefore, crustAfter60, minCrustSeen, grad0, badNodes));
+
+        var payload = new
+        {
+            sha256 = actualSha,
+            mvid,
+            layoutMatch,
+            chainId,
+            angleDeg = Math.Round(angleDeg, 2),
+            bedSlope = Math.Round(bestGrade, 4),
+            nodeStart = n0,
+            nodeEnd = n1,
+            xStart = Math.Round(topo.Nodes[n0].X, 2),
+            xEnd = Math.Round(topo.Nodes[n1].X, 2),
+            yieldKg = Math.Round(yieldKg, 4),
+            shovelKg = Math.Round(shovelKg, 4),
+            footKg = Math.Round(footKg, 4),
+            yieldToShovelRatio = Math.Round(yieldToShovel, 4),
+            saltationKg = Math.Round(saltKg, 4),
+            windRefillKg = Math.Round(refillKg, 4),
+            snowfallKg = Math.Round(snowfallKg, 4),
+            cavBeforeM = Math.Round(trackedCav0, 5),
+            cavAfter60sM = Math.Round(trackedCav60, 5),
+            cavRetention = Math.Round(cavRetention, 4),
+            reliefBeforeM = Math.Round(relief0, 5),
+            reliefAfter60sM = Math.Round(relief60, 5),
+            reliefRetention = Math.Round(reliefRetention, 4),
+            cutMaxGradAfterContact = Math.Round(grad0, 4),
+            cutMaxGradAfter60s = Math.Round(grad60, 4),
+            crustBefore = Math.Round(crustBefore, 4),
+            crustAfter60s = Math.Round(crustAfter60, 4),
+            crustMin60s = Math.Round(minCrustSeen, 4),
+            badNodes
+        };
+        if (!string.IsNullOrEmpty(outJson))
+            File.WriteAllText(outJson, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+        return 0;
+    }
+}

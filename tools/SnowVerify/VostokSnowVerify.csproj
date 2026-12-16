@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Reflection.Metadata" Version="9.0.0" />
+    <PackageReference Include="SharpDX" Version="4.2.0" />
+    <PackageReference Include="SharpDX.Mathematics" Version="4.2.0" />
+    <PackageReference Include="SharpDX.Direct3D11" Version="4.2.0" />
+    <PackageReference Include="SharpDX.DXGI" Version="4.2.0" />
+    <PackageReference Include="SharpDX.D3DCompiler" Version="4.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="0Harmony">
+      <HintPath>C:\Steam\steamapps\common\Barotrauma\0Harmony.dll</HintPath>
+    </Reference>
+    <Reference Include="Lidgren.NetStandard">
+      <HintPath>C:\Steam\steamapps\common\Barotrauma\Lidgren.NetStandard.dll</HintPath>
+    </Reference>
+    <Reference Include="VostokModClient">
+      <HintPath Condition="'$(VostokClientDll)' != ''">$(VostokClientDll)</HintPath>
+      <HintPath Condition="'$(VostokClientDll)' == ''">..\..\Windows\Client\VostokModClient.dll</HintPath>
+    </Reference>
+    <Reference Include="MonoGame.Framework.Windows.NetStandard">
+      <HintPath>C:\Steam\steamapps\common\Barotrauma\MonoGame.Framework.Windows.NetStandard.dll</HintPath>
+    </Reference>
+    <Reference Include="BarotraumaCore">
+      <HintPath>C:\Steam\steamapps\common\Barotrauma\BarotraumaCore.dll</HintPath>
+    </Reference>
+    <Reference Include="XNATypes">
+      <HintPath>C:\Steam\steamapps\common\Barotrauma\XNATypes.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Collections.Immutable">
+      <HintPath>C:\Steam\steamapps\common\Barotrauma\System.Collections.Immutable.dll</HintPath>
+    </Reference>
+    <Reference Include="Farseer.NetStandard">
+      <HintPath>C:\Steam\steamapps\common\Barotrauma\Farseer.NetStandard.dll</HintPath>
+    </Reference>
+    <Reference Include="Barotrauma">
+      <HintPath>C:\Steam\steamapps\common\Barotrauma\Barotrauma.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <!-- A cached assembly under an alternate output directory can win
+       reference resolution. Pin the runtime to the exact build under test. -->
+  <Target Name="StageVerifiedSnowAssembly" AfterTargets="Build">
+    <PropertyGroup>
+      <SnowClientPath Condition="'$(VostokClientDll)' != ''">$(VostokClientDll)</SnowClientPath>
+      <SnowClientPath Condition="'$(SnowClientPath)' == ''">$(MSBuildProjectDirectory)\..\..\Windows\Client\VostokModClient.dll</SnowClientPath>
+    </PropertyGroup>
+    <Copy SourceFiles="$(SnowClientPath)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="false" />
+    <GetFileHash Files="$(TargetDir)VostokModClient.dll">
+      <Output TaskParameter="Hash" PropertyName="SnowClientHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(SnowClientPath)">
+      <Output TaskParameter="Hash" PropertyName="ExpectedSnowHash" />
+    </GetFileHash>
+    <Error Condition="'$(SnowClientHash)' != '$(ExpectedSnowHash)'" Text="Stale VostokModClient.dll" />
+  </Target>
+</Project>

@@ -1,0 +1,328 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Override>
+  <Style>
+    <TextColorNormal color="200,200,200,255"/>
+    <TextColorBright color="255,255,255,255"/>
+    <Cursor>
+      <Sprite name="Cursor.Pointer" state="Default" texture="%ModDir%/Content/UI/arrow.png" sourcerect="0,0,36,48" origin="0,0" compress="false" />
+      <Sprite name="Cursor.Hand" state="Hand" texture="%ModDir%/Content/UI/hand.png" sourcerect="0,0,56,56" origin="0.5,0.5" compress="false" />
+      <Sprite name="Cursor.Move" state="Move" texture="Content/UI/UIAtlasGeneral.png" sourcerect="604,477,45,45" origin="0.5,0.5" compress="false" />
+      <Sprite name="Cursor.IBeam" state="IBeam" texture="Content/UI/UIAtlasGeneral.png" sourcerect="498,480,22,37" origin="0.5,0.5" compress="false" />
+      <Sprite name="Cursor.Dragging" state="Dragging" texture="%ModDir%/Content/UI/grasp.png" sourcerect="0,0,56,56" origin="0.5,0.5" compress="false" />
+      <Sprite name="Cursor.Waiting" state="Waiting" texture="Content/UI/UIAtlasGeneral.png" sourcerect="469,480,28,39" origin="0.5,0.5" compress="false" />
+      <Sprite name="Cursor.WaitingBG" state="WaitingBackground" texture="Content/UI/UIAtlasGeneral.png" sourcerect="429,480,39,49" origin="0.17,0.1" compress="false" />
+    </Cursor>
+    <Font file="%ModDir%/Content/Font/DepartureMono.otf">
+      <override language="Traditional Chinese" file="Content/Fonts/NotoSans/NotoSansTC-Medium.otf" dynamicloading="true" iscjk="true" />
+      <override language="Simplified Chinese,Korean" file="Content/Fonts/NotoSans/NotoSansCJKsc-Medium.otf" dynamicloading="true" iscjk="true" />
+      <override language="Japanese" file="Content/Fonts/NotoSans/NotoSansJP-Medium.otf" dynamicloading="true" isjapanese="true" />
+      <Size maxresolution="1024,768" size="11" />
+      <Size maxresolution="1280,800" size="12" />
+      <Size maxresolution="1920,1080" size="14" />
+      <Size maxresolution="2048,1080" size="16" />
+      <Size maxresolution="2560,1600" size="16" />
+      <Size size="1.5vh" />
+    </Font>
+    <UnscaledSmallFont file="%ModDir%/Content/Font/DepartureMono.otf">
+      <override language="Traditional Chinese" file="Content/Fonts/NotoSans/NotoSansTC-Medium.otf" dynamicloading="true" iscjk="true" />
+      <override language="Simplified Chinese,Korean" file="Content/Fonts/NotoSans/NotoSansCJKsc-Medium.otf" dynamicloading="true" iscjk="true" />
+      <override language="Japanese" file="Content/Fonts/NotoSans/NotoSansJP-Medium.otf" dynamicloading="true" isjapanese="true" />
+      <Size size="24" />
+    </UnscaledSmallFont>
+    <SmallFont file="%ModDir%/Content/Font/DepartureMono.otf">
+      <override language="Traditional Chinese" file="Content/Fonts/NotoSans/NotoSansTC-Medium.otf" dynamicloading="true" iscjk="true" />
+      <override language="Simplified Chinese,Korean" file="Content/Fonts/NotoSans/NotoSansCJKsc-Medium.otf" dynamicloading="true" iscjk="true" />
+      <override language="Japanese" file="Content/Fonts/NotoSans/NotoSansJP-Medium.otf" dynamicloading="true" isjapanese="true" />
+      <Size maxresolution="1024,768" size="9" />
+      <Size maxresolution="1280,800" size="10" />
+      <Size maxresolution="1920,1080" size="12" />
+      <Size maxresolution="2048,1440" size="14" />
+      <Size maxresolution="2560,1600" size="14" />
+      <Size size="1.2vh" />
+    </SmallFont>
+    <LargeFont file="%ModDir%/Content/Font/Exo2-Bold.ttf" size="28" iscyrillic="false">
+      <override language="Traditional Chinese" file="Content/Fonts/NotoSans/NotoSansTC-Bold.otf" dynamicloading="true" iscjk="true">
+        <Size maxresolution="1024,768" size="20" />
+        <Size maxresolution="1280,800" size="22" />
+        <Size maxresolution="1920,1080" size="25" />
+        <Size maxresolution="2560,1600" size="32" />
+        <Size size="2.3vh" />
+      </override>
+      <override language="Korean,Simplified Chinese" file="Content/Fonts/NotoSans/NotoSansCJKsc-Bold.otf" dynamicloading="true" iscjk="true">
+        <Size maxresolution="1024,768" size="20" />
+        <Size maxresolution="1280,800" size="22" />
+        <Size maxresolution="1920,1080" size="25" />
+        <Size maxresolution="2560,1600" size="32" />
+        <Size size="36" />
+      </override>
+      <override language="Japanese" file="Content/Fonts/NotoSans/NotoSansJP-Bold.otf" dynamicloading="true" isjapanese="true">
+        <Size maxresolution="1024,768" size="20" />
+        <Size maxresolution="1280,800" size="22" />
+        <Size maxresolution="1920,1080" size="25" />
+        <Size maxresolution="2560,1600" size="32" />
+        <Size size="2.3vh" />
+      </override>
+      <override language="Russian" file="%ModDir%/Content/Font/Exo2-Bold.ttf" dynamicloading="true" iscjk="false" iscyrillic="true">
+        <Size maxresolution="1024,768" size="20" />
+        <Size maxresolution="1280,800" size="22" />
+        <Size maxresolution="1920,1080" size="25" />
+        <Size maxresolution="2560,1600" size="32" />
+        <Size size="2.3vh" />
+      </override>
+      <Size maxresolution="1024,768" size="24" />
+      <Size maxresolution="1280,800" size="28" />
+      <Size maxresolution="1920,1080" size="32" />
+      <Size maxresolution="2560,1600" size="40" />
+      <Size size="2.5vh" />
+    </LargeFont>
+    <SubHeading file="%ModDir%/Content/Font/BigBlueTermPlus.ttf" size="18" forceuppercase="true">
+      <override language="Traditional Chinese" file="Content/Fonts/NotoSans/NotoSansTC-Bold.otf" dynamicloading="true" iscjk="true" />
+      <override language="Simplified Chinese,Korean" file="Content/Fonts/NotoSans/NotoSansCJKsc-Bold.otf" dynamicloading="true" iscjk="true" />
+      <override language="Japanese" file="Content/Fonts/NotoSans/NotoSansJP-Bold.otf" dynamicloading="true" isjapanese="true" />
+      <Size maxresolution="1024,768" size="11" />
+      <Size maxresolution="1280,800" size="13" />
+      <Size maxresolution="1920,1080" size="16" />
+      <Size maxresolution="2048,1440" size="18" />
+      <Size maxresolution="2560,1600" size="20" />
+      <Size size="1.5vh" />
+    </SubHeading>
+    <DigitalFont file="Content/Fonts/Segment7Standard.otf" size="28" forceuppercase="true">
+      <Size maxresolution="1024,768" size="24" />
+      <Size maxresolution="1280,800" size="28" />
+      <Size maxresolution="1920,1080" size="32" />
+      <Size maxresolution="2560,1600" size="40" />
+      <Size size="2.9vh" />
+    </DigitalFont>
+    <HotkeyFont file="%ModDir%/Content/Font/DepartureMono.otf">
+      <Size maxresolution="1024,768" size="6" />
+      <Size maxresolution="1152,864" size="7" />
+      <Size maxresolution="1366,768" size="8" />
+      <Size maxresolution="1280,960" size="8" />
+      <Size maxresolution="1680,900" size="10" />
+      <Size maxresolution="1680,1050" size="11" />
+      <Size maxresolution="1920,1080" size="12" />
+      <Size maxresolution="2048,1440" size="14" />
+      <Size maxresolution="2560,1600" size="14" />
+      <Size size="1.2vh" />
+    </HotkeyFont>
+    <MonospacedFont file="Content/Fonts/SourceCodePro-Semibold.otf">
+      <Size maxresolution="1024,768" size="12" />
+      <Size maxresolution="1280,800" size="14" />
+      <Size maxresolution="1920,1080" size="16" />
+      <Size maxresolution="2048,1440" size="18" />
+      <Size maxresolution="2560,1600" size="18" />
+      <Size size="1.4vh" />
+    </MonospacedFont>
+    <GUIFrame color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255">
+      <Sprite name="GUIFrame.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="GUIFrame.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+    </GUIFrame>
+    <GUIFrameLarge color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255">
+      <Sprite name="GUIFrameLarge.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="GUIFrameLarge.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+    </GUIFrameLarge>
+    <InnerFrame color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255">
+      <Sprite name="InnerFrame.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="InnerFrame.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+    </InnerFrame>
+    <InnerFrameDark color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255">
+      <Sprite name="InnerFrameDark.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="InnerFrameDark.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+    </InnerFrameDark>
+    <GUIFrameListBox color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255">
+      <Sprite name="GUIFrameListBox.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="GUIFrameListBox.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+    </GUIFrameListBox>
+    <GUIFrameTop color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255">
+      <Sprite name="GUIFrameTop.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="GUIFrameTop.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+    </GUIFrameTop>
+    <GUIFrameBottom color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255">
+      <Sprite name="GUIFrameBottom.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="GUIFrameBottom.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+    </GUIFrameBottom>
+    <ItemUI color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255">
+            <Sprite name="ItemUI.DummyEdge" texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+      <Sprite name="ItemUI.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="ItemUI.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+    </ItemUI>
+    <GUIListBox color="255,255,255,255" textcolor="200,200,200,255" outlinecolor="0,0,0,0" padding="5,5,5,5">
+      <GUIFrame color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255">
+        <Sprite name="GUIListBox.Frame.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+        <Sprite name="GUIListBox.Frame.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+      </GUIFrame>
+    </GUIListBox>
+    <ListBoxElement textcolor="220,220,220,255" hovertextcolor="200,200,200,255" color="0,0,0,0" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" padding="10.0, 5.0, 10.0, 5.0">
+      <Sprite name="ListBoxElement.Hover" state="Hover"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="ListBoxElement.Selected" state="Selected"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="ListBoxElement.Pressed" state="Pressed"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+    </ListBoxElement>
+    <GUIButton color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255">
+      <Sprite name="GUIButton.Hover" state="Hover"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUIButton.Selected" state="Selected"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUIButton.Pressed" state="Pressed"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUIButton.None.Fill" state="None"   texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="GUIButton.None.Edge" state="None"   texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+      <GUITextBlock textcolor="200,200,200,255" hovertextcolor="200,200,200,255" selectedtextcolor="200,200,200,255" disabledtextcolor="125,125,125,255" padding="10.0, 0.0, 10.0, 0.0" font="subheading" />
+      <Size maxresolution="1024,768" height="30" />
+      <Size maxresolution="1280,800" height="35" />
+      <Size maxresolution="1920,1080" height="37" />
+      <Size maxresolution="2048,1440" height="40" />
+      <Size maxresolution="2560,1600" height="45" />
+      <Size height="3.4vh" />
+    </GUIButton>
+    <GUIButtonSmall color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255">
+      <Sprite name="GUIButtonSmall.Hover" state="Hover"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUIButtonSmall.Selected" state="Selected"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUIButtonSmall.Pressed" state="Pressed"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUIButtonSmall.None.Fill" state="None"   texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="GUIButtonSmall.None.Edge" state="None"   texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+      <GUITextBlock textcolor="200,200,200,255" hovertextcolor="200,200,200,255" disabledtextcolor="125,125,125,255" padding="10.0, 0.0, 10.0, 0.0" />
+      <Size maxresolution="1024,768" height="16" />
+      <Size maxresolution="1280,800" height="18" />
+      <Size maxresolution="1920,1080" height="20" />
+      <Size maxresolution="2560,1440" height="24" />
+      <Size maxresolution="2560,1600" height="26" />
+      <Size height="1.8vh" />
+    </GUIButtonSmall>
+    <GUITabButton color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255">
+      <Sprite name="GUITabButton.Hover" state="Hover"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUITabButton.Selected" state="Selected"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUITabButton.Pressed" state="Pressed"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUITabButton.None.Fill" state="None"   texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="GUITabButton.None.Edge" state="None"   texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+      <GUITextBlock textcolor="200,200,200,255" hovertextcolor="200,200,200,255" selectedtextcolor="200,200,200,255" disabledtextcolor="125,125,125,255" padding="10.0, 0.0, 10.0, 0.0" font="subheading" />
+    </GUITabButton>
+    <GUITextBox color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255">
+      <Sprite name="GUITextBox.Hover" state="Hover"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUITextBox.Selected" state="Selected"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUITextBox.None.Fill" state="None"   texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="GUITextBox.None.Edge" state="None"   texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+      <GUITextBlock textcolor="200,200,200,255" disabledtextcolor="125,125,125,255" padding="10.0, 0.0, 10.0, 0.0" />
+      <TextBoxIcon color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" disabledcolor="125,125,125,255">
+        <Sprite name="TextBoxIcon" texture="Content/UI/UIAtlasGeneral.png" tile="false" maintainaspectratio="true" sourcerect="149,51,43,43" origin="0.5,0.5" />
+      </TextBoxIcon>
+      <Size maxresolution="1024,768" height="22" />
+      <Size maxresolution="1280,800" height="25" />
+      <Size maxresolution="1920,1080" height="30" />
+      <Size maxresolution="2048,1440" height="32" />
+      <Size maxresolution="2560,1600" height="45" />
+      <Size height="2.7vh" />
+    </GUITextBox>
+    <GUITickBox color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" disabledcolor="125,125,125,255">
+      <Sprite name="GUITickBox.None" state="None" texture="%ModDir%/Content/UI/menutick.png" sourcerect="0,0,40,40" tile="false" origin="0.5,0.5" compress="false" />
+      <Sprite name="GUITickBox.Hover" state="Hover" texture="%ModDir%/Content/UI/menutickhover.png" sourcerect="0,0,40,40" tile="false" origin="0.5,0.5" compress="false" />
+      <Sprite name="GUITickBox.Pressed" state="Pressed" texture="%ModDir%/Content/UI/menutickhover.png" sourcerect="0,0,40,40" tile="false" origin="0.5,0.5" compress="false" />
+      <Sprite name="GUITickBox.Selected" state="Selected" texture="%ModDir%/Content/UI/menutickon.png" sourcerect="0,0,40,40" tile="false" origin="0.5,0.5" compress="false" />
+      <Sprite name="GUITickBox.HoverSelected" state="HoverSelected" texture="%ModDir%/Content/UI/menutickonhover.png" sourcerect="0,0,40,40" tile="false" origin="0.5,0.5" compress="false" />
+      <GUITextBlock textcolor="220,220,220,255" hovertextcolor="200,200,200,255" disabledtextcolor="125,125,125,255" selectedcolor="0,0,0,0" padding="10.0, 0.0, 10.0, 0.0" />
+      <Size maxresolution="1024,768" height="22" />
+      <Size maxresolution="1280,800" height="25" />
+      <Size maxresolution="1920,1080" height="30" />
+      <Size maxresolution="2048,1440" height="32" />
+      <Size maxresolution="2560,1600" height="45" />
+      <Size height="2.7vh" />
+    </GUITickBox>
+    <GUIScrollBar>
+      <GUIFrameHorizontal color="255,255,255,255" textcolor="200,200,200,255" padding="15,3,15,3">
+        <Sprite name="GUIScrollBar.GUIFrameHorizontal.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+        <Sprite name="GUIScrollBar.GUIFrameHorizontal.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+      </GUIFrameHorizontal>
+      <GUIFrameVertical color="255,255,255,255" textcolor="200,200,200,255" padding="3,15,3,15">
+        <Sprite name="GUIScrollBar.GUIFrameVertical.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+        <Sprite name="GUIScrollBar.GUIFrameVertical.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+      </GUIFrameVertical>
+      <GUIButtonHorizontal color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255">
+        <Sprite name="GUIScrollBar.GUIButtonHorizontal.Hover" state="Hover"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+        <Sprite name="GUIScrollBar.GUIButtonHorizontal.Selected" state="Selected"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+        <Sprite name="GUIScrollBar.GUIButtonHorizontal.Pressed" state="Pressed"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+        <Sprite name="GUIScrollBar.GUIButtonHorizontal.None.Fill" state="None"   texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+        <Sprite name="GUIScrollBar.GUIButtonHorizontal.None.Edge" state="None"   texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+      </GUIButtonHorizontal>
+      <GUIButtonVertical color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255">
+        <Sprite name="GUIScrollBar.GUIButtonVertical.Hover" state="Hover"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+        <Sprite name="GUIScrollBar.GUIButtonVertical.Selected" state="Selected"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+        <Sprite name="GUIScrollBar.GUIButtonVertical.Pressed" state="Pressed"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+        <Sprite name="GUIScrollBar.GUIButtonVertical.None.Fill" state="None"   texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+        <Sprite name="GUIScrollBar.GUIButtonVertical.None.Edge" state="None"   texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+      </GUIButtonVertical>
+    </GUIScrollBar>
+    <GUISlider>
+      <GUIFrameHorizontal color="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255" padding="2,2,2,2">
+        <Sprite name="GUISlider.Frame.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+        <Sprite name="GUISlider.Frame.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+      </GUIFrameHorizontal>
+      <GUIButtonHorizontal color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255">
+        <Sprite name="GUISlider.Thumb.Hover" state="Hover"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+        <Sprite name="GUISlider.Thumb.Selected" state="Selected"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+        <Sprite name="GUISlider.Thumb.Pressed" state="Pressed"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+        <Sprite name="GUISlider.Thumb.None.Fill" state="None"   texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+        <Sprite name="GUISlider.Thumb.None.Edge" state="None"   texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+        <Size maxresolution="1024,768" width="18" height="14" />
+        <Size maxresolution="1280,800" width="25" height="21" />
+        <Size maxresolution="1920,1080" width="30" height="26" />
+        <Size maxresolution="2048,1440" width="32" height="28" />
+        <Size maxresolution="2560,1600" width="45" height="41" />
+        <Size height="2.4vh" />
+        <GUITextBlock textcolor="220,220,220,255" padding="10.0, 0.0, 10.0, 0.0" />
+      </GUIButtonHorizontal>
+      <Size maxresolution="1024,768" height="22" />
+      <Size maxresolution="1280,800" height="25" />
+      <Size maxresolution="1920,1080" height="30" />
+      <Size maxresolution="2048,1440" height="32" />
+      <Size maxresolution="2560,1600" height="45" />
+      <Size height="2.7vh" />
+    </GUISlider>
+
+    <GUIMessageBox color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255">
+      <Sprite name="GUIMessageBox.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="GUIMessageBox.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+    </GUIMessageBox>
+    <GUIToolTip color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255">
+      <Sprite name="GUIToolTip.Fill"  texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="GUIToolTip.Edge"  texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+    </GUIToolTip>
+    <GUIButtonLarge color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255">
+      <Sprite name="GUIButtonLarge.Hover" state="Hover"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUIButtonLarge.Selected" state="Selected"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUIButtonLarge.Pressed" state="Pressed"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUIButtonLarge.None.Fill" state="None"   texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="GUIButtonLarge.None.Edge" state="None"   texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+      <GUITextBlock textcolor="200,200,200,255" hovertextcolor="200,200,200,255" selectedtextcolor="200,200,200,255" disabledtextcolor="125,125,125,255" padding="10.0, 0.0, 10.0, 0.0" font="subheading" />
+      <Size maxresolution="1024,768" height="30" />
+      <Size maxresolution="1280,800" height="35" />
+      <Size maxresolution="1920,1080" height="37" />
+      <Size maxresolution="2048,1440" height="40" />
+      <Size maxresolution="2560,1600" height="45" />
+      <Size height="3.4vh" />
+    </GUIButtonLarge>
+    <GUIDropDown color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255">
+      <Sprite name="GUIDropDown.Hover" state="Hover"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUIDropDown.Selected" state="Selected"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUIDropDown.Pressed" state="Pressed"  texture="%ModDir%/Content/UI/menuhover.png" sourcerect="0,0,128,128" slice="7,7,121,121" compress="false" />
+      <Sprite name="GUIDropDown.None.Fill" state="None"   texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+      <Sprite name="GUIDropDown.None.Edge" state="None"   texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+      <GUITextBlock textcolor="200,200,200,255" hovertextcolor="200,200,200,255" selectedtextcolor="200,200,200,255" disabledtextcolor="125,125,125,255" padding="10.0, 0.0, 10.0, 0.0" font="subheading" />
+      <Size maxresolution="1024,768" height="30" />
+      <Size maxresolution="1280,800" height="35" />
+      <Size maxresolution="1920,1080" height="37" />
+      <Size maxresolution="2048,1440" height="40" />
+      <Size maxresolution="2560,1600" height="45" />
+      <Size height="3.4vh" />
+                      <GUIListBox color="255,255,255,255" textcolor="200,200,200,255" padding="5,5,5,5">
+        <Sprite name="GUIDropDown.GUIListBox.Fill" state="None" texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+        <Sprite name="GUIDropDown.GUIListBox.Edge" state="None" texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+        <GUIFrame color="255,255,255,255" hovercolor="255,255,255,255" selectedcolor="255,255,255,255" pressedcolor="255,255,255,255" disabledcolor="125,125,125,255" textcolor="200,200,200,255">
+          <Sprite name="GUIDropDown.GUIListBox.Frame.Fill" state="None" texture="%ModDir%/Content/UI/menufill.png" sourcerect="0,0,1024,1024" tile="true" compress="false" />
+          <Sprite name="GUIDropDown.GUIListBox.Frame.Edge" state="None" texture="%ModDir%/Content/UI/menuedge.png" sourcerect="0,0,128,128" slice="3,3,125,125" compress="false" />
+        </GUIFrame>
+      </GUIListBox>
+    </GUIDropDown>
+    <MainMenuBackground color="255,255,255,255">
+      <Sprite texture="%ModDir%/Content/UI/background.png" sourcerect="0,0,1672,941" premultiplyalpha="false"/>
+    </MainMenuBackground>
+    <MainMenuVignette color="255,255,255,255">
+      <Sprite name="MainMenuVignette" texture="%ModDir%/Content/UI/nullvignette.png" sourcerect="0,0,4,4" origin="0.5,0.5"/>
+    </MainMenuVignette>
+  </Style>
+</Override>

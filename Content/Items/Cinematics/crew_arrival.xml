@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ItemAssembly name="Кино: прибытие экипажа" identifier="vostok_cine_crew_arrival" description="Эталонная катсцена: Ми-35М взлетает за кадром, проходит низко у камеры, тормозит, разворачивается, зависает и садится на площадку у маркера сцены; пассажиры высаживаются и строятся. Все параметры меняются в маркерах." hideinmenus="false">
+  <Structure name="" identifier="topwall" ID="90" rect="-17000,0,22000,32" />
+  <Item name="" identifier="bovmi35m" ID="99" rect="-15966.5,364.25,1933,648.5" Scale="0.5" />
+  <Item name="" identifier="vostok_cine_scene" aliases="scpitd_cine_scene" ID="101" rect="-32,32,64,64" Scale="0.5" HiddenInGame="True" linked="99,102">
+    <VostokCineScene SceneName="crew_arrival" Trigger="НачалоРаунда" TriggerSignal="" MaxSeconds="600" BoardPassengers="True" PassengerSeats="" PreviewCrewMassKg="80" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_shot" aliases="scpitd_cine_shot" ID="102" rect="-6032,-368,64,64" Scale="0.5" HiddenInGame="True" linked="101,103,111,117">
+    <VostokCineShot ShotName="establish" MinSeconds="4" MaxSeconds="150" Advance="ТочкаПройдена" AdvanceValue="far" NextShot="" Branch="Нет" BranchValue="" BranchShot="" TimeoutShot="abort" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_shot" aliases="scpitd_cine_shot" ID="103" rect="-5532,-368,64,64" Scale="0.5" HiddenInGame="True" linked="102,104,119">
+    <VostokCineShot ShotName="flyby" MinSeconds="1" MaxSeconds="60" Advance="ТочкаПройдена" AdvanceValue="pass" NextShot="" Branch="Нет" BranchValue="" BranchShot="" TimeoutShot="abort" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_shot" aliases="scpitd_cine_shot" ID="104" rect="-5032,-368,64,64" Scale="0.5" HiddenInGame="True" linked="103,105,120">
+    <VostokCineShot ShotName="approach" MinSeconds="1" MaxSeconds="90" Advance="ТочкаПройдена" AdvanceValue="brake" NextShot="" Branch="ОпасныйПолёт" BranchValue="" BranchShot="goaround" TimeoutShot="abort" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_shot" aliases="scpitd_cine_shot" ID="105" rect="-4532,-368,64,64" Scale="0.5" HiddenInGame="True" linked="104,106,121,129">
+    <VostokCineShot ShotName="hover" MinSeconds="1" MaxSeconds="90" Advance="ТочкаПройдена" AdvanceValue="pad" NextShot="" Branch="ОпасныйПолёт" BranchValue="" BranchShot="goaround" TimeoutShot="abort" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_shot" aliases="scpitd_cine_shot" ID="106" rect="-4032,-368,64,64" Scale="0.5" HiddenInGame="True" linked="105,107,110,121,130">
+    <VostokCineShot ShotName="land" MinSeconds="2" MaxSeconds="90" Advance="Посадка" AdvanceValue="" NextShot="disembark" Branch="ОпасныйПолёт" BranchValue="" BranchShot="goaround" TimeoutShot="abort" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_shot" aliases="scpitd_cine_shot" ID="107" rect="-3532,-368,64,64" Scale="0.5" HiddenInGame="True" linked="106,108,122,126">
+    <VostokCineShot ShotName="disembark" MinSeconds="4" MaxSeconds="60" Advance="ЭкипажЗакончил" AdvanceValue="" NextShot="" Branch="Нет" BranchValue="" BranchShot="" TimeoutShot="abort" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_shot" aliases="scpitd_cine_shot" ID="108" rect="-3032,-368,64,64" Scale="0.5" HiddenInGame="True" linked="107,109,127,128">
+    <VostokCineShot ShotName="muster" MinSeconds="3" MaxSeconds="60" Advance="ЭкипажЗакончил" AdvanceValue="" NextShot="" Branch="Нет" BranchValue="" BranchShot="" TimeoutShot="next" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_shot" aliases="scpitd_cine_shot" ID="109" rect="-2532,-368,64,64" Scale="0.5" HiddenInGame="True" linked="108,124,131,132">
+    <VostokCineShot ShotName="shutdown" MinSeconds="6" MaxSeconds="12" Advance="ПоВремени" AdvanceValue="" NextShot="" Branch="Нет" BranchValue="" BranchShot="" TimeoutShot="end" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_shot" aliases="scpitd_cine_shot" ID="110" rect="-2032,-368,64,64" Scale="0.5" HiddenInGame="True" linked="106,116,125">
+    <VostokCineShot ShotName="goaround" MinSeconds="2" MaxSeconds="90" Advance="МаршрутПройден" AdvanceValue="" NextShot="abort" Branch="Нет" BranchValue="" BranchShot="" TimeoutShot="abort" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_waypoint" aliases="scpitd_cine_waypoint" ID="111" rect="-8032,3532,64,64" Scale="0.5" HiddenInGame="True" linked="102,99,112">
+    <VostokCineWaypoint PointName="far" Mode="Пролёт" Speed="40" PassSpeed="30" Acceleration="1.5" Jerk="1" Radius="4" Hold="0" Heading="Авто" LandingRate="0.35" SettleSeconds="2" MaxSlopeDegrees="10" Clearance="5" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_waypoint" aliases="scpitd_cine_waypoint" ID="112" rect="-2032,1832,64,64" Scale="0.5" HiddenInGame="True" linked="111,113">
+    <VostokCineWaypoint PointName="pass" Mode="Пролёт" Speed="40" PassSpeed="28" Acceleration="1.5" Jerk="1" Radius="4" Hold="0" Heading="Авто" LandingRate="0.35" SettleSeconds="2" MaxSlopeDegrees="10" Clearance="5" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_waypoint" aliases="scpitd_cine_waypoint" ID="113" rect="3468,2032,64,64" Scale="0.5" HiddenInGame="True" linked="112,114">
+    <VostokCineWaypoint PointName="brake" Mode="Зависание" Speed="30" PassSpeed="0" Acceleration="1.5" Jerk="1" Radius="4" Hold="0" Heading="Влево" LandingRate="0.35" SettleSeconds="2" MaxSlopeDegrees="10" Clearance="5" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_waypoint" aliases="scpitd_cine_waypoint" ID="114" rect="-32,632,64,64" Scale="0.5" HiddenInGame="True" linked="113,115">
+    <VostokCineWaypoint PointName="pad" Mode="Зависание" Speed="10" PassSpeed="0" Acceleration="0.9" Jerk="1" Radius="1" Hold="2" Heading="Влево" LandingRate="0.35" SettleSeconds="2" MaxSlopeDegrees="10" Clearance="5" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_waypoint" aliases="scpitd_cine_waypoint" ID="115" rect="-32,32,64,64" Scale="0.5" HiddenInGame="True" linked="114">
+    <VostokCineWaypoint PointName="touchdown" Mode="Посадка" Speed="4" PassSpeed="0" Acceleration="0.7" Jerk="0.4" Radius="1" Hold="0" Heading="Влево" LandingRate="0.35" SettleSeconds="2" MaxSlopeDegrees="10" Clearance="5" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_waypoint" aliases="scpitd_cine_waypoint" ID="116" rect="-3032,3032,64,64" Scale="0.5" HiddenInGame="True" linked="110,99">
+    <VostokCineWaypoint PointName="holding" Mode="Зависание" Speed="14" PassSpeed="0" Acceleration="1.5" Jerk="1" Radius="4" Hold="0" Heading="Авто" LandingRate="0.35" SettleSeconds="2" MaxSlopeDegrees="10" Clearance="5" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_camera" aliases="scpitd_cine_camera" ID="117" rect="-6032,1532,64,64" Scale="0.5" HiddenInGame="True" linked="102,118,99">
+    <VostokCineCamera CameraKind="Проезд" StartAt="0" Duration="30" Zoom="0.8" Blend="2" Cut="True" MatchVelocity="False" Impulse="0" Shake="0.15" FrameX="0.5" FrameY="0.55" LookAhead="0.6" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_camera" aliases="scpitd_cine_camera" ID="118" rect="-4532,1432,64,64" Scale="0.5" HiddenInGame="True" linked="117">
+    <VostokCineCamera CameraKind="Неподвижная" StartAt="0" Duration="8" Zoom="1" Blend="2" Cut="False" MatchVelocity="False" Impulse="0" Shake="0.2" FrameX="0.5" FrameY="0.55" LookAhead="0.6" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_camera" aliases="scpitd_cine_camera" ID="119" rect="-2132,1532,64,64" Scale="0.5" HiddenInGame="True" linked="103,99">
+    <VostokCineCamera CameraKind="Неподвижная" StartAt="0" Duration="8" Zoom="1.05" Blend="1.5" Cut="False" MatchVelocity="False" Impulse="0" Shake="0.9" FrameX="0.5" FrameY="0.55" LookAhead="0.6" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_camera" aliases="scpitd_cine_camera" ID="120" rect="-16432,672,64,64" Scale="0.5" HiddenInGame="True" linked="104,99">
+    <VostokCineCamera CameraKind="Следящая" StartAt="0" Duration="8" Zoom="0.9" Blend="2" Cut="True" MatchVelocity="False" Impulse="0" Shake="0.2" FrameX="0.58" FrameY="0.55" LookAhead="0.6" SubjectOffset="-1400,600" />
+  </Item>
+  <Item name="" identifier="vostok_cine_camera" aliases="scpitd_cine_camera" ID="121" rect="-1632,732,64,64" Scale="0.5" HiddenInGame="True" linked="105,106,99">
+    <VostokCineCamera CameraKind="Неподвижная" StartAt="0" Duration="8" Zoom="1.15" Blend="3" Cut="False" MatchVelocity="False" Impulse="0" Shake="0.15" FrameX="0.5" FrameY="0.55" LookAhead="0.6" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_camera" aliases="scpitd_cine_camera" ID="122" rect="-1532,532,64,64" Scale="0.5" HiddenInGame="True" linked="107,123">
+    <VostokCineCamera CameraKind="Проезд" StartAt="0" Duration="15" Zoom="1.2" Blend="2" Cut="False" MatchVelocity="False" Impulse="0" Shake="0.05" FrameX="0.5" FrameY="0.55" LookAhead="0.6" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_camera" aliases="scpitd_cine_camera" ID="123" rect="-932,432,64,64" Scale="0.5" HiddenInGame="True" linked="122">
+    <VostokCineCamera CameraKind="Неподвижная" StartAt="0" Duration="8" Zoom="1" Blend="2" Cut="False" MatchVelocity="False" Impulse="0" Shake="0.2" FrameX="0.5" FrameY="0.55" LookAhead="0.6" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_camera" aliases="scpitd_cine_camera" ID="124" rect="-932,432,64,64" Scale="0.5" HiddenInGame="True" linked="109">
+    <VostokCineCamera CameraKind="Неподвижная" StartAt="0" Duration="8" Zoom="1.2" Blend="2" Cut="False" MatchVelocity="False" Impulse="0" Shake="0" FrameX="0.5" FrameY="0.55" LookAhead="0.6" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_camera" aliases="scpitd_cine_camera" ID="125" rect="-16232,872,64,64" Scale="0.5" HiddenInGame="True" linked="110,99">
+    <VostokCineCamera CameraKind="Следящая" StartAt="0" Duration="8" Zoom="0.85" Blend="2" Cut="False" MatchVelocity="False" Impulse="0" Shake="0.2" FrameX="0.5" FrameY="0.55" LookAhead="0.6" SubjectOffset="-1200,800" />
+  </Item>
+  <Item name="" identifier="vostok_cine_actor" aliases="scpitd_cine_actor" ID="126" rect="-32,32,64,64" Scale="0.5" HiddenInGame="True" linked="107,99">
+    <VostokCineActor Action="Высадка" Who="ВсеПассажиры" Seat="0" StartAt="0" Interval="1.5" Speed="1.5" Radius="1" Timeout="30" Spacing="80" Pose="Стоя" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_actor" aliases="scpitd_cine_actor" ID="127" rect="2468,32,64,64" Scale="0.5" HiddenInGame="True" linked="108">
+    <VostokCineActor Action="ИдтиК" Who="ВсеПассажиры" Seat="0" StartAt="0" Interval="0.4" Speed="1.4" Radius="1" Timeout="40" Spacing="80" Pose="Стоя" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_camera" aliases="scpitd_cine_camera" ID="128" rect="-932,432,64,64" Scale="0.5" HiddenInGame="True" linked="108">
+    <VostokCineCamera CameraKind="Неподвижная" StartAt="0" Duration="8" Zoom="1.1" Blend="4" Cut="False" MatchVelocity="False" Impulse="0" Shake="0" FrameX="0.5" FrameY="0.55" LookAhead="0.6" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_effect" aliases="scpitd_cine_effect" ID="129" rect="-32,32,64,64" Scale="0.5" HiddenInGame="True" linked="105,99">
+    <VostokCineEffect Effect="ПотокРотора" Resource="vostok_rotorsnow" StartAt="0" Duration="80" Intensity="1.2" Range="30" Direction="90" Speed="0" Loop="False" Enabled="True" Signal="" Text="" Fade="1" Place="0.5" RemovalWaypoint="" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_effect" aliases="scpitd_cine_effect" ID="130" rect="-32,32,64,64" Scale="0.5" HiddenInGame="True" linked="106,99">
+    <VostokCineEffect Effect="ПотокРотора" Resource="vostok_rotorsnow" StartAt="0" Duration="80" Intensity="1.2" Range="30" Direction="90" Speed="0" Loop="False" Enabled="True" Signal="" Text="" Fade="1" Place="0.5" RemovalWaypoint="" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_effect" aliases="scpitd_cine_effect" ID="131" rect="-32,32,64,64" Scale="0.5" HiddenInGame="True" linked="109">
+    <VostokCineEffect Effect="ОстановДвигателей" Resource="" StartAt="0" Duration="5" Intensity="1" Range="30" Direction="90" Speed="0" Loop="False" Enabled="True" Signal="" Text="" Fade="1" Place="0.5" RemovalWaypoint="" SubjectOffset="0,0" />
+  </Item>
+  <Item name="" identifier="vostok_cine_effect" aliases="scpitd_cine_effect" ID="132" rect="-32,32,64,64" Scale="0.5" HiddenInGame="True" linked="109">
+    <VostokCineEffect Effect="Сигнал" Resource="" StartAt="1" Duration="5" Intensity="1" Range="30" Direction="90" Speed="0" Loop="False" Enabled="True" Signal="arrival.complete" Text="" Fade="1" Place="0.5" RemovalWaypoint="" SubjectOffset="0,0" />
+  </Item>
+</ItemAssembly>

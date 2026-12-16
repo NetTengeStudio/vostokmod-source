@@ -1,0 +1,57 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ModSources Condition="'$(ModSources)' == ''">$(MSBuildThisFileDirectory)../../Source</ModSources>
+    <_GamePathKey>$([MSBuild]::StableStringHash('$(GamePath)'))</_GamePathKey>
+    <_GameReferenceDirectory>$([MSBuild]::NormalizePath('$(ArtifactsPath)/refs/$(MSBuildProjectName)/$(Configuration)/$(_GamePathKey)'))</_GameReferenceDirectory>
+    <_DotNetHost Condition="'$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</_DotNetHost>
+    <_DotNetHost Condition="'$(_DotNetHost)' == ''">dotnet</_DotNetHost>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(ModSources)/Shared/**/*.cs" LinkBase="Source/Shared" />
+    <Compile Include="$(ModSources)/$(VostokTarget)/**/*.cs" LinkBase="Source/$(VostokTarget)" />
+    <Compile Include="$(MSBuildThisFileDirectory)AccessChecks.cs" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)ReferencePreparation/VostokReferencePreparation.csproj"
+                      ReferenceOutputAssembly="false"
+                      OutputItemType="_ReferencePreparer"
+                      GlobalPropertiesToRemove="OutputPath;ModSources" />
+
+    <_GameAssembly Include="$(GamePath)/$(VostokGameAssembly).dll;
+                            $(GamePath)/BarotraumaCore.dll;
+                            $(GamePath)/Farseer.NetStandard.dll;
+                            $(GamePath)/MonoGame.Framework.Windows.NetStandard.dll" />
+    <_GameReference Include="@(_GameAssembly->'$(_GameReferenceDirectory)/%(Filename)%(Extension)')" />
+    <Reference Include="@(_GameReference)" Private="false" />
+    <Reference Include="$(GamePath)/0Harmony.dll;
+                        $(GamePath)/SharpDX.dll;
+                        $(GamePath)/SharpDX.Direct3D11.dll;
+                        $(GamePath)/SharpDX.DXGI.dll;
+                        $(GamePath)/XNATypes.dll;
+                        $(GamePath)/Lidgren.NetStandard.dll;
+                        $(GamePath)/MoonSharp.Interpreter.dll;
+                        $(GamePath)/OneOf.dll;
+                        $(GamePath)/FluentResults.dll;
+                        $(GamePath)/Facepunch.Steamworks.Win64.dll;
+                        $(GamePath)/LightInject.dll;
+                        $(GamePath)/Concentus.NetStandard.dll;
+                        $(GamePath)/MonoMod.Utils.dll;
+                        $(GamePath)/RestSharp.dll;
+                        $(GamePath)/NVorbis.dll;
+                        $(GamePath)/System.Collections.Immutable.dll"
+               Private="false" />
+  </ItemGroup>
+
+  <Target Name="PrepareGameReferences"
+          BeforeTargets="ResolveAssemblyReferences"
+          DependsOnTargets="ResolveProjectReferences"
+          Condition="'$(DesignTimeBuild)' != 'true'"
+          Inputs="@(_GameAssembly);@(_ReferencePreparer)"
+          Outputs="@(_GameReference)">
+    <Exec Command="&quot;$(_DotNetHost)&quot; &quot;@(_ReferencePreparer)&quot; &quot;$(_GameReferenceDirectory)&quot; @(_GameAssembly->'&quot;%(FullPath)&quot;', ' ')" />
+  </Target>
+</Project>

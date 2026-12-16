@@ -1,0 +1,5 @@
+Paper source: existing SCPITD Content/Items/Paper/coalitiondoc.png, preserved in Tools/Assets/Paper/original.png.
+No external image, generated texture, AI model or AI texture was added.
+Rebuild: python Tools/prepare_paper.py (Pillow 12.2.0). The script adjusts tone, clears the raster title for live vector-font rendering and derives the inventory icon using premultiplied alpha.
+The source artwork retains its pre-existing rights; this record makes no new redistribution-license claim.
+Font roles: Caveat (handwriting/signatures), Source Code Pro (printed text), Exo 2 Bold (heading); their existing SIL Open Font License texts remain in Content/Font.

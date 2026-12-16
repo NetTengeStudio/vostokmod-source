@@ -1,0 +1,37 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Items>
+  <Item name="Банная купель" identifier="vostok_bath" aliases="scpitd_bath" description="Банная печь с купелью. Подключите питание: печь греет воздух в помещении и воду в купели. Насос набирает воду из отсека, где стоит купель. Снег, который сбрасывает лопата над купелью, попадает в приёмник и тает от печи. Пробка в гнезде держит воду; выньте её, чтобы слить воду обратно в отсек." category="Machine,Misc" tags="vostok_bath,bigitem" cargocontaineridentifier="metalcratebig" canflipx="false" canflipy="false" scale="0.7" pickdistance="150" health="120" impactsoundtag="impact_wood_heavy" vostokcapacity="200" vostoksetpoint="60" vostokwatershare="0.6" vostokpump="3" vostokdrain="4" vostokunits="100" vostokbasin="-149,-100,140,195" vostokhopper="-149,95,140,27" vostoksnowkg="60">
+    <InventoryIcon texture="%ModDir%/Content/Items/Bath/bath.png" sourcerect="0,0,331,244" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Bath/bath.png" sourcerect="0,0,331,244" depth="0.55" origin="0.5,0.5" />
+    <Body width="331" height="244" density="12" />
+    <Fabricate suitablefabricators="fabricator,workbench2" requiredtime="60">
+      <RequiredSkill identifier="mechanical" level="20" />
+      <RequiredItem identifier="wood_plank" amount="8" />
+      <Item tag="nails_any" amount="2" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="wood_plank" amount="4" />
+    </Deconstruct>
+    <Holdable selectkey="Action" pickkey="Use" PickingTime="40" holdpos="0,-20" aimable="false" attachable="true" attachedbydefault="true" AttachesToFloor="true" AllowAttachInsideDoors="false" msg="ItemMsgPickUpSelect" />
+    <ItemContainer capacity="1" canbeselected="true" hideitems="false" allowaccess="true" uilabel="Пробка">
+      <GuiFrame relativesize="0.2,0.2" anchor="Center" style="ItemUI" />
+      <Containable items="vostok_bath_plug" />
+    </ItemContainer>
+    <Controller msg="ItemMsgInteractSelect" canbeselected="true" canbeselectedbycharacters="true" UserPos="0,-20" direction="Right" HideAllItemComponentHUDs="true">
+      <limbposition limb="Head" position="0,-30" />
+      <limbposition limb="Torso" position="0,-30" />
+    </Controller>
+    <Powered powerconsumption="6000" minvoltage="0.5" isactive="true" />
+    <ConnectionPanel selectkey="Action" canbeselected="true" msg="ItemMsgRewireScrewdriver" hudpriority="10">
+      <GuiFrame relativesize="0.25,0.4" minsize="400,450" maxsize="480,500" anchor="Center" style="ConnectionPanel" />
+      <requireditem items="screwdriver" type="Equipped" />
+      <input name="power_in" displayname="connection.powerin" />
+    </ConnectionPanel>
+  </Item>
+  <Item name="Пробка купели" identifier="vostok_bath_plug" aliases="scpitd_bath_plug" description="Деревянная пробка для слива купели. Пока она в гнезде, вода не уходит." category="Misc" tags="vostok_bath_plug,smallitem" cargocontaineridentifier="metalcrate" scale="0.5" pickdistance="120" health="30" impactsoundtag="impact_wood_light">
+    <InventoryIcon texture="%ModDir%/Content/Items/Bath/bath_plug.png" sourcerect="0,0,56,56" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Bath/bath_plug.png" sourcerect="0,0,56,56" depth="0.56" origin="0.5,0.5" />
+    <Body width="56" height="56" density="8" />
+    <Pickable slots="Any,RightHand,LeftHand" msg="ItemMsgPickUpSelect" />
+  </Item>
+</Items>

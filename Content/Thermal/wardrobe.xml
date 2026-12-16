@@ -1,0 +1,1872 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Items>
+  <Override>
+    <Item name="" identifier="aar_ballistichelmet2-open" category="Equipment" tags="mediumitem,helmet,vostok_thermal" Equip="true" cargocontaineridentifier="metalcrate" description="" impactsoundtag="impact_metal_heavy" scale="0.4">
+      <Price baseprice="320">
+        <Price storeidentifier="merchantoutpost" sold="false" multiplier="1.3" />
+        <Price storeidentifier="merchantcity" multiplier="1.2" minavailable="1" sold="false" />
+        <Price storeidentifier="merchantresearch" sold="false" />
+        <Price storeidentifier="merchantmilitary" multiplier="0.9" sold="false" minavailable="3" />
+        <Price storeidentifier="merchantmine" sold="false" />
+        <Price storeidentifier="merchantarmory" multiplier="0.9" sold="false" minavailable="3" />
+      </Price>
+      <Deconstruct time="10">
+        <Item identifier="ballisticfiber" />
+      </Deconstruct>
+      <Sprite name="Ballistic Helmet 2 open" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/headgears.png" sourcerect="373,364,85,86" depth="0.6" origin="0.5,0.5" />
+      <Body radius="30" density="25" />
+      <Wearable slots="Head" armorvalue="10.0" msg="ItemMsgPickUpSelect">
+        <damagemodifier afflictionidentifiers="blunttrauma,lacerations,gunshotwound" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="explosiondamage" armorsector="0.0,360.0" damagemultiplier="0.6" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="bitewounds" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="concussion" armorsector="0.0,360.0" damagemultiplier="0.0" damagesound="" deflectprojectiles="true" />
+        <sprite name="Ballistic Helmet 2 Wearable open" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/headgears.png" limb="Head" hidewearablesoftype="Hair" inheritlimbdepth="true" inheritscale="true" ignorelimbscale="true" scale="0.7" sourcerect="373,364,85,86" origin="0.50035435,0.58344555" />
+        <StatusEffect type="OnWearing" target="Character" HideFace="false" disabledeltatime="true" />
+        <CustomInterface canbeselected="false" drawhudwhenequipped="true">
+          <GuiFrame relativesize="0.07,0.08" anchor="CenterRight" pivot="CenterRight" relativeoffset="0.006,-1.06" />
+          <Button text="aar_visor_close">
+            <StatusEffect type="OnUse" targettype="This" interval="1" delay="1" stackable="false" duration="1">
+              <SpawnItem identifiers="aar_ballistichelmet2" spawnposition="SameInventory" Equip="true" SpawnIfInventoryFull="true" />
+              <Remove />
+            </StatusEffect>
+            <StatusEffect type="OnUse" targettype="This" interval="2" stackable="false">
+              <SpawnItem identifiers="aar_helmet-handle-down" spawnposition="SameInventory" SpawnIfInventoryFull="true" />
+            </StatusEffect>
+            <StatusEffect type="OnUse" targettype="This" interval="2" duration="2" noninteractable="true" AllowAccess="false" oneshot="true" stackable="false" />
+            <StatusEffect type="Always" targettype="This" oneshot="true" noninteractable="false" AllowAccess="true" stackable="false" />
+          </Button>
+        </CustomInterface>
+      </Wearable>
+      <Holdable slots="RightHand,LeftHand" controlpose="true" holdpos="30,-20" handle1="0,0" setvalue="true" />
+    </Item>
+    <Item name="" identifier="aar_ballistichelmet7" aliases="aar_ballistichelmet" category="Equipment" tags="mediumitem,helmet,geneticdevice,vostok_thermal" InvulnerableToDamage="true" cargocontaineridentifier="metalcrate" description="" impactsoundtag="impact_metal_heavy" scale="0.35">
+      <Upgrade gameversion="0.9.6.0" scale="0.325" />
+      <PreferredContainer secondary="wreckarmcab,abandonedarmcab,piratearmcab,outpostarmcab" amount="1" spawnprobability="0.02" />
+      <PreferredContainer secondary="armcab" spawnprobability="0.02" />
+      <Price baseprice="800" minleveldifficulty="35">
+        <Price storeidentifier="merchantoutpost" sold="false" multiplier="1.3" />
+        <Price storeidentifier="merchantcity" multiplier="1.2" minavailable="1">
+          <Reputation faction="coalition" min="45" />
+        </Price>
+        <Price storeidentifier="merchantresearch" sold="false" />
+        <Price storeidentifier="merchantmilitary" multiplier="1.2">
+          <Reputation faction="coalition" min="35" />
+        </Price>
+        <Price storeidentifier="merchantmine" sold="false" />
+        <Price storeidentifier="merchantarmory" multiplier="0.9" minavailable="2">
+          <Reputation faction="coalition" min="35" />
+        </Price>
+      </Price>
+      <Deconstruct time="25">
+        <Item identifier="flashlight" />
+        <Item identifier="aar_ballistichelmet2" />
+        <Item identifier="advancedgenesplicer" />
+      </Deconstruct>
+      <Fabricate suitablefabricators="repair" requiredtime="30" requiresrecipe="true">
+        <RequiredSkill identifier="weapons" level="30" />
+        <RequiredSkill identifier="medicine" level="30" />
+        <RequiredItem identifier="ballisticfiber" amount="1" />
+        <RequiredItem identifier="advancedgenesplicer" amount="1" />
+        <RequiredItem identifier="aar_ballistichelmet2" amount="1" />
+        <RequiredItem identifier="flashlight" amount="1" />
+      </Fabricate>
+      <Sprite name="Ballistic Helmet 7" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/headgears.png" sourcerect="8,489,99,92" depth="0.6" origin="0.5,0.5" />
+      <Body radius="30" density="30" />
+      <Turret HudTint="15,15,35,45" drawhudwhenequipped="true">
+        <StatusEffect type="OnActive" target="this" HudTint="0,0,0,0" disabledeltatime="true" setvalue="true">
+          <Conditional hasstatustag="neq powered" />
+        </StatusEffect>
+        <StatusEffect type="OnActive" target="this" HudTint="15,15,35,45" disabledeltatime="true" setvalue="true">
+          <Conditional hasstatustag="powered" />
+        </StatusEffect>
+      </Turret>
+      <Wearable slots="Head+HealthInterface" armorvalue="25.0" msg="ItemMsgPickUpSelect">
+        <damagemodifier afflictionidentifiers="lacerations,gunshotwound" armorsector="0.0,360.0" damagemultiplier="0.40" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="aar_pepper" armorsector="0.0,360.0" damagemultiplier="0" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="bitewounds, blunttrauma" armorsector="0.0,360.0" damagemultiplier="0.40" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="explosiondamage" armorsector="0.0,360.0" damagemultiplier="0.6" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.15" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="concussion" armorsector="0.0,360.0" damagemultiplier="0.0" damagesound="" deflectprojectiles="true" />
+        <sprite name="Ballistic Helmet 7 Wearable" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/headgears.png" limb="Head" inheritlimbdepth="true" inheritscale="true" ignorelimbscale="true" scale="0.7" hidewearablesoftype="Hair,beard" sourcerect="8,489,99,92" origin="0.49670944,0.5487734" maxcondition="100">
+          <LightComponent IsOn="true" range="750" LightColor="255,255,255,155" powerconsumption="10" CastShadows="true" ignorecontinuoustoggle="true">
+            <LightTexture texture="Content/Lights/lightcone.png" origin="0.0, 0.5" size="1,0.65" />
+            <StatusEffect type="OnActive" target="This" IsOn="true">
+              <Conditional HasStatusTag="neq on" />
+            </StatusEffect>
+          </LightComponent>
+        </sprite>
+        <StatusEffect type="OnWearing" target="Character" ObstructVisionAmount="0.01" setvalue="true" interval="1" duration="1.1" disabledeltatime="true" />
+        <StatusEffect type="OnWearing" target="Contained,this" targetslot="0" Condition="-0.1">
+          <Conditional HasStatusTag="on" />
+          <RequiredItem items="mobilebattery" hide="true" type="Contained" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="This" interval="0.5" IsOn="true">
+          <Conditional HasStatusTag="on" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="This" interval="0.5" IsOn="false">
+          <Conditional HasStatusTag="neq on" />
+        </StatusEffect>
+        <LightComponent IsOn="true" range="1500" LightColor="255,0,0,255" powerconsumption="10" ignorecontinuoustoggle="true">
+          <LightTexture texture="%ModDir:3837391760%/Content/Items/Weapons/Shared/laserlight.png" origin="0, 0.5" size="1.0,0.5" alpha="1.0" />
+        </LightComponent>
+      </Wearable>
+      <CustomInterface canbeselected="true" drawhudwhenequipped="true">
+        <GuiFrame relativesize="0.08,0.08" anchor="Left" absoluteoffset="25,98" style="ItemUI" />
+        <TickBox text="Light">
+          <StatusEffect type="OnUse" target="This" tags="on" duration="0.05" disabledeltatime="true" />
+        </TickBox>
+      </CustomInterface>
+      <Holdable slots="Any" controlpose="true" holdpos="30,-20" handle1="0,0" setvalue="true" />
+      <ItemContainer capacity="1" slotsperrow="1" maxstacksize="1" hideitems="true" containedstateindicatorslot="0" containedstateindicatorstyle="battery" autoinject="true" autoinjectthreshold="Infinity" allowswappingcontaineditems="false">
+        <SlotIcon slotindex="0" texture="Content/UI/StatusMonitorUI.png" sourcerect="128,448,64,64" origin="0.5,0.5" />
+        <SlotIcon slotindex="1" texture="%ModDir:3837391760%/Content/UI/Inventory/container_indicators_7.png" name="heavybodyarmor icon" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <SlotIcon slotindex="2" texture="%ModDir:3837391760%/Content/UI/Inventory/container_indicators_7.png" name="heavybodyarmor icon" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <Containable items="mobilebattery" hide="true">
+          <StatusEffect type="OnContaining" targettype="This" Voltage="1.0" Interval="1" duration="1.05" setvalue="true" />
+        </Containable>
+        <SubContainer capacity="2" maxstacksize="1">
+          <Containable items="geneticmaterial" />
+        </SubContainer>
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="aar_facemask" category="Equipment" tags="mediumitem,helmet,vostok_thermal" cargocontaineridentifier="metalcrate" description="" impactsoundtag="impact_metal_heavy" scale="0.35">
+      <PreferredContainer primary="none" amount="1" notcampaign="true" notpvp="true" />
+      <PreferredContainer secondary="wreckarmcab,abandonedarmcab,piratearmcab,outpostarmcab" amount="1" spawnprobability="0.05" />
+      <PreferredContainer secondary="armcab" spawnprobability="0.02" />
+      <Price baseprice="500">
+        <Price storeidentifier="merchantoutpost" multiplier="1.3" minavailable="2" sold="false" />
+        <Price storeidentifier="merchantcity" multiplier="1.2" minavailable="1" sold="false" />
+        <Price storeidentifier="merchantresearch" multiplier="0.9" minavailable="1" sold="false" />
+        <Price storeidentifier="merchantmilitary" multiplier="0.9" minavailable="1" />
+        <Price storeidentifier="merchantmine" multiplier="0.9" minavailable="1" sold="false" />
+        <Price storeidentifier="merchantarmory" multiplier="1.25" minavailable="1" />
+      </Price>
+      <Deconstruct time="15">
+        <Item identifier="ballisticfiber" />
+      </Deconstruct>
+      <Fabricate suitablefabricators="repair" requiredtime="35">
+        <RequiredSkill identifier="weapons" level="35" />
+        <RequiredItem identifier="organicfiber" amount="1" />
+        <RequiredItem identifier="ballisticfiber" amount="2" />
+      </Fabricate>
+      <Sprite name="facemask 1" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/headgears.png" sourcerect="125,493,85,86" depth="0.6" origin="0.5,0.5" />
+      <Body radius="30" density="25" />
+      <Wearable slots="Any,HealthInterface" armorvalue="10.0" msg="ItemMsgPickUpSelect">
+        <damagemodifier afflictionidentifiers="blunttrauma,lacerations,gunshotwound,bitewounds" armorsector="0.0,360.0" damagemultiplier="0.85" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="aar_pepper" armorsector="0.0,360.0" damagemultiplier="0" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="bleeding,burn" afflictionidentifiers="explosiondamage" armorsector="0.0,360.0" damagemultiplier="0.25" damagesound="LimbArmor" deflectprojectiles="true" />
+        <sprite name="facemask 1 Wearable" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/headgears.png" depth="0.6" limb="Head" inheritlimbdepth="true" hidewearablesoftype="moustache,beard,hair" inheritscale="true" ignorelimbscale="true" scale="0.65" sourcerect="125,493,85,86" origin="0.5001995,0.5074565" />
+        <StatusEffect type="OnWearing" target="Character" HideFace="true" interval="1" duration="1.1" disabledeltatime="true" />
+      </Wearable>
+    </Item>
+    <Item name="" identifier="aar_hiddenarmor" category="Equipment" tags="clothing,mediumitem,vostok_thermal" scale="0.55" cargocontaineridentifier="metalcrate" description="" impactsoundtag="impact_soft">
+      <Upgrade gameversion="0.9.3.0" scale="0.35" />
+      <PreferredContainer primary="none" amount="3" notcampaign="true" notpvp="true" />
+      <PreferredContainer secondary="wreckarmcab,abandonedarmcab,piratearmcab,outpostarmcab" amount="1" spawnprobability="0.03" />
+      <PreferredContainer secondary="armcab" spawnprobability="0.10" />
+      <Price baseprice="450">
+        <Price storeidentifier="merchantoutpost" sold="false" multiplier="1.3" />
+        <Price storeidentifier="merchantcity" multiplier="1.2" minavailable="1" sold="false" />
+        <Price storeidentifier="merchantresearch" sold="false" />
+        <Price storeidentifier="merchantmilitary" multiplier="0.9" minavailable="1" />
+        <Price storeidentifier="merchantmine" sold="false" />
+        <Price storeidentifier="merchantarmory" multiplier="0.9" minavailable="1" />
+      </Price>
+      <Deconstruct time="20">
+        <Item identifier="aluminium" amount="1" />
+      </Deconstruct>
+      <Fabricate suitablefabricators="repair" requiredtime="20">
+        <RequiredSkill identifier="weapons" level="30" />
+        <RequiredItem identifier="ballisticfiber" amount="1" />
+        <RequiredItem identifier="aluminium" amount="2" />
+      </Fabricate>
+      <InventoryIcon texture="%ModDir:3837391760%/Content/UI/Inventory/icon_armor.png" name="hidden vest icon" sourcerect="747,35,81,90" origin="0.5,0.5" />
+      <Sprite name="Hidden Vest Item" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/hiddenarmor.png" sourcerect="752,44,89,100" depth="0.6" origin="0.5035143,0.5023252" />
+      <Body width="85" height="90" density="25" />
+      <Holdable slots="RightHand+LeftHand" controlpose="true" holdpos="30,-20" handle1="30,-34" handle2="5,-24" setvalue="true" />
+      <Wearable slots="OuterClothes" msg="ItemMsgPickUpSelect">
+        <damagemodifier afflictionidentifiers="blunttrauma,lacerations,gunshotwound" armorsector="0.0,360.0" damagemultiplier="0.75" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="bitewounds,explosiondamage" armorsector="0.0,360.0" damagemultiplier="0.65" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="burn" armorsector="0.0,360.0" damagemultiplier="0.95" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.65" damagesound="LimbArmor" deflectprojectiles="true" />
+        <StatusEffect type="OnWearing" target="Character" interval="1" disabledeltatimer="true" setvalue="true">
+          <Affliction identifier="aar_armored_proxy" amount="100" />
+        </StatusEffect>
+      </Wearable>
+      <ItemContainer capacity="4" maxstacksize="8" depth="0.54" hideitems="true" autofill="false">
+        <Containable items="smallitem,plate">
+          <StatusEffect type="OnInserted" target="Character" setvalue="true">
+            <Affliction identifier="aar_armored_ceram" amount="100" />
+            <SpawnItem identifiers="aar_armor-handle" spawnposition="SameInventory" SpawnIfInventoryFull="true" />
+            <RequiredItem items="aar_ceramic-plate" type="Contained" />
+          </StatusEffect>
+          <StatusEffect type="OnInserted" target="Character" setvalue="true">
+            <Affliction identifier="aar_armored_steel" amount="100" />
+            <SpawnItem identifiers="aar_armor-handle" spawnposition="SameInventory" SpawnIfInventoryFull="true" />
+            <RequiredItem items="aar_steel-plate" type="Contained" />
+          </StatusEffect>
+          <StatusEffect type="OnInserted" target="Character" setvalue="true">
+            <Affliction identifier="aar_armored_kevlar" amount="100" />
+            <SpawnItem identifiers="aar_armor-handle" spawnposition="SameInventory" SpawnIfInventoryFull="true" />
+            <RequiredItem items="aar_kevlar-plate" type="Contained" />
+          </StatusEffect>
+          <StatusEffect type="OnInserted" target="contained" targetidentifiers="aar_ceramic-plate,aar_steel-plate,aar_kevlar-plate" setvalue="true">
+            <Remove />
+          </StatusEffect>
+        </Containable>
+      </ItemContainer>
+      <CustomInterface canbeselected="false" drawhudwhenequipped="true">
+        <GuiFrame relativesize="0.1,0.08" anchor="right" absoluteoffset="5000,760" />
+        <Button text="aar_text_plate">
+          <StatusEffect type="OnUse" target="character" disabledeltatime="true" conditionalcomparison="and">
+            <Conditional armored_ceram="gte 96" />
+            <ReduceAffliction identifier="aar_armored_ceram" strength="101" />
+            <SpawnItem identifiers="aar_ceramic-plate" spawnposition="SameInventory" />
+            <SpawnItem identifiers="aar_armor-handle-2" spawnposition="SameInventory" SpawnIfInventoryFull="true" />
+          </StatusEffect>
+          <StatusEffect type="OnUse" target="character" disabledeltatime="true" conditionalcomparison="and">
+            <Conditional armored_steel="gte 96" />
+            <ReduceAffliction identifier="aar_armored_steel" strength="101" />
+            <SpawnItem identifiers="aar_steel-plate" spawnposition="SameInventory" />
+            <SpawnItem identifiers="aar_armor-handle-2" spawnposition="SameInventory" SpawnIfInventoryFull="true" />
+          </StatusEffect>
+          <StatusEffect type="OnUse" target="character" disabledeltatime="true" conditionalcomparison="and">
+            <Conditional armored_kevlar="gte 96" />
+            <ReduceAffliction identifier="aar_armored_kevlar" strength="101" />
+            <SpawnItem identifiers="aar_kevlar-plate" spawnposition="SameInventory" />
+            <SpawnItem identifiers="aar_armor-handle-2" spawnposition="SameInventory" SpawnIfInventoryFull="true" />
+          </StatusEffect>
+        </Button>
+      </CustomInterface>
+    </Item>
+    <Item name="" identifier="aar_Medicalbodyarmor" category="Equipment" cargocontaineridentifier="metalcrate" tags="mediumitem,clothing,vostok_thermal" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="none" amount="1" notcampaign="true" notpvp="true" />
+      <PreferredContainer secondary="wreckarmcab,abandonedarmcab,piratearmcab,outpostarmcab" amount="1" spawnprobability="0.1" />
+      <Price baseprice="330">
+        <Price storeidentifier="merchantoutpost" multiplier="1.3" />
+        <Price storeidentifier="merchantcity" multiplier="1.2" minavailable="1" />
+        <Price storeidentifier="merchantresearch" sold="false" />
+        <Price storeidentifier="merchantmilitary" multiplier="0.9" minavailable="3" />
+        <Price storeidentifier="merchantmine" multiplier="0.9" />
+        <Price storeidentifier="merchantarmory" multiplier="0.9" minavailable="3" />
+      </Price>
+      <Deconstruct time="10">
+        <Item identifier="ballisticfiber" />
+      </Deconstruct>
+      <Fabricate suitablefabricators="repair" requiredtime="40">
+        <RequiredSkill identifier="weapons" level="40" />
+        <RequiredSkill identifier="medical" level="40" />
+        <RequiredItem identifier="organicfiber" amount="1" />
+        <RequiredItem identifier="ballisticfiber" amount="1" />
+        <RequiredItem identifier="titaniumaluminiumalloy" amount="1" />
+      </Fabricate>
+      <InventoryIcon texture="%ModDir:3837391760%/Content/UI/Inventory/icon_armor.png" name="med armor" sourcerect="520,35,80,95" origin="0.45,0.45" />
+      <Sprite texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" name="med armor" sourcerect="638,43,83,125" depth="0.6" origin="0.502419,0.5027567" />
+      <Body width="100" height="50" density="15" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" controlpose="true" holdpos="30,-20" handle1="30,-34" handle2="5,-24" setvalue="true" />
+      <Wearable slots="OuterClothes" msg="ItemMsgPickUpUse" pickkey="Use">
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Torso" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,731,256" origin="0.45,0.45" />
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Right Hand" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="RightHand" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.45,0.45" />
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Left Hand" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="LeftHand" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.45,0.45" />
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Left Lower Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="LeftForearm" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.45,0.45" />
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Right Lower Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="RightForearm" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.45,0.45" />
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Left Upper Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="LeftArm" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.45,0.45" />
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Right Upper Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="RightArm" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.45,0.45" />
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Waist" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="Waist" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.45,0.45" />
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Right Thigh" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="RightThigh" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.45,0.45" />
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Left Thigh" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="LeftThigh" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.45,0.45" />
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Right Leg" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="RightLeg" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.45,0.45" />
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Left Leg" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="LeftLeg" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.45,0.45" />
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Right Shoe" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="RightFoot" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.45,0.45" />
+        <sprite name="Outfit_MTFSecretLabs1_A1_L1 Left Shoe" texture="%ModDir:3837391760%/Content/Items/Armor/Sheets/medical_armor.png" limb="LeftFoot" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.45,0.45" />
+        <SkillModifier skillidentifier="medical" skillvalue="15" />
+        <damagemodifier afflictionidentifiers="blunttrauma,lacerations,gunshotwound,bitewounds" armorsector="0.0,360.0" damagemultiplier="0.6" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="explosiondamage" armorsector="0.0,360.0" damagemultiplier="0.6" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="burn" armorsector="0.0,360.0" damagemultiplier="0.8" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.4" damagesound="LimbArmor" deflectprojectiles="true" />
+        <StatusEffect type="OnWearing" target="Character" SpeedMultiplier="0.93" setvalue="true" disabledeltatime="true">
+          <Conditional IsBot="false" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="Character,Contained" disabledeltatime="true" comparison="and" setvalue="true">
+          <Conditional hastag="eq mediumitem" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="Character" interval="1" disabledeltatimer="true" setvalue="true">
+          <Affliction identifier="aar_armored_proxy" amount="100" />
+        </StatusEffect>
+      </Wearable>
+      <ItemContainer capacity="6" slotsperrow="4" maxstacksize="32" depth="0.5">
+        <Containable items="chem,medical" hideitems="false" excludeditems="storage_clothing,toolbelt,toolbox,bandolier,mediumitem" />
+        <SlotIcon slotindex="0" texture="%ModDir:3837391760%/Content/UI/Inventory/container_indicators_6.png" name="heavybodyarmor icon" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <SlotIcon slotindex="1" texture="%ModDir:3837391760%/Content/UI/Inventory/container_indicators_6.png" name="heavybodyarmor icon" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <SlotIcon slotindex="2" texture="%ModDir:3837391760%/Content/UI/Inventory/container_indicators_6.png" name="heavybodyarmor icon" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <SlotIcon slotindex="3" texture="%ModDir:3837391760%/Content/UI/Inventory/container_indicators_6.png" name="heavybodyarmor icon" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <SlotIcon slotindex="4" texture="%ModDir:3837391760%/Content/UI/Inventory/container_indicators_6.png" name="heavybodyarmor icon" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <SlotIcon slotindex="5" texture="%ModDir:3837391760%/Content/UI/Inventory/container_indicators_6.png" name="heavybodyarmor icon" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <SubContainer capacity="3" maxstacksize="4" depth="0.5">
+          <Containable items="grenade,handgrenade,mediumitem" hideitems="false" excludeditems="plate,storage_clothing,toolbelt,toolbox,bandolier,helmet,clothing,handheldammo,crate,smallitem,gun,gunsmit,mountableweaponh" />
+          <SlotIcon texture="%ModDir:3837391760%/Content/UI/Inventory/container_indicators_2.png" name="heavybodyarmor icon" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        </SubContainer>
+        <SubContainer capacity="3" maxstacksize="8" depth="0.5">
+          <Containable items="smallitem,plate" hideitems="false" excludeditems="toolbelt,toolbox,weapon,gun">
+            <StatusEffect type="OnInserted" target="Character" setvalue="true">
+              <Affliction identifier="aar_armored_ceram" amount="100" />
+              <SpawnItem identifiers="aar_armor-handle" spawnposition="SameInventory" SpawnIfInventoryFull="true" />
+              <RequiredItem items="aar_ceramic-plate" type="Contained" />
+            </StatusEffect>
+            <StatusEffect type="OnInserted" target="Character" setvalue="true">
+              <Affliction identifier="aar_armored_steel" amount="100" />
+              <SpawnItem identifiers="aar_armor-handle" spawnposition="SameInventory" SpawnIfInventoryFull="true" />
+              <RequiredItem items="aar_steel-plate" type="Contained" />
+            </StatusEffect>
+            <StatusEffect type="OnInserted" target="Character" setvalue="true">
+              <Affliction identifier="aar_armored_kevlar" amount="100" />
+              <SpawnItem identifiers="aar_armor-handle" spawnposition="SameInventory" SpawnIfInventoryFull="true" />
+              <RequiredItem items="aar_kevlar-plate" type="Contained" />
+            </StatusEffect>
+            <StatusEffect type="OnInserted" target="contained" targetidentifiers="aar_ceramic-plate,aar_steel-plate,aar_kevlar-plate" setvalue="true">
+              <Remove />
+            </StatusEffect>
+          </Containable>
+        </SubContainer>
+      </ItemContainer>
+      <CustomInterface canbeselected="false" drawhudwhenequipped="true">
+        <GuiFrame relativesize="0.1,0.08" anchor="right" absoluteoffset="5000,760" />
+        <Button text="aar_text_plate">
+          <StatusEffect type="OnUse" target="character" disabledeltatime="true" conditionalcomparison="and">
+            <Conditional armored_ceram="gte 96" />
+            <ReduceAffliction identifier="aar_armored_ceram" strength="101" />
+            <SpawnItem identifiers="aar_ceramic-plate" spawnposition="SameInventory" />
+            <SpawnItem identifiers="aar_armor-handle-2" spawnposition="SameInventory" SpawnIfInventoryFull="true" />
+          </StatusEffect>
+          <StatusEffect type="OnUse" target="character" disabledeltatime="true" conditionalcomparison="and">
+            <Conditional armored_steel="gte 96" />
+            <ReduceAffliction identifier="aar_armored_steel" strength="101" />
+            <SpawnItem identifiers="aar_steel-plate" spawnposition="SameInventory" />
+            <SpawnItem identifiers="aar_armor-handle-2" spawnposition="SameInventory" SpawnIfInventoryFull="true" />
+          </StatusEffect>
+          <StatusEffect type="OnUse" target="character" disabledeltatime="true" conditionalcomparison="and">
+            <Conditional armored_kevlar="gte 96" />
+            <ReduceAffliction identifier="aar_armored_kevlar" strength="101" />
+            <SpawnItem identifiers="aar_kevlar-plate" spawnposition="SameInventory" />
+            <SpawnItem identifiers="aar_armor-handle-2" spawnposition="SameInventory" SpawnIfInventoryFull="true" />
+          </StatusEffect>
+        </Button>
+      </CustomInterface>
+    </Item>
+    <Item name="Tactical Headset" identifier="co_headset_protective" scale="0.5" category="Equipment" tags="smallitem,mobileradio,vostok_thermal" description="" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light">
+      <PreferredContainer primary="crewcab" amount="2" notcampaign="true" />
+      <PreferredContainer primary="divingcab" amount="2" notcampaign="true" />
+      <PreferredContainer primary="crewcab" secondary="divingcab" />
+      <Price baseprice="72" buyingpricemultiplier="4" minleveldifficulty="10">
+        <Price storeidentifier="merchantoutpost" minavailable="1" />
+        <Price storeidentifier="merchantcity" sold="false" />
+        <Price storeidentifier="merchantresearch" sold="false" />
+        <Price storeidentifier="merchantmilitary" multiplier="0.85" minavailable="5" />
+        <Price storeidentifier="merchantmine" sold="false" />
+      </Price>
+      <InventoryIcon texture="%ModDir:Combat Overhaul Legacy%/CO_spritelist_anims.png" sourcerect="16,655,64,64" origin="0.5,0.5" />
+      <Sprite name="Headset" texture="%ModDir:Combat Overhaul Legacy%/CO_spritelist_anims.png" depth="0.6" sourcerect="108,648,49,62" origin="0.5,0.5" />
+      <Body radius="20" height="20" density="15" />
+      <Deconstruct time="10">
+        <Item identifier="plastic" amount="2" />
+        <Item identifier="copper" />
+        <Item identifier="tin" />
+      </Deconstruct>
+      <Fabricate suitablefabricators="weaponry_arsenal" requiredtime="0" />
+      <Fabricate suitablefabricators="milfabricator" requiredtime="10">
+        <RequiredSkill identifier="mechanical" level="45" />
+        <RequiredItem identifier="headset" />
+        <RequiredItem identifier="plastic" />
+        <RequiredItem identifier="tin" amount="2" />
+      </Fabricate>
+      <WifiComponent range="35000.0" LinkToChat="true" MinChatMessageInterval="0.0">
+
+    </WifiComponent>
+      <Upgrade gameversion="0.18.0.0">
+        <WifiComponent>
+          <RequiredItems items="" />
+        </WifiComponent>
+      </Upgrade>
+      <Wearable limbtype="Head" slots="Any,Headset" msg="ItemMsgPickUpSelect" displaycontainedstatus="true">
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="concussion" damagemultiplier="0.5" probabilitymultiplier="0.5" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="gunshotconcussion,tinnituseffect" damagemultiplier="0.0" probabilitymultiplier="0.0" />
+        <StatusEffect type="OnWearing" target="Character" stackable="false" interval="3" duration="3.1" tags="hasheadset" />
+        <sprite name="Headset Wearable" texture="%ModDir:Combat Overhaul Legacy%/CO_spritelist_anims.png" limb="Head" depth="0.1" hidelimb="false" inheritlimbdepth="true" inheritscale="true" ignorelimbscale="true" scale="0.7" hideotherwearables="false" sourcerect="108,646,51,64" origin="0.5,0.6" />
+      </Wearable>
+    </Item>
+    <Item name="Форма капитана Коалиции" identifier="coalitionuniformcaptain" category="Equipment" tags="mediumitem,clothing,coalition,uniform,vostok_thermal" fireproof="true" cargocontaineridentifier="metalcrate" description="" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="crewcab" spawnprobability="0.0" />
+      <PreferredContainer primary="outpostcrewcabinet" spawnprobability="0.0" />
+      <PreferredContainer primary="abandonedcrewcabinet" minamount="0" maxamount="1" spawnprobability="0.0" />
+      <Price baseprice="2000" sold="false">
+        <Price storeidentifier="merchantoutpost" minavailable="1" maxavailable="2" sold="true">
+          <Reputation faction="coalition" min="95" />
+        </Price>
+        <Price storeidentifier="merchantcity" multiplier="1.2" minavailable="1" maxavailable="2" sold="true">
+          <Reputation faction="coalition" min="95" />
+        </Price>
+        <Price storeidentifier="merchantresearch" minavailable="1" maxavailable="2" sold="true">
+          <Reputation faction="coalition" min="95" />
+        </Price>
+        <Price storeidentifier="merchantmilitary" multiplier="0.9" minavailable="1" maxavailable="2" sold="true">
+          <Reputation faction="coalition" min="95" />
+        </Price>
+        <Price storeidentifier="merchantmine" multiplier="1.3" minavailable="1" maxavailable="2" sold="true">
+          <Reputation faction="coalition" min="95" />
+        </Price>
+      </Price>
+      <Fabricate suitablefabricators="fabricator" requiredtime="110">
+        <RequiredSkill identifier="helm" level="90" />
+        <RequiredItem identifier="elastin" amount="4" />
+        <RequiredItem identifier="uhmwpe" amount="2" />
+        <RequiredItem identifier="dementonite" amount="2" />
+        <RequiredItem tag="captainmedal" amount="4" />
+      </Fabricate>
+      <Deconstruct time="5">
+        <Item identifier="elastin" amount="2" />
+        <Item identifier="carbon" amount="2" />
+      </Deconstruct>
+      <InventoryIcon texture="%ModDir:2850625427%/Jobs/captain_old_icons.png" sourcerect="8,10,127,85" origin="0.5,0.5" />
+      <Sprite texture="%ModDir:2850625427%/Jobs/captain_old_icons.png" sourcerect="145,30,116,67" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="captain_old 1 Torso" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,512,256" origin="0.5,0.5" />
+        <sprite name="captain_old 1 Right Hand" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,512,256" origin="0.5,0.5" />
+        <sprite name="captain_old 1 Left Hand" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,512,256" origin="0.5,0.5" />
+        <sprite name="captain_old 1 Right Lower Arm" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,512,256" origin="0.5,0.5" />
+        <sprite name="captain_old 1 Left Lower Arm" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,512,256" origin="0.5,0.5" />
+        <sprite name="captain_old 1 Right Upper Arm" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="captain_old 1 Left Upper Arm" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="captain_old 1 Waist" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="captain_old 1 Right Thigh" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="captain_old 1 Left Thigh" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="captain_old 1 Right Leg" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="captain_old 1 Left Leg" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="captain_old 1 Left Shoe" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="captain_old 1 Right Shoe" texture="%ModDir:2850625427%/Jobs/captain_old_[GENDER].png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <damagemodifier armorsector="0.0,360.0" afflictiontypes="damage" damagemultiplier="0.75" />
+        <damagemodifier armorsector="0.0,360.0" afflictiontypes="burn" damagemultiplier="0.75" damagesound="" />
+        <damagemodifier armorsector="0.0,360.0" afflictiontypes="bleeding" damagemultiplier="0.75" damagesound="" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="drunk" damagemultiplier="0.5" />
+        <damagemodifier armorsector="0.0,360.0" afflictiontypes="stun" damagemultiplier="0.75" damagesound="" />
+        <SkillModifier skillidentifier="helm" skillvalue="10" />
+        <SkillModifier skillidentifier="weapons" skillvalue="5" />
+        <StatValue stattype="DualWieldingPenaltyReduction" value="0.35" />
+        <StatusEffect type="OnWearing" target="Character" stackable="false" interval="0.5" duration="0.6" tags="captainuniformed" />
+        <StatusEffect type="OnWearing" target="NearbyCharacters" interval="0.5" disabledeltatime="true" range="600" comparison="and">
+          <Conditional hasstatustag="neq captainuniformed" />
+          <Conditional ishuman="eq true" />
+          <Affliction identifier="captainbufferc" amount="1" />
+        </StatusEffect>
+      </Wearable>
+      <ItemContainer capacity="1">
+        <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="commonerclothes2" nameidentifier="outpostoutfit1" category="Equipment" cargocontaineridentifier="metalcrate" tags="mediumitem,clothing,uniform,vostok_thermal" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="outpostcrewcabinet,abandonedcrewcabinet" minamount="0" maxamount="1" spawnprobability="0.5" />
+      <Price baseprice="75">
+        <Price locationtype="outpost" multiplier="1" minavailable="1" />
+        <Price locationtype="city" multiplier="0.9" minavailable="1" />
+        <Price locationtype="research" multiplier="1" minavailable="1" />
+        <Price locationtype="military" multiplier="1" minavailable="1" />
+        <Price locationtype="mine" multiplier="1" minavailable="1" />
+      </Price>
+      <Deconstruct time="5">
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <InventoryIcon texture="Content/Items/InventoryIconAtlas2.png" sheetindex="4,9" sheetelementsize="64,64" />
+      <Sprite name="commoner 2" texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="0,72,119,69" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Commoner's Clothes 2 Torso" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 2 Right Hand" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 2 Left Hand" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 2 Left Lower Arm" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 2 Right Lower Arm" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 2 Left Upper Arm" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 2 Right Upper Arm" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 2 Waist" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 2 Right Thigh" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 2 Left Thigh" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 2 Right Leg" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 2 Left Leg" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 2 Right Shoe" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 2 Left Shoe" texture="Content/Items/Jobgear/Commoner/Commoner2.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.9" />
+      </Wearable>
+      <ItemContainer capacity="2">
+        <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="commonerclothes3" nameidentifier="outpostoutfit1" category="Equipment" cargocontaineridentifier="metalcrate" tags="mediumitem,clothing,uniform,vostok_thermal" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="outpostcrewcabinet,abandonedcrewcabinet" minamount="0" maxamount="1" spawnprobability="0.5" />
+      <Price baseprice="75">
+        <Price locationtype="outpost" multiplier="1" minavailable="1" />
+        <Price locationtype="city" multiplier="0.9" minavailable="1" />
+        <Price locationtype="research" multiplier="1" minavailable="1" />
+        <Price locationtype="military" multiplier="1" minavailable="1" />
+        <Price locationtype="mine" multiplier="1" minavailable="1" />
+      </Price>
+      <Deconstruct time="5">
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <InventoryIcon texture="Content/Items/InventoryIconAtlas2.png" sheetindex="4,8" sheetelementsize="64,64" />
+      <Sprite name="commoner 3" texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="125,74,120,64" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Commoner's Clothes 3  Torso" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 3  Right Hand" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 3 Left Hand" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 3 Left Lower Arm" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 3 Right Lower Arm" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 3 Left Upper Arm" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 3 Right Upper Arm" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 3 Waist" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 3 Right Thigh" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 3 Left Thigh" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 3 Right Leg" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 3 Left Leg" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 3 Right Shoe" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 3 Left Shoe" texture="Content/Items/Jobgear/Commoner/Commoner3.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.9" />
+      </Wearable>
+      <ItemContainer capacity="2">
+        <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="commonerclothes4" nameidentifier="outpostoutfit1" category="Equipment" cargocontaineridentifier="metalcrate" tags="mediumitem,clothing,uniform,vostok_thermal" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="outpostcrewcabinet,abandonedcrewcabinet" minamount="0" maxamount="1" spawnprobability="0.5" />
+      <Price baseprice="75">
+        <Price locationtype="outpost" multiplier="1" minavailable="1" />
+        <Price locationtype="city" multiplier="0.9" minavailable="1" />
+        <Price locationtype="research" multiplier="1" minavailable="1" />
+        <Price locationtype="military" multiplier="1" minavailable="1" />
+        <Price locationtype="mine" multiplier="1" minavailable="1" />
+      </Price>
+      <Deconstruct time="5">
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <InventoryIcon texture="Content/Items/InventoryIconAtlas2.png" sheetindex="5,9" sheetelementsize="64,64" />
+      <Sprite name="commoner 4" texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="0,148,119,59" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Commoner's Clothes 4 Torso" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 4 Right Hand" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 4 Left Hand" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 4 Left Lower Arm" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 4 Right Lower Arm" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 4 Left Upper Arm" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 4 Right Upper Arm" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 4 Waist" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 4 Right Thigh" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 4 Left Thigh" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 4 Right Leg" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 4 Left Leg" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 4 Right Shoe" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 4 Left Shoe" texture="Content/Items/Jobgear/Commoner/Commoner4.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.9" />
+      </Wearable>
+      <ItemContainer capacity="2">
+        <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="commonerclothes5" nameidentifier="outpostoutfit1" category="Equipment" cargocontaineridentifier="metalcrate" tags="mediumitem,clothing,uniform,vostok_thermal" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="outpostcrewcabinet,abandonedcrewcabinet" minamount="0" maxamount="1" spawnprobability="0.5" />
+      <Price baseprice="75">
+        <Price locationtype="outpost" multiplier="1" minavailable="1" />
+        <Price locationtype="city" multiplier="0.9" minavailable="1" />
+        <Price locationtype="research" multiplier="1" minavailable="1" />
+        <Price locationtype="military" multiplier="1" minavailable="1" />
+        <Price locationtype="mine" multiplier="1" minavailable="1" />
+      </Price>
+      <Deconstruct time="5">
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <Sprite name="commoner 5" texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="122,145,123,62" depth="0.6" origin="0.5,0.5" />
+      <InventoryIcon texture="Content/Items/InventoryIconAtlas2.png" sheetindex="6,8" sheetelementsize="64,64" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Commoner's Clothes 5 Torso" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 5 Right Hand" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 5 Left Hand" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 5 Right Lower Arm" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 5 Left Lower Arm" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 5 Right Upper Arm" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 5 Left Upper Arm" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 5 Waist" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 5 Right Thigh" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 5 Left Thigh" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 5 Right Leg" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 5 Left Leg" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 5 Left Shoe" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Commoner's Clothes 5 Right Shoe" texture="Content/Items/Jobgear/Commoner/commoner_5.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.9" />
+      </Wearable>
+      <ItemContainer capacity="2">
+        <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="doctorsuniform1" aliases="doctorsuniform" category="Equipment" cargocontaineridentifier="metalcrate" tags="mediumitem,clothing,uniform,vostok_thermal" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="crewcab" minamount="0" maxamount="1" spawnprobability="0.125" />
+      <PreferredContainer primary="outpostcrewcabinet" minamount="1" maxamount="1" spawnprobability="0.05" />
+      <Price baseprice="150" requiredfaction="coalition">
+        <Price locationtype="outpost" multiplier="1" minavailable="1" />
+        <Price locationtype="city" multiplier="0.9" minavailable="1" />
+        <Price locationtype="research" multiplier="1" minavailable="1" />
+        <Price locationtype="military" multiplier="1" minavailable="1" />
+        <Price locationtype="mine" multiplier="1" minavailable="1" />
+      </Price>
+      <Deconstruct time="5">
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <InventoryIcon name="Medic Uniform 1 Icon" texture="Content/Items/Jobgear/OutfitIcons.png" sourcerect="128,151,128,105" origin="0.5,0.5" />
+      <Sprite name="Medic Uniform 1" texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="504,84,123,60" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Medic Uniform 1 Torso" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 1 Right Hand" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 1 Left Hand" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 1 Right Lower Arm" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 1 Left Lower Arm" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 1 Right Upper Arm" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 1 Left Upper Arm" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 1 Waist" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 1 Right Thigh" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 1 Left Thigh" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 1 Right Leg" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 1 Left Leg" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 1 Right Shoe" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 1 Left Shoe" texture="Content/Items/Jobgear/Medic/Medic1.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <damagemodifier afflictionidentifiers="blunttrauma,lacerations,bitewounds,bleeding" armorsector="0.0,360.0" damagemultiplier="0.85" />
+        <SkillModifier skillidentifier="medical" skillvalue="5" />
+      </Wearable>
+      <ItemContainer capacity="3">
+        <SlotIcon slotindex="0" texture="Content/UI/ContainerIndicators.png" sourcerect="2,155,120,29" origin="0.5,0.5" />
+        <SlotIcon slotindex="1" texture="Content/UI/ContainerIndicators.png" sourcerect="2,155,120,29" origin="0.5,0.5" />
+        <SlotIcon slotindex="2" texture="Content/UI/ContainerIndicators.png" sourcerect="2,155,120,29" origin="0.5,0.5" />
+        <Containable items="chem,medical" excludeditems="toolbox,toolbelt" />
+        <SubContainer capacity="1">
+          <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+        </SubContainer>
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="doctorsuniform2" category="Equipment" cargocontaineridentifier="metalcrate" tags="mediumitem,clothing,uniform,vostok_thermal" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="crewcab" minamount="0" maxamount="1" spawnprobability="0.125" />
+      <PreferredContainer primary="outpostcrewcabinet" minamount="1" maxamount="1" spawnprobability="0.05" />
+      <Price baseprice="150" requiredfaction="coalition">
+        <Price locationtype="outpost" multiplier="1" minavailable="1" />
+        <Price locationtype="city" multiplier="0.9" minavailable="1" />
+        <Price locationtype="research" multiplier="1" minavailable="1" />
+        <Price locationtype="military" multiplier="1" minavailable="1" />
+        <Price locationtype="mine" multiplier="1" minavailable="1" />
+      </Price>
+      <Deconstruct time="5">
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <InventoryIcon name="Medic Uniform 2 Icon" texture="Content/Items/Jobgear/OutfitIcons.png" sourcerect="256,151,128,105" origin="0.5,0.5" />
+      <Sprite name="Medic Uniform 2" texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="640,70,124,74" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Medic Uniform 2 Torso" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 2 Right Hand" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 2 Left Hand" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 2 Right Lower Arm" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 2 Left Lower Arm" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 2 Right Upper Arm" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 2 Left Upper Arm" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 2 Waist" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 2 Right Thigh" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 2 Left Thigh" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 2 Right Leg" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 2 Left Leg" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 2 Right Shoe" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform 2 Left Shoe" texture="Content/Items/Jobgear/Medic/Medic2.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <damagemodifier afflictionidentifiers="blunttrauma,lacerations,bitewounds,bleeding" armorsector="0.0,360.0" damagemultiplier="0.85" />
+        <SkillModifier skillidentifier="medical" skillvalue="5" />
+      </Wearable>
+      <ItemContainer capacity="3">
+        <SlotIcon slotindex="0" texture="Content/UI/ContainerIndicators.png" sourcerect="2,155,120,29" origin="0.5,0.5" />
+        <SlotIcon slotindex="1" texture="Content/UI/ContainerIndicators.png" sourcerect="2,155,120,29" origin="0.5,0.5" />
+        <SlotIcon slotindex="2" texture="Content/UI/ContainerIndicators.png" sourcerect="2,155,120,29" origin="0.5,0.5" />
+        <Containable items="chem,medical" excludeditems="toolbox,toolbelt" />
+        <SubContainer capacity="1">
+          <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+        </SubContainer>
+      </ItemContainer>
+    </Item>
+    <Item name="Форма травматолога" identifier="doctorsuniformelite" category="Equipment" cargocontaineridentifier="metalcrate" tags="mediumitem,clothing,uniform,vostok_thermal" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="crewcab" minamount="0" maxamount="1" spawnprobability="0.0" />
+      <PreferredContainer primary="outpostcrewcabinet" minamount="1" maxamount="1" spawnprobability="0.0" />
+      <Price baseprice="1750" sold="false">
+        <Price locationtype="outpost" multiplier="1" minavailable="1" />
+        <Price locationtype="city" multiplier="0.9" minavailable="1" />
+        <Price locationtype="research" multiplier="1" minavailable="1" />
+        <Price locationtype="military" multiplier="1" minavailable="1" />
+        <Price locationtype="mine" multiplier="1" minavailable="1" />
+      </Price>
+      <Fabricate suitablefabricators="fabricator" requiredtime="90">
+        <RequiredSkill identifier="medical" level="75" />
+        <RequiredItem identifier="elastin" amount="4" />
+        <RequiredItem identifier="uhmwpe" amount="2" />
+        <RequiredItem identifier="dementonite" amount="2" />
+        <RequiredItem identifier="pressurestabilizer" amount="2" />
+        <RequiredItem identifier="endocrinebooster" amount="1" />
+      </Fabricate>
+      <Deconstruct time="5">
+        <Item identifier="uhmwpe" amount="1" />
+        <Item identifier="elastin" amount="2" />
+      </Deconstruct>
+      <InventoryIcon name="Medic Uniform Elite Icon" texture="%ModDir:2850625427%/Jobs/Icons_Veteran.png" sourcerect="119,41,125,104" origin="0.5,0.5" />
+      <Sprite name="Medic Uniform Elite" texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="504,84,123,60" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Medic Uniform Elite Torso" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform Elite Right Hand" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform Elite Left Hand" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform Elite Right Lower Arm" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform Elite Left Lower Arm" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform Elite Right Upper Arm" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform Elite Left Upper Arm" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform Elite Waist" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform Elite Right Thigh" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform Elite Left Thigh" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform Elite Right Leg" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform Elite Left Leg" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform Elite Right Shoe" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Medic Uniform Elite Left Shoe" texture="%ModDir:2850625427%/Jobs/Paramedic.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <damagemodifier afflictionidentifiers="gunshotwound,blunttrauma,lacerations,bitewounds" armorsector="0.0,360.0" damagemultiplier="0.75" />
+        <damagemodifier armorsector="0.0,360.0" afflictiontypes="bleeding" damagemultiplier="0.7" />
+        <damagemodifier armorsector="0.0,360.0" afflictiontypes="burn" damagemultiplier="0.7" />
+        <SkillModifier skillidentifier="medical" skillvalue="7" />
+        <StatValue stattype="CPRBoost" value="0.25" />
+        <StatValue stattype="MedicalItemEffectivenessMultiplier" value="0.1" />
+        <StatValue stattype="GeneticMaterialRefineBonus" value="0.05" />
+        <StatValue stattype="SkillGainSpeed" value="0.05" />
+      </Wearable>
+      <ItemContainer capacity="5">
+        <SlotIcon slotindex="0" texture="Content/UI/ContainerIndicators.png" sourcerect="2,155,120,29" origin="0.5,0.5" />
+        <SlotIcon slotindex="1" texture="Content/UI/ContainerIndicators.png" sourcerect="2,155,120,29" origin="0.5,0.5" />
+        <SlotIcon slotindex="2" texture="Content/UI/ContainerIndicators.png" sourcerect="2,155,120,29" origin="0.5,0.5" />
+        <SlotIcon slotindex="3" texture="Content/UI/ContainerIndicators.png" sourcerect="2,155,120,29" origin="0.5,0.5" />
+        <SlotIcon slotindex="4" texture="Content/UI/ContainerIndicators.png" sourcerect="2,155,120,29" origin="0.5,0.5" />
+        <Containable items="chem,medical" excludeditems="toolbox,toolbelt" />
+        <SubContainer capacity="1">
+          <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+        </SubContainer>
+      </ItemContainer>
+    </Item>
+    <Item name="Ударопрочный шлем" identifier="engineerhelmet" category="Equipment" tags="smallitem,clothing,vostok_thermal" cargocontaineridentifier="metalcrate" description="" scale="0.4">
+      <PreferredContainer primary="crewcab" spawnprobability="0.05" notcampaign="true" notpvp="true" />
+      <PreferredContainer primary="outpostcrewcabinet" amount="1" spawnprobability="0.05" />
+      <PreferredContainer secondary="wreckstoragecab" amount="1" spawnprobability="0.05" />
+      <Price baseprice="90">
+        <Price storeidentifier="merchantoutpost" minavailable="2" />
+        <Price storeidentifier="merchantcity" multiplier="0.9" minavailable="3" />
+        <Price storeidentifier="merchantresearch" minavailable="2" />
+        <Price storeidentifier="merchantmilitary" minavailable="2" />
+        <Price storeidentifier="merchantmine" minavailable="2" />
+      </Price>
+      <sprite name="Shockresisthelm Wearable" texture="%ModDir:2850625427%/Jobs/admiral_hat.png" limb="Head" scale="0.65" sourcerect="245,139,96,96" origin="0.5,0.5" />
+      <Fabricate suitablefabricators="fabricator" requiredtime="15">
+        <Item identifier="organicfiber" />
+        <Item identifier="plastic" amount="2" />
+      </Fabricate>
+      <Deconstruct time="5">
+        <Item identifier="plastic" />
+      </Deconstruct>
+      <Body radius="30" density="15" />
+      <Wearable limbtype="Head" slots="Any,Head" msg="ItemMsgPickUpSelect">
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="blunttrauma" damagemultiplier="0.45" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="lacerations,explosiondamage,bitewounds" damagemultiplier="0.65" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier armorsector="0.0,360.0" afflictiontypes="burn" damagemultiplier="0.75" damagesound="" deflectprojectiles="true" />
+        <damagemodifier armorsector="0.0,360.0" afflictiontypes="bleeding" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="gunshotwound" damagemultiplier="0.99" damagesound="LimbEliteArmorHeadshot" />
+        <SkillModifier skillidentifier="electrical" skillvalue="5" />
+        <sprite name="Shockresisthelm Wearable" texture="%ModDir:2850625427%/Jobs/admiral_hat.png" limb="Head" inheritlimbdepth="true" inheritscale="true" ignorelimbscale="true" scale="0.65" hidelimb="false" hideotherwearables="false" sourcerect="231,129,120,120" origin="0.5387297,0.56748646" />
+      </Wearable>
+    </Item>
+    <Item name="Бронированные рукава и поножи" identifier="limbarmorerc" category="Equipment" cargocontaineridentifier="metalcrate" tags="mediumitem,clothing,vostok_thermal" scale="0.5" impactsoundtag="impact_soft">
+      <Price baseprice="580" sold="false" />
+      <Deconstruct time="40">
+        <Item identifier="ballisticfiber" />
+        <Item identifier="ballisticfiber" />
+        <Item identifier="organicfiber" amount="2" />
+      </Deconstruct>
+      <PreferredContainer secondary="armcab" spawnprobability="0.3" notcampaign="true" notpvp="true" />
+      <InventoryIcon texture="%ModDir:2850625427%/Weapons/RebAtlas.png" sourcerect="602,129,113,79" origin="0.5,0.5" />
+      <Sprite texture="%ModDir:2850625427%/Weapons/RebAtlas.png" sourcerect="604,130,111,76" origin="0.5,0.5" depth="0.6" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect">
+        <StatusEffect type="OnActive" target="Character" SpeedMultiplier="0.75" setvalue="true" />
+      </Holdable>
+      <Wearable slots="Bag" msg="ItemMsgPickUpSelect">
+        <sprite name="limbarmor Right Upper Arm" texture="%ModDir:2850625427%/Jobs/fullarmor.png" limb="RightForearm" canbehiddenbyotherwearables="false" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="limbarmor Left Upper Arm" texture="%ModDir:2850625427%/Jobs/fullarmor.png" limb="LeftForearm" canbehiddenbyotherwearables="false" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="limbarmor Right Thigh" texture="%ModDir:2850625427%/Jobs/fullarmor.png" limb="RightThigh" canbehiddenbyotherwearables="false" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="limbarmor Left Thigh" texture="%ModDir:2850625427%/Jobs/fullarmor.png" limb="LeftThigh" canbehiddenbyotherwearables="false" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="limbarmor Right Leg" texture="%ModDir:2850625427%/Jobs/fullarmor.png" limb="RightLeg" canbehiddenbyotherwearables="false" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,512,256" origin="0.5,0.5" />
+        <sprite name="limbarmor Left Leg" texture="%ModDir:2850625427%/Jobs/fullarmor.png" limb="LeftLeg" canbehiddenbyotherwearables="false" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <damagemodifier afflictiontypes="burn" armorsector="0.0,360.0" damagemultiplier="0.9" />
+        <damagemodifier afflictionidentifiers="gunshotwound" armorsector="0.0,360.0" damagemultiplier="0.6" damagesound="LimbEliteArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="bitewounds,blunttrauma,lacerations" armorsector="0.0,360.0" damagemultiplier="0.35" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.2" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="explosiondamage" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="stun" armorsector="0.0,360.0" damagemultiplier="0.8" damagesound="" deflectprojectiles="true" />
+        <StatusEffect type="OnWearing" target="Character" SpeedMultiplier="0.8" SetValue="true" />
+        <SkillModifier skillidentifier="medical" skillvalue="-5" />
+        <SkillModifier skillidentifier="electrical" skillvalue="-5" />
+        <SkillModifier skillidentifier="mechanical" skillvalue="-5" />
+        <StatValue stattype="RangedAttackSpeed" value="-0.10" />
+        <StatValue stattype="TurretAttackSpeed" value="-0.20" />
+        <StatValue stattype="MeleeAttackSpeed" value="-0.1" />
+        <StatValue stattype="SwimmingSpeed" value="-0.5" />
+      </Wearable>
+    </Item>
+    <Item name="" identifier="mechanicseparatistsuniform2" category="Equipment" tags="mediumitem,clothing,uniform,vostok_thermal" fireproof="true" cargocontaineridentifier="metalcrate" description="" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="crewcab" />
+      <PreferredContainer primary="outpostcrewcabinet" />
+      <Price baseprice="150" minavailable="1" requiredfaction="separatists">
+        <Price storeidentifier="merchantoutpost" minavailable="1" />
+        <Price storeidentifier="merchantcity" multiplier="0.9" minavailable="1" />
+        <Price storeidentifier="merchantresearch" minavailable="1" />
+        <Price storeidentifier="merchantmilitary" minavailable="1" />
+        <Price storeidentifier="merchantmine" minavailable="1" />
+      </Price>
+      <Deconstruct time="10">
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <InventoryIcon name="Mechanic Uniform 2 Icon" texture="Content/Items/Jobgear/OutfitIcons.png" sourcerect="640,392,128,120" origin="0.5,0.5" />
+      <Sprite name="Mechanic Uniform 2" texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="257,502,117,56" depth="0.6" origin="0.5,0.5" />
+      <Body width="100" height="50" density="15" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Mechanic's Uniform 2 Torso" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Mechanic's Uniform 2 Right Hand" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Mechanic's Uniform 2 Left Hand" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Mechanic's Uniform 2 Right Lower Arm" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Mechanic's Uniform 2 Left Lower Arm" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Mechanic's Uniform 2 Right Upper Arm" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Mechanic's Uniform 2 Left Upper Arm" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Mechanic's Uniform 2 Waist" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Mechanic's Uniform 2 Right Thigh" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Mechanic's Uniform 2 Left Thigh" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Mechanic's Uniform 2 Right Leg" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Mechanic's Uniform 2 Left Leg" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Mechanic's Uniform 2 Left Shoe" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Mechanic's Uniform 2 Right Shoe" texture="Content/Items/Jobgear/Mechanic/mechanic_separatist_2.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="blunttrauma,lacerations,bitewounds" damagemultiplier="0.85" />
+        <damagemodifier armorsector="0.0,360.0" afflictiontypes="burn" damagemultiplier="0.65" />
+        <SkillModifier skillidentifier="mechanical" skillvalue="5" />
+        <StatValue stattype="RepairToolStructureRepairMultiplier" value="0.05" />
+        <StatValue stattype="MechanicalRepairSpeed" value="0.05" />
+        <StatValue stattype="FabricationSpeed" value="0.1" />
+      </Wearable>
+      <ItemContainer capacity="1">
+        <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+      </ItemContainer>
+    </Item>
+    <Item name="1cappertrench" description="" identifier="militaryclothes_capper_officer" category="Equipment" cargocontaineridentifier="metalcrate" tags="smallitem,clothing,vostok_thermal" Scale="0.50" impactsoundtag="impact_soft" hideinmenus="true">
+      <PreferredContainer primary="crewcab" />
+      <PreferredContainer secondary="locker" />
+      <Price baseprice="230" sold="false" canbespecial="false" />
+      <Deconstruct time="10">
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <InventoryIcon texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform13.png" sourcerect="434,124,60,52" origin="0.5,0.5" />
+      <Sprite name="capper_trench" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform13.png" sourcerect="422,33,90,33" depth="0.6" origin="0.5,0.5" />
+      <Body width="100" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Wearable slots="Any,OuterClothes" msg="ItemMsgPickUpSelect" armorvalue="5">
+        <SkillModifier skillidentifier="helm" skillvalue="10" />
+        <sprite name="off Torso" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform13.png" limb="Torso" hidewearablesoftype="InnerClothes" hidelimb="false" alphaclipotherwearables="true" inherittexturescale="true" inheritorigin="false" inheritsourcerect="false" sourcerect="172,18,85,190" origin="0.51,0.39116624" />
+        <sprite name="off Right Lower Arm" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform13.png" limb="RightArm" hidelimb="true" hideotherwearables="true" alphaclipotherwearables="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="off Left Lower Arm" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform13.png" limb="LeftArm" hidelimb="true" hideotherwearables="true" alphaclipotherwearables="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="off Right Upper Arm" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform13.png" limb="RightForearm" hidelimb="true" hideotherwearables="true" alphaclipotherwearables="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="off Left Upper Arm" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform13.png" limb="LeftForearm" hidelimb="true" hideotherwearables="true" alphaclipotherwearables="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+      </Wearable>
+    </Item>
+    <Item name="" description="" identifier="militaryclothes_medic" category="Equipment" cargocontaineridentifier="metalcrate" tags="smallitem,clothing,ritual2,vostok_thermal" Scale="0.45" impactsoundtag="impact_soft">
+      <PreferredContainer primary="crewcab" />
+      <PreferredContainer secondary="locker" />
+      <PreferredContainer primary="wrecksecarmcab" minamount="0" maxamount="1" spawnprobability="0.01" />
+      <PreferredContainer primary="wreckmedcab" minamount="0" maxamount="1" spawnprobability="0.08" />
+      <PreferredContainer primary="abandonedengcab" minamount="0" maxamount="1" spawnprobability="0.02" />
+      <PreferredContainer primary="wreckcrewcab" minamount="0" maxamount="1" spawnprobability="0.03" />
+      <PreferredContainer primary="wreckarmcab" minamount="0" maxamount="1" spawnprobability="0.02" />
+      <PreferredContainer primary="wreckstaragecab" minamount="0" maxamount="1" spawnprobability="0.01" />
+      <Price baseprice="680" soldeverywhere="false" buyingpricemultiplier="2" minleveldifficulty="45">
+        <Price storeidentifier="merchantoutpost" multiplier="1" sold="false" />
+        <Price storeidentifier="merchantcity" multiplier="1" minavailable="1" />
+        <Price storeidentifier="merchantresearch" multiplier="1" minavailable="1" />
+        <Price storeidentifier="merchantarmory" multiplier="1" sold="false" />
+        <Price storeidentifier="merchantmine" multiplier="1" sold="false" />
+      </Price>
+      <Deconstruct time="10">
+        <Item identifier="ballisticfiber" />
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <InventoryIcon texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" sourcerect="445,180,64,64" origin="0.5,0.5" />
+      <Sprite name="medical" texture="%ModDir:Combat Overhaul Legacy%/Weapons/MilitaryVest.png" sourcerect="6,560,121,63" depth="0.6" origin="0.5,0.5" />
+      <Body width="100" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Wearable slots="Any,InnerClothes" msg="ItemMsgPickUpSelect" armorvalue="10">
+        <sprite name="Military Torso" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,512,256" origin="0.5,0.5" />
+        <sprite name="Military Right Hand" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,512,256" origin="0.5,0.5" />
+        <sprite name="Military Left Hand" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Military Right Lower Arm" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Military Left Lower Arm" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Military Right Upper Arm" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Military Left Upper Arm" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Military Waist" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Military Right Thigh" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Military Left Thigh" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Military Right Leg" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Military Left Leg" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Military Left Shoe" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Military Right Shoe" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform3.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="blunttrauma,gunshotwound,burn" damagemultiplier="0.83" bleedingmultiplier="0.7" damagesound="LimbArmor" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="lacerations,bitewounds" damagemultiplier="0.85" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="bleeding,acidburn" damagemultiplier="0.70" damagesound="LimbArmor" />
+      </Wearable>
+      <ItemContainer capacity="1">
+        <SlotIcon slotindex="0" texture="Content/UI/ContainerIndicators.png" sourcerect="1,62,120,29" origin="0.5,0.5" />
+        <SlotIcon slotindex="1" texture="%ModDir:Combat Overhaul Legacy%/magazineicons.png" sourcerect="315,19,240,240" origin="0.45,0.5" />
+        <SlotIcon slotindex="2" texture="Content/UI/StatusMonitorUI.png" sourcerect="384,448,64,64" origin="0.5,0.5" />
+        <SlotIcon slotindex="3" texture="Content/UI/StatusMonitorUI.png" sourcerect="384,448,64,64" origin="0.5,0.5" />
+        <Containable items="bullet" />
+        <SubContainer capacity="1" maxstacksize="1">
+          <Containable items="magazine" ExcludedIdentifiers="drum" />
+        </SubContainer>
+        <SubContainer capacity="2">
+          <Containable items="chem,medical" />
+        </SubContainer>
+      </ItemContainer>
+    </Item>
+    <Item name="" description="" identifier="militaryclothes_merc" category="Equipment" cargocontaineridentifier="metalcrate" tags="smallitem,clothing,vostok_thermal" Scale="0.45" impactsoundtag="impact_soft">
+      <PreferredContainer primary="crewcab" />
+      <PreferredContainer secondary="locker" />
+      <PreferredContainer primary="wrecksecarmcab" minamount="0" maxamount="1" spawnprobability="0.02" />
+      <PreferredContainer primary="abandonedengcab" minamount="0" maxamount="1" spawnprobability="0.01" />
+      <PreferredContainer primary="wreckcrewcab" minamount="0" maxamount="1" spawnprobability="0.02" />
+      <PreferredContainer primary="wreckarmcab" minamount="0" maxamount="1" spawnprobability="0.02" />
+      <PreferredContainer primary="wreckstaragecab" minamount="0" maxamount="1" spawnprobability="0.02" />
+      <Price baseprice="650" soldeverywhere="false" buyingpricemultiplier="2" sold="false">
+        <Price storeidentifier="merchantoutpost" multiplier="1" minavailable="1">
+          <Reputation faction="coalition" min="100" />
+          <Reputation faction="separatists" min="100" />
+        </Price>
+        <Price storeidentifier="merchantcity" multiplier="1" minavailable="1">
+          <Reputation faction="coalition" min="100" />
+          <Reputation faction="separatists" min="100" />
+        </Price>
+        <Price storeidentifier="merchantresearch" multiplier="1" sold="false">
+          <Reputation faction="coalition" min="100" />
+          <Reputation faction="separatists" min="100" />
+        </Price>
+        <Price storeidentifier="merchantarmory" multiplier="1" minavailable="1">
+          <Reputation faction="coalition" min="100" />
+          <Reputation faction="separatists" min="100" />
+        </Price>
+        <Price storeidentifier="merchantmilitary" multiplier="1" minavailable="1">
+          <Reputation faction="coalition" min="100" />
+          <Reputation faction="separatists" min="100" />
+        </Price>
+        <Price storeidentifier="merchantmine" multiplier="1" minavailable="1" sold="false">
+          <Reputation faction="coalition" min="100" />
+          <Reputation faction="separatists" min="100" />
+        </Price>
+      </Price>
+      <Deconstruct time="10">
+        <Item identifier="titanium" />
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <InventoryIcon texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" sourcerect="444,174,66,64" origin="0.5,0.5" />
+      <Sprite name="merc" texture="%ModDir:Combat Overhaul Legacy%/Weapons/MilitaryVest.png" sourcerect="458,489,116,63" depth="0.6" origin="0.5,0.5" />
+      <Body width="100" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Wearable slots="Any,InnerClothes" msg="ItemMsgPickUpSelect" armorvalue="5">
+        <sprite name="merc Torso" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,512,256" origin="0.5,0.5" />
+        <sprite name="merc Right Hand" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,512,256" origin="0.5,0.5" />
+        <sprite name="merc Left Hand" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="merc Right Lower Arm" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="merc Left Lower Arm" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="merc Right Upper Arm" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="merc Left Upper Arm" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="merc Waist" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="merc Right Thigh" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="merc Left Thigh" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="merc Right Leg" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="merc Left Leg" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="merc Left Shoe" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="merc Right Shoe" texture="%ModDir:Combat Overhaul Legacy%/Weapons/Uniform7.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="blunttrauma,lacerations,bitewounds,gunshotwound" damagemultiplier="0.85" damagesound="LimbArmor" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="explosiondamage" damagemultiplier="0.8" />
+        <damagemodifier armorsector="0.0,360.0" afflictiontypes="bleeding" damagemultiplier="0.75" damagesound="LimbArmor" />
+        <StatValue stattype="WalkingSpeed" value="-0.07" />
+      </Wearable>
+      <ItemContainer capacity="1">
+        <SlotIcon slotindex="0" texture="Content/UI/ContainerIndicators.png" sourcerect="1,62,120,29" origin="0.5,0.5" />
+        <SlotIcon slotindex="1" texture="%ModDir:Combat Overhaul Legacy%/magazineicons.png" sourcerect="315,19,240,240" origin="0.45,0.5" />
+        <SlotIcon slotindex="2" texture="Content/UI/StatusMonitorUI.png" sourcerect="384,448,64,64" origin="0.5,0.5" />
+        <Containable items="bullet" />
+        <SubContainer capacity="1" maxstacksize="1">
+          <Containable items="magazine" ExcludedIdentifiers="drum" itempos="11,2" hide="false" />
+        </SubContainer>
+        <SubContainer capacity="1" maxstacksize="4">
+          <Containable items="chem,medical" />
+        </SubContainer>
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="minerclothes" nameidentifier="mineroutfit" category="Equipment" cargocontaineridentifier="metalcrate" tags="mediumitem,clothing,uniform,vostok_thermal" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="outpostcrewcabinet,abandonedcrewcabinet" minamount="0" maxamount="1" spawnprobability="0.05" />
+      <Price baseprice="170">
+        <Price locationtype="outpost" multiplier="1" minavailable="1" sold="false" />
+        <Price locationtype="city" multiplier="0.9" minavailable="1" sold="false" />
+        <Price locationtype="research" multiplier="1" minavailable="1" sold="false" />
+        <Price locationtype="military" multiplier="1" minavailable="1" sold="false" />
+        <Price locationtype="mine" multiplier="1" minavailable="1" maxavailable="2" />
+      </Price>
+      <Deconstruct time="5">
+        <Item identifier="organicfiber" />
+        <Item identifier="titanium" />
+      </Deconstruct>
+      <InventoryIcon texture="Content/Items/InventoryIconAtlas2.png" sheetindex="0,9" sheetelementsize="64,64" />
+      <Sprite name="miner" texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="374,73,120,65" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Miner Torso" texture="Content/Items/Jobgear/Commoner/miner.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Right Hand" texture="Content/Items/Jobgear/Commoner/miner.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Left Hand" texture="Content/Items/Jobgear/Commoner/miner.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Right Lower Arm" texture="Content/Items/Jobgear/Commoner/miner.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Left Lower Arm" texture="Content/Items/Jobgear/Commoner/miner.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Right Upper Arm" texture="Content/Items/Jobgear/Commoner/miner.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Left Upper Arm" texture="Content/Items/Jobgear/Commoner/miner.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Waist" texture="Content/Items/Jobgear/Commoner/miner.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Right Thigh" texture="Content/Items/Jobgear/Commoner/miner.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Left Thigh" texture="Content/Items/Jobgear/Commoner/miner.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Right Leg" texture="Content/Items/Jobgear/Commoner/miner.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Left Leg" texture="Content/Items/Jobgear/Commoner/miner.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Left Shoe" texture="Content/Items/Jobgear/Commoner/miner.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Right Shoe" texture="Content/Items/Jobgear/Commoner/miner.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <damagemodifier afflictionidentifiers="lacerations,burn,explosiondamage" armorsector="0.0,360.0" damagemultiplier="0.75" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.85" />
+        <damagemodifier afflictionidentifiers="incrementalstun" armorsector="0.0,360.0" damagemultiplier="0.85" />
+        <SkillModifier skillidentifier="mechanical" skillvalue="3" />
+      </Wearable>
+      <ItemContainer capacity="1">
+        <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="minerclothesold" category="Equipment" cargocontaineridentifier="metalcrate" tags="mediumitem,clothing,uniform,vostok_thermal" scale="0.5" impactsoundtag="impact_soft" inventoryiconcolor="220,180,180,255">
+      <PreferredContainer primary="outpostcrewcabinet" spawnprobability="0.02" />
+      <PreferredContainer primary="abandonedcrewcabinet" minamount="0" maxamount="1" spawnprobability="0.05" />
+      <Price baseprice="80" sold="false" />
+      <Deconstruct time="5">
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <InventoryIcon texture="Content/Items/InventoryIconAtlas2.png" sheetindex="0,9" sheetelementsize="64,64" />
+      <Sprite name="miner" texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="374,73,120,65" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Miner Old Torso" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Old Right Hand" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Old Left Hand" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Old Right Lower Arm" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Old Left Lower Arm" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Old Right Upper Arm" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="RightForearm" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Old Left Upper Arm" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="LeftForearm" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Old Waist" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Old Right Thigh" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Old Left Thigh" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Old Right Leg" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Old Left Leg" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Old Left Shoe" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Miner Old Right Shoe" texture="%ModDir:2850625427%/Jobs/minerold.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <damagemodifier afflictionidentifiers="lacerations,burn,explosiondamage" armorsector="0.0,360.0" damagemultiplier="0.8" />
+        <damagemodifier afflictionidentifiers="incrementalstun" armorsector="0.0,360.0" damagemultiplier="0.85" />
+        <SkillModifier skillidentifier="mechanical" skillvalue="3" />
+      </Wearable>
+      <ItemContainer capacity="1">
+        <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+      </ItemContainer>
+    </Item>
+    <Item name="Каска шахтера" identifier="minerhelmeterc" category="Equipment" tags="smallitem,clothing,lightdiving,vostok_thermal" cargocontaineridentifier="metalcrate" description="" impactsoundtag="impact_metal_light" scale="0.35">
+      <Upgrade gameversion="0.16.7.0" scale="0.4" />
+      <PreferredContainer primary="crewcab,outpostcrewcab" amount="1" spawnprobability="0.03" />
+      <Price baseprice="320" soldeverywhere="false">
+        <Price locationtype="outpost" multiplier="1.3" sold="false" />
+        <Price locationtype="city" multiplier="1.2" minavailable="1" />
+        <Price locationtype="research" multiplier="1" sold="false" />
+        <Price locationtype="military" multiplier="0.9" minavailable="3" />
+        <Price locationtype="mine" multiplier="1" minavailable="3" />
+      </Price>
+      <Fabricate suitablefabricators="fabricator" requiredtime="30">
+        <RequiredSkill identifier="mechanical" level="30" />
+        <RequiredItem identifier="plastic" amount="1" />
+        <RequiredItem identifier="ballisticfiber" amount="1" />
+        <RequiredItem identifier="flashlight" />
+        <RequiredItem identifier="divingmask" />
+      </Fabricate>
+      <Deconstruct time="10">
+        <Item identifier="plastic" />
+        <Item identifier="flashlight" />
+        <Item identifier="divingmask" />
+      </Deconstruct>
+      <Sprite name="minerhelmet" texture="%ModDir:2850625427%/Jobs/Medicbag.png" sourcerect="237,142,128,105" depth="0.6" origin="0.5,0.5" />
+      <Body radius="30" density="50" />
+      <Wearable slots="Any,Head" armorvalue="20.0" msg="ItemMsgPickUpSelect">
+        <StatusEffect type="OnWearing" target="Character" HideFace="true" />
+        <damagemodifier afflictionidentifiers="gunshotwound" armorsector="0.0,360.0" damagemultiplier="0.7" damagesound="LimbEliteArmorHeadshot" />
+        <damagemodifier afflictionidentifiers="blunttrauma,lacerations" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="bitewounds" armorsector="0.0,360.0" damagemultiplier="0.6" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="explosiondamage" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="radiationsickness" damagemultiplier="0.80" />
+        <damagemodifier afflictionidentifiers="concussion" armorsector="0.0,360.0" damagemultiplier="0.2" damagesound="" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="stun" armorsector="0.0,360.0" damagemultiplier="0.9" damagesound="" deflectprojectiles="true" />
+        <StatValue stattype="RangedAttackSpeed" value="-0.1" />
+        <StatValue stattype="TurretAttackSpeed" value="-0.15" />
+        <SkillModifier skillidentifier="mechanical" skillvalue="5" />
+        <sprite name="Miner Helmet Werable" texture="%ModDir:2850625427%/Jobs/Medicbag.png" limb="Head" inheritlimbdepth="true" inherittexturescale="true" ignorelimbscale="true" scale="0.58" hidewearablesoftype="Hair, Moustache, Beard" sourcerect="238,145,126,100" origin="0.5435271,0.54351526">
+          <LightComponent lightcolor="255,255,255,145" directional="true" Flicker="0.02" range="800" powerconsumption="10" IsOn="true">
+            <LightTexture texture="Content/Lights/lightcone.png" origin="0.0, 0.495" size="1.0,1.0" />
+            <IsActive targetcontaineditem="true" condition="gt 10.0" targetslot="1" />
+          </LightComponent>
+          <LightComponent lightcolor="255,255,255,115" directional="true" range="700" powerconsumption="10" IsOn="true" flicker="0.8" flickerspeed="1.0" pulsefrequency="0.1" pulseamount="0.5">
+            <LightTexture texture="Content/Lights/lightcone.png" origin="0.0, 0.495" size="1.0,1.0" />
+            <IsActive targetcontaineditem="true" condition="lte 10.0" targetslot="1" />
+          </LightComponent>
+        </sprite>
+        <StatusEffect type="OnWearing" target="Character" HideFace="true" SpeedMultiplier="0.95" setvalue="true" disabledeltatime="true" />
+        <StatusEffect type="OnWearing" target="Character" ObstructVision="true" />
+        <StatusEffect type="OnWearing" target="Contained" Condition="-0.1" targetslot="1">
+          <RequiredItem items="mobilebattery" type="Contained" targetslot="1" />
+        </StatusEffect>
+      </Wearable>
+      <ItemContainer capacity="0" maxstacksize="0" hideitems="true" containedstateindicatorstyle="tank" containedstateindicatorslot="0">
+        <SlotIcon slotindex="0" texture="Content/UI/StatusMonitorUI.png" sourcerect="64,448,64,64" origin="0.5,0.5" />
+        <SlotIcon slotindex="1" texture="Content/UI/StatusMonitorUI.png" sourcerect="128,448,64,64" origin="0.5,0.5" />
+        <SubContainer capacity="1" maxstacksize="1">
+          <Containable items="oxygensource,weldingtoolfuel" excludeditems="oxygenitetank" />
+          <Containable items="oxygensource">
+            <StatusEffect type="OnWearing" target="Character" OxygenAvailable="1000.0" UseHullOxygen="false" />
+            <StatusEffect type="OnWearing" target="Contained" Condition="-0.3" targetslot="0" comparison="And">
+              <Conditional TargetContainer="true" TargetGrandparent="true" IsDead="false" />
+              <Conditional TargetContainer="true" TargetGrandparent="true" DecreasedOxygenConsumption="lt 99" />
+              <Conditional TargetContainer="true" TargetGrandparent="true" NeedsAir="true" />
+            </StatusEffect>
+          </Containable>
+          <Containable items="oxygenitetank">
+            <StatusEffect type="OnWearing" target="Character" SpeedMultiplier="1.2" setvalue="true" targetslot="0" comparison="And">
+              <Conditional IsDead="false" />
+              <Conditional DecreasedOxygenConsumption="lt 99" />
+              <Conditional NeedsAir="true" />
+            </StatusEffect>
+          </Containable>
+          <Containable items="weldingfueltank" blameequipperfordeath="true">
+            <StatusEffect type="OnWearing" target="Contained" Condition="-0.5" targetslot="0" comparison="And">
+              <Conditional TargetContainer="true" TargetGrandparent="true" IsDead="false" />
+              <Conditional TargetContainer="true" TargetGrandparent="true" DecreasedOxygenConsumption="lt 99" />
+              <Conditional TargetContainer="true" TargetGrandparent="true" NeedsAir="true" />
+            </StatusEffect>
+            <StatusEffect type="OnWearing" target="Character" OxygenAvailable="-100.0" Oxygen="-5.0" comparison="And">
+              <Conditional IsDead="false" />
+              <Conditional DecreasedOxygenConsumption="lt 99" />
+              <Conditional NeedsAir="true" />
+            </StatusEffect>
+          </Containable>
+          <Containable items="incendiumfueltank" blameequipperfordeath="true">
+            <StatusEffect type="OnWearing" target="Contained" Condition="-0.5" targetslot="0" comparison="And">
+              <Conditional TargetContainer="true" TargetGrandparent="true" IsDead="false" />
+              <Conditional TargetContainer="true" TargetGrandparent="true" DecreasedOxygenConsumption="lt 99" />
+              <Conditional TargetContainer="true" TargetGrandparent="true" NeedsAir="true" />
+            </StatusEffect>
+            <StatusEffect type="OnWearing" target="Character" OxygenAvailable="-100.0" comparison="And" targetlimb="Torso">
+              <Affliction identifier="burn" amount="20.0" />
+              <Conditional IsDead="false" />
+              <Conditional DecreasedOxygenConsumption="lt 99" />
+              <Conditional NeedsAir="true" />
+            </StatusEffect>
+          </Containable>
+        </SubContainer>
+        <SubContainer capacity="1" maxstacksize="1">
+          <Containable items="mobilebattery">
+            <StatusEffect type="OnContaining" targettype="This" Voltage="1.0" setvalue="true" />
+          </Containable>
+        </SubContainer>
+      </ItemContainer>
+    </Item>
+    <Item name="Шлемофон с противогазом" identifier="oldgunnerhelmetgasmask_erc" category="Equipment" tags="smallitem,clothing,vostok_thermal" cargocontaineridentifier="metalcrate" description="" impactsoundtag="impact_soft" scale="0.35">
+      <PreferredContainer secondary="secarmcab" />
+      <PreferredContainer secondary="wreckarmcab,abandonedarmcab,outpostarmcab" amount="1" spawnprobability="0.03" />
+      <PreferredContainer primary="armcab" amount="1" notcampaign="true" notpvp="true" spawnprobability="0.0" />
+      <Price baseprice="350" sold="false">
+        <Price locationtype="outpost" multiplier="1.3" sold="false" />
+        <Price locationtype="city" multiplier="1.2" minavailable="1" />
+        <Price locationtype="research" multiplier="1" sold="false" />
+        <Price locationtype="military" multiplier="0.9" minavailable="3" />
+        <Price locationtype="mine" multiplier="1" minavailable="3" />
+      </Price>
+      <Deconstruct time="10">
+        <Item identifier="ballisticfiber" />
+        <Item identifier="gasmask_erc" />
+      </Deconstruct>
+      <Sprite name="oldgunnerhelmetgasmask" texture="%ModDir:2850625427%/Weapons/helmets/HelmetsWithWearables.png" sourcerect="515,133,112,111" depth="0.6" origin="0.5,0.5" />
+      <Body radius="30" density="50" />
+      <Wearable slots="Any,Head" armorvalue="20.0" msg="ItemMsgPickUpSelect">
+        <StatusEffect type="OnNotContained" target="This" interval="1">
+          <SpawnItem identifiers="oldgunnerhelmet" spawnposition="This" autoequip="false" SpawnIfInventoryFull="true" />
+          <SpawnItem identifiers="gasmask_erc" spawnposition="This" autoequip="false" SpawnIfInventoryFull="true" />
+          <Remove />
+        </StatusEffect>
+        <damagemodifier afflictionidentifiers="gunshotwound" armorsector="0.0,360.0" damagemultiplier="0.6" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="blunttrauma,lacerations" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="bitewounds" armorsector="0.0,360.0" damagemultiplier="0.55" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="explosiondamage" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.4" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="concussion" armorsector="0.0,360.0" damagemultiplier="0.1" damagesound="" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="stun" armorsector="0.0,360.0" damagemultiplier="0.8" damagesound="" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="sensoryoverload" armorsector="0.0,360.0" damagemultiplier="0.15" damagesound="" deflectprojectiles="true" />
+        <StatValue stattype="RangedAttackSpeed" value="-0.05" />
+        <StatValue stattype="TurretAttackSpeed" value="-0.1" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="acidburn" damagemultiplier="0.5" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="radiationsickness" damagemultiplier="0.7" damagesound="LimbArmor" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="huskinfection" damagemultiplier="0.5" probabilitymultiplier="0.5" />
+        <SkillModifier skillidentifier="mechanical" skillvalue="5" />
+        <StatusEffect type="OnWearing" target="Character" comparison="and">
+          <Conditional isdead="false" />
+          <Conditional oxygenlow="lt 5" />
+          <Sound file="%ModDir:2850625427%/Jobs/engsuit_breathing_loop.ogg" volume="0.6" range="250" loop="true" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="Character" SpeedMultiplier="0.95" HideFace="true" obstructvision="true" obstructvisionamount="0.05" setvalue="true" disabledeltatime="true" />
+        <sprite name="Old Gunner Helmet Werable" texture="%ModDir:2850625427%/Weapons/helmets/HelmetsWithWearables.png" limb="Head" inheritlimbdepth="true" inherittexturescale="true" ignorelimbscale="true" scale="0.58" hidewearablesoftype="Hair, Moustache, Beard" sourcerect="515,133,112,111" origin="0.57581514,0.513997" />
+      </Wearable>
+    </Item>
+    <Item name="Шлемофон с прибором увеличения яркости" identifier="oldgunnerhelmetnvg" category="Equipment" tags="smallitem,clothing,vostok_thermal" cargocontaineridentifier="metalcrate" description="" impactsoundtag="impact_soft" scale="0.35">
+      <Upgrade gameversion="0.16.7.0" scale="0.4" />
+      <PreferredContainer secondary="secarmcab" />
+      <PreferredContainer secondary="wreckarmcab,abandonedarmcab,outpostarmcab" amount="1" spawnprobability="0.0" />
+      <PreferredContainer primary="armcab" amount="1" notcampaign="true" notpvp="true" spawnprobability="0.0" />
+      <Price baseprice="800" soldeverywhere="false" sold="false">
+        <Price locationtype="outpost" multiplier="1.3" sold="false" />
+        <Price locationtype="city" multiplier="1.2" minavailable="1" sold="false" />
+        <Price locationtype="research" multiplier="1" sold="false" />
+        <Price locationtype="military" multiplier="0.9" minavailable="3" sold="false" />
+        <Price locationtype="mine" multiplier="1" minavailable="3" sold="false" />
+      </Price>
+      <Deconstruct time="10" disallowduplicateoutput="true">
+        <Item identifier="ballisticfiber" />
+        <Item identifier="nvggoggleserc" />
+      </Deconstruct>
+      <Sprite name="oldgunnerhelmetnvg" texture="%ModDir:2850625427%/Weapons/helmets/HelmetsWithWearables.png" sourcerect="273,382,136,100" depth="0.6" origin="0.5,0.5" />
+      <Body radius="30" density="50" />
+      <Turret HudTint="150,255,150,10" drawhudwhenequipped="true" powerconsumption="10" />
+      <Wearable slots="Any,Head" armorvalue="20.0" msg="ItemMsgPickUpSelect">
+        <CustomInterface canbeselected="false" drawhudwhenequipped="true" allowuioverlap="true">
+          <GuiFrame relativesize="0.12,0.1" anchor="CenterRight" pivot="TopRight" relativeoffset="0,0" style="ItemUI" />
+          <TickBox text="textreb.nvgon" IsOn="true">
+            <StatusEffect type="OnUse" targettype="This" IsOn="true" HudTint="150,255,150,10" interval="0.1">
+              <Conditional condition="gt 0" targetcontaineditem="true" />
+            </StatusEffect>
+            <StatusEffect type="OnSecondaryUse" targettype="This" IsOn="false" HudTint="0,0,0,0" interval="0.1" />
+          </TickBox>
+        </CustomInterface>
+        <StatusEffect type="OnNotContained" target="This" interval="1">
+          <SpawnItem identifiers="oldgunnerhelmet" spawnposition="This" autoequip="false" SpawnIfInventoryFull="true" />
+          <SpawnItem identifiers="nvggoggleserc" spawnposition="This" autoequip="false" SpawnIfInventoryFull="true" />
+          <DropContainedItems />
+          <Remove />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="Character" ObstructVision="true" setvalue="true" disabledeltatime="true" />
+        <StatusEffect type="OnWearing" target="This,Character" interval="0.1" Condition="0" disabledeltatime="true" comparison="and">
+          <Affliction identifier="nvgfilter" amount="60" />
+          <Conditional targetcontainer="false" targetitemcomponent="LightComponent" IsOn="true" />
+          <Conditional targetcontaineditem="true" condition="gt 0" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="This,Character" voltage="1" comparison="and" setvalue="true">
+          <Conditional IsLocalPlayer="true" nvgfilter="gt 0" />
+          <Sound file="Content/Items/Weapons/CHAINGUN_chargeUp_loop.ogg" range="250" loop="true" frequencymultiplier="4" volume="0.1" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="This" LightColor="150,255,150,0" comparison="and" interval="0.5" setvalue="true">
+          <Conditional targetcontaineditem="true" condition="lte 0" />
+        </StatusEffect>
+        <damagemodifier afflictionidentifiers="gunshotwound" armorsector="0.0,360.0" damagemultiplier="0.6" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="blunttrauma,lacerations" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="bitewounds" armorsector="0.0,360.0" damagemultiplier="0.55" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="explosiondamage" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.4" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="concussion" armorsector="0.0,360.0" damagemultiplier="0.1" damagesound="" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="stun" armorsector="0.0,360.0" damagemultiplier="0.8" damagesound="" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="sensoryoverload" armorsector="0.0,360.0" damagemultiplier="0.15" damagesound="" deflectprojectiles="true" />
+        <SkillModifier skillidentifier="mechanical" skillvalue="7" />
+        <StatValue stattype="RangedAttackSpeed" value="-0.05" />
+        <StatValue stattype="TurretAttackSpeed" value="-0.05" />
+        <sprite name="Old Gunner Helmet NVG Werable" texture="%ModDir:2850625427%/Weapons/helmets/HelmetsWithWearables.png" limb="Head" inheritlimbdepth="true" inherittexturescale="true" ignorelimbscale="true" scale="0.58" hidewearablesoftype="Hair" sourcerect="273,382,136,100" origin="0.4502427,0.5463697">
+          <LightComponent LightColor="150,255,150,110" range="1700" castshadows="false" powerconsumption="10" IsOn="false" flicker="0.2" flickerspeed="0.3" pulsefrequency="0.1" pulseamount="0.1" />
+        </sprite>
+      </Wearable>
+      <ItemContainer capacity="1" maxstacksize="1" hideitems="true" containedstateindicatorstyle="battery">
+        <SlotIcon slotindex="0" texture="Content/UI/StatusMonitorUI.png" sourcerect="128,448,64,64" origin="0.5,0.5" />
+        <Containable items="mobilebattery">
+          <StatusEffect type="OnContaining" targettype="Contained" condition="-0.1" disabledeltatime="true" interval="0.5">
+            <Conditional ison="true" targetcontainer="true" />
+          </StatusEffect>
+          <StatusEffect type="OnContaining" targettype="This" LightColor="150,255,150,100" disabledeltatime="true" interval="0.5" setvalue="true">
+            <Conditional targetcontaineditem="true" condition="gt 0" />
+          </StatusEffect>
+          <StatusEffect type="OnRemoved" targettype="This" LightColor="150,255,150,0" disabledeltatime="true" interval="0.5" ison="false">
+            <Affliction identifier="nvgfilter" amount="-100" />
+          </StatusEffect>
+        </Containable>
+      </ItemContainer>
+    </Item>
+    <Item name="Шлемофон с маской" identifier="oldgunnerhelmetpiratebandana" category="Equipment" tags="smallitem,clothing,vostok_thermal" cargocontaineridentifier="metalcrate" description="" impactsoundtag="impact_soft" scale="0.35">
+      <PreferredContainer secondary="secarmcab" />
+      <PreferredContainer secondary="wreckarmcab,abandonedarmcab,outpostarmcab" amount="1" spawnprobability="0.05" />
+      <PreferredContainer primary="armcab" amount="1" notcampaign="true" notpvp="true" spawnprobability="0.0" />
+      <Price baseprice="250" soldeverywhere="false">
+        <Price locationtype="outpost" multiplier="1.3" sold="false" />
+        <Price locationtype="city" multiplier="1.2" minavailable="1" />
+        <Price locationtype="research" multiplier="1" sold="false" />
+        <Price locationtype="military" multiplier="0.9" minavailable="3" />
+        <Price locationtype="mine" multiplier="1" minavailable="3" />
+      </Price>
+      <Deconstruct time="10">
+        <Item identifier="ballisticfiber" />
+        <Item identifier="piratebandana" />
+      </Deconstruct>
+      <Sprite name="oldgunnerhelmetmask" texture="%ModDir:2850625427%/Weapons/helmets/HelmetsWithWearables.png" sourcerect="393,133,103,104" depth="0.6" origin="0.5,0.5" />
+      <Body radius="30" density="50" />
+      <Wearable slots="Any,Head" armorvalue="20.0" msg="ItemMsgPickUpSelect">
+        <StatusEffect type="OnWearing" target="Character" HideFace="true" />
+        <StatusEffect type="OnNotContained" target="This" interval="1">
+          <SpawnItem identifiers="oldgunnerhelmet" spawnposition="This" autoequip="false" SpawnIfInventoryFull="true" />
+          <SpawnItem identifiers="piratebandana" spawnposition="This" autoequip="false" SpawnIfInventoryFull="true" />
+          <Remove />
+        </StatusEffect>
+        <damagemodifier afflictionidentifiers="gunshotwound" armorsector="0.0,360.0" damagemultiplier="0.6" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="blunttrauma,lacerations" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="bitewounds" armorsector="0.0,360.0" damagemultiplier="0.55" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="explosiondamage" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.4" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="concussion" armorsector="0.0,360.0" damagemultiplier="0.1" damagesound="" deflectprojectiles="true" />
+        <damagemodifier afflictiontypes="stun" armorsector="0.0,360.0" damagemultiplier="0.8" damagesound="" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="sensoryoverload" armorsector="0.0,360.0" damagemultiplier="0.15" damagesound="" deflectprojectiles="true" />
+        <SkillModifier skillidentifier="mechanical" skillvalue="7" />
+        <SkillModifier skillidentifier="electrical" skillvalue="3" />
+        <sprite name="Old Gunner Helmet Werable" texture="%ModDir:2850625427%/Weapons/helmets/HelmetsWithWearables.png" limb="Head" inheritlimbdepth="true" inherittexturescale="true" ignorelimbscale="true" scale="0.58" hidewearablesoftype="Hair, Moustache, Beard" sourcerect="393,133,103,104" origin="0.5958311,0.5134934" />
+      </Wearable>
+    </Item>
+    <Item name="" identifier="researcherclothes2" category="Equipment" cargocontaineridentifier="metalcrate" tags="mediumitem,clothing,vostok_thermal" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="crewcab" spawnprobability="0.0" />
+      <PreferredContainer secondary="wreckstoragecab" amount="1" spawnprobability="0.02" />
+      <Price baseprice="375" minleveldifficulty="15">
+        <Price locationtype="outpost" multiplier="1" minavailable="1" />
+        <Price locationtype="city" multiplier="0.9" minavailable="1" />
+        <Price locationtype="research" multiplier="1" minavailable="1" />
+        <Price locationtype="military" multiplier="1" minavailable="1" />
+        <Price locationtype="mine" multiplier="1" minavailable="1" />
+        <Price storeidentifier="merchanthusk" minavailable="1" maxavailable="2" sold="true">
+          <Reputation faction="huskcult" min="40" />
+        </Price>
+      </Price>
+      <Deconstruct time="5">
+        <Item identifier="organicfiber" />
+        <Item identifier="plastic" />
+      </Deconstruct>
+      <InventoryIcon texture="%ModDir:2850625427%/Weapons/RebAtlas.png" sourcerect="529,206,64,64" origin="0.5,0.5" />
+      <Sprite name="researcher2" texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="376,147,118,57" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Researcher2 Torso" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,512,256" origin="0.5,0.5" />
+        <sprite name="Researcher2 Right Hand" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Researcher2 Left Hand" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Researcher2 Right Lower Arm" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Researcher2 Left Lower Arm" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Researcher2 Right Upper Arm" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Researcher2 Left Upper Arm" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Researcher2 Waist" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Researcher2 Right Thigh" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Researcher2 Left Thigh" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Researcher2 Right Leg" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Researcher2 Left Leg" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Researcher2 Left Shoe" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="Researcher2 Right Shoe" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <damagemodifier afflictionidentifiers="blunttrauma,lacerations,bitewounds,bleeding" armorsector="0.0,360.0" damagemultiplier="0.85" />
+        <damagemodifier afflictionidentifiers="radiationsickness" armorsector="0.0,360.0" damagemultiplier="0.6" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="sufforinpoisoning,morbusinepoisoning,deliriuminepoisoning,cyanidepoisoning" damagemultiplier="0.35" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="huskinfection" damagemultiplier="0.5" probabilitymultiplier="0.35" />
+        <damagemodifier afflictiontypes="paralysis" armorsector="0.0,360.0" damagemultiplier="0.35" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="acidburn" damagemultiplier="0.35" />
+        <SkillModifier skillidentifier="medical" skillvalue="5" />
+      </Wearable>
+      <ItemContainer capacity="2">
+        <SlotIcon slotindex="0" texture="Content/UI/ContainerIndicators.png" sourcerect="2,155,120,29" origin="0.5,0.5" />
+        <SlotIcon slotindex="1" texture="Content/UI/ContainerIndicators.png" sourcerect="2,155,120,29" origin="0.5,0.5" />
+        <Containable items="chem,medical" excludeditems="toolbox,toolbelt" />
+        <SubContainer capacity="1">
+          <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+        </SubContainer>
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="researcherclothes2helmet" scale="0.4" category="Diving,Equipment" Tags="smallitem,diving,lightdiving" cargocontaineridentifier="metalcrate" description="" impactsoundtag="impact_metal_light" tags=",vostok_thermal">
+      <Price baseprice="400" minleveldifficulty="15">
+        <Price storeidentifier="merchantoutpost" multiplier="0.9" sold="false" />
+        <Price storeidentifier="merchantcity" multiplier="0.9" minavailable="2" />
+        <Price storeidentifier="merchantresearch" minavailable="5" />
+        <Price storeidentifier="merchantmilitary" minavailable="6" sold="false" />
+        <Price storeidentifier="merchantmine" multiplier="1.25" minavailable="15" sold="false" />
+        <Price storeidentifier="merchanthusk" minavailable="1" maxavailable="2" sold="true">
+          <Reputation faction="huskcult" min="50" />
+        </Price>
+      </Price>
+      <PreferredContainer primary="crewcab" spawnprobability="0.0" />
+      <PreferredContainer secondary="wreckstoragecab" amount="1" spawnprobability="0.02" />
+      <Deconstruct time="10">
+        <Item identifier="plastic" />
+        <Item identifier="healthscanner" />
+      </Deconstruct>
+      <Sprite name="Scisuit Mask" texture="%ModDir:2850625427%/Jobs/Scisuit.png" depth="0.55" sourcerect="413,23,76,80" origin="0.5,0.5" />
+      <Body width="40" height="35" density="15" />
+      <Wearable limbtype="Head" slots="Any,Head" msg="ItemMsgPickUpSelect" displaycontainedstatus="true">
+        <damagemodifier afflictionidentifiers="blunttrauma,lacerations,bitewounds,bleeding" armorsector="0.0,360.0" damagemultiplier="0.8" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="radiationsickness" damagemultiplier="0.6" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="sufforinpoisoning,morbusinepoisoning,deliriuminepoisoning,cyanidepoisoning" damagemultiplier="0.35" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="huskinfection" damagemultiplier="0.5" probabilitymultiplier="0.35" />
+        <damagemodifier afflictiontypes="paralysis" armorsector="0.0,360.0" damagemultiplier="0.35" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="acidburn" damagemultiplier="0.35" />
+        <StatValue stattype="RangedAttackSpeed" value="-0.15" />
+        <StatValue stattype="TurretAttackSpeed" value="-0.15" />
+        <sprite name="Scisuit Mask Wearable" texture="%ModDir:2850625427%/Jobs/Scisuit.png" limb="Head" inheritlimbdepth="true" inheritscale="true" ignorelimbscale="true" hidewearablesoftype="Hair,Beard,Moustache" scale="0.9" hidelimb="false" sourcerect="414,24,73,78" origin="0.4941528,0.55017346" />
+        <StatusEffect type="OnWearing" target="Character" stackable="false" interval="0.5" duration="0.65" tags="hazmatset">
+          <RequiredItem items="oxygensource" type="Contained" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="Character" HideFace="true" SpeedMultiplier="0.85" LowPassMultiplier="0.6" PressureProtection="500.0" setvalue="true" disabledeltatime="true" />
+        <StatusEffect type="OnWearing" target="Character" comparison="and">
+          <Conditional isdead="false" />
+          <Conditional oxygenlow="lt 5" />
+          <Sound file="%ModDir:2850625427%/Jobs/engsuit_breathing_loop.ogg" volume="0.6" range="250" loop="true" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="Contained,Character" OxygenAvailable="1000.0" Condition="-0.25" comparison="Or">
+          <Conditional IsDead="false" />
+          <RequiredItem items="oxygentank" type="Contained" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="Contained,Character" OxygenAvailable="-100.0" Oxygen="-5.0" Condition="-5.0">
+          <Conditional IsDead="false" />
+          <RequiredItem items="weldingfueltank" type="Contained" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="Contained,Character" OxygenAvailable="-100.0" Oxygen="-7.0" Condition="-5.0">
+          <RequiredItem items="incendiumfueltank" type="Contained" />
+          <Affliction identifier="burn" amount="0.1" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="Contained,Character" OxygenAvailable="1500.0" Condition="-0.1" comparison="Or">
+          <Conditional IsDead="false" />
+          <RequiredItem items="oxygenitetank" type="Contained" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="Contained,Character" SpeedMultiplier="1.2" setvalue="true" comparison="Or">
+          <Conditional IsDead="false" />
+          <RequiredItem items="oxygenitetank" type="Contained" />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="Character" ObstructVision="true" />
+      </Wearable>
+      <ItemContainer capacity="1" maxstacksize="1" hideitems="true" containedstateindicatorstyle="tank">
+        <SlotIcon slotindex="0" texture="Content/UI/StatusMonitorUI.png" sourcerect="64,448,64,64" origin="0.5,0.5" />
+        <Containable items="oxygensource" />
+      </ItemContainer>
+      <StatusHUD drawhudwhenequipped="true" />
+    </Item>
+    <Item name="" identifier="safetyharness" category="Equipment" tags="mediumitem,clothing,vostok_thermal" scale="0.35" cargocontaineridentifier="metalcrate" allowasextracargo="true" description="" impactsoundtag="impact_soft">
+      <PreferredContainer primary="crewcab" secondary="engcab" />
+      <Price baseprice="120" sold="false">
+        <Price storeidentifier="merchantoutpost" multiplier="1.2" />
+        <Price storeidentifier="merchantcity" multiplier="1.2" />
+        <Price storeidentifier="merchantresearch" />
+        <Price storeidentifier="merchantmilitary" />
+        <Price storeidentifier="merchantmine" multiplier="1.2" />
+      </Price>
+      <Deconstruct time="20">
+        <Item identifier="rubber" />
+        <Item identifier="steel" />
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <Fabricate suitablefabricators="fabricator,workbench" requiredtime="30" requiresrecipe="true">
+        <RequiredSkill identifier="mechanical" level="25" />
+        <RequiredItem identifier="rubber" amount="2" />
+        <RequiredItem identifier="steel" />
+        <RequiredItem identifier="organicfiber" amount="2" />
+      </Fabricate>
+      <InventoryIcon texture="Content/Items/JobGear/TalentGear.png" sourcerect="198,132,67,57" origin="0.5,0.5" />
+      <Sprite texture="Content/Items/JobGear/TalentGear.png" sourcerect="58,326,143,40" depth="0.6" origin="0.5,0.5" />
+      <Body width="120" height="35" density="12" />
+      <Wearable slots="Any,OuterClothes" msg="ItemMsgPickUpSelect">
+        <damagemodifier afflictionidentifiers="lacerations" armorsector="0.0,360.0" damagemultiplier="0.5" />
+        <damagemodifier afflictiontypes="burn" armorsector="0.0,360.0" damagemultiplier="0.5" />
+        <damagemodifier afflictiontypes="stun" armorsector="0.0,360.0" damagemultiplier="0.25" />
+        <SkillModifier skillidentifier="mechanical" skillvalue="5" />
+        <sprite name="safetyharness Torso" texture="%ModDir:2850625427%/Jobs/safetyharness.png" limb="Torso" hidelimb="false" inherittexturescale="true" hideotherwearables="false" origin="0.45,0.5" inheritsourcerect="false" SourceRect="160,0,112,192" />
+        <sprite name="safetyharness Right Lower Arm" texture="%ModDir:2850625427%/Jobs/safetyharness.png" limb="RightArm" hidelimb="false" inherittexturescale="false" hideotherwearables="false" scale="0.5" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="safetyharness Left Lower Arm" texture="%ModDir:2850625427%/Jobs/safetyharness.png" limb="LeftArm" hidelimb="false" inherittexturescale="false" hideotherwearables="false" scale="0.5" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="safetyharness Right Upper Arm" texture="%ModDir:2850625427%/Jobs/safetyharness.png" limb="RightForearm" hidelimb="false" inherittexturescale="false" hideotherwearables="false" scale="0.5" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="safetyharness Left Upper Arm" texture="%ModDir:2850625427%/Jobs/safetyharness.png" limb="LeftForearm" hidelimb="false" inherittexturescale="false" hideotherwearables="false" scale="0.5" inheritorigin="true" inheritsourcerect="true" />
+        <StatValue stattype="FlowResistance" value="0.9" />
+        <StatValue stattype="RepairToolStructureRepairMultiplier" value="0.05" />
+      </Wearable>
+    </Item>
+    <Item name="" identifier="scp_combatmedicuniform" category="Equipment" subcategory="Coalition" description="" cargocontaineridentifier="metalcrate" tags="smallitem,clothing,vostok_thermal" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="crewcab" minamount="0" maxamount="1" spawnprobability="0.125" />
+      <PreferredContainer primary="medcab,armcab" minamount="0" maxamount="1" spawnprobability="0.05" />
+      <PreferredContainer primary="wreckmedcab" minamount="1" maxamount="1" spawnprobability="0.1" minleveldifficulty="10" />
+      <Price baseprice="400" displaynonempty="true">
+        <Price storeidentifier="merchantoutpost" multiplier="1.5" minavailable="0" maxavailable="1">
+          <Reputation faction="coalition" min="30" />
+        </Price>
+        <Price storeidentifier="merchantcity" multiplier="1.25" minavailable="0" maxavailable="1">
+          <Reputation faction="coalition" min="30" />
+        </Price>
+        <Price storeidentifier="merchantresearch" sold="false" multiplier="1.25" />
+        <Price storeidentifier="merchantmilitary" multiplier="1" minavailable="1" maxavailable="2">
+          <Reputation faction="coalition" min="30" />
+        </Price>
+        <Price storeidentifier="merchantmine" sold="false" multiplier="1.25" />
+        <Price storeidentifier="merchantarmory" multiplier="1" minavailable="0" maxavailable="2">
+          <Reputation faction="coalition" min="30" />
+        </Price>
+      </Price>
+      <Deconstruct time="20" />
+      <Fabricate suitablefabricators="fabricator" requiredtime="30">
+        <RequiredSkill identifier="weapons" level="35" />
+        <RequiredSkill identifier="medical" level="60" />
+        <Item identifier="doctorsuniform1" />
+      </Fabricate>
+      <InventoryIcon name="combatmedicinv" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" sourcerect="678,-2,90,90" origin="0.5,0.5" />
+      <Sprite name="combatmedicground" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" sourcerect="668,92,117,73" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Wearable slots="Any,InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Combat Medic Torso" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Combat Medic Right Hand" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Combat Medic Left Hand" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Combat Medic Right Lower Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Combat Medic Left Lower Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Combat Medic Right Upper Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Combat Medic Left Upper Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Combat Medic Waist" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Combat Medic Right Thigh" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Combat Medic Left Thigh" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Combat Medic Right Leg" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Combat Medic Left Leg" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Combat Medic Right Shoe" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Combat Medic Left Shoe" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/combatmedic.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="lacerations" damagemultiplier="0.8" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="gunshotwound" damagemultiplier="0.75" />
+        <SkillModifier skillidentifier="medical" skillvalue="10" />
+        <SkillModifier skillidentifier="weapons" skillvalue="5" />
+        <SkillModifier skillidentifier="electrical" skillvalue="-10" />
+        <SkillModifier skillidentifier="mechanical" skillvalue="-10" />
+        <StatValue stattype="WalkingSpeed" value="0.05" />
+        <StatValue stattype="SwimmingSpeed" value="0.05" />
+      </Wearable>
+      <ItemContainer capacity="6">
+        <Containable items="smallitem" excludeditems="clothing,toolbox,mobilecontainer,rucksack,backpack,waistbelt,vest,backpack1,medicalbackpack,power-backpack,duffelbag,heavybackpack,oxy-gen. backpack,xeno-backpack,techno-backpack" />
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="scp_heavymechanicsuit1" category="Equipment" tags="smallitem,clothing,vostok_thermal" fireproof="true" cargocontaineridentifier="metalcrate" description="" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="crewcab" minamount="0" maxamount="1" spawnprobability="0.05" />
+      <PreferredContainer primary="outpostcrewcabinet" minamount="0" maxamount="1" spawnprobability="0.05" />
+      <Price baseprice="450" displaynonempty="true" minleveldifficulty="15">
+        <Price storeidentifier="merchantoutpost" sold="false" multiplier="1.5" />
+        <Price storeidentifier="merchantcity" multiplier="1.25" sold="false" />
+        <Price storeidentifier="merchantresearch" minavailable="1" maxavailable="4" multiplier="0.95" />
+        <Price storeidentifier="merchantmilitary" multiplier="0.95" minavailable="0" maxavailable="2" />
+        <Price storeidentifier="merchantmine" sold="false" multiplier="1.25" />
+        <Price storeidentifier="merchantarmory" multiplier="0.95" minavailable="0" maxavailable="2" />
+      </Price>
+      <Deconstruct time="20" />
+      <Fabricate suitablefabricators="fabricator" requiredtime="30">
+        <RequiredSkill identifier="mechanical" level="55" />
+        <Item identifier="bluejumpsuit1" />
+      </Fabricate>
+      <InventoryIcon name="engineeringsuitinv" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" sourcerect="635,0,90,77" origin="0.5,0.5" />
+      <Sprite name="engineeringsuitground" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" sourcerect="609,91,115,51" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Wearable slots="Any,InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Engineering Suit Torso" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <sprite name="Engineering Suit Right Hand" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <sprite name="Engineering Suit Left Hand" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <sprite name="Engineering Suit Right Lower Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <sprite name="Engineering Suit Left Lower Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <sprite name="Engineering Suit Right Upper Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <sprite name="Engineering Suit Left Upper Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <sprite name="Engineering Suit Waist" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <sprite name="Engineering Suit Right Thigh" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <sprite name="Engineering Suit Left Thigh" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <sprite name="Engineering Suit Right Leg" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <sprite name="Engineering Suit Left Leg" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <sprite name="Engineering Suit Left Shoe" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <sprite name="Engineering Suit Right Shoe" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/engineersuit.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,725,256" origin="0.5,0.5" />
+        <StatusEffect type="OnWearing" target="Character" SpeedMultiplier="0.9" setvalue="true" disabledeltatime="true" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="lacerations,burn" damagemultiplier="0.80" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="blunttrauma,bitewounds" damagemultiplier="0.85" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="gunshotwound" damagemultiplier="0.9" />
+        <SkillModifier skillidentifier="mechanical" skillvalue="5" />
+        <SkillModifier skillidentifier="electrical" skillvalue="5" />
+      </Wearable>
+      <ItemContainer capacity="2" slotsperrow="8" keepopenwhenequipped="false" movableframe="true">
+        <Containable items="smallitem" excludeditems="clothing,toolbox,mobilecontainer,rucksack,backpack,waistbelt,vest,backpack1,medicalbackpack,power-backpack,duffelbag,heavybackpack,oxy-gen. backpack,xeno-backpack,techno-backpack" />
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="separatistushanka" category="Equipment" tags="smallitem,clothing,separatists,vostok_thermal" cargocontaineridentifier="metalcrate" description="" impactsoundtag="impact_soft" scale="0.325">
+      <PreferredContainer secondary="wreckarmcab,abandonedarmcab,wrecksecarmcab" amount="1" spawnprobability="0.05" />
+      <PreferredContainer secondary="armcab" />
+      <Price baseprice="45">
+        <Price storeidentifier="merchantoutpost" minavailable="4" multiplier="1.3">
+          <Reputation faction="separatists" min="5" />
+        </Price>
+        <Price storeidentifier="merchantcity" multiplier="1.2" minavailable="2">
+          <Reputation faction="separatists" min="5" />
+        </Price>
+        <Price storeidentifier="merchantresearch" sold="false" />
+        <Price storeidentifier="merchantmilitary" multiplier="0.9" minavailable="2">
+          <Reputation faction="separatists" min="5" />
+        </Price>
+        <Price storeidentifier="merchantmine" sold="false" minavailable="2">
+          <Reputation faction="separatists" min="5" />
+        </Price>
+        <Price storeidentifier="merchantarmory" multiplier="0.9" sold="false" />
+      </Price>
+      <Deconstruct time="10">
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <Sprite name="ushanka" texture="%ModDir:Combat Overhaul Legacy%/Weapons/MilitaryVest.png" sourcerect="629,118,82,94" depth="0.6" origin="0.5,0.5" />
+      <Body radius="30" density="25" />
+      <Wearable slots="Any,Head" msg="ItemMsgPickUpSelect">
+        <SkillModifier skillidentifier="helm" skillvalue="10" />
+        <damagemodifier afflictionidentifiers="blunttrauma" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="bitewounds,lacerations" armorsector="0.0,360.0" damagemultiplier="0.8" damagesound="LimbArmor" deflectprojectiles="true" />
+        <damagemodifier afflictionidentifiers="concussion" armorsector="0.0,360.0" damagemultiplier="0.5" damagesound="" deflectprojectiles="true" />
+        <sprite name="ushanka worn" texture="%ModDir:Combat Overhaul Legacy%/Weapons/MilitaryVest.png" limb="Head" hidewearablesoftype="Hair" inheritlimbdepth="true" inheritscale="true" ignorelimbscale="true" scale="0.65" sourcerect="629,118,82,94" origin="0.53,0.5" />
+      </Wearable>
+    </Item>
+    <Item name="" identifier="sgt_banditclothes1" category="Equipment" cargocontaineridentifier="metalcrate" tags="smallitem,clothing,vostok_thermal" scale="0.5" impactsoundtag="impact_soft">
+      <PreferredContainer primary="abandonedcrewcab,piratecrewcab" amount="1" spawnprobability="0.2" />
+      <PreferredContainer primary="crewcab" />
+      <Price baseprice="75" sold="false">
+        <Price storeidentifier="merchantoutpost" />
+        <Price storeidentifier="merchantcity" multiplier="0.9" />
+        <Price storeidentifier="merchantresearch" />
+        <Price storeidentifier="merchantmilitary" />
+        <Price storeidentifier="merchantmine" />
+      </Price>
+      <Deconstruct time="10" />
+      <InventoryIcon texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" sourcerect="446,0,64,64" />
+      <Sprite name="bandit" texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="643,224,119,65" depth="0.6" origin="0.5,0.5" />
+      <Body width="100" height="50" density="15" friction="0.8" restitution="0.01" />
+      <Wearable slots="Any,InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Bandit Uniform 1 Torso" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Bandit Uniform 1 Right Hand" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Bandit Uniform 1 Left Hand" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Bandit Uniform 1 Right Lower Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Bandit Uniform 1 Left Lower Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Bandit Uniform 1 Right Upper Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Bandit Uniform 1 Left Upper Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Bandit Uniform 1 Waist" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Bandit Uniform 1 Right Thigh" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Bandit Uniform 1 Left Thigh" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Bandit Uniform 1 Right Leg" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Bandit Uniform 1 Left Leg" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Bandit Uniform 1 Left Shoe" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Bandit Uniform 1 Right Shoe" texture="%ModDir:3837391760%/Content/Items/Armor/Uniforms/bandit_1.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="gunshotwound" damagemultiplier="0.7" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="lacerations,bleeding" damagemultiplier="0.75" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="bitewounds,blunttrauma" damagemultiplier="0.8" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="explosiondamage" damagemultiplier="0.85" />
+      </Wearable>
+      <ItemContainer capacity="2">
+        <Containable items="smallitem" excludeditems="clothing,toolbox,mobilecontainer,rucksack,backpack,waistbelt,vest,backpack1,medicalbackpack,power-backpack,duffelbag,heavybackpack,oxy-gen. backpack,xeno-backpack,techno-backpack" />
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="sgt_trenchcoat" category="Equipment" subcategory="Renegade" description="" cargocontaineridentifier="metalcrate" tags="smallitem,clothing,vostok_thermal" scale="0.5" impactsoundtag="impact_soft" allowdroppingonswapwith="diving">
+      <Price baseprice="500" displaynonempty="true">
+        <Price storeidentifier="merchantoutpost" multiplier="1.5" minavailable="0" maxavailable="1" />
+        <Price storeidentifier="merchantcity" multiplier="1.25" minavailable="0" maxavailable="1" />
+        <Price storeidentifier="merchantresearch" sold="false" multiplier="1.25" />
+        <Price storeidentifier="merchantmilitary" multiplier="0.95" sold="false" />
+        <Price storeidentifier="merchantmine" sold="false" multiplier="1.25" />
+        <Price storeidentifier="merchantarmory" multiplier="0.95" sold="false" />
+      </Price>
+      <Deconstruct time="20" />
+      <InventoryIcon name="coatinv" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/trenchcoat.png" sourcerect="636,0,88,70" origin="0.5,0.5" />
+      <Sprite name="coatground" texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="642,296,119,57" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Wearable slots="Any,OuterClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="Coat Torso" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/trenchcoat.png" limb="Torso" depthlimb="Head" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Coat Right Lower Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/trenchcoat.png" limb="RightForearm" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Coat Left Lower Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/trenchcoat.png" limb="LeftForearm" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Coat Right Upper Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/trenchcoat.png" limb="RightArm" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Coat Left Upper Arm" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/trenchcoat.png" limb="LeftArm" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <sprite name="Coat Waist" texture="%ModDir:3837391760%/Content/Items/Armor/Sets/FFE/trenchcoat.png" limb="Waist" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,786,256" origin="0.5,0.5" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="burn,bitewounds" damagemultiplier="0.6" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="bleeding" damagemultiplier="0.7" />
+        <damagemodifier armorsector="0.0,360.0" afflictionidentifiers="gunshotwound" damagemultiplier="0.8" />
+        <SkillModifier skillidentifier="helm" skillvalue="5" />
+        <SkillModifier skillidentifier="weapons" skillvalue="5" />
+        <StatusEffect type="OnWearing" target="Character" disabledeltatime="true">
+          <Affliction identifier="ffehusk" strength="100" />
+        </StatusEffect>
+        <StatusEffect target="Character" type="OnRemoved">
+          <ReduceAffliction identifier="ffehusk" amount="100" />
+        </StatusEffect>
+        <StatusEffect target="Character" type="OnDeath">
+          <ReduceAffliction identifier="ffehusk" amount="100" />
+        </StatusEffect>
+      </Wearable>
+      <ItemContainer capacity="4">
+        <Containable items="smallitem" excludeditems="clothing,toolbox,mobilecontainer,rucksack,backpack,waistbelt,vest,backpack1,medicalbackpack,power-backpack,duffelbag,heavybackpack,oxy-gen. backpack,xeno-backpack,techno-backpack" />
+      </ItemContainer>
+    </Item>
+    <Item name="" identifier="vipclothes4erc" category="Equipment" tags="mediumitem,clothing,uniform,vostok_thermal" fireproof="false" cargocontaineridentifier="metalcrate" description="" scale="0.5" impactsoundtag="impact_soft">
+      <Price baseprice="450" canbespecical="false">
+        <Price locationtype="outpost" multiplier="1" sold="false" />
+        <Price locationtype="city" multiplier="0.9" />
+        <Price locationtype="research" multiplier="1" sold="false" />
+        <Price locationtype="military" multiplier="1" sold="false" />
+        <Price locationtype="mine" multiplier="1" sold="false" />
+      </Price>
+      <Deconstruct time="5">
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <InventoryIcon texture="%ModDir:2850625427%/Jobs/noblerobe.png" sourcerect="447,2,64,54" origin="0.5,0.5" />
+      <Sprite texture="%ModDir:2850625427%/Jobs/noblerobe.png" sourcerect="420,59,118,64" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" msg="ItemMsgPickUpSelect">
+        <sprite name="VIP's Clothes 4 Torso" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="VIP's Clothes 4 Right Hand" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="VIP's Clothes 4 Left Hand" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="VIP's Clothes 4 Left Lower Arm" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="VIP's Clothes 4 Right Lower Arm" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="VIP's Clothes 4 Left Upper Arm" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="VIP's Clothes 4 Right Upper Arm" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="VIP's Clothes 4 Waist" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="VIP's Clothes 4 Right Thigh" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="VIP's Clothes 4 Left Thigh" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="VIP's Clothes 4 Right Leg" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="VIP's Clothes 4 Left Leg" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="VIP's Clothes 4 Right Shoe" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <sprite name="VIP's Clothes 4 Left Shoe" texture="%ModDir:2850625427%/Jobs/noblerobe.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" sourcerect="0,0,0,0" origin="0.5,0.5" />
+        <SkillModifier skillidentifier="medical" skillvalue="10" />
+        <SkillModifier skillidentifier="helm" skillvalue="10" />
+      </Wearable>
+      <ItemContainer capacity="1">
+        <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+      </ItemContainer>
+    </Item>
+    <Item name="Шапка" identifier="warmcap" category="Equipment" tags="smallitem,clothing,vostok_thermal" cargocontaineridentifier="metalcrate" description="" scale="0.4">
+      <PreferredContainer primary="crewcab" spawnprobability="0.1" notcampaign="true" notpvp="true" />
+      <PreferredContainer primary="outpostcrewcabinet" amount="1" spawnprobability="0.1" />
+      <Price baseprice="35">
+        <Price storeidentifier="merchantoutpost" minavailable="2" />
+        <Price storeidentifier="merchantcity" multiplier="0.9" minavailable="3" />
+        <Price storeidentifier="merchantresearch" minavailable="2" />
+        <Price storeidentifier="merchantmilitary" minavailable="2" />
+        <Price storeidentifier="merchantmine" minavailable="2" />
+      </Price>
+      <Fabricate suitablefabricators="fabricator,workbench" requiredtime="5">
+        <RequiredItem identifier="organicfiber" amount="1" />
+      </Fabricate>
+      <Deconstruct time="5" />
+      <Sprite name="Warm Cap" texture="%ModDir:2850625427%/Jobs/admiral_hat.png" depth="0.6" sourcerect="343,380,73,54" origin="0.5,0.5" />
+      <Body width="80" height="45" density="15" />
+      <Wearable limbtype="Head" slots="Any,Head" msg="ItemMsgPickUpSelect">
+        <damagemodifier afflictiontypes="burn" armorsector="0.0,360.0" damagemultiplier="0.8" />
+        <SkillModifier skillidentifier="mechanical" skillvalue="5" />
+        <sprite name="Baseball Cap Wearable" texture="%ModDir:2850625427%/Jobs/admiral_hat.png" limb="Head" hidewearablesoftype="Hair" inheritlimbdepth="true" inheritscale="true" ignorelimbscale="true" scale="0.7" hidelimb="false" sourcerect="343,380,73,54" origin="0.55,0.9006825" />
+      </Wearable>
+      <ItemContainer capacity="1" showcontainedstateindicator="false">
+        <SlotIcon slotindex="0" texture="Content/UI/MainIconsAtlas.png" sourcerect="896,128,128,128" origin="0.5,0.5" />
+        <Containable items="piratebandana" hide="true">
+          <StatusEffect type="OnContaining" target="This" interval="0.5" requireditem="piratebandana">
+            <SpawnItem identifiers="warmcappiratebandana" spawnposition="SameInventory" autoequip="true" SpawnIfInventoryFull="true" />
+            <Remove />
+          </StatusEffect>
+        </Containable>
+      </ItemContainer>
+    </Item>
+    <Item name="Шапка с маской" identifier="warmcappiratebandana" category="Equipment" tags="smallitem,clothing,vostok_thermal" cargocontaineridentifier="metalcrate" description="" scale="0.4">
+      <PreferredContainer primary="crewcab" spawnprobability="0.05" notcampaign="true" notpvp="true" />
+      <PreferredContainer primary="outpostcrewcabinet" amount="1" spawnprobability="0.05" />
+      <Price baseprice="85" sold="false">
+        <Price storeidentifier="merchantoutpost" minavailable="2" />
+        <Price storeidentifier="merchantcity" multiplier="0.9" minavailable="3" />
+        <Price storeidentifier="merchantresearch" minavailable="2" />
+        <Price storeidentifier="merchantmilitary" minavailable="2" />
+        <Price storeidentifier="merchantmine" minavailable="2" />
+      </Price>
+      <Deconstruct time="5" />
+      <Sprite name="Warm Cap Masked" texture="%ModDir:2850625427%/Jobs/admiral_hat.png" depth="0.6" sourcerect="433,275,73,91" origin="0.5,0.5" />
+      <Body width="80" height="45" density="15" />
+      <Wearable limbtype="Head" slots="Any,Head" msg="ItemMsgPickUpSelect">
+        <StatusEffect type="OnNotContained" target="This" interval="1">
+          <SpawnItem identifiers="warmcap" spawnposition="This" autoequip="false" SpawnIfInventoryFull="true" />
+          <SpawnItem identifiers="piratebandana" spawnposition="This" autoequip="false" SpawnIfInventoryFull="true" />
+          <Remove />
+        </StatusEffect>
+        <StatusEffect type="OnWearing" target="Character" HideFace="true" setvalue="true" disabledeltatime="true" />
+        <damagemodifier afflictiontypes="burn" armorsector="0.0,360.0" damagemultiplier="0.8" />
+        <damagemodifier afflictionidentifiers="lacerations,bitewounds" armorsector="0.0,360.0" damagemultiplier="0.9" />
+        <damagemodifier afflictionidentifiers="radiationsickness" armorsector="0.0,360.0" damagemultiplier="0.9" />
+        <SkillModifier skillidentifier="electrical" skillvalue="3" />
+        <SkillModifier skillidentifier="mechanical" skillvalue="3" />
+        <sprite name="Warm Cap Wearable" texture="%ModDir:2850625427%/Jobs/admiral_hat.png" limb="Head" hidewearablesoftype="Hair,Beard,Moustache" inheritlimbdepth="true" inheritscale="true" ignorelimbscale="true" scale="0.7" hidelimb="false" sourcerect="433,275,73,91" origin="0.5250555,0.5203132" />
+      </Wearable>
+    </Item>
+    <Item name="" identifier="watchmanclothes" category="Equipment" tags="mediumitem,clothing,uniform,vostok_thermal" fireproof="false" cargocontaineridentifier="metalcrate" description="" scale="0.5" impactsoundtag="impact_soft">
+      <Price baseprice="150">
+        <Price locationtype="outpost" multiplier="1" minavailable="1" />
+        <Price locationtype="city" multiplier="0.9" minavailable="1" />
+        <Price locationtype="research" multiplier="1" minavailable="1" />
+        <Price locationtype="military" multiplier="1" minavailable="1" />
+        <Price locationtype="mine" multiplier="1" minavailable="1" />
+      </Price>
+      <Deconstruct time="5">
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <InventoryIcon texture="Content/Items/InventoryIconAtlas.png" sourcerect="256,320,64,64" origin="0.5,0.5" />
+      <Sprite texture="Content/Items/Jobgear/MiscJobGear.png" sourcerect="123,144,121,62" depth="0.6" origin="0.5,0.5" />
+      <Body width="180" height="50" density="30" friction="0.8" restitution="0.01" />
+      <Holdable slots="RightHand+LeftHand" holdpos="40,-30" handle1="0,0" handle2="0,0" msg="ItemMsgPickUpSelect" />
+      <Wearable slots="InnerClothes" variants="1" msg="ItemMsgPickUpSelect">
+        <sprite name="Watchman Torso" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="Torso" hidelimb="false" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Watchman Right Hand" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="RightHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Watchman Left Hand" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="LeftHand" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Watchman Right Lower Arm" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="RightArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Watchman Left Lower Arm" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="LeftArm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Watchman Right Upper Arm" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="RightForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Watchman Left Upper Arm" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="LeftForearm" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Watchman Waist" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="Waist" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Watchman Right Thigh" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="RightThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Watchman Left Thigh" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="LeftThigh" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Watchman Right Leg" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="RightLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Watchman Left Leg" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="LeftLeg" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Watchman Left Shoe" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="LeftFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <sprite name="Watchman Right Shoe" texture="Content/Items/Jobgear/Watchman/watchman.png" limb="RightFoot" hidelimb="true" inherittexturescale="true" inheritorigin="true" inheritsourcerect="true" />
+        <damagemodifier afflictiontypes="damage" armorsector="0.0,360.0" damagemultiplier="0.8" />
+        <damagemodifier afflictiontypes="burn" armorsector="0.0,360.0" damagemultiplier="0.8" />
+        <damagemodifier afflictiontypes="bleeding" armorsector="0.0,360.0" damagemultiplier="0.8" />
+        <damagemodifier afflictionidentifiers="incrementalstun" armorsector="0.0,360.0" damagemultiplier="0.9" />
+      </Wearable>
+      <ItemContainer capacity="1">
+        <Containable items="smallitem" excludeditems="toolbox,bandolier,toolbelt,uniform" />
+      </ItemContainer>
+    </Item>
+  </Override>
+</Items>

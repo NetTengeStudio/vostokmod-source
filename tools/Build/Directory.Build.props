@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <GamePath Condition="'$(GamePath)' == ''">$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)../../../..'))</GamePath>
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath Condition="'$(ArtifactsPath)' == '' and Exists('D:/_AgentArtifacts/runs/scratch')">D:/_AgentArtifacts/runs/scratch/VostokMod/msbuild</ArtifactsPath>
+    <ArtifactsPath Condition="'$(ArtifactsPath)' == ''">$(MSBuildThisFileDirectory)obj</ArtifactsPath>
+  </PropertyGroup>
+</Project>

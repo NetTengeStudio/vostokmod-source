@@ -1,0 +1,7 @@
+PC-style playing cards by devurandom
+https://opengameart.org/content/pc-style-playing-cards
+Released by the author under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+Cards are based on Adolf Charlemagne's public-domain Satin Deck.
+Cropped from the original sheet without redrawing.
+This attribution also covers Content/UI/Xp/durak16.png and durak32.png.

@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Items>
+  <Item name="Шахматы" identifier="vostok_chess" aliases="scpitd_chess" description="Выберите доску, займите место и подтвердите готовность. Ходы видны на доске." category="Misc" tags="vostok_chess" scale="0.06347107" pickdistance="160" canflipx="false" canflipy="false" health="60" vostokboard="55,17,859,265" vostokpieceorigin="128.000000,290.910032" vostokpiecescale="1.13207542">
+    <Sprite texture="%ModDir%/Content/Items/Chess/board.png" sourcerect="0,0,968,321" origin="0.5,0.5" depth="0.6" />
+    <InventoryIcon texture="%ModDir%/Content/UI/Chess/board.png" sourcerect="0,0,512,512" origin="0.5,0.5" />
+    <Body width="968" height="321" density="20" />
+    <Controller direction="None" canbeselected="true" canbepicked="false" msg="itemmsgpressselect" hidehud="false" />
+  </Item>
+</Items>

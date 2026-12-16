@@ -1,0 +1,52 @@
+crosshairHorSize:p2 = 4, 2
+crosshairDistHorSize:p2 = 0.03, 0.015
+rangefinderProgressBarColor1:c = 255, 64, 48, 220
+rangefinderTextScale:r = 0.85
+fontSizeMult:r = 1.0
+lineSizeMult:r = 1.35
+drawCentralLineVert:b = no
+drawCentralLineHorz:b = no
+
+drawLines{
+  // Legacy chevron adapted for gameplay; not a measured 1G46 reticle.
+  line{ line:p4 = 0.0, 0.0, -1.8, 2.2; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 0.0, 0.0, 1.8, 2.2; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 0.0, 2.6, 0.0, 18.0; move:b = no; thousandth:b = yes; }
+
+  // Horizontal deflection mil scale (-32 .. -4, 4 .. 32 mils)
+  line{ line:p4 = -32.0, 0.0, -4.0, 0.0; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 4.0, 0.0, 32.0, 0.0; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = -8.0, -0.7, -8.0, 1.5; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = -16.0, -0.9, -16.0, 2.0; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = -24.0, -0.7, -24.0, 1.5; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = -32.0, -0.9, -32.0, 2.0; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 8.0, -0.7, 8.0, 1.5; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 16.0, -0.9, 16.0, 2.0; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 24.0, -0.7, 24.0, 1.5; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 32.0, -0.9, 32.0, 2.0; move:b = no; thousandth:b = yes; }
+
+  // Ballistic drop scale (moves vertically with selected shell ballistics)
+  line{ line:p4 = -2.5, 3.2, 2.5, 3.2; move:b = yes; thousandth:b = yes; }
+  line{ line:p4 = -3.5, 6.4, 3.5, 6.4; move:b = yes; thousandth:b = yes; }
+  line{ line:p4 = -2.5, 9.6, 2.5, 9.6; move:b = yes; thousandth:b = yes; }
+  line{ line:p4 = -4.0, 12.8, 4.0, 12.8; move:b = yes; thousandth:b = yes; }
+  line{ line:p4 = -2.5, 16.0, 2.5, 16.0; move:b = yes; thousandth:b = yes; }
+
+  // Stadiametric rangefinder for 2.7m target height (bottom-right quadrant)
+  line{ line:p4 = 10.0, 20.0, 34.0, 20.0; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 10.0, 11.0, 14.0, 13.8; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 14.0, 13.8, 18.0, 15.6; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 18.0, 15.6, 22.0, 16.8; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 22.0, 16.8, 26.0, 17.6; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 26.0, 17.6, 30.0, 18.2; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 30.0, 18.2, 34.0, 18.6; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 10.0, 11.0, 10.0, 20.0; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 18.0, 15.6, 18.0, 20.0; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 26.0, 17.6, 26.0, 20.0; move:b = no; thousandth:b = yes; }
+  line{ line:p4 = 34.0, 18.6, 34.0, 20.0; move:b = no; thousandth:b = yes; }
+}
+
+drawCircles{
+  circle{ segment:p2 = 0.0, 360.0; pos:p2 = 0.0, 0.0; diameter:r = 1.2; size:r = 1.2; move:b = no; thousandth:b = yes; }
+  circle{ segment:p2 = 210.0, 330.0; pos:p2 = 0.0, 0.0; diameter:r = 44.0; size:r = 1.5; move:b = no; thousandth:b = yes; }
+}

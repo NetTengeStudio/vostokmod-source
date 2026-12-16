@@ -1,0 +1,4 @@
+Non-AI procedural equirectangular billiard albedo, rebuilt by python Tools/prepare_pool_materials.py.
+Color palette sampled from the existing SCPITD balls.png; numbers use the existing Source Code Pro SIL OFL font. No external model or texture is bundled.
+Unit sphere topology is authored by SCPITD SphereMesh. GPU lighting uses MonoGame BasicEffect, already supplied by Barotrauma.
+Source atlas rights remain unchanged; Source Code Pro license is in Content/Font/SourceCodePro-Semibold.OFL.txt.

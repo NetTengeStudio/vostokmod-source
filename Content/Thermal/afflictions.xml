@@ -1,0 +1,59 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Afflictions>
+  <Affliction name="Охлаждение кожи" identifier="vostok_chilledskin" type="vostok_thermal" description="Кожа остывает: закройте лицо, кисти и стопы. Мокрую одежду нужно сменить. Дрожь расходует запас энергии." limbspecific="false" activationthreshold="1" showiconthreshold="20" showicontoothersthreshold="20" maxstrength="100" resetbetweenrounds="true" iconcolors="193,222,237,255;131,189,221,255;92,135,196,255" showinhealthscannerthreshold="20">
+    <icon texture="%ModDir:3837391760%/Content/Afflictions/Icons/pp_cold_icons.png" sourcerect="130,130,128,128" origin="0,0" />
+    <Effect minstrength="0" maxstrength="100" strengthchange="0" minfacetint="170,200,225,0" maxfacetint="140,175,215,120" />
+    <Description minstrength="0" maxstrength="30" text="Кожа остывает раньше, чем внутренняя температура. Укройте лицо, кисти и стопы; найдите защищённое от ветра место." />
+    <Description minstrength="30" maxstrength="70" text="Холод вызывает дрожь и расходует запас энергии. Смените мокрую одежду и подойдите к работающему источнику тепла." />
+    <Description minstrength="70" maxstrength="100" text="Кожа сильно охлаждена. Нужны укрытие и сухая одежда; онемение не означает, что опасность прошла." />
+  </Affliction>
+  <Affliction name="Перегрев" identifier="vostok_overheated" type="vostok_thermal" description="Температура тела выше 39 °C. Прекратите тяжёлую работу, снимите лишний утепляющий слой и выйдите из зоны нагрева." limbspecific="false" activationthreshold="1" showiconthreshold="2" maxstrength="100" resetbetweenrounds="true" iconcolors="245,211,156,255;235,162,103,255;213,103,79,255" showinhealthscannerthreshold="2" showicontoothersthreshold="20">
+    <icon texture="%ModDir:3837391760%/Content/Afflictions/Icons/pp_cold_icons.png" sourcerect="390,400,128,128" origin="0,0" />
+    <Effect minstrength="0" maxstrength="100" strengthchange="0" minvitalitydecrease="0" maxvitalitydecrease="130" minscreenblur="0" maxscreenblur="0.5" />
+    <Description minstrength="0" maxstrength="30" text="Температура тела выше 39 °C. Снизьте нагрузку, снимите лишний утепляющий слой и отойдите от источника тепла." />
+    <Description minstrength="30" maxstrength="70" text="Перегрев нарушает самочувствие и зрение. Прекратите работу и перейдите в более прохладное место." />
+    <Description minstrength="70" maxstrength="100" text="Тяжёлый перегрев угрожает жизни. Нужны помощь напарника и прекращение нагрева." />
+  </Affliction>
+  <Affliction name="Химическая грелка" identifier="vostok_warmth" type="vostok_thermalbuff" description="Грелка постепенно передаёт тепло выбранному участку. До 80 Вт с плавным остыванием за пять минут; несколько грелок не складываются в мгновенное лечение." limbspecific="true" indicatorlimb="Torso" isbuff="true" activationthreshold="0.1" maxstrength="100" resetbetweenrounds="true" iconcolors="245,211,156,255;235,162,103,255;213,103,79,255" showinhealthscannerthreshold="1" showicontoothersthreshold="1">
+    <icon texture="%ModDir:3837391760%/Content/Afflictions/Icons/pp_cold_icons.png" sourcerect="390,530,128,128" origin="0,0" />
+    <Effect minstrength="0" maxstrength="100" strengthchange="-0.3333333" />
+    <Description minstrength="0" maxstrength="30" text="Грелка почти остыла. Она передаёт всё меньше тепла выбранному участку и не заменяет сухую одежду и укрытие." />
+    <Description minstrength="30" maxstrength="70" text="Грелка постепенно согревает выбранный участок. Повреждённые холодом ткани восстанавливаются отдельно." />
+    <Description minstrength="70" maxstrength="100" text="Свежая химическая грелка передаёт до 80 Вт выбранному участку и постепенно остывает. Несколько грелок не складываются в мгновенное лечение." />
+  </Affliction>
+  <Affliction name="Онемение кистей" identifier="vostok_coldhands" type="vostok_thermal" description="Кисти утрачивают чувствительность и точность. Функция восстанавливается постепенно после согревания." limbspecific="true" activationthreshold="1" showiconthreshold="20" maxstrength="100" resetbetweenrounds="true" iconcolors="193,222,237,255;131,189,221,255;92,135,196,255" showinhealthscannerthreshold="20" showicontoothersthreshold="20">
+    <icon texture="%ModDir:3837391760%/Content/Afflictions/Icons/pp_cold_icons.png" sourcerect="260,0,128,128" origin="0,0" />
+    <Effect minstrength="0" maxstrength="100" strengthchange="0" minskillmultiplier="1" maxskillmultiplier="0.55" />
+    <Description minstrength="0" maxstrength="30" text="Пальцы теряют чувствительность. Закройте кисти и согрейте их до работы с инструментами." />
+    <Description minstrength="30" maxstrength="70" text="Онемение мешает точным действиям. Согревание постепенно восстанавливает чувствительность." />
+    <Description minstrength="70" maxstrength="100" text="Кисти почти не слушаются. Навыки заметно снижены; даже после отогрева восстановление занимает время." />
+  </Affliction>
+  <Affliction name="Онемение стоп" identifier="vostok_coldfeet" type="vostok_thermal" description="Охлаждение стоп затрудняет ходьбу ещё до выраженного переохлаждения тела." limbspecific="true" activationthreshold="1" showiconthreshold="20" maxstrength="100" resetbetweenrounds="true" iconcolors="193,222,237,255;131,189,221,255;92,135,196,255" showinhealthscannerthreshold="20" showicontoothersthreshold="20">
+    <icon texture="%ModDir:3837391760%/Content/Afflictions/Icons/pp_cold_icons.png" sourcerect="130,530,128,128" origin="0,0" />
+    <Effect minstrength="0" maxstrength="100" strengthchange="0" minspeedmultiplier="1" maxspeedmultiplier="0.6" />
+    <Description minstrength="0" maxstrength="30" text="Стопы остывают, походка становится скованной. Проверьте, не промокла ли обувь." />
+    <Description minstrength="30" maxstrength="70" text="Онемение стоп затрудняет ходьбу. Нужны сухая обувь и согревание в укрытии." />
+    <Description minstrength="70" maxstrength="100" text="Стопы плохо чувствуют опору. Передвижение сильно замедлено; обратитесь за помощью." />
+  </Affliction>
+  <Affliction name="Боль при отогреве" identifier="vostok_rewarmingpain" type="vostok_thermal" description="В ранее замёрзших тканях восстанавливается кровообращение. Защитите их от повторного замерзания." limbspecific="false" activationthreshold="1" showiconthreshold="20" maxstrength="100" resetbetweenrounds="true" iconcolors="245,211,156,255;235,162,103,255;213,103,79,255" showinhealthscannerthreshold="20" showicontoothersthreshold="20">
+    <icon texture="%ModDir:3837391760%/Content/Afflictions/Icons/pp_cold_icons.png" sourcerect="260,260,128,128" origin="0,0" />
+    <Effect minstrength="0" maxstrength="100" strengthchange="0" minscreenblur="0" maxscreenblur="0.12" />
+    <Description minstrength="0" maxstrength="30" text="В охлаждённых тканях восстанавливается кровообращение: появляется покалывание." />
+    <Description minstrength="30" maxstrength="70" text="Отогрев вызывает выраженную боль. Защитите ткани от нагрузки и повторного замерзания." />
+    <Description minstrength="70" maxstrength="100" text="Сильная боль при отогреве мешает сосредоточиться. Повреждение тканей требует осмотра медика." />
+  </Affliction>
+  <Affliction name="Холодовой шок" identifier="vostok_coldshock" type="vostok_thermal" description="Резкое погружение в холодную воду вызвало кратковременный шок. Выберитесь из воды." limbspecific="false" activationthreshold="1" showiconthreshold="20" maxstrength="100" resetbetweenrounds="true" iconcolors="193,222,237,255;131,189,221,255;92,135,196,255" showinhealthscannerthreshold="20" showicontoothersthreshold="20">
+    <icon texture="%ModDir:3837391760%/Content/Afflictions/Icons/pp_cold_icons.png" sourcerect="390,260,128,128" origin="0,0" />
+    <Effect minstrength="0" maxstrength="100" strengthchange="0" minskillmultiplier="1" maxskillmultiplier="0.7" minscreenblur="0" maxscreenblur="0.2" />
+    <Description minstrength="0" maxstrength="30" text="Остаточные проявления холодового шока постепенно затихают. Оставайтесь вне воды и согревайтесь." />
+    <Description minstrength="30" maxstrength="70" text="После резкого погружения дыхание и точные действия затруднены. Выберитесь из воды." />
+    <Description minstrength="70" maxstrength="100" text="Острый холодовой шок после погружения. Немедленно выберитесь из воды или позовите на помощь; он начинается раньше падения внутренней температуры." />
+  </Affliction>
+  <Affliction name="Длительный мокрый холод" identifier="vostok_wetcold" type="vostok_thermal" description="Длительное охлаждение мокрых конечностей нарушает их кровоснабжение даже без замерзания." limbspecific="false" activationthreshold="1" showiconthreshold="20" maxstrength="100" resetbetweenrounds="true" iconcolors="193,222,237,255;131,189,221,255;92,135,196,255" showinhealthscannerthreshold="20" showicontoothersthreshold="20">
+    <icon texture="%ModDir:3837391760%/Content/Afflictions/Icons/pp_cold_icons.png" sourcerect="520,130,128,128" origin="0,0" />
+    <Effect minstrength="0" maxstrength="100" strengthchange="0" />
+    <Description minstrength="0" maxstrength="30" text="Накапливается воздействие мокрого холода на конечности. Смените мокрые вещи до появления стойкого онемения." />
+    <Description minstrength="30" maxstrength="70" text="Длительный мокрый холод нарушает кровоснабжение тканей даже без образования льда. Высушите и согрейте конечности." />
+    <Description minstrength="70" maxstrength="100" text="Продолжительное мокрое охлаждение создаёт риск повреждения тканей. История воздействия не исчезает от краткого согревания; нужен осмотр." />
+  </Affliction>
+</Afflictions>

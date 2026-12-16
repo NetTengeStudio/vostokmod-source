@@ -1,0 +1,14 @@
+Mi-8AMTSh-VN (War Thunder) Attack Helicopter
+Author: KojfDiscord — https://sketchfab.com/KojfDiscord
+Source: https://sketchfab.com/3d-models/mi-8amtsh-vn-war-thunder-attack-helicopter-a9c16be337ff4c7d9ed3b70da5d409b3
+Source license: Creative Commons Attribution 4.0 International
+License: https://creativecommons.org/licenses/by/4.0/
+Source GLB SHA-256: f5e1663e3a6d2ea321b662384e478f2771112d9776e0a22c7441d07006cc52c9
+
+Adaptation for Black October Vehicles: coordinate conversion, component classification,
+separate main and tail rotor articulation, measured fixed gear and sliding doors,
+source-based cabin landmarks, texture conversion, full and reduced BOV meshes.
+Alternative source weapon presets and pre-rendered rotor blur planes were removed;
+the installed and consumed stores are drawn by the existing BOV store system.
+This attribution applies to the source visual model. BOV code and separately sourced
+audio retain their own authorship and source records.

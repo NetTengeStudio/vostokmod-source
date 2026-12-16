@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Items>
+  <Item name="Снеговая лопата" identifier="vostok_snow_shovel" aliases="scpitd_snow_shovel" description="Наведите лопату на снег и нажмите левую кнопку мыши, чтобы набрать его. Удерживайте правую и нажмите левую, чтобы высыпать снег рядом или перебросить его дальше." category="Equipment" tags="tool,shovel,vostok_snow_shovel" scale="0.5" requireaimtouse="false" health="70" impactsoundtag="impact_metal_light" cargocontaineridentifier="metalcrate">
+    <Sprite texture="%ModDir%/Content/Items/Meteo/snow_shovel.png" sourcerect="0,0,192,64" depth="0.55" origin="0.5,0.5" />
+    <Body width="182" height="32" density="8" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="15">
+      <RequiredItem identifier="steel" amount="2" />
+      <RequiredItem identifier="plastic" />
+    </Fabricate>
+    <Deconstruct time="8"><Item identifier="steel" /><Item identifier="plastic" /></Deconstruct>
+    <Holdable slots="Any,RightHand+LeftHand" controlpose="true" aimpos="28,-12" holdpos="26,-22" holdangle="-16" aimangle="-6" handle1="-78,1" handle2="-16,1" msg="ItemMsgPickUpSelect" />
+    <VostokSnowShovel />
+  </Item>
+</Items>

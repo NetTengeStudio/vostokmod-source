@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<VehicleBulletAudio version="1">
+  <Bank kind="RifleShot" gain="1.0" rangeDisplay="9000" pitchMin="0.97" pitchMax="1.04">
+    <Sound file="Sounds/MG/rifle_shot_1.ogg" /><Sound file="Sounds/MG/rifle_shot_2.ogg" /><Sound file="Sounds/MG/rifle_shot_3.ogg" /><Sound file="Sounds/MG/rifle_shot_4.ogg" />
+  </Bank>
+  <Bank kind="RifleShotInterior" gain="0.9" rangeDisplay="2500" pitchMin="0.97" pitchMax="1.04">
+    <Sound file="Sounds/MG/rifle_shot_int_1.ogg" /><Sound file="Sounds/MG/rifle_shot_int_2.ogg" /><Sound file="Sounds/MG/rifle_shot_int_3.ogg" />
+  </Bank>
+  <Bank kind="HeavyShot" gain="1.2" rangeDisplay="13000" pitchMin="0.96" pitchMax="1.03">
+    <Sound file="Sounds/MG/heavy_shot_1.ogg" /><Sound file="Sounds/MG/heavy_shot_2.ogg" /><Sound file="Sounds/MG/heavy_shot_3.ogg" /><Sound file="Sounds/MG/heavy_shot_4.ogg" />
+  </Bank>
+  <Bank kind="HeavyShotInterior" gain="1.0" rangeDisplay="3000" pitchMin="0.96" pitchMax="1.03">
+    <Sound file="Sounds/MG/heavy_shot_int_1.ogg" /><Sound file="Sounds/MG/heavy_shot_int_2.ogg" /><Sound file="Sounds/MG/heavy_shot_int_3.ogg" />
+  </Bank>
+  <Bank kind="AutocannonShot" gain="1.45" rangeDisplay="16000" pitchMin="0.95" pitchMax="1.02">
+    <Sound file="Sounds/MG/auto_shot_1.ogg" /><Sound file="Sounds/MG/auto_shot_2.ogg" /><Sound file="Sounds/MG/auto_shot_3.ogg" /><Sound file="Sounds/MG/auto_shot_4.ogg" />
+  </Bank>
+  <Bank kind="AutocannonShotInterior" gain="1.2" rangeDisplay="3500" pitchMin="0.95" pitchMax="1.02">
+    <Sound file="Sounds/MG/auto_shot_int_1.ogg" /><Sound file="Sounds/MG/auto_shot_int_2.ogg" /><Sound file="Sounds/MG/auto_shot_int_3.ogg" /><Sound file="Sounds/MG/auto_shot_int_4.ogg" />
+  </Bank>
+  <Bank kind="HitMetal" gain="1.0" rangeDisplay="6000" pitchMin="0.92" pitchMax="1.08">
+    <Sound file="Sounds/MG/hit_metal_1.ogg" /><Sound file="Sounds/MG/hit_metal_2.ogg" /><Sound file="Sounds/MG/hit_metal_3.ogg" /><Sound file="Sounds/MG/hit_metal_4.ogg" />
+  </Bank>
+  <Bank kind="HitMetalInterior" gain="1.0" rangeDisplay="2500" pitchMin="0.94" pitchMax="1.06">
+    <Sound file="Sounds/MG/hit_metal_int_1.ogg" /><Sound file="Sounds/MG/hit_metal_int_2.ogg" /><Sound file="Sounds/MG/hit_metal_int_3.ogg" /><Sound file="Sounds/MG/hit_metal_int_4.ogg" />
+  </Bank>
+  <Bank kind="HitEarth" gain="0.9" rangeDisplay="4000" pitchMin="0.92" pitchMax="1.1">
+    <Sound file="Sounds/MG/hit_earth_1.ogg" /><Sound file="Sounds/MG/hit_earth_2.ogg" /><Sound file="Sounds/MG/hit_earth_3.ogg" />
+  </Bank>
+  <Bank kind="HitFlesh" gain="0.9" rangeDisplay="3000" pitchMin="0.9" pitchMax="1.08">
+    <Sound file="Sounds/MG/hit_flesh_1.ogg" /><Sound file="Sounds/MG/hit_flesh_2.ogg" /><Sound file="Sounds/MG/hit_flesh_3.ogg" />
+  </Bank>
+  <Bank kind="Ricochet" gain="0.9" rangeDisplay="5000" pitchMin="0.9" pitchMax="1.15">
+    <Sound file="Sounds/MG/ricochet_1.ogg" /><Sound file="Sounds/MG/ricochet_2.ogg" /><Sound file="Sounds/MG/ricochet_3.ogg" /><Sound file="Sounds/MG/ricochet_4.ogg" />
+  </Bank>
+  <Bank kind="Crack" gain="1.0" rangeDisplay="1800" pitchMin="0.95" pitchMax="1.1">
+    <Sound file="Sounds/MG/crack_1.ogg" /><Sound file="Sounds/MG/crack_2.ogg" /><Sound file="Sounds/MG/crack_3.ogg" /><Sound file="Sounds/MG/crack_4.ogg" />
+  </Bank>
+</VehicleBulletAudio>

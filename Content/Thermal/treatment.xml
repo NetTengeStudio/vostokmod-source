@@ -1,0 +1,57 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Items>
+  <Override>
+    <Item name="" identifier="pp_heatpad" category="Medical" maxstacksize="32" maxstacksizecharacterinventory="16" cargocontaineridentifier="mediccrate" tags="smallitem,medical" useinhealthinterface="true" scale="0.2" impactsoundtag="impact_soft" requireaimtouse="true" description="Химическая грелка: до 80 Вт тепла с постепенным остыванием. Помогает отогреву, но не отменяет необходимость укрытия и сухой одежды.">
+      <PreferredContainer primary="medcab" minamount="4" maxamount="10" spawnprobability="1" />
+      <Fabricate suitablefabricators="medicalfabricator" amount="4" requiredtime="10">
+        <RequiredSkill identifier="medical" level="10" />
+        <RequiredItem identifier="plastic" />
+        <RequiredItem identifier="iron" />
+      </Fabricate>
+      <Deconstruct />
+      <Price baseprice="60">
+        <Price storeidentifier="merchantmedical" sold="true" multiplier="0.9" minavailable="3" />
+      </Price>
+      <InventoryIcon texture="%ModDir:3837391760%/Content/Items/Cold/pp_thermal_items.png" sourcerect="223,7,110,114" origin="0.52,0.52" />
+      <Sprite texture="%ModDir:3837391760%/Content/Items/Cold/pp_thermal_items.png" sourcerect="223,7,110,114" depth="0.55" origin="0.51,0.46" />
+      <Body width="65" height="45" density="50" />
+      <MeleeWeapon canbecombined="false" removeoncombined="true" slots="Any,RightHand,LeftHand" aimpos="20,5" handle1="0,0" holdangle="10" reload="1.0" msg="ItemMsgPickUpSelect" hitonlycharacters="true">
+        <RequiredSkill identifier="medical" level="10" />
+        <StatusEffect type="OnUse" target="This" Condition="-100.0" setvalue="true">
+          <Sound file="Content/Items/Medical/Bandage1.ogg" range="500" />
+        </StatusEffect>
+        <StatusEffect target="Limb" type="OnSuccess">
+          <Affliction identifier="vostok_warmth" amount="100" />
+        </StatusEffect>
+        <StatusEffect type="OnFailure" target="Limb">
+          <Affliction identifier="vostok_warmth" amount="50" />
+        </StatusEffect>
+        <StatusEffect type="OnBroken" target="This">
+          <Remove />
+        </StatusEffect>
+      </MeleeWeapon>
+    </Item>
+    <Item name="" identifier="pp_towel" category="Medical" maxstacksize="1" maxstacksizecharacterinventory="1" cargocontaineridentifier="mediccrate" tags="smallitem,medical" useinhealthinterface="true" scale="0.2" impactsoundtag="impact_soft" requireaimtouse="true" description="Полотенце для вытирания насквозь промокшего пациента. Не расходуется.">
+      <PreferredContainer primary="medcab" minamount="0" maxamount="1" spawnprobability="0.5" />
+      <Fabricate suitablefabricators="medicalfabricator" requiredtime="15">
+        <RequiredSkill identifier="medical" level="20" />
+        <RequiredItem identifier="organicfiber" amount="2" />
+      </Fabricate>
+      <Deconstruct time="5">
+        <Item identifier="organicfiber" />
+      </Deconstruct>
+      <Price baseprice="50">
+        <Price storeidentifier="merchantmedical" sold="true" multiplier="0.9" minavailable="3" />
+      </Price>
+      <InventoryIcon texture="%ModDir:3837391760%/Content/Items/Cold/pp_thermal_items.png" sourcerect="572,1,96,131" origin="0.53,0.48" />
+      <Sprite texture="%ModDir:3837391760%/Content/Items/Cold/pp_thermal_items.png" sourcerect="572,1,96,131" depth="0.55" origin="0.53,0.48" />
+      <Body width="65" height="45" density="50" />
+      <MeleeWeapon canbecombined="false" slots="Any,RightHand,LeftHand" aimpos="20,5" handle1="0,0" holdangle="10" reload="1.0" msg="ItemMsgPickUpSelect" hitonlycharacters="true">
+        <RequiredSkill identifier="medical" level="5" />
+        <StatusEffect type="OnUse" target="Limb">
+          <Sound file="Content/Items/Medical/Bandage1.ogg" range="500" />
+        </StatusEffect>
+      </MeleeWeapon>
+    </Item>
+  </Override>
+</Items>

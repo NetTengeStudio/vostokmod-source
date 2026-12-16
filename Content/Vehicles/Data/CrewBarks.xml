@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<CrewBarks version="2">
+  <Crew id="mi8amtshvn" name="Mi-8AMTSh-VN flight crew" nameRu="Экипаж Ми-8АМТШ-ВН" models="mi8amtshvn">
+    <Role role="driver" ru="КВС" en="Pilot" />
+    <Role role="gunner" ru="Правый пилот/оператор" en="Copilot/operator" />
+    <Role role="engineer" ru="Борттехник" en="Flight engineer" />
+    <Role role="troops" ru="Десантник" en="Trooper" />
+    <Line event="shot" role="gunner" priority="2" cooldown="4" audio=""><Ru>Огонь, {ammo}, {range} метров.|Работаю по цели.</Ru><En>Firing {ammo}, {range} metres.|Engaging target.</En></Line>
+    <Line event="ammo" role="gunner" priority="1" cooldown="3" audio=""><Ru>Выбрано: {ammo}.</Ru><En>Selected: {ammo}.</En></Line>
+    <Line event="ready" role="gunner" priority="1" cooldown="3" audio=""><Ru>Вооружение готово.</Ru><En>Weapons ready.</En></Line>
+    <Line event="belt_empty" role="gunner" priority="3" cooldown="8" audio=""><Ru>Курсовые: патроны закончились.</Ru><En>Fixed guns empty.</En></Line>
+    <Line event="penetration" role="engineer" priority="3" cooldown="4" audio=""><Ru>Попадание! Проверяю системы.</Ru><En>Hit! Checking systems.</En></Line>
+    <Line event="fire" role="engineer" priority="5" cooldown="10" audio=""><Ru>Пожар двигателя! КВС, посадка.</Ru><En>Engine fire! Pilot, land.</En></Line>
+    <Line event="detonation" role="engineer" priority="6" cooldown="10" audio=""><Ru>Боекомплект горит! Аварийная посадка!</Ru><En>Ammunition burning! Emergency landing!</En></Line>
+    <Line event="wreck" role="driver" priority="5" cooldown="10" audio=""><Ru>Вынужденная! После остановки винтов — покинуть борт.</Ru><En>Forced landing! Evacuate once the rotors stop.</En></Line>
+    <Line event="mount" role="troops" priority="1" cooldown="5" audio=""><Ru>Десант на борту.</Ru><En>Troops aboard.</En></Line>
+    <Line event="dismount" role="engineer" priority="2" cooldown="5" audio=""><Ru>Десант, выход через боковые двери.</Ru><En>Troops, use the side doors.</En></Line>
+    <Line event="radio" role="driver" priority="1" cooldown="3" audio=""><Ru>Канал сменил, приём.</Ru><En>Channel changed, receiving.</En></Line>
+    <Line event="concussion" role="gunner" priority="4" cooldown="8" audio=""><Ru>Оглушило. Прицел контролирую.</Ru><En>Stunned. Checking sight.</En></Line>
+  </Crew>
+  <Crew id="t80ud" name="T-80UD tank crew" nameRu="Экипаж Т-80УД" models="t80ud">
+    <Role role="driver" ru="Мехвод" en="Driver" />
+    <Role role="gunner" ru="Наводчик" en="Gunner" />
+    <Role role="commander" ru="Командир" en="Commander" />
+    <Line event="shot" role="gunner" priority="2" cooldown="4" audio=""><Ru>{ammo}! Выстрел.|Огонь, {clock} часов, {range} метров!</Ru><En>{ammo}! Firing.|Firing, {clock} o'clock, {range} metres!</En></Line>
+    <Line event="ammo" role="gunner" priority="1" cooldown="3" audio=""><Ru>Зарядить: {ammo}.|Принял, {ammo}.</Ru><En>Load {ammo}.|Understood, {ammo}.</En></Line>
+    <Line event="ready" role="gunner" priority="1" cooldown="3" audio=""><Ru>Орудие готово.|Заряжено, работаем.</Ru><En>Gun ready.|Loaded, ready to engage.</En></Line>
+    <Line event="penetration" role="commander" priority="3" cooldown="4" audio=""><Ru>Пробитие! Смотрите приборы.|Броня пробита, доклад по местам!</Ru><En>Penetration! Check the instruments.|Armour breached, report by station!</En></Line>
+    <Line event="stop" role="commander" priority="2" cooldown="4" audio=""><Ru>Броня выдержала.|Непробитие. Экипаж, доклад!</Ru><En>Armour held.|No penetration. Crew, report!</En></Line>
+    <Line event="ricochet" role="commander" priority="1" cooldown="3" audio=""><Ru>Рикошет по корпусу.|Соскользнул с брони.</Ru><En>Ricochet off the hull.|Deflected by the armour.</En></Line>
+    <Line event="fire" role="driver" priority="5" cooldown="10" audio=""><Ru>Пожар в моторном! Нужен огнетушитель.|Двигатель горит, остановка!</Ru><En>Engine compartment fire! Need an extinguisher.|Engine on fire, stopping!</En></Line>
+    <Line event="detonation" role="commander" priority="6" cooldown="10" audio=""><Ru>Боекомплект горит! Покинуть машину!|Порох в огне, всем наружу!</Ru><En>Ammunition burning! Abandon the vehicle!|Propellant on fire, everyone out!</En></Line>
+    <Line event="wreck" role="commander" priority="5" cooldown="10" audio=""><Ru>Машина подбита, готовиться к выходу.|Хода нет, держать сектор!</Ru><En>Vehicle disabled, prepare to exit.|Cannot move, cover your sector!</En></Line>
+    <Line event="hatch_open" role="commander" priority="1" cooldown="3" audio=""><Ru>Открываю люк. Прикрыть командира.|Выдвигаюсь к пулемёту.</Ru><En>Opening the hatch. Cover the commander.|Moving up to the machine gun.</En></Line>
+    <Line event="hatch_closed" role="commander" priority="1" cooldown="3" audio=""><Ru>Люк закрыт.|Под бронёй, продолжаем.</Ru><En>Hatch closed.|Under armour, continuing.</En></Line>
+    <Line event="mg_reload" role="commander" priority="1" cooldown="4" audio=""><Ru>Меняю пулемётную ленту.|Пулемёт перезаряжаю.</Ru><En>Changing the machine gun belt.|Reloading the machine gun.</En></Line>
+    <Line event="smoke" role="commander" priority="3" cooldown="5" audio=""><Ru>Дым поставлен. Меняем позицию.|Под завесу, двигаться!</Ru><En>Smoke deployed. Reposition.|Move under the screen!</En></Line>
+    <Line event="concussion" role="commander" priority="4" cooldown="8" audio=""><Ru>Оглушило! Дайте секунду.|Сильный удар, проверяю экипаж.</Ru><En>Stunned! Give me a moment.|Heavy impact, checking the crew.</En></Line>
+    <Line event="tow" role="driver" priority="2" cooldown="8" audio=""><Ru>Трос закреплён. Трогаться плавно.|Буксир готов, без рывков!</Ru><En>Cable secured. Pull away gently.|Tow ready, avoid sudden pulls!</En></Line>
+    <Line event="radio" role="commander" priority="1" cooldown="3" audio=""><Ru>Канал связи переключён.|Связь установлена.</Ru><En>Radio channel changed.|Comms established.</En></Line>
+  </Crew>
+  <Crew id="t72a" name="T-72A tank crew" nameRu="Экипаж Т-72А" models="t72a">
+    <Role role="driver" ru="Механик-водитель" en="Driver-mechanic" />
+    <Role role="gunner" ru="Наводчик-оператор" en="Gunner-operator" />
+    <Role role="commander" ru="Командир танка" en="Tank commander" />
+    <Line event="shot" role="gunner" priority="2" cooldown="4" audio=""><Ru>Выстрел! {ammo}, {range} метров.|Огонь! Цель на {clock} часов.</Ru><En>Shot! {ammo}, {range} metres.|Fire! Target at {clock} o'clock.</En></Line>
+    <Line event="ammo" role="commander" priority="1" cooldown="3" audio=""><Ru>{ammo} — в автомат!|Автомат, тип {ammo}.</Ru><En>{ammo} into the autoloader!|Autoloader, select {ammo}.</En></Line>
+    <Line event="ready" role="gunner" priority="1" cooldown="3" audio=""><Ru>Автомат отработал, готов.|Кассета повернулась, заряжено.</Ru><En>Autoloader cycled, ready.|Carousel turned, loaded.</En></Line>
+    <Line event="penetration" role="commander" priority="3" cooldown="4" audio=""><Ru>Пробили! Карусель цела?|Попадание в боевое отделение, доклад!</Ru><En>We're hit through! Is the carousel intact?|Hit in the fighting compartment, report!</En></Line>
+    <Line event="stop" role="commander" priority="2" cooldown="4" audio=""><Ru>Лоб держит.|Не взяло. Работаем дальше.</Ru><En>The front plate holds.|It didn't get through. Keep working.</En></Line>
+    <Line event="ricochet" role="gunner" priority="1" cooldown="3" audio=""><Ru>Срикошетило по башне.|Чиркнуло по броне.</Ru><En>Glanced off the turret.|Scraped the armour.</En></Line>
+    <Line event="fire" role="driver" priority="5" cooldown="10" audio=""><Ru>МТО горит! Включаю ППО!|Дизель в огне, глушу!</Ru><En>Engine bay on fire! Triggering the suppression system!|Diesel on fire, shutting down!</En></Line>
+    <Line event="detonation" role="commander" priority="6" cooldown="10" audio=""><Ru>Карусель рванёт! Все из танка!|Заряды горят, покинуть машину!</Ru><En>The carousel is going up! Everyone out!|Charges burning, abandon the tank!</En></Line>
+    <Line event="wreck" role="commander" priority="5" cooldown="10" audio=""><Ru>Танк обездвижен. Держим сектор огнём.|Хода нет, готовимся к выходу.</Ru><En>Tank immobilised. Hold the sector with fire.|No drive, prepare to bail out.</En></Line>
+    <Line event="hatch_open" role="commander" priority="1" cooldown="3" audio=""><Ru>Командир наверху, к «Утёсу».|Открыл люк, осматриваюсь.</Ru><En>Commander up, on the Utyos.|Hatch open, looking around.</En></Line>
+    <Line event="hatch_closed" role="commander" priority="1" cooldown="3" audio=""><Ru>Задраился.|Люк закрыл, работаю по приборам.</Ru><En>Buttoned up.|Hatch shut, working by the periscopes.</En></Line>
+    <Line event="mg_reload" role="commander" priority="1" cooldown="4" audio=""><Ru>Меняю коробку на «Утёсе».|Новая лента, секунду.</Ru><En>Changing the box on the Utyos.|New belt, one second.</En></Line>
+    <Line event="smoke" role="commander" priority="3" cooldown="5" audio=""><Ru>Туча пошла! Мехвод, назад!|Дым! Уходим из сектора.</Ru><En>Smoke cloud out! Driver, reverse!|Smoke! Leaving the sector.</En></Line>
+    <Line event="concussion" role="gunner" priority="4" cooldown="8" audio=""><Ru>В ушах звенит... Работаю.|Контузило, сейчас.</Ru><En>Ears ringing... Still working.|Concussed, one moment.</En></Line>
+    <Line event="tow" role="driver" priority="2" cooldown="8" audio=""><Ru>Буксир зацеплен. Пошёл потихоньку.|Трос на крюке.</Ru><En>Tow hooked. Moving off slowly.|Cable on the hook.</En></Line>
+    <Line event="radio" role="commander" priority="1" cooldown="3" audio=""><Ru>Р-173 перестроил.|На приёме.</Ru><En>R-173 retuned.|Listening.</En></Line>
+  </Crew>
+  <Crew id="m1a1" name="M1A1 tank crew" nameRu="Экипаж M1A1" models="m1a1">
+    <Role role="driver" ru="Водитель" en="Driver" />
+    <Role role="gunner" ru="Наводчик" en="Gunner" />
+    <Role role="commander" ru="Командир" en="Tank commander" />
+    <Role role="loader" ru="Заряжающий" en="Loader" />
+    <Line event="shot" role="gunner" priority="2" cooldown="4" audio=""><Ru>На выстрел! {ammo}, {range} метров!|Огонь! Цель на {clock} часов!</Ru><En>On the way! {ammo}, {range} metres!|On the way! Target, {clock} o'clock!</En></Line>
+    <Line event="ammo" role="commander" priority="1" cooldown="3" audio=""><Ru>Заряжай {ammo}!|{ammo}, заряжай!</Ru><En>Load {ammo}!|{ammo}, load!</En></Line>
+    <Line event="ready" role="loader" priority="1" cooldown="3" audio=""><Ru>Заряжено!|Готово, затвор закрыт!</Ru><En>Up!|Up! Breech closed!</En></Line>
+    <Line event="penetration" role="commander" priority="3" cooldown="4" audio=""><Ru>Нас пробили! Доклад о повреждениях!|Попадание! Кто ранен?</Ru><En>We're penetrated! Damage report!|We're hit! Anybody hurt?</En></Line>
+    <Line event="stop" role="commander" priority="2" cooldown="4" audio=""><Ru>Броня выдержала, продолжаем.|Отскочило, работаем.</Ru><En>Armour held, keep fighting.|Bounced it, stay on target.</En></Line>
+    <Line event="ricochet" role="gunner" priority="1" cooldown="3" audio=""><Ru>Рикошет!|Скользнул по башне.</Ru><En>Ricochet!|Skipped off the turret.</En></Line>
+    <Line event="fire" role="driver" priority="5" cooldown="10" audio=""><Ru>Пожар в турбине! Включаю огнетушители!|Двигатель горит, срабатывает система!</Ru><En>Fire in the turbine! Pulling the extinguishers!|Engine fire, Halon away!</En></Line>
+    <Line event="detonation" role="commander" priority="6" cooldown="10" audio=""><Ru>Боеукладка горит! Покинуть танк!|Огонь в боеукладке, всем наружу!</Ru><En>Ammo's cooking off! Bail out!|Fire in the ammo, everybody out!</En></Line>
+    <Line event="blowout" role="loader" priority="5" cooldown="10" audio=""><Ru>Сработали вышибные панели! Дверца боеукладки закрыта!|Укладка выгорела наружу, мы целы!</Ru><En>Blow-off panels went! Ammo door is shut!|Rack vented outside, we're okay!</En></Line>
+    <Line event="wreck" role="commander" priority="5" cooldown="10" audio=""><Ru>Танк обездвижен! Держим позицию!|Хода нет, готовьтесь к эвакуации!</Ru><En>We're immobilised! Hold position!|Mobility kill, prepare to evacuate!</En></Line>
+    <Line event="hatch_open" role="commander" priority="1" cooldown="3" audio=""><Ru>Открываю люк, к пятидесятому.|Командир снаружи.</Ru><En>Popping the hatch, on the fifty.|Commander open protected.</En></Line>
+    <Line event="hatch_closed" role="commander" priority="1" cooldown="3" audio=""><Ru>Задраились.|Люк закрыт.</Ru><En>Buttoned up.|Hatch closed.</En></Line>
+    <Line event="mg_reload" role="commander" priority="1" cooldown="4" audio=""><Ru>Перезаряжаю пятидесятый.|Новая лента на M2.</Ru><En>Reloading the fifty.|New belt on the M2.</En></Line>
+    <Line event="smoke" role="commander" priority="3" cooldown="5" audio=""><Ru>Дым! Водитель, назад!|Ставлю завесу, уходим!</Ru><En>Smoke! Driver, back up!|Popping smoke, moving!</En></Line>
+    <Line event="concussion" role="gunner" priority="4" cooldown="8" audio=""><Ru>Меня оглушило...|Секунду, в глазах плывёт.</Ru><En>I'm rattled...|Give me a sec, seeing double.</En></Line>
+    <Line event="tow" role="driver" priority="2" cooldown="8" audio=""><Ru>Трос закреплён, трогаюсь медленно.|Буксир готов.</Ru><En>Cable's on, pulling easy.|Tow ready.</En></Line>
+    <Line event="radio" role="commander" priority="1" cooldown="3" audio=""><Ru>Сменил частоту.|На связи.</Ru><En>Switching nets.|Net up.</En></Line>
+  </Crew>
+  <Crew id="btr80a" name="BTR-80A motor-rifle squad" nameRu="Мотострелковое отделение БТР-80А" models="btr80a">
+    <Role role="driver" ru="Водитель" en="Driver" />
+    <Role role="gunner" ru="Наводчик-оператор" en="Gunner-operator" />
+    <Role role="commander" ru="Командир отделения" en="Squad leader" />
+    <Role role="troops" ru="Стрелок" en="Rifleman" />
+    <Line event="shot" role="gunner" priority="2" cooldown="6" audio=""><Ru>Очередь! {ammo}, {range} метров.|Работаю по цели на {clock} часов!</Ru><En>Burst! {ammo}, {range} metres.|Engaging target at {clock} o'clock!</En></Line>
+    <Line event="ammo" role="gunner" priority="1" cooldown="3" audio=""><Ru>Переключаю ленту: {ammo}.|Подача на {ammo}.</Ru><En>Switching belt: {ammo}.|Feeding {ammo}.</En></Line>
+    <Line event="ready" role="gunner" priority="1" cooldown="3" audio=""><Ru>Пушка перезаряжена.|Лента заправлена, готов.</Ru><En>Cannon reloaded.|Belt in, ready.</En></Line>
+    <Line event="belt_empty" role="gunner" priority="3" cooldown="8" audio=""><Ru>Лента кончилась! Перезаряжаю!|Пустая лента!</Ru><En>Belt's out! Reloading!|Empty belt!</En></Line>
+    <Line event="penetration" role="commander" priority="3" cooldown="4" audio=""><Ru>Пробили борт! Десант, все целы?|Попадание в корпус!</Ru><En>Side's pierced! Troops, everyone okay?|Hit in the hull!</En></Line>
+    <Line event="stop" role="commander" priority="2" cooldown="4" audio=""><Ru>Броня держит, пули отскакивают.|Не пробило.</Ru><En>The armour holds, rounds are bouncing.|No penetration.</En></Line>
+    <Line event="ricochet" role="gunner" priority="1" cooldown="3" audio=""><Ru>По башенке чиркнуло.|Рикошет.</Ru><En>Something clipped the turret.|Ricochet.</En></Line>
+    <Line event="fire" role="driver" priority="5" cooldown="10" audio=""><Ru>Двигатель горит! Тушу!|Пожар в моторном, глушу!</Ru><En>Engine's burning! Putting it out!|Engine compartment fire, killing it!</En></Line>
+    <Line event="detonation" role="commander" priority="6" cooldown="10" audio=""><Ru>Боекомплект рвётся! Все из машины!|Ленты горят, к дверям!</Ru><En>Ammunition is cooking off! Everyone out!|Belts are burning, to the doors!</En></Line>
+    <Line event="wreck" role="commander" priority="5" cooldown="10" audio=""><Ru>Машина встала! Десант — к бою, из машины!|Колёса выбиты, спешиваемся!</Ru><En>We've stopped! Troops, dismount and fight!|Wheels are shot, dismounting!</En></Line>
+    <Line event="mount" role="troops" priority="1" cooldown="5" audio=""><Ru>Стрелок в машине!|Сел, дверь закрыл.</Ru><En>Rifleman aboard!|In, door shut.</En></Line>
+    <Line event="dismount" role="commander" priority="2" cooldown="5" audio=""><Ru>Десант, к машине! Занять оборону!|Спешиться, прикрыть борт!</Ru><En>Troops out! Take up positions!|Dismount, cover the side!</En></Line>
+    <Line event="swim" role="driver" priority="2" cooldown="15" audio=""><Ru>Пошли на плаву, водомёт включён.|Наплаву, держу курс.</Ru><En>We're afloat, water jet engaged.|Swimming, holding course.</En></Line>
+    <Line event="hatch_open" role="commander" priority="1" cooldown="3" audio=""><Ru>Открыл люк, осматриваюсь.|Командир снаружи.</Ru><En>Hatch open, looking around.|Squad leader head out.</En></Line>
+    <Line event="hatch_closed" role="commander" priority="1" cooldown="3" audio=""><Ru>Люк закрыл.|Под бронёй.</Ru><En>Hatch shut.|Under armour.</En></Line>
+    <Line event="smoke" role="commander" priority="3" cooldown="5" audio=""><Ru>Дым! Водитель, уводи машину!|Завеса, отходим!</Ru><En>Smoke! Driver, get us out!|Screen up, pulling back!</En></Line>
+    <Line event="concussion" role="gunner" priority="4" cooldown="8" audio=""><Ru>Оглушило, сейчас...|Звон в ушах, работаю.</Ru><En>Stunned, wait...|Ears ringing, still on it.</En></Line>
+    <Line event="tow" role="driver" priority="2" cooldown="8" audio=""><Ru>Трос накинул, трогаюсь.|Буксир на крюке.</Ru><En>Cable on, moving off.|Tow on the hook.</En></Line>
+    <Line event="radio" role="commander" priority="1" cooldown="3" audio=""><Ru>Связь с ротой есть.|Канал сменил.</Ru><En>Company net up.|Channel changed.</En></Line>
+  </Crew>
+  <Crew id="msta" name="2S19M1 gun crew" nameRu="Расчёт 2С19М1" models="msta">
+    <Role role="driver" ru="Механик-водитель" en="Driver-mechanic" />
+    <Role role="gunner" ru="Наводчик" en="Layer" />
+    <Role role="commander" ru="Командир орудия" en="Gun commander" />
+    <Role role="loader" ru="Заряжающий" en="Loader" />
+    <Line event="shot" role="commander" priority="2" cooldown="4" audio=""><Ru>Выстрел! Подлёт {seconds} секунд.|Огонь! {ammo}, {range} метров.</Ru><En>Shot! Time of flight {seconds} seconds.|Fire! {ammo}, {range} metres.</En></Line>
+    <Line event="ammo" role="commander" priority="1" cooldown="3" audio=""><Ru>Снаряд {ammo}!|Заряжать {ammo}.</Ru><En>Shell {ammo}!|Load {ammo}.</En></Line>
+    <Line event="ready" role="loader" priority="1" cooldown="3" audio=""><Ru>Заряжено! Затвор закрыт.|Готово!</Ru><En>Loaded! Breech closed.|Ready!</En></Line>
+    <Line event="charge" role="commander" priority="1" cooldown="2" audio=""><Ru>Заряд {charge}!|Заряд — {charge}.</Ru><En>Charge {charge}!|Charge: {charge}.</En></Line>
+    <Line event="high_angle" role="gunner" priority="1" cooldown="2" audio=""><Ru>Навесная, принял.|Перехожу на мортирную траекторию.</Ru><En>High angle, understood.|Switching to the high arc.</En></Line>
+    <Line event="low_angle" role="gunner" priority="1" cooldown="2" audio=""><Ru>Настильная, принял.|Перехожу на пушечную траекторию.</Ru><En>Low angle, understood.|Switching to the flat arc.</En></Line>
+    <Line event="penetration" role="commander" priority="3" cooldown="4" audio=""><Ru>Попадание в башню! Расчёт, доклад!|Пробило, проверить заряды!</Ru><En>Hit in the turret! Crew, report!|We're pierced, check the charges!</En></Line>
+    <Line event="stop" role="commander" priority="2" cooldown="4" audio=""><Ru>Броня выдержала.|Осколки, броня цела.</Ru><En>Armour held.|Fragments only, armour intact.</En></Line>
+    <Line event="ricochet" role="gunner" priority="1" cooldown="3" audio=""><Ru>По башне чиркнуло.|Рикошет.</Ru><En>Glanced off the turret.|Ricochet.</En></Line>
+    <Line event="fire" role="driver" priority="5" cooldown="10" audio=""><Ru>Пожар в МТО! Тушу!|Двигатель горит!</Ru><En>Engine bay fire! Extinguishing!|Engine's burning!</En></Line>
+    <Line event="detonation" role="commander" priority="6" cooldown="10" audio=""><Ru>Заряды горят! Расчёт, покинуть машину!|Боеукладка в огне, все наружу!</Ru><En>Charges are burning! Crew, abandon the gun!|Ammunition on fire, everyone out!</En></Line>
+    <Line event="wreck" role="commander" priority="5" cooldown="10" audio=""><Ru>Самоходка обездвижена.|Хода нет, огонь вести с места.</Ru><En>The gun is immobilised.|No drive, fire from here.</En></Line>
+    <Line event="hatch_open" role="commander" priority="1" cooldown="3" audio=""><Ru>Командир на башне.|Люк открыл, к пулемёту.</Ru><En>Commander on the turret.|Hatch open, on the machine gun.</En></Line>
+    <Line event="hatch_closed" role="commander" priority="1" cooldown="3" audio=""><Ru>Люк закрыт.|Под бронёй.</Ru><En>Hatch closed.|Under armour.</En></Line>
+    <Line event="mg_reload" role="commander" priority="1" cooldown="4" audio=""><Ru>Меняю ленту на зенитном пулемёте.|Пулемёт перезаряжаю.</Ru><En>New belt on the AA machine gun.|Reloading the machine gun.</En></Line>
+    <Line event="smoke" role="commander" priority="3" cooldown="5" audio=""><Ru>Дым! Меняем огневую.|Завеса, уходим с позиции!</Ru><En>Smoke! Displacing.|Screen up, leaving the position!</En></Line>
+    <Line event="concussion" role="loader" priority="4" cooldown="8" audio=""><Ru>Оглушило, подавать не могу...|Секунду, руки трясутся.</Ru><En>Stunned, can't feed...|One second, hands shaking.</En></Line>
+    <Line event="tow" role="driver" priority="2" cooldown="8" audio=""><Ru>Трос закреплён.|Буксир готов, трогаюсь.</Ru><En>Cable secured.|Tow ready, moving off.</En></Line>
+    <Line event="radio" role="commander" priority="1" cooldown="3" audio=""><Ru>Связь со старшим офицером батареи есть.|Канал сменил.</Ru><En>Battery net up.|Channel changed.</En></Line>
+  </Crew>
+  <Crew id="c4310" name="C-4310 truck crew" nameRu="Экипаж К-4310" models="c4310">
+    <Role role="driver" ru="Водитель" en="Driver" />
+    <Role role="gunner" ru="Пассажир кабины" en="Cab passenger" />
+    <Role role="troops" ru="Пассажир" en="Passenger" />
+  </Crew>
+</CrewBarks>

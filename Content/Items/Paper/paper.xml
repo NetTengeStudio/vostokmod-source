@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Items>
+  <Item name="Лист" identifier="vostok_paper" aliases="scpitd_paper" description="Возьмите в руку и нажмите [ЛКМ]: лист откроется, писать можно прямо на нём. С печатью в другой руке — ставить печати. Прицельтесь [ПКМ] и нажмите [ЛКМ], чтобы прикрепить к стене." category="Misc" tags="smallitem,vostok_paper" cargocontaineridentifier="metalcrate" scale="0.14" impactsoundtag="impact_soft" health="40">
+    <PreferredContainer primary="crewcab" secondary="outposttrashcan" minamount="1" maxamount="2" spawnprobability="0.1" />
+    <InventoryIcon texture="%ModDir%/Content/Items/Paper/coalitiondoc_inv.png" sourcerect="0,0,256,256" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Paper/coalitiondoc.png" sourcerect="0,0,258,348" depth="0.54" origin="0.5,0.5" />
+    <Body width="52" height="70" density="10.1" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="1">
+      <RequiredItem identifier="carbon" />
+    </Fabricate>
+    <Deconstruct time="2" />
+    <Holdable slots="Any,RightHand,LeftHand" msg="ItemMsgPickUpSelect" PickingTime="0.3" aimpos="65,-10" holdpos="45,-10" handle1="0,-35" holdangle="-10" attachable="true" aimable="true">
+      <StatusEffect type="OnFire" target="This" Condition="-5.0" />
+    </Holdable>
+  </Item>
+  <Item name="Печать «Одобрено»" identifier="vostok_stamp_ok" aliases="scpitd_stamp_ok" description="Держите в одной руке, лист в другой, и нажмите [ЛКМ]. Печать встаёт туда, куда вы её опустите." category="Misc" tags="smallitem,vostok_stamp" cargocontaineridentifier="metalcrate" scale="0.06" impactsoundtag="impact_metal_light">
+    <PreferredContainer primary="crewcab" secondary="outpostcrewcab" minamount="1" maxamount="1" spawnprobability="0.05" />
+    <InventoryIcon texture="%ModDir%/Content/Items/Paper/stamp_ok_icon.png" sourcerect="0,0,256,256" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Paper/stamp_ok.png" sourcerect="0,0,216,345" depth="0.55" origin="0.5,0.5" />
+    <Body width="10" height="20" density="15" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="5">
+      <RequiredItem identifier="aluminium" />
+    </Fabricate>
+    <Deconstruct time="5">
+      <RequiredItem identifier="aluminium" />
+    </Deconstruct>
+    <Holdable slots="Any,RightHand,LeftHand" msg="ItemMsgPickUpSelect" PickingTime="0.0" aimpos="35,-10" holdpos="25,-10" handle1="0,-40" holdangle="0" />
+  </Item>
+  <Item name="Печать «Отклонено»" identifier="vostok_stamp_deny" aliases="scpitd_stamp_deny" description="Держите в одной руке, лист в другой, и нажмите [ЛКМ]. Печать встаёт туда, куда вы её опустите." category="Misc" tags="smallitem,vostok_stamp" cargocontaineridentifier="metalcrate" scale="0.06" impactsoundtag="impact_metal_light">
+    <PreferredContainer primary="crewcab" secondary="outpostcrewcab" minamount="1" maxamount="1" spawnprobability="0.05" />
+    <InventoryIcon texture="%ModDir%/Content/Items/Paper/stamp_deny_icon.png" sourcerect="0,0,256,256" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Paper/stamp_deny.png" sourcerect="0,0,216,345" depth="0.55" origin="0.5,0.5" />
+    <Body width="10" height="20" density="15" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="5">
+      <RequiredItem identifier="aluminium" />
+    </Fabricate>
+    <Deconstruct time="5">
+      <RequiredItem identifier="aluminium" />
+    </Deconstruct>
+    <Holdable slots="Any,RightHand,LeftHand" msg="ItemMsgPickUpSelect" PickingTime="0.0" aimpos="35,-10" holdpos="25,-10" handle1="0,-40" holdangle="0" />
+  </Item>
+</Items>

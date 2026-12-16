@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<infotexts language="English" nowhitespace="false" translatedname="English">
+  <VostokMod.bloomEnabled.DisplayName>Enable Bloom</VostokMod.bloomEnabled.DisplayName>
+  <VostokMod.bloomEnabled.Description>Global post-processing glow around bright lights, fires, and explosions.</VostokMod.bloomEnabled.Description>
+  <VostokMod.bloomEnabled.Tooltip>Toggles global bloom post-processing on or off.</VostokMod.bloomEnabled.Tooltip>
+  <VostokMod.bloomEnabled.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.bloomEnabled.DisplayCategory>
+
+  <VostokMod.bloomIntensity.DisplayName>Global Bloom Level</VostokMod.bloomIntensity.DisplayName>
+  <VostokMod.bloomIntensity.Description>Master multiplier for overall bloom intensity (0 = off, 1 = default, up to 2 = boosted).</VostokMod.bloomIntensity.Description>
+  <VostokMod.bloomIntensity.Tooltip>Overall screen bloom intensity.</VostokMod.bloomIntensity.Tooltip>
+  <VostokMod.bloomIntensity.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.bloomIntensity.DisplayCategory>
+
+  <VostokMod.bloomThreshold.DisplayName>Bloom Brightness Threshold</VostokMod.bloomThreshold.DisplayName>
+  <VostokMod.bloomThreshold.Description>Multiplier for bloom brightness threshold; higher values limit bloom to only the brightest sources.</VostokMod.bloomThreshold.Description>
+  <VostokMod.bloomThreshold.Tooltip>Controls how bright a pixel must be before it blooms.</VostokMod.bloomThreshold.Tooltip>
+  <VostokMod.bloomThreshold.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.bloomThreshold.DisplayCategory>
+
+  <VostokMod.bloomRadius.DisplayName>Bloom Halo Radius</VostokMod.bloomRadius.DisplayName>
+  <VostokMod.bloomRadius.Description>Multiplier for the blur halo spread around blooming highlights.</VostokMod.bloomRadius.Description>
+  <VostokMod.bloomRadius.Tooltip>Controls bloom blur halo width.</VostokMod.bloomRadius.Tooltip>
+  <VostokMod.bloomRadius.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.bloomRadius.DisplayCategory>
+
+  <VostokMod.barrelBloom.DisplayName>Barrel Flame Bloom</VostokMod.barrelBloom.DisplayName>
+  <VostokMod.barrelBloom.Description>Multiplier for burning barrel flame glow and bloom contribution.</VostokMod.barrelBloom.Description>
+  <VostokMod.barrelBloom.Tooltip>Controls barrel fire flame glow brightness (0 = disable flame glow).</VostokMod.barrelBloom.Tooltip>
+  <VostokMod.barrelBloom.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.barrelBloom.DisplayCategory>
+
+  <VostokMod.barrelEmberBloom.DisplayName>Barrel Ember Bloom</VostokMod.barrelEmberBloom.DisplayName>
+  <VostokMod.barrelEmberBloom.Description>Multiplier for brightness and bloom of sparks rising from burning barrels.</VostokMod.barrelEmberBloom.Description>
+  <VostokMod.barrelEmberBloom.Tooltip>Controls barrel spark glow brightness.</VostokMod.barrelEmberBloom.Tooltip>
+  <VostokMod.barrelEmberBloom.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.barrelEmberBloom.DisplayCategory>
+
+  <VostokMod.barrelLight.DisplayName>Barrel Light Strength</VostokMod.barrelLight.DisplayName>
+  <VostokMod.barrelLight.Description>Multiplier for light range and intensity cast by burning barrels.</VostokMod.barrelLight.Description>
+  <VostokMod.barrelLight.Tooltip>Controls burning barrel light source radius and brightness.</VostokMod.barrelLight.Tooltip>
+  <VostokMod.barrelLight.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.barrelLight.DisplayCategory>
+
+  <VostokMod.barrelSmoke.DisplayName>Barrel Smoke Opacity</VostokMod.barrelSmoke.DisplayName>
+  <VostokMod.barrelSmoke.Description>Multiplier for smoke density rising from burning barrels.</VostokMod.barrelSmoke.Description>
+  <VostokMod.barrelSmoke.Tooltip>Controls barrel smoke visibility.</VostokMod.barrelSmoke.Tooltip>
+  <VostokMod.barrelSmoke.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.barrelSmoke.DisplayCategory>
+
+  <VostokMod.snowBloomFilter.DisplayName>Isolate Snow From Bloom</VostokMod.snowBloomFilter.DisplayName>
+  <VostokMod.snowBloomFilter.Description>Separates diffuse outdoor snow from the bloom prefilter so bright snow does not glare excessively.</VostokMod.snowBloomFilter.Description>
+  <VostokMod.snowBloomFilter.Tooltip>Prevents diffuse snow cover from blooming.</VostokMod.snowBloomFilter.Tooltip>
+  <VostokMod.snowBloomFilter.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.snowBloomFilter.DisplayCategory>
+
+  <VostokMod.weatherHaloBloom.DisplayName>Weather Light Halos</VostokMod.weatherHaloBloom.DisplayName>
+  <VostokMod.weatherHaloBloom.Description>Multiplier for additive snow-scatter halos and light cones around outdoor lights during snowfall and storms.</VostokMod.weatherHaloBloom.Description>
+  <VostokMod.weatherHaloBloom.Tooltip>Controls atmospheric light halo brightness in weather (0 = off).</VostokMod.weatherHaloBloom.Tooltip>
+  <VostokMod.weatherHaloBloom.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.weatherHaloBloom.DisplayCategory>
+
+  <VostokMod.skyLightIntensity.DisplayName>Outdoor Sky Light Level</VostokMod.skyLightIntensity.DisplayName>
+  <VostokMod.skyLightIntensity.Description>Multiplier for outdoor ambient, sunlight, and moonlight intensity.</VostokMod.skyLightIntensity.Description>
+  <VostokMod.skyLightIntensity.Tooltip>Controls outdoor skylight brightness.</VostokMod.skyLightIntensity.Tooltip>
+  <VostokMod.skyLightIntensity.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.skyLightIntensity.DisplayCategory>
+
+  <VostokMod.vehicleGlowBloom.DisplayName>Vehicle Tracer &amp; Impact Glow</VostokMod.vehicleGlowBloom.DisplayName>
+  <VostokMod.vehicleGlowBloom.Description>Multiplier for vehicle tracer glow, muzzle glare, and glowing armor penetration embers.</VostokMod.vehicleGlowBloom.Description>
+  <VostokMod.vehicleGlowBloom.Tooltip>Controls glow brightness of vehicle tracers and hot damage marks.</VostokMod.vehicleGlowBloom.Tooltip>
+  <VostokMod.vehicleGlowBloom.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.vehicleGlowBloom.DisplayCategory>
+
+  <VostokMod.explosionBloom.DisplayName>Explosion Flash Bloom</VostokMod.explosionBloom.DisplayName>
+  <VostokMod.explosionBloom.Description>Multiplier for explosion flash brightness and bloom glow.</VostokMod.explosionBloom.Description>
+  <VostokMod.explosionBloom.Tooltip>Controls explosion flash bloom intensity.</VostokMod.explosionBloom.Tooltip>
+  <VostokMod.explosionBloom.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.explosionBloom.DisplayCategory>
+
+  <VostokMod.motionBlurEnabled.DisplayName>Motion Blur</VostokMod.motionBlurEnabled.DisplayName>
+  <VostokMod.motionBlurEnabled.Description>Enables trajectory motion blur on fast-moving objects and UI motion elements.</VostokMod.motionBlurEnabled.Description>
+  <VostokMod.motionBlurEnabled.Tooltip>Toggles motion blur rendering.</VostokMod.motionBlurEnabled.Tooltip>
+  <VostokMod.motionBlurEnabled.DisplayCategory>Bloom &amp; Visual Effects</VostokMod.motionBlurEnabled.DisplayCategory>
+</infotexts>

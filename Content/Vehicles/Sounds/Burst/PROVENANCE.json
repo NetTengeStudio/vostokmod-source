@@ -1,0 +1,972 @@
+{
+  "source": "User supplied RCSM_Build_September_7_2026",
+  "scope": "Selections are bank-metadata matches and surrogates, not claims of subjective audition or of authenticity for the exact vehicle.",
+  "records": [
+    {
+      "output": "art_close_1.ogg",
+      "note": "152 mm class burst, close: artillery core plus impact add-on",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 276,
+          "name": "exp_artillery_core_close_02",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 264,
+          "name": "artillery_impact_addon_1",
+          "volume": 0.55
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(12.308*(1-exp(-2.6*t))+30*t))*exp(-1.7*t)*0.95",
+          "volume": 0.95
+        }
+      ],
+      "sha256": "d49ec4bc6737398563b99fe9a5cda37c2da8c324fe0e36fde2c22af05286a790"
+    },
+    {
+      "output": "art_close_2.ogg",
+      "note": "152 mm class burst, close: artillery core plus impact add-on",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 71,
+          "name": "exp_artillery_core_close_03",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 14,
+          "name": "artillery_impact_addon_2",
+          "volume": 0.55
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(12.308*(1-exp(-2.6*t))+30*t))*exp(-1.7*t)*0.95",
+          "volume": 0.95
+        }
+      ],
+      "sha256": "293e2859149e2ec59813e66525c766304eeacfc77af0972c894650ff62c846b2"
+    },
+    {
+      "output": "art_close_3.ogg",
+      "note": "152 mm class burst, close: artillery core plus impact add-on",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 154,
+          "name": "exp_artillery_core_close_04",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 159,
+          "name": "artillery_impact_addon_3",
+          "volume": 0.55
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(12.308*(1-exp(-2.6*t))+30*t))*exp(-1.7*t)*0.95",
+          "volume": 0.95
+        }
+      ],
+      "sha256": "5c6900a591d4644bfbccf1b3bbd43a3ec5dcf5c22342942a6f0251927a7c8f85"
+    },
+    {
+      "output": "art_close_4.ogg",
+      "note": "152 mm class burst, close: artillery core plus impact add-on",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 26,
+          "name": "exp_artillery_core_close_06",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 75,
+          "name": "artillery_impact_addon_5",
+          "volume": 0.55
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(12.308*(1-exp(-2.6*t))+30*t))*exp(-1.7*t)*0.95",
+          "volume": 0.95
+        }
+      ],
+      "sha256": "fc02064cdc60d5bb2bad5faae4a4fce55dd5fa4c4293fefb1826cadfc524dbb0"
+    },
+    {
+      "output": "art_far_1.ogg",
+      "note": "152 mm class burst, distant",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 107,
+          "name": "exp_artillery_core_distant_01",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 153,
+          "name": "artillery_impact_distant_base_1",
+          "volume": 0.6
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(10.000*(1-exp(-2.0*t))+26*t))*exp(-1.1*t)*0.95",
+          "volume": 0.7
+        }
+      ],
+      "sha256": "bcccf45d447e3058adffa56cd988b6e7db73c905f09762ec57adcff98053159d"
+    },
+    {
+      "output": "art_far_2.ogg",
+      "note": "152 mm class burst, distant",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 34,
+          "name": "exp_artillery_core_distant_03",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 178,
+          "name": "artillery_impact_distant_base_2",
+          "volume": 0.6
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(10.000*(1-exp(-2.0*t))+26*t))*exp(-1.1*t)*0.95",
+          "volume": 0.7
+        }
+      ],
+      "sha256": "eba4f793f10833cf8bd28596af4207ee16d2349cbe49d5a394093af5fc77fad4"
+    },
+    {
+      "output": "art_far_3.ogg",
+      "note": "152 mm class burst, distant",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 34,
+          "name": "exp_artillery_core_distant_03",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 109,
+          "name": "artillery_impact_distant_base_3",
+          "volume": 0.6
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(10.000*(1-exp(-2.0*t))+26*t))*exp(-1.1*t)*0.95",
+          "volume": 0.7
+        }
+      ],
+      "sha256": "3688801ed754b536a66f0dfaf6059d53d746ced082e7ebbfd6936b8214cbf7df"
+    },
+    {
+      "output": "art_far_4.ogg",
+      "note": "152 mm class burst, distant",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 51,
+          "name": "exp_artillery_core_distant_04",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 137,
+          "name": "artillery_impact_distant_base_4",
+          "volume": 0.6
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(10.000*(1-exp(-2.0*t))+26*t))*exp(-1.1*t)*0.95",
+          "volume": 0.7
+        }
+      ],
+      "sha256": "c511635958ce5e0849e80683928b1032a7b1524e7b2f65435fe5e3e9ad5ebde4"
+    },
+    {
+      "output": "tank_close_1.ogg",
+      "note": "tank-gun HE burst, close: small core plus tail",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 18,
+          "name": "exp_small_core_close_01",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 233,
+          "name": "exp_small_tail_close_01",
+          "volume": 0.7
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(10.000*(1-exp(-3.4*t))+36*t))*exp(-2.4*t)*0.95",
+          "volume": 0.7
+        }
+      ],
+      "sha256": "cd41720342da3d969f5d0b539c913e61ab4c115aed3f3f3f88676ed7513adea9"
+    },
+    {
+      "output": "tank_close_2.ogg",
+      "note": "tank-gun HE burst, close: small core plus tail",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 83,
+          "name": "exp_small_core_close_03",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 169,
+          "name": "exp_small_tail_close_02",
+          "volume": 0.7
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(10.000*(1-exp(-3.4*t))+36*t))*exp(-2.4*t)*0.95",
+          "volume": 0.7
+        }
+      ],
+      "sha256": "1b0863b09d8c55cdf6ea5007209eb9c4472b2f49620e99fd845b1071fdd6c602"
+    },
+    {
+      "output": "tank_close_3.ogg",
+      "note": "tank-gun HE burst, close: small core plus tail",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 15,
+          "name": "exp_small_core_close_04",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 235,
+          "name": "exp_small_tail_close_03",
+          "volume": 0.7
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(10.000*(1-exp(-3.4*t))+36*t))*exp(-2.4*t)*0.95",
+          "volume": 0.7
+        }
+      ],
+      "sha256": "d8f6ab74067031df3ee4f3582e97b0aacb9efb45c7aa96a714a2a40959cdf3c2"
+    },
+    {
+      "output": "tank_close_4.ogg",
+      "note": "tank-gun HE burst, close: small core plus tail",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 132,
+          "name": "exp_small_core_close_05",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 200,
+          "name": "exp_small_tail_close_04",
+          "volume": 0.7
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(10.000*(1-exp(-3.4*t))+36*t))*exp(-2.4*t)*0.95",
+          "volume": 0.7
+        }
+      ],
+      "sha256": "685b06e71f00f7576a58d947fce0dda1cb8547a65a32ce839f5cf8a7b96eab60"
+    },
+    {
+      "output": "tank_far_1.ogg",
+      "note": "tank-gun HE burst, distant",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 208,
+          "name": "exp_small_core_distant_01",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 172,
+          "name": "exp_small_tail_distant_01",
+          "volume": 0.7
+        }
+      ],
+      "sha256": "7f3331d4181cb0f433125e615a26f23e2a79c1b70a937484746ded24dd264440"
+    },
+    {
+      "output": "tank_far_2.ogg",
+      "note": "tank-gun HE burst, distant",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 10,
+          "name": "exp_small_core_distant_02",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 201,
+          "name": "exp_small_tail_distant_02",
+          "volume": 0.7
+        }
+      ],
+      "sha256": "36b0c88350d28e37c0b264bade735bf1043eaf3734a4c236441b932ad7caf135"
+    },
+    {
+      "output": "tank_far_3.ogg",
+      "note": "tank-gun HE burst, distant",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 58,
+          "name": "exp_small_core_distant_03",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 5,
+          "name": "exp_small_tail_distant_03",
+          "volume": 0.7
+        }
+      ],
+      "sha256": "a94c6a045cd6d7c8af1a523556e1ac0569dcc3f54b09e79b4a70b54bfde83ca7"
+    },
+    {
+      "output": "shaped_close_1.ogg",
+      "note": "shaped charge: short bass core with a sharp crack",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 151,
+          "name": "Expl_Small_CoreBass_Mid-001",
+          "volume": 0.9
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 288,
+          "name": "Expl_Smoke_Crack-001",
+          "volume": 0.8
+        }
+      ],
+      "sha256": "e677b8ecde0af18e0b1a063169c46ccdc6f88078c2099395605e7f1d428b1a47"
+    },
+    {
+      "output": "shaped_close_2.ogg",
+      "note": "shaped charge: short bass core with a sharp crack",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 88,
+          "name": "Expl_Small_CoreBass_Mid-002",
+          "volume": 0.9
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 204,
+          "name": "Expl_Smoke_Crack-002",
+          "volume": 0.8
+        }
+      ],
+      "sha256": "e7915c2291c129c679e00ebf135291f93852438c808e392182508e55b72d04b1"
+    },
+    {
+      "output": "shaped_close_3.ogg",
+      "note": "shaped charge: short bass core with a sharp crack",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 139,
+          "name": "Expl_Small_CoreBass_Mid-003",
+          "volume": 0.9
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 9,
+          "name": "Expl_Smoke_Crack-003",
+          "volume": 0.8
+        }
+      ],
+      "sha256": "71a69fa47c87b8e5906ef2ce7c6ac5aa2aad9de71559187ca67022fcecc7ac95"
+    },
+    {
+      "output": "shaped_far_1.ogg",
+      "note": "shaped charge, distant",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 214,
+          "name": "exp_small_core_distant_04",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "dcfdc761de4bd21b0c361346738de9f84caeb4cff871a9ab04595d6522e88d7c"
+    },
+    {
+      "output": "shaped_far_2.ogg",
+      "note": "shaped charge, distant",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 202,
+          "name": "exp_small_core_distant_05",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "88ee2fd1365db99f24a6759ad7ccf0fe5216b303f6b706e101a2a747293fe808"
+    },
+    {
+      "output": "earth_1.ogg",
+      "note": "earth and rock thrown by the burst",
+      "filters": "highpass=f=40,atrim=0.0:2.2,asetpts=PTS-STARTPTS,afade=t=out:st=1.000:d=1.2",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 8,
+          "name": "Debris_Mid_Rock-001",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "0a4185961e9276bb4975a51aeccc680b67d655bb6ff34274fed3997d83e3cf13"
+    },
+    {
+      "output": "earth_2.ogg",
+      "note": "earth and rock thrown by the burst",
+      "filters": "highpass=f=40,atrim=0.0:2.2,asetpts=PTS-STARTPTS,afade=t=out:st=1.000:d=1.2",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 99,
+          "name": "Debris_Mid_Rock-004",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "4699ac567c112e6e3013eff7632e223cfcc6b66946261d31648ed8fbdc2db100"
+    },
+    {
+      "output": "earth_3.ogg",
+      "note": "earth and rock thrown by the burst",
+      "filters": "highpass=f=40,atrim=0.0:2.2,asetpts=PTS-STARTPTS,afade=t=out:st=1.000:d=1.2",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_object_crash",
+          "stream": 112,
+          "name": "dirt_debris_med-002",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "eaaac13d6d2aad891cf61c3bd03964b4d47b1cc318e4625dd2a8990dfe711e67"
+    },
+    {
+      "output": "metal_1.ogg",
+      "note": "metal fragments",
+      "filters": "highpass=f=80,atrim=0.0:1.8,asetpts=PTS-STARTPTS,afade=t=out:st=0.900:d=0.9",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 260,
+          "name": "metal_debris_med-001",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "216b248e46e8027fae78d82e8bebc1752b66b4fae1b39f4e7b9fe5cc7a620878"
+    },
+    {
+      "output": "metal_2.ogg",
+      "note": "metal fragments",
+      "filters": "highpass=f=80,atrim=0.0:1.8,asetpts=PTS-STARTPTS,afade=t=out:st=0.900:d=0.9",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 193,
+          "name": "metal_debris_med-002",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "b40e40fd9051796f09016daf72129b1967c286a98aa38d86d466499c36db0f78"
+    },
+    {
+      "output": "metal_3.ogg",
+      "note": "metal fragments",
+      "filters": "highpass=f=80,atrim=0.0:1.8,asetpts=PTS-STARTPTS,afade=t=out:st=0.900:d=0.9",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 55,
+          "name": "metal_debris_med-003",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "45f70ffb5b9f8a643d499f0f7ac9c8d08fdfe29408b7d0c0716fc5492934a1bf"
+    },
+    {
+      "output": "water_1.ogg",
+      "note": "burst under water: splash",
+      "filters": "highpass=f=40,atrim=0.0:2.6,asetpts=PTS-STARTPTS,afade=t=out:st=1.300:d=1.3",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_object_crash",
+          "stream": 166,
+          "name": "torpedo_splash_1",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "99a1ca217ee94c92cd057cd6285e0cc116c5408ae7927f863f10b9845a8438a4"
+    },
+    {
+      "output": "water_2.ogg",
+      "note": "burst under water: splash",
+      "filters": "highpass=f=40,atrim=0.0:2.6,asetpts=PTS-STARTPTS,afade=t=out:st=1.300:d=1.3",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_object_crash",
+          "stream": 63,
+          "name": "torpedo_splash_2",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "ce3782cdc2df6b42af8d929ca6321af9c644c87f1e28875ad1c6920ad480943e"
+    },
+    {
+      "output": "water_3.ogg",
+      "note": "burst under water: splash",
+      "filters": "highpass=f=40,atrim=0.0:2.6,asetpts=PTS-STARTPTS,afade=t=out:st=1.300:d=1.3",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_object_crash",
+          "stream": 238,
+          "name": "torpedo_splash_3",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "8b30f677843d7c6f8b9f2d8fcb7eb3f8178e9a2c2c1f8583429d7142dbf74026"
+    },
+    {
+      "output": "destroy_boom_1.ogg",
+      "note": "vehicle destruction, close: artillery core, napalm fireball and vehicle explosion layer",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 26,
+          "name": "exp_artillery_core_close_06",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 282,
+          "name": "napalm_explosion-001",
+          "volume": 0.75
+        },
+        {
+          "bank": "tanks_object_crash",
+          "stream": 163,
+          "name": "Explosion_AddLayers_Vehicle-001",
+          "volume": 0.85
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(15.455*(1-exp(-2.2*t))+24*t))*exp(-0.85*t)*0.95",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "6fcb1d5c7317e865c1f80c490e89e40f238a62a5b2cfe5229da39c2ba31e1027"
+    },
+    {
+      "output": "destroy_boom_2.ogg",
+      "note": "vehicle destruction, close: artillery core, napalm fireball and vehicle explosion layer",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 59,
+          "name": "exp_artillery_core_close_07",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 123,
+          "name": "napalm_explosion-002",
+          "volume": 0.75
+        },
+        {
+          "bank": "tanks_object_crash",
+          "stream": 66,
+          "name": "Explosion_AddLayers_Vehicle-002",
+          "volume": 0.85
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(15.455*(1-exp(-2.2*t))+24*t))*exp(-0.85*t)*0.95",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "5459e90152e30ce6d736b37fc6f512eb8cc4edd4d7698a8dd172f1dd3ade6f47"
+    },
+    {
+      "output": "destroy_boom_3.ogg",
+      "note": "vehicle destruction, close: artillery core, napalm fireball and vehicle explosion layer",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 253,
+          "name": "exp_artillery_core_close_09",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 226,
+          "name": "napalm_explosion-003",
+          "volume": 0.75
+        },
+        {
+          "bank": "tanks_object_crash",
+          "stream": 163,
+          "name": "Explosion_AddLayers_Vehicle-001",
+          "volume": 0.85
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(15.455*(1-exp(-2.2*t))+24*t))*exp(-0.85*t)*0.95",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "31f85a597798951bf1c451736a269c39b709f4e1f77c41732761891ceb2092eb"
+    },
+    {
+      "output": "destroy_boom_4.ogg",
+      "note": "vehicle destruction, close: artillery core, napalm fireball and vehicle explosion layer",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 79,
+          "name": "exp_artillery_core_close_10",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 167,
+          "name": "napalm_explosion-004",
+          "volume": 0.75
+        },
+        {
+          "bank": "tanks_object_crash",
+          "stream": 66,
+          "name": "Explosion_AddLayers_Vehicle-002",
+          "volume": 0.85
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(15.455*(1-exp(-2.2*t))+24*t))*exp(-0.85*t)*0.95",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "41eb6e34e6b455677f14a048bf84266249fb9743f9e019a0ee81b7d27c98047b"
+    },
+    {
+      "output": "destroy_far_1.ogg",
+      "note": "vehicle destruction, distant",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 84,
+          "name": "exp_artillery_core_distant_07",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 93,
+          "name": "arty_expl_dist_3",
+          "volume": 0.8
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(12.222*(1-exp(-1.8*t))+22*t))*exp(-0.6*t)*0.95",
+          "volume": 0.8
+        }
+      ],
+      "sha256": "50be84dcc0bc8e128e2870c91b041310cd39b35406dcaf274e4a6f97630bcb83"
+    },
+    {
+      "output": "destroy_far_2.ogg",
+      "note": "vehicle destruction, distant",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 115,
+          "name": "exp_artillery_core_distant_08",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 164,
+          "name": "arty_expl_dist_5",
+          "volume": 0.8
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(12.222*(1-exp(-1.8*t))+22*t))*exp(-0.6*t)*0.95",
+          "volume": 0.8
+        }
+      ],
+      "sha256": "399bb2510d9f185c7ba53d8480d52b914af9e1811d1fc0e44ee84df14015418e"
+    },
+    {
+      "output": "destroy_far_3.ogg",
+      "note": "vehicle destruction, distant",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 63,
+          "name": "exp_artillery_core_distant_05",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 72,
+          "name": "arty_expl_dist_7",
+          "volume": 0.8
+        },
+        {
+          "bank": "synth",
+          "expression": "sin(2*PI*(12.222*(1-exp(-1.8*t))+22*t))*exp(-0.6*t)*0.95",
+          "volume": 0.8
+        }
+      ],
+      "sha256": "d8b22065631dd9c753e54ec8f8cca567903f236c56d19e40334ffa2f48584731"
+    },
+    {
+      "output": "destroy_pop_1.ogg",
+      "note": "ammunition pops in a burning wreck",
+      "filters": "highpass=f=60,atrim=0.0:1.6,asetpts=PTS-STARTPTS,afade=t=out:st=0.800:d=0.8",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 279,
+          "name": "vehicle_ammopops_mid_01",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "0f34cdd4859e7f10859dc45741c0cc294ea7e56a5cb6be911199ff47d3c6caf5"
+    },
+    {
+      "output": "destroy_pop_2.ogg",
+      "note": "ammunition pops in a burning wreck",
+      "filters": "highpass=f=60,atrim=0.0:1.6,asetpts=PTS-STARTPTS,afade=t=out:st=0.800:d=0.8",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 50,
+          "name": "vehicle_ammopops_mid_02",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "8742a9b08ecc65f4d251a2ff558649a70b61fdc397f27abb0bb2949936cd05ee"
+    },
+    {
+      "output": "destroy_pop_3.ogg",
+      "note": "ammunition pops in a burning wreck",
+      "filters": "highpass=f=60,atrim=0.0:1.6,asetpts=PTS-STARTPTS,afade=t=out:st=0.800:d=0.8",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 173,
+          "name": "vehicle_ammopops_mid_03",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "c5ecf5b540c928d80290fb0118ddebf5d0950733ac49c76242396e19388b4950"
+    },
+    {
+      "output": "destroy_pop_4.ogg",
+      "note": "ammunition pops in a burning wreck",
+      "filters": "highpass=f=60,atrim=0.0:1.6,asetpts=PTS-STARTPTS,afade=t=out:st=0.800:d=0.8",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 199,
+          "name": "vehicle_ammopops_mid_04",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "008a5f5eafc92ddcedb130aaa789df2c75ec11e59691d89d7bf858ed3bf3b341"
+    },
+    {
+      "output": "destroy_pop_5.ogg",
+      "note": "ammunition pops in a burning wreck",
+      "filters": "highpass=f=60,atrim=0.0:1.6,asetpts=PTS-STARTPTS,afade=t=out:st=0.800:d=0.8",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 274,
+          "name": "vehicle_ammopops_mid_05",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "225c039801d2f104c01f40e2904d3e847be9587bf287f34db0801074b939ca6a"
+    },
+    {
+      "output": "smoke_launch_1.ogg",
+      "note": "smoke grenade: launch pop and bloom",
+      "filters": "highpass=f=50,atrim=0.0:2.4,asetpts=PTS-STARTPTS,afade=t=out:st=1.200:d=1.2",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 4,
+          "name": "Expl_Smoke_Core-001",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 228,
+          "name": "Expl_Smoke_Smoke-001",
+          "volume": 0.8
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 288,
+          "name": "Expl_Smoke_Crack-001",
+          "volume": 0.6
+        }
+      ],
+      "sha256": "be22236b16a88d031760395b3f6476910b5ecc8e876d3f42779237528d3e7f6f"
+    },
+    {
+      "output": "smoke_launch_2.ogg",
+      "note": "smoke grenade: launch pop and bloom",
+      "filters": "highpass=f=50,atrim=0.0:2.4,asetpts=PTS-STARTPTS,afade=t=out:st=1.200:d=1.2",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 46,
+          "name": "Expl_Smoke_Core-002",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 145,
+          "name": "Expl_Smoke_Smoke-002",
+          "volume": 0.8
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 204,
+          "name": "Expl_Smoke_Crack-002",
+          "volume": 0.6
+        }
+      ],
+      "sha256": "7b0b5ab75dc101d81aae18897320ecb7157aa07dc968dc4153c53f7a4fd9abfc"
+    },
+    {
+      "output": "smoke_launch_3.ogg",
+      "note": "smoke grenade: launch pop and bloom",
+      "filters": "highpass=f=50,atrim=0.0:2.4,asetpts=PTS-STARTPTS,afade=t=out:st=1.200:d=1.2",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_explosions",
+          "stream": 28,
+          "name": "Expl_Smoke_Core-003",
+          "volume": 1.0
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 12,
+          "name": "Expl_Smoke_Smoke-003",
+          "volume": 0.8
+        },
+        {
+          "bank": "tanks_explosions",
+          "stream": 9,
+          "name": "Expl_Smoke_Crack-003",
+          "volume": 0.6
+        }
+      ],
+      "sha256": "268650b56024dbddddb240ddffc1833a7e438563f8004f9701f7581baa78d5c1"
+    }
+  ],
+  "distribution": "Local user build; source rights not established."
+}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<infotexts language="English" nowhitespace="false" translatedname="English">
+  <jobname.vostok_manager>Manager</jobname.vostok_manager>
+  <jobdescription.vostok_manager>Leads the crew and makes the calls.</jobdescription.vostok_manager>
+  <jobname.vostok_researcher>Researcher</jobname.vostok_researcher>
+  <jobdescription.vostok_researcher>Studies anomalies and collects data.</jobdescription.vostok_researcher>
+  <jobname.vostok_technician>Technician</jobname.vostok_technician>
+  <jobdescription.vostok_technician>Repairs and maintains equipment.</jobdescription.vostok_technician>
+  <jobname.vostok_laborer>Laborer</jobname.vostok_laborer>
+  <jobdescription.vostok_laborer>Does whatever work is needed. No special skills required.</jobdescription.vostok_laborer>
+</infotexts>

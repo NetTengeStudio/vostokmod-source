@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Items>
+  <Item name="Принтер" identifier="vostok_printer" aliases="scpitd_printer" description="Подключите питание и положите чистые листы в лоток. Печать запускается с компьютера. Готовые листы выходят в передний лоток." category="Electrical,Misc" tags="vostok_printer" cargocontaineridentifier="metalcrate" scale="0.06944444" pickdistance="150" showcontentsintooltip="true" impactsoundtag="impact_metal_light" health="80" vostokoutput="180,312,361,50">
+    <InventoryIcon texture="%ModDir%/Content/Items/Printer/printer_icon.png" sourcerect="0,0,256,150" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Printer/printer.png" sourcerect="0,0,720,423" depth="0.55" origin="0.5,0.5" />
+    <Body width="720" height="423" density="20" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="20">
+      <RequiredItem identifier="plastic" />
+      <RequiredItem identifier="fpgacircuit" />
+      <RequiredItem identifier="steel" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="plastic" />
+      <Item identifier="steel" />
+    </Deconstruct>
+    <Holdable slots="RightHand+LeftHand" holdpos="0,-70" aimpos="0,-70" handle1="-25,10" handle2="25,10" attachable="true" attachedbydefault="true" aimable="true" msg="ItemMsgPickUpSelect" />
+    <ItemContainer capacity="10" canbeselected="true" hideitems="true" keepopenwhenequipped="true" movableframe="true" msg="ItemMsgPickUpSelect">
+      <Containable items="vostok_paper" />
+    </ItemContainer>
+    <Powered powerconsumption="100" minvoltage="0.5" isactive="true" />
+    <ConnectionPanel selectkey="Action" canbeselected="true" msg="ItemMsgRewireScrewdriver" hudpriority="10">
+      <GuiFrame relativesize="0.25,0.4" minsize="400,450" maxsize="480,500" anchor="Center" style="ConnectionPanel" />
+      <requireditem items="screwdriver" type="Equipped" />
+      <input name="power_in" displayname="connection.powerin" />
+    </ConnectionPanel>
+  </Item>
+</Items>

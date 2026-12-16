@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<infotexts language="Russian" nowhitespace="false" translatedname="Русский">
+  <VostokMod.bloomEnabled.DisplayName>Включить свечение (Bloom)</VostokMod.bloomEnabled.DisplayName>
+  <VostokMod.bloomEnabled.Description>Общее постобрабатывающее свечение вокруг ярких источников света, огня и вспышек.</VostokMod.bloomEnabled.Description>
+  <VostokMod.bloomEnabled.Tooltip>Включает или полностью отключает общий эффект свечения (Bloom).</VostokMod.bloomEnabled.Tooltip>
+  <VostokMod.bloomEnabled.DisplayCategory>Свечение и визуальные эффекты</VostokMod.bloomEnabled.DisplayCategory>
+
+  <VostokMod.bloomIntensity.DisplayName>Общий уровень блума</VostokMod.bloomIntensity.DisplayName>
+  <VostokMod.bloomIntensity.Description>Множитель общей яркости блума (0 — отключён, 1 — стандарт, до 2 — усиленный).</VostokMod.bloomIntensity.Description>
+  <VostokMod.bloomIntensity.Tooltip>Общая интенсивность свечения (Bloom) на экране.</VostokMod.bloomIntensity.Tooltip>
+  <VostokMod.bloomIntensity.DisplayCategory>Свечение и визуальные эффекты</VostokMod.bloomIntensity.DisplayCategory>
+
+  <VostokMod.bloomThreshold.DisplayName>Порог яркости блума</VostokMod.bloomThreshold.DisplayName>
+  <VostokMod.bloomThreshold.Description>Множитель порога свечения: выше значение — светятся только самые яркие объекты; ниже — мягкое свечение от большего числа поверхностей.</VostokMod.bloomThreshold.Description>
+  <VostokMod.bloomThreshold.Tooltip>Регулирует порог яркости, с которого пиксели начинают давать ореол блума.</VostokMod.bloomThreshold.Tooltip>
+  <VostokMod.bloomThreshold.DisplayCategory>Свечение и визуальные эффекты</VostokMod.bloomThreshold.DisplayCategory>
+
+  <VostokMod.bloomRadius.DisplayName>Радиус ореола блума</VostokMod.bloomRadius.DisplayName>
+  <VostokMod.bloomRadius.Description>Множитель ширины ореола свечения вокруг ярких объектов.</VostokMod.bloomRadius.Description>
+  <VostokMod.bloomRadius.Tooltip>Регулирует радиус размытия блума.</VostokMod.bloomRadius.Tooltip>
+  <VostokMod.bloomRadius.DisplayCategory>Свечение и визуальные эффекты</VostokMod.bloomRadius.DisplayCategory>
+
+  <VostokMod.barrelBloom.DisplayName>Блум от пламени бочки</VostokMod.barrelBloom.DisplayName>
+  <VostokMod.barrelBloom.Description>Множитель яркости и свечения (блума) пламени горящей бочки.</VostokMod.barrelBloom.Description>
+  <VostokMod.barrelBloom.Tooltip>Интенсивность свечения языка пламени костровой бочки (0 — убрать свечение пламени).</VostokMod.barrelBloom.Tooltip>
+  <VostokMod.barrelBloom.DisplayCategory>Свечение и визуальные эффекты</VostokMod.barrelBloom.DisplayCategory>
+
+  <VostokMod.barrelEmberBloom.DisplayName>Блум от искр бочки</VostokMod.barrelEmberBloom.DisplayName>
+  <VostokMod.barrelEmberBloom.Description>Множитель яркости и блума разлетающихся искр из бочки.</VostokMod.barrelEmberBloom.Description>
+  <VostokMod.barrelEmberBloom.Tooltip>Яркость свечения искр бочки.</VostokMod.barrelEmberBloom.Tooltip>
+  <VostokMod.barrelEmberBloom.DisplayCategory>Свечение и визуальные эффекты</VostokMod.barrelEmberBloom.DisplayCategory>
+
+  <VostokMod.barrelLight.DisplayName>Дальность света бочки</VostokMod.barrelLight.DisplayName>
+  <VostokMod.barrelLight.Description>Множитель радиуса и яркости освещения от горящей бочки.</VostokMod.barrelLight.Description>
+  <VostokMod.barrelLight.Tooltip>Регулирует силу источника света бочки.</VostokMod.barrelLight.Tooltip>
+  <VostokMod.barrelLight.DisplayCategory>Свечение и визуальные эффекты</VostokMod.barrelLight.DisplayCategory>
+
+  <VostokMod.barrelSmoke.DisplayName>Дым от бочки</VostokMod.barrelSmoke.DisplayName>
+  <VostokMod.barrelSmoke.Description>Множитель плотности и прозрачности дыма от горящей бочки.</VostokMod.barrelSmoke.Description>
+  <VostokMod.barrelSmoke.Tooltip>Регулирует видимость дыма над бочкой.</VostokMod.barrelSmoke.Tooltip>
+  <VostokMod.barrelSmoke.DisplayCategory>Свечение и визуальные эффекты</VostokMod.barrelSmoke.DisplayCategory>
+
+  <VostokMod.snowBloomFilter.DisplayName>Изоляция снега от блума</VostokMod.snowBloomFilter.DisplayName>
+  <VostokMod.snowBloomFilter.Description>Убирает рассеянный свет снежного покрова из прохода блума, чтобы яркий снег не слепил.</VostokMod.snowBloomFilter.Description>
+  <VostokMod.snowBloomFilter.Tooltip>Отделять диффузный снег от общего блума.</VostokMod.snowBloomFilter.Tooltip>
+  <VostokMod.snowBloomFilter.DisplayCategory>Свечение и визуальные эффекты</VostokMod.snowBloomFilter.DisplayCategory>
+
+  <VostokMod.weatherHaloBloom.DisplayName>Погодное свечение (ореолы света в снег)</VostokMod.weatherHaloBloom.DisplayName>
+  <VostokMod.weatherHaloBloom.Description>Множитель аддитивных ореолов и световых конусов от ламп и фонарей во время снегопада и метели.</VostokMod.weatherHaloBloom.Description>
+  <VostokMod.weatherHaloBloom.Tooltip>Интенсивность рассеянного свечения света в погоду (0 — выключить).</VostokMod.weatherHaloBloom.Tooltip>
+  <VostokMod.weatherHaloBloom.DisplayCategory>Свечение и визуальные эффекты</VostokMod.weatherHaloBloom.DisplayCategory>
+
+  <VostokMod.skyLightIntensity.DisplayName>Яркость уличного освещения</VostokMod.skyLightIntensity.DisplayName>
+  <VostokMod.skyLightIntensity.Description>Множитель яркости неба, солнца и луны на поверхности.</VostokMod.skyLightIntensity.Description>
+  <VostokMod.skyLightIntensity.Tooltip>Общая яркость наружного атмосферного освещения.</VostokMod.skyLightIntensity.Tooltip>
+  <VostokMod.skyLightIntensity.DisplayCategory>Свечение и визуальные эффекты</VostokMod.skyLightIntensity.DisplayCategory>
+
+  <VostokMod.vehicleGlowBloom.DisplayName>Свечение трассеров и огня техники</VostokMod.vehicleGlowBloom.DisplayName>
+  <VostokMod.vehicleGlowBloom.Description>Множитель яркости и свечения трассеров, вспышек выстрелов и раскалённых пробоин техники.</VostokMod.vehicleGlowBloom.Description>
+  <VostokMod.vehicleGlowBloom.Tooltip>Интенсивность световых ореолов трассеров и пробоин техники.</VostokMod.vehicleGlowBloom.Tooltip>
+  <VostokMod.vehicleGlowBloom.DisplayCategory>Свечение и визуальные эффекты</VostokMod.vehicleGlowBloom.DisplayCategory>
+
+  <VostokMod.explosionBloom.DisplayName>Блум вспышек взрывов</VostokMod.explosionBloom.DisplayName>
+  <VostokMod.explosionBloom.Description>Множитель яркости вспышек и свечения от взрывов.</VostokMod.explosionBloom.Description>
+  <VostokMod.explosionBloom.Tooltip>Сила ослепляющего свечения при взрывах.</VostokMod.explosionBloom.Tooltip>
+  <VostokMod.explosionBloom.DisplayCategory>Свечение и визуальные эффекты</VostokMod.explosionBloom.DisplayCategory>
+
+  <VostokMod.motionBlurEnabled.DisplayName>Размытие в движении (Motion Blur)</VostokMod.motionBlurEnabled.DisplayName>
+  <VostokMod.motionBlurEnabled.Description>Включает траекторное размытие быстро движущихся объектов и эффектов интерфейса.</VostokMod.motionBlurEnabled.Description>
+  <VostokMod.motionBlurEnabled.Tooltip>Включить или выключить эффект размытия движения.</VostokMod.motionBlurEnabled.Tooltip>
+  <VostokMod.motionBlurEnabled.DisplayCategory>Свечение и визуальные эффекты</VostokMod.motionBlurEnabled.DisplayCategory>
+</infotexts>

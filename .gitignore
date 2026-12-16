@@ -1,0 +1,7 @@
+captures/
+*.7z
+bin/
+obj/
+.vs/
+*.user
+*.suo

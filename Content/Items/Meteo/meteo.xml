@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Items>
+  <Item name="Метеостанция АМС-М" identifier="vostok_met_station" aliases="scpitd_met_station" description="Автоматическая метеостанция: термометр, анемометр, флюгер, барометр и снегомерная рейка с обогревом корпуса. Устанавливается снаружи, питается от сети; данные передаёт на серверную стойку в радиусе 120 м. Без питания датчики обмерзают. Показания можно снять на месте." category="Electrical,Machine" tags="vostok_met_station" scale="0.5" pickdistance="150" health="140" impactsoundtag="impact_metal_heavy" cargocontaineridentifier="metalcrate">
+    <Sprite texture="LocalMods/CC's UAPM + EK Dockyard + Megapack updated/CCs_UAPM_[building]/Walls2.png" sourcerect="1628,6,204,513" depth="0.55" origin="0.5,0.5" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="40">
+      <RequiredItem identifier="steel" amount="3" />
+      <RequiredItem identifier="fpgacircuit" amount="2" />
+      <RequiredItem identifier="aluminium" amount="2" />
+      <RequiredItem identifier="copper" />
+    </Fabricate>
+    <Deconstruct time="20">
+      <Item identifier="steel" />
+      <Item identifier="fpgacircuit" />
+    </Deconstruct>
+    <Powered powerconsumption="150" minvoltage="0.5" isactive="true" />
+    <VostokMeteoInstrument canbeselected="true" selectkey="Select" msg="Снять показания" />
+    <ConnectionPanel selectkey="Action" canbeselected="true" msg="ItemMsgRewireScrewdriver" hudpriority="10">
+      <GuiFrame relativesize="0.25,0.4" minsize="400,450" maxsize="480,500" anchor="Center" style="ConnectionPanel" />
+      <requireditem items="screwdriver" type="Equipped" />
+      <input name="power_in" displayname="connection.powerin" />
+    </ConnectionPanel>
+  </Item>
+  <Item name="Серверная стойка СХ-4" identifier="vostok_server_rack" aliases="scpitd_server_rack" description="Принимает данные метеостанций. Накопители в лотке увеличивают глубину архива текущего раунда. Без питания запись и чтение останавливаются; при разрушении стойки или смене раунда архив теряется." category="Electrical,Machine" tags="vostok_server" scale="1" pickdistance="150" health="200" impactsoundtag="impact_metal_heavy" cargocontaineridentifier="metalcrate" showcontentsintooltip="true">
+    <Sprite texture="Content/Map/Outposts/Art/MedBayAssets.png" sourcerect="0,320,96,176" depth="0.55" origin="0.5,0.5" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="45">
+      <RequiredItem identifier="steel" amount="4" />
+      <RequiredItem identifier="fpgacircuit" amount="3" />
+      <RequiredItem identifier="copper" amount="2" />
+      <RequiredItem identifier="plastic" />
+    </Fabricate>
+    <Deconstruct time="25">
+      <Item identifier="steel" />
+      <Item identifier="fpgacircuit" />
+      <Item identifier="copper" />
+    </Deconstruct>
+    <ItemContainer capacity="8" canbeselected="true" hideitems="true" keepopenwhenequipped="true" movableframe="true" msg="Открыть лоток накопителей" slotsperrow="4">
+      <Containable items="vostok_disk" />
+    </ItemContainer>
+    <Powered powerconsumption="120" minvoltage="0.5" isactive="true" />
+    <ConnectionPanel selectkey="Action" canbeselected="true" msg="ItemMsgRewireScrewdriver" hudpriority="10">
+      <GuiFrame relativesize="0.25,0.4" minsize="400,450" maxsize="480,500" anchor="Center" style="ConnectionPanel" />
+      <requireditem items="screwdriver" type="Equipped" />
+      <input name="power_in" displayname="connection.powerin" />
+    </ConnectionPanel>
+  </Item>
+  <Item name="Накопитель СХ-4К" identifier="vostok_disk" aliases="scpitd_disk" description="Увеличивает объём архива наблюдений текущего раунда на 4096 блоков. Устанавливается в лоток серверной стойки." category="Electrical,Misc" tags="vostok_disk,smallitem" scale="0.5" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light" health="30">
+    <Sprite texture="%ModDir%/Content/SCP-CB/items/INVelectronics.jpg" sourcerect="0,0,64,64" depth="0.55" origin="0.5,0.5" />
+    <Body width="56" height="56" density="15" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="15">
+      <RequiredItem identifier="fpgacircuit" />
+      <RequiredItem identifier="plastic" />
+      <RequiredItem identifier="steel" />
+    </Fabricate>
+    <Deconstruct time="8">
+      <Item identifier="fpgacircuit" />
+    </Deconstruct>
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="0,-50" handle1="0,0" msg="ItemMsgPickUpSelect" />
+  </Item>
+  <Item name="Барограф М-22" identifier="vostok_barograph" aliases="scpitd_barograph" description="Механический барограф: пишет давление на бумажную ленту, питания не требует. Подойдите и выберите, чтобы снять текущее значение и тенденцию. Показания можно занести в журнал метеослужбы." category="Equipment,Misc" tags="vostok_barograph" scale="0.5" pickdistance="150" health="60" impactsoundtag="impact_metal_light" cargocontaineridentifier="metalcrate">
+    <Sprite texture="Content/Map/Outposts/Art/GenericAssets2.png" sourcerect="255,965,150,175" depth="0.55" origin="0.5,0.5" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="25">
+      <RequiredItem identifier="steel" />
+      <RequiredItem identifier="aluminium" />
+      <RequiredItem identifier="plastic" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="steel" />
+      <Item identifier="aluminium" />
+    </Deconstruct>
+    <VostokMeteoInstrument canbeselected="true" selectkey="Select" msg="Снять показания" />
+  </Item>
+  <Item name="Ледоруб-скребок" identifier="vostok_deicer" aliases="scpitd_deicer" description="Скребок для льда. Подойдите к метеостанции, наведите на неё и держите кнопку использования: изморозь сойдёт с датчиков." category="Equipment" tags="vostok_deicer,tool,smallitem" scale="0.5" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light" health="40">
+    <Sprite texture="Content/Items/Tools/tools.png" sourcerect="161,235,64,20" depth="0.55" origin="0.5,0.5" />
+    <Body width="60" height="18" density="18" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="10">
+      <RequiredItem identifier="steel" />
+      <RequiredItem identifier="aluminium" />
+    </Fabricate>
+    <Deconstruct time="5">
+      <Item identifier="steel" />
+    </Deconstruct>
+    <Holdable slots="Any,RightHand,LeftHand" controlpose="true" aimpos="55,0" holdpos="25,-10" handle1="-8,-20" msg="ItemMsgPickUpSelect" />
+    <VostokMeteoDeicer />
+  </Item>
+  <Item name="Антенна дальней связи" identifier="vostok_met_antenna" aliases="scpitd_met_antenna" description="Наружная антенна станции связи. Декоративное оборудование; автоматическая передача сводок на материк не реализована." category="Decorative" tags="vostok_met_antenna" scale="0.7" noninteractable="true" health="300" impactsoundtag="impact_metal_heavy">
+    <Sprite texture="LocalMods/CC's UAPM + EK Dockyard + Megapack updated/CCs_UAPM_[building]/Walls2.png" sourcerect="1628,6,204,513" depth="0.55" origin="0.5,0.5" />
+  </Item>
+</Items>

@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<infotexts language="Russian" nowhitespace="false" translatedname="Русский">
+  <sp.scpcinescene.scenename.name>Имя сцены</sp.scpcinescene.scenename.name>
+  <sp.scpcinescene.scenename.description>Уникальное имя сцены в подлодке: латиница, цифры, &#x27;_&#x27;, &#x27;.&#x27;, &#x27;-&#x27;</sp.scpcinescene.scenename.description>
+  <sp.scpcinescene.trigger.name>Запуск</sp.scpcinescene.trigger.name>
+  <sp.scpcinescene.trigger.description>Когда начинается сцена</sp.scpcinescene.trigger.description>
+  <sp.scpcinescene.triggersignal.name>Сигнал запуска</sp.scpcinescene.triggersignal.name>
+  <sp.scpcinescene.triggersignal.description>Сигнал, который запускает сцену (для запуска по сигналу)</sp.scpcinescene.triggersignal.description>
+  <sp.scpcinescene.maxseconds.name>Предельная длительность, с</sp.scpcinescene.maxseconds.name>
+  <sp.scpcinescene.maxseconds.description>Предельная длительность всей сцены, секунды</sp.scpcinescene.maxseconds.description>
+  <sp.scpcinescene.boardpassengers.name>Посадить игроков</sp.scpcinescene.boardpassengers.name>
+  <sp.scpcinescene.boardpassengers.description>Посадить игроков в связанный вертолёт перед началом сцены</sp.scpcinescene.boardpassengers.description>
+  <sp.scpcinescene.passengerseats.name>Места пассажиров</sp.scpcinescene.passengerseats.name>
+  <sp.scpcinescene.passengerseats.description>Места пассажиров через запятую; пусто — все пассажирские места вертолёта</sp.scpcinescene.passengerseats.description>
+  <sp.scpcinescene.previewcrewmasskg.name>Масса пассажира (предпросмотр), кг</sp.scpcinescene.previewcrewmasskg.name>
+  <sp.scpcinescene.previewcrewmasskg.description>Масса одного пассажира для предпросмотра, кг</sp.scpcinescene.previewcrewmasskg.description>
+  <sp.scpcineshot.shotname.name>Имя кадра</sp.scpcineshot.shotname.name>
+  <sp.scpcineshot.shotname.description>Имя кадра; пусто — имя по номеру предмета</sp.scpcineshot.shotname.description>
+  <sp.scpcineshot.minseconds.name>Мин. длительность, с</sp.scpcineshot.minseconds.name>
+  <sp.scpcineshot.minseconds.description>Кадр длится не меньше, секунды</sp.scpcineshot.minseconds.description>
+  <sp.scpcineshot.maxseconds.name>Макс. длительность, с</sp.scpcineshot.maxseconds.name>
+  <sp.scpcineshot.maxseconds.description>Кадр длится не больше, секунды; затем переход «При превышении»</sp.scpcineshot.maxseconds.description>
+  <sp.scpcineshot.advance.name>Переход</sp.scpcineshot.advance.name>
+  <sp.scpcineshot.advance.description>Условие перехода к следующему кадру</sp.scpcineshot.advance.description>
+  <sp.scpcineshot.advancevalue.name>Значение условия</sp.scpcineshot.advancevalue.name>
+  <sp.scpcineshot.advancevalue.description>Имя путевой точки или сигнала для условия</sp.scpcineshot.advancevalue.description>
+  <sp.scpcineshot.nextshot.name>Следующий кадр</sp.scpcineshot.nextshot.name>
+  <sp.scpcineshot.nextshot.description>Следующий кадр; пусто — связанный кадр цепочки, end — конец сцены</sp.scpcineshot.nextshot.description>
+  <sp.scpcineshot.branch.name>Ветка</sp.scpcineshot.branch.name>
+  <sp.scpcineshot.branch.description>Дополнительное условие, уводящее в другой кадр</sp.scpcineshot.branch.description>
+  <sp.scpcineshot.branchvalue.name>Значение ветки</sp.scpcineshot.branchvalue.name>
+  <sp.scpcineshot.branchvalue.description>Имя путевой точки или сигнала для ветки</sp.scpcineshot.branchvalue.description>
+  <sp.scpcineshot.branchshot.name>Кадр ветки</sp.scpcineshot.branchshot.name>
+  <sp.scpcineshot.branchshot.description>Кадр, в который ведёт ветка</sp.scpcineshot.branchshot.description>
+  <sp.scpcineshot.timeoutshot.name>При превышении</sp.scpcineshot.timeoutshot.name>
+  <sp.scpcineshot.timeoutshot.description>Куда перейти при превышении длительности: next, end, abort или имя кадра</sp.scpcineshot.timeoutshot.description>
+  <sp.scpcinecamera.camerakind.name>Вид камеры</sp.scpcinecamera.camerakind.name>
+  <sp.scpcinecamera.camerakind.description>Неподвижная, проезд к связанной второй камере или следящая за вертолётом</sp.scpcinecamera.camerakind.description>
+  <sp.scpcinecamera.startat.name>Начало, с</sp.scpcinecamera.startat.name>
+  <sp.scpcinecamera.startat.description>Начало ракурса от начала кадра, секунды</sp.scpcinecamera.startat.description>
+  <sp.scpcinecamera.duration.name>Длительность, с</sp.scpcinecamera.duration.name>
+  <sp.scpcinecamera.duration.description>Длительность проезда, секунды</sp.scpcinecamera.duration.description>
+  <sp.scpcinecamera.zoom.name>Масштаб</sp.scpcinecamera.zoom.name>
+  <sp.scpcinecamera.zoom.description>Масштаб кадра</sp.scpcinecamera.zoom.description>
+  <sp.scpcinecamera.blend.name>Переход, с</sp.scpcinecamera.blend.name>
+  <sp.scpcinecamera.blend.description>Время мягкого перехода от предыдущего ракурса, секунды</sp.scpcinecamera.blend.description>
+  <sp.scpcinecamera.cut.name>Склейка</sp.scpcinecamera.cut.name>
+  <sp.scpcinecamera.cut.description>Резкая склейка вместо перехода</sp.scpcinecamera.cut.description>
+  <sp.scpcinecamera.matchvelocity.name>Склейка по движению</sp.scpcinecamera.matchvelocity.name>
+  <sp.scpcinecamera.matchvelocity.description>Сохранить скорость при склейке по движению</sp.scpcinecamera.matchvelocity.description>
+  <sp.scpcinecamera.impulse.name>Импульс камеры</sp.scpcinecamera.impulse.name>
+  <sp.scpcinecamera.impulse.description>Импульс камеры в начале ракурса: отрыв, пролёт или касание</sp.scpcinecamera.impulse.description>
+  <sp.scpcinecamera.shake.name>Тряска</sp.scpcinecamera.shake.name>
+  <sp.scpcinecamera.shake.description>Сила тряски от пролёта и потока ротора</sp.scpcinecamera.shake.description>
+  <sp.scpcinecamera.framex.name>Кадр по X</sp.scpcinecamera.framex.name>
+  <sp.scpcinecamera.framex.description>Положение вертолёта в кадре по горизонтали (следящая)</sp.scpcinecamera.framex.description>
+  <sp.scpcinecamera.framey.name>Кадр по Y</sp.scpcinecamera.framey.name>
+  <sp.scpcinecamera.framey.description>Положение вертолёта в кадре по вертикали (следящая)</sp.scpcinecamera.framey.description>
+  <sp.scpcinecamera.lookahead.name>Упреждение, с</sp.scpcinecamera.lookahead.name>
+  <sp.scpcinecamera.lookahead.description>Упреждение по скорости, секунды (следящая)</sp.scpcinecamera.lookahead.description>
+  <sp.scpcinewaypoint.pointname.name>Имя точки</sp.scpcinewaypoint.pointname.name>
+  <sp.scpcinewaypoint.pointname.description>Имя точки для условий кадров</sp.scpcinewaypoint.pointname.description>
+  <sp.scpcinewaypoint.mode.name>Вид точки</sp.scpcinewaypoint.mode.name>
+  <sp.scpcinewaypoint.mode.description>Пролёт с сохранением скорости, зависание или посадка (только последняя точка)</sp.scpcinewaypoint.mode.description>
+  <sp.scpcinewaypoint.speed.name>Скорость, м/с</sp.scpcinewaypoint.speed.name>
+  <sp.scpcinewaypoint.speed.description>Наибольшая скорость на подходе к точке, м/с</sp.scpcinewaypoint.speed.description>
+  <sp.scpcinewaypoint.passspeed.name>Скорость пролёта, м/с</sp.scpcinewaypoint.passspeed.name>
+  <sp.scpcinewaypoint.passspeed.description>Скорость прохождения точки, м/с (0 — по траектории)</sp.scpcinewaypoint.passspeed.description>
+  <sp.scpcinewaypoint.acceleration.name>Ускорение, м/с²</sp.scpcinewaypoint.acceleration.name>
+  <sp.scpcinewaypoint.acceleration.description>Наибольшее ускорение, м/с²; ограничено наклоном несущего винта</sp.scpcinewaypoint.acceleration.description>
+  <sp.scpcinewaypoint.jerk.name>Рывок, м/с³</sp.scpcinewaypoint.jerk.name>
+  <sp.scpcinewaypoint.jerk.description>Плавность изменения ускорения, м/с³</sp.scpcinewaypoint.jerk.description>
+  <sp.scpcinewaypoint.radius.name>Радиус, м</sp.scpcinewaypoint.radius.name>
+  <sp.scpcinewaypoint.radius.description>Радиус достижения точки, м</sp.scpcinewaypoint.radius.description>
+  <sp.scpcinewaypoint.hold.name>Выдержка, с</sp.scpcinewaypoint.hold.name>
+  <sp.scpcinewaypoint.hold.description>Выдержка в зависании, секунды</sp.scpcinewaypoint.hold.description>
+  <sp.scpcinewaypoint.heading.name>Курс</sp.scpcinewaypoint.heading.name>
+  <sp.scpcinewaypoint.heading.description>Куда смотрит нос вертолёта у точки</sp.scpcinewaypoint.heading.description>
+  <sp.scpcinewaypoint.landingrate.name>Скорость касания, м/с</sp.scpcinewaypoint.landingrate.name>
+  <sp.scpcinewaypoint.landingrate.description>Вертикальная скорость касания, м/с</sp.scpcinewaypoint.landingrate.description>
+  <sp.scpcinewaypoint.settleseconds.name>Стоянка после касания, с</sp.scpcinewaypoint.settleseconds.name>
+  <sp.scpcinewaypoint.settleseconds.description>Сколько секунд вертолёт должен стоять на шасси, чтобы посадка считалась завершённой</sp.scpcinewaypoint.settleseconds.description>
+  <sp.scpcinewaypoint.maxslopedegrees.name>Макс. уклон, °</sp.scpcinewaypoint.maxslopedegrees.name>
+  <sp.scpcinewaypoint.maxslopedegrees.description>Наибольший уклон площадки, градусы</sp.scpcinewaypoint.maxslopedegrees.description>
+  <sp.scpcinewaypoint.clearance.name>Высота начала снижения, м</sp.scpcinewaypoint.clearance.name>
+  <sp.scpcinewaypoint.clearance.description>Высота над площадкой, с которой начинается снижение, м</sp.scpcinewaypoint.clearance.description>
+  <sp.scpcineactor.action.name>Действие</sp.scpcineactor.action.name>
+  <sp.scpcineactor.action.description>Что делает экипаж; точка назначения — сам маркер</sp.scpcineactor.action.description>
+  <sp.scpcineactor.who.name>Кто</sp.scpcineactor.who.name>
+  <sp.scpcineactor.who.description>Все пассажиры по очереди или одно место</sp.scpcineactor.who.description>
+  <sp.scpcineactor.seat.name>Место</sp.scpcineactor.seat.name>
+  <sp.scpcineactor.seat.description>Номер места для «Место»</sp.scpcineactor.seat.description>
+  <sp.scpcineactor.startat.name>Начало, с</sp.scpcineactor.startat.name>
+  <sp.scpcineactor.startat.description>Начало от начала кадра, секунды</sp.scpcineactor.startat.description>
+  <sp.scpcineactor.interval.name>Интервал, с</sp.scpcineactor.interval.name>
+  <sp.scpcineactor.interval.description>Интервал между пассажирами, секунды</sp.scpcineactor.interval.description>
+  <sp.scpcineactor.speed.name>Скорость, м/с</sp.scpcineactor.speed.name>
+  <sp.scpcineactor.speed.description>Скорость ходьбы, м/с (больше 2 — бег)</sp.scpcineactor.speed.description>
+  <sp.scpcineactor.radius.name>Радиус, м</sp.scpcineactor.radius.name>
+  <sp.scpcineactor.radius.description>Радиус достижения цели, м</sp.scpcineactor.radius.description>
+  <sp.scpcineactor.timeout.name>Предел времени, с</sp.scpcineactor.timeout.name>
+  <sp.scpcineactor.timeout.description>Предельное время перемещения, секунды</sp.scpcineactor.timeout.description>
+  <sp.scpcineactor.spacing.name>Шаг строя</sp.scpcineactor.spacing.name>
+  <sp.scpcineactor.spacing.description>Расстояние между пассажирами в строю, единицы подлодки</sp.scpcineactor.spacing.description>
+  <sp.scpcineactor.pose.name>Поза</sp.scpcineactor.pose.name>
+  <sp.scpcineactor.pose.description>Поза для действия «Поза»</sp.scpcineactor.pose.description>
+  <sp.scpcineeffect.effect.name>Эффект</sp.scpcineeffect.effect.name>
+  <sp.scpcineeffect.effect.description>Вид эффекта</sp.scpcineeffect.effect.description>
+  <sp.scpcineeffect.resource.name>Ресурс</sp.scpcineeffect.resource.name>
+  <sp.scpcineeffect.resource.description>Путь к звуку внутри мода или идентификатор частиц</sp.scpcineeffect.resource.description>
+  <sp.scpcineeffect.startat.name>Начало, с</sp.scpcineeffect.startat.name>
+  <sp.scpcineeffect.startat.description>Начало от начала кадра, секунды</sp.scpcineeffect.startat.description>
+  <sp.scpcineeffect.duration.name>Длительность, с</sp.scpcineeffect.duration.name>
+  <sp.scpcineeffect.duration.description>Длительность, секунды</sp.scpcineeffect.duration.description>
+  <sp.scpcineeffect.intensity.name>Интенсивность</sp.scpcineeffect.intensity.name>
+  <sp.scpcineeffect.intensity.description>Громкость, яркость или интенсивность</sp.scpcineeffect.intensity.description>
+  <sp.scpcineeffect.range.name>Дальность / радиус, м</sp.scpcineeffect.range.name>
+  <sp.scpcineeffect.range.description>Дальность звука или радиус зоны, м</sp.scpcineeffect.range.description>
+  <sp.scpcineeffect.direction.name>Направление, °</sp.scpcineeffect.direction.name>
+  <sp.scpcineeffect.direction.description>Направление выброса частиц, градусы (90 — вверх)</sp.scpcineeffect.direction.description>
+  <sp.scpcineeffect.speed.name>Скорость, м/с</sp.scpcineeffect.speed.name>
+  <sp.scpcineeffect.speed.description>Скорость выброса частиц, м/с</sp.scpcineeffect.speed.description>
+  <sp.scpcineeffect.loop.name>По кругу</sp.scpcineeffect.loop.name>
+  <sp.scpcineeffect.loop.description>Звук по кругу</sp.scpcineeffect.loop.description>
+  <sp.scpcineeffect.enabled.name>Включить</sp.scpcineeffect.enabled.name>
+  <sp.scpcineeffect.enabled.description>Свет включить или выключить</sp.scpcineeffect.enabled.description>
+  <sp.scpcineeffect.signal.name>Сигнал</sp.scpcineeffect.signal.name>
+  <sp.scpcineeffect.signal.description>Имя сигнала для эффекта «Сигнал»</sp.scpcineeffect.signal.description>
+  <sp.scpcineeffect.text.name>Текст титра</sp.scpcineeffect.text.name>
+  <sp.scpcineeffect.text.description>Текст титра; перенос строки — символ |</sp.scpcineeffect.text.description>
+  <sp.scpcineeffect.removalwaypoint.name>Точка ухода</sp.scpcineeffect.removalwaypoint.name>
+  <sp.scpcineeffect.removalwaypoint.description>Пройденная точка ухода для удаления; дальность — минимум до зрителей, Fade — затухание</sp.scpcineeffect.removalwaypoint.description>
+  <sp.scpcineeffect.fade.name>Плавность титра, с</sp.scpcineeffect.fade.name>
+  <sp.scpcineeffect.fade.description>Появление и исчезновение титра, секунды</sp.scpcineeffect.fade.description>
+  <sp.scpcineeffect.place.name>Высота титра</sp.scpcineeffect.place.name>
+  <sp.scpcineeffect.place.description>Высота титра на экране: 0.1 — верх, 0.9 — низ</sp.scpcineeffect.place.description>
+  <entityname.vostok_cine_scene>Кино: сцена</entityname.vostok_cine_scene>
+  <entitydescription.vostok_cine_scene>Корень катсцены. Свяжите (Пробел + щелчок) с первым кадром и вертолётом. Предпросмотр появляется при выборе маркера.</entitydescription.vostok_cine_scene>
+  <entityname.vostok_cine_shot>Кино: кадр</entityname.vostok_cine_shot>
+  <entitydescription.vostok_cine_shot>Этап сцены. Свяжите цепочкой с соседними кадрами; с кадром связываются камеры, первая точка маршрута, экипаж и эффекты.</entitydescription.vostok_cine_shot>
+  <entityname.vostok_cine_camera>Кино: камера</entityname.vostok_cine_camera>
+  <entitydescription.vostok_cine_camera>Ракурс: центр кадра в положении маркера. Проезд — связь со второй камерой; следящая — связь с вертолётом.</entitydescription.vostok_cine_camera>
+  <entityname.vostok_cine_waypoint>Кино: путевая точка</entityname.vostok_cine_waypoint>
+  <entitydescription.vostok_cine_waypoint>Точка маршрута вертолёта. Связывайте точки цепочкой; первую — с кадром и вертолётом.</entitydescription.vostok_cine_waypoint>
+  <entityname.vostok_cine_actor>Кино: экипаж</entityname.vostok_cine_actor>
+  <entitydescription.vostok_cine_actor>Действие экипажа: высадка, путь к маркеру, поворот, поза, посадка.</entitydescription.vostok_cine_actor>
+  <entityname.vostok_cine_effect>Кино: эффект</entityname.vostok_cine_effect>
+  <entitydescription.vostok_cine_effect>Звук, частицы, поток ротора, свет, сигнал, двигатели, чёрные полосы, затемнение или титр.</entitydescription.vostok_cine_effect>
+</infotexts>

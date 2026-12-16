@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Privacy>
+  <Hide job="dclass" alias="D-{n}" />
+  <Hide job="mtf" alias="Оперативник {n}" />
+  <Hide job="chaos" alias="Неизвестный {n}" />
+  <Acquainted job="mtf" with="mtf" />
+  <Acquainted job="chaos" with="chaos" />
+</Privacy>

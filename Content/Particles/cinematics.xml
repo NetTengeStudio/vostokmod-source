@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<prefabs>
+  <vostok_rotorsnow
+    lifetime="2.6"
+    lifetimemin="1.4"
+    startdelaymin="0"
+    startdelaymax="0"
+    angularvelocitymin="-60"
+    angularvelocitymax="60"
+    startrotationmin="0"
+    startrotationmax="360"
+    rotatetodirection="False"
+    drag="1.4"
+    waterdrag="2"
+    velocitychange="0,-0.6"
+    velocitychangewater="0,-0.2"
+    collisionradius="3"
+    usecollision="True"
+    deleteoncollision="False"
+    friction="0.4"
+    restitution="0.05"
+    startsizemin="0.018,0.018"
+    startsizemax="0.04,0.04"
+    sizechangemin="0,0"
+    sizechangemax="0.004,0.004"
+    growtime="0.2"
+    startcolor="240,246,255,255"
+    middlecolor="232,240,252,200"
+    usemiddlecolor="True"
+    endcolor="220,230,245,0"
+    drawtarget="Air"
+    blendstate="AlphaBlend"
+    animduration="1"
+    loopanim="True"
+    drawontop="False"
+    priority="0">
+    <sprite
+      texture="Content/Particles/ParticleAtlas.png"
+      sourcerect="384,254,128,128" />
+  </vostok_rotorsnow>
+  <vostok_rotordust
+    lifetime="2.2"
+    lifetimemin="1.2"
+    startdelaymin="0"
+    startdelaymax="0"
+    angularvelocitymin="-40"
+    angularvelocitymax="40"
+    startrotationmin="0"
+    startrotationmax="360"
+    rotatetodirection="False"
+    drag="1.7"
+    waterdrag="2"
+    velocitychange="0,-0.9"
+    velocitychangewater="0,-0.3"
+    collisionradius="6"
+    usecollision="True"
+    deleteoncollision="False"
+    friction="0.55"
+    restitution="0.02"
+    startsizemin="0.06,0.06"
+    startsizemax="0.13,0.13"
+    sizechangemin="0.05,0.05"
+    sizechangemax="0.12,0.12"
+    growtime="0.15"
+    startcolor="214,224,238,70"
+    middlecolor="206,216,232,44"
+    usemiddlecolor="True"
+    endcolor="200,210,228,0"
+    drawtarget="Air"
+    blendstate="AlphaBlend"
+    animduration="1"
+    loopanim="True"
+    drawontop="False"
+    priority="0">
+    <sprite
+      texture="Content/Particles/ParticleAtlas.png"
+      sourcerect="384,254,128,128" />
+  </vostok_rotordust>
+  <vostok_rotorair
+    lifetime="1.5"
+    lifetimemin="0.7"
+    startdelaymin="0"
+    startdelaymax="0"
+    angularvelocitymin="-90"
+    angularvelocitymax="90"
+    startrotationmin="0"
+    startrotationmax="360"
+    rotatetodirection="False"
+    drag="2.4"
+    waterdrag="3"
+    velocitychange="0,0.15"
+    velocitychangewater="0,0"
+    collisionradius="4"
+    usecollision="True"
+    deleteoncollision="True"
+    friction="0.2"
+    restitution="0"
+    startsizemin="0.08,0.08"
+    startsizemax="0.16,0.16"
+    sizechangemin="0.1,0.1"
+    sizechangemax="0.2,0.2"
+    growtime="0.1"
+    startcolor="232,238,246,26"
+    middlecolor="226,233,243,16"
+    usemiddlecolor="True"
+    endcolor="220,228,240,0"
+    drawtarget="Air"
+    blendstate="AlphaBlend"
+    animduration="1"
+    loopanim="True"
+    drawontop="False"
+    priority="0">
+    <sprite
+      texture="Content/Particles/ParticleAtlas.png"
+      sourcerect="384,254,128,128" />
+  </vostok_rotorair>
+  <vostok_rotortip
+    lifetime="1.9" lifetimemin="1.2" startdelaymin="0" startdelaymax="0" angularvelocitymin="-20" angularvelocitymax="20"
+    startrotationmin="0" startrotationmax="360" rotatetodirection="False" drag="0.45" waterdrag="2" velocitychange="0,0.35" velocitychangewater="0,0"
+    collisionradius="2" usecollision="False" startsizemin="0.03,0.03" startsizemax="0.055,0.055" sizechangemin="0.05,0.05" sizechangemax="0.1,0.1" growtime="0.1"
+    startcolor="244,248,255,150" middlecolor="236,243,252,90" usemiddlecolor="True" endcolor="226,234,246,0"
+    drawtarget="Air" blendstate="AlphaBlend" animduration="1" loopanim="True" drawontop="False" priority="1">
+    <sprite texture="Content/Particles/ParticleAtlas.png" sourcerect="384,254,128,128" />
+  </vostok_rotortip>
+  <vostok_rotorroll
+    lifetime="2.8" lifetimemin="1.8" startdelaymin="0" startdelaymax="0" angularvelocitymin="-40" angularvelocitymax="40"
+    startrotationmin="0" startrotationmax="360" rotatetodirection="False" drag="1.1" waterdrag="2" velocitychange="0,-0.15" velocitychangewater="0,0"
+    collisionradius="2" usecollision="False" startsizemin="0.07,0.07" startsizemax="0.15,0.15" sizechangemin="0.12,0.12" sizechangemax="0.25,0.25" growtime="0.3"
+    startcolor="238,244,252,95" middlecolor="230,238,250,70" usemiddlecolor="True" endcolor="220,230,244,0"
+    drawtarget="Air" blendstate="AlphaBlend" animduration="1" loopanim="True" drawontop="False" priority="0">
+    <sprite texture="Content/Particles/ParticleAtlas.png" sourcerect="384,254,128,128" />
+  </vostok_rotorroll>
+</prefabs>

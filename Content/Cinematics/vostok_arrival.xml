@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Cinematic id="vostok_arrival" version="2" enabled="true" overrideRoundStart="true" routeFrom="mi8amtshvn_vostok" map="Восток-11 new" trigger="RoundStart" maxSeconds="110">
+  <Bindings>
+    <Bind id="scene" kind="Anchor" required="true" />
+    <Bind id="heli" kind="Rotorcraft" required="true" />
+    <Bind id="p3" kind="Actor" vehicle="heli" seat="3" required="false" />
+    <Bind id="p4" kind="Actor" vehicle="heli" seat="4" required="false" />
+    <Bind id="p5" kind="Actor" vehicle="heli" seat="5" required="false" />
+    <Bind id="p6" kind="Actor" vehicle="heli" seat="6" required="false" />
+    <Bind id="p7" kind="Actor" vehicle="heli" seat="7" required="false" />
+    <Bind id="p8" kind="Actor" vehicle="heli" seat="8" required="false" />
+    <Bind id="p9" kind="Actor" vehicle="heli" seat="9" required="false" />
+    <Bind id="p10" kind="Actor" vehicle="heli" seat="10" required="false" />
+    <Bind id="p11" kind="Actor" vehicle="heli" seat="11" required="false" />
+    <Bind id="p12" kind="Actor" vehicle="heli" seat="12" required="false" />
+    <Bind id="p13" kind="Actor" vehicle="heli" seat="13" required="false" />
+    <Bind id="p14" kind="Actor" vehicle="heli" seat="14" required="false" />
+    <Bind id="p15" kind="Actor" vehicle="heli" seat="15" required="false" />
+  </Bindings>
+  <Passengers vehicle="heli" seats="3,10,4,11,5,12,6,13,7,14,8,15,9" />
+  <Stage id="ingress" min="2.2" max="30" timeout="abort">
+    <Fade at="0" duration="1.35" enabled="false" />
+    <Letterbox at="0" duration="0.85" intensity="2.25" />
+    <Title at="0.55" duration="3.8" blend="0.65" frameY="0.76" value="&lt;АРКТИЧЕСКАЯ БАЗА «ВОСТОК-11»|~БОРТ МИ-8АМТШ-ВН" />
+    <Engine at="0" target="heli" value="warm" />
+    <Camera at="0" target="heli" mode="Follow" zoom="0.53" lookAhead="0.19" frameX="0.41" y="18" endY="7" duration="9" cut="true" matchVelocity="true" intensity="0.065" />
+    <Flight at="0" target="heli" relativeTo="scene" />
+    <Transition when="flight.heli.unsafe" to="abort" />
+    <Transition when="flight.heli.gate" to="landing" />
+  </Stage>
+  <Stage id="landing" min="0" max="46" timeout="abort">
+    <Camera at="0" target="heli" mode="Follow" zoom="0.63" lookAhead="0.09" frameX="0.45" y="7" endY="-2" duration="8" blend="3.3" intensity="0.047" />
+    <Transition when="flight.heli.unsafe" to="abort" />
+    <Transition when="flight.heli.landed" to="disembark" />
+  </Stage>
+  <Stage id="disembark" min="2.0" max="35" timeout="handover">
+    <Camera at="0" target="heli" mode="Follow" zoom="0.70" lookAhead="0" frameX="0.49" y="-2" endY="-10" duration="5" blend="2.7" intensity="0.025" />
+    <Disembark at="0.35" target="p3" relativeTo="heli" seat="3" />
+    <Disembark at="0.97" target="p10" relativeTo="heli" seat="10" />
+    <Disembark at="1.59" target="p4" relativeTo="heli" seat="4" />
+    <Disembark at="2.21" target="p11" relativeTo="heli" seat="11" />
+    <Disembark at="2.83" target="p5" relativeTo="heli" seat="5" />
+    <Disembark at="3.45" target="p12" relativeTo="heli" seat="12" />
+    <Disembark at="4.07" target="p6" relativeTo="heli" seat="6" />
+    <Disembark at="4.69" target="p13" relativeTo="heli" seat="13" />
+    <Disembark at="5.31" target="p7" relativeTo="heli" seat="7" />
+    <Disembark at="5.93" target="p14" relativeTo="heli" seat="14" />
+    <Disembark at="6.55" target="p8" relativeTo="heli" seat="8" />
+    <Disembark at="7.17" target="p15" relativeTo="heli" seat="15" />
+    <Disembark at="7.79" target="p9" relativeTo="heli" seat="9" />
+    <Engine at="0.55" target="heli" enabled="false" />
+    <Letterbox at="1.55" duration="1.05" enabled="false" intensity="2.25" />
+    <Transition when="actors.done" to="handover" />
+  </Stage>
+  <Stage id="handover" min="0" max="0.1" timeout="end">
+    <Signal at="0" value="arrival.complete" />
+  </Stage>
+</Cinematic>

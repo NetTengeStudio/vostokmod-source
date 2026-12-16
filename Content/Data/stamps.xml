@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Stamps>
+  <Stamp item="vostok_stamp_ok" kind="ok" mark="Content/Items/Paper/paper_stamp-ok.png" />
+  <Stamp item="vostok_stamp_deny" kind="deny" mark="Content/Items/Paper/paper_stamp-deny.png" />
+</Stamps>

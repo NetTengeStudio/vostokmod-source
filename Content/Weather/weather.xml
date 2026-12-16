@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Weather map="*" blendSeconds="90" warningSeconds="120" startRegime="Snowfall">
+  <Cycle latitude="-78.4645" altitude="3488" dayOfYear="265" season="Equinox" minutesPerDay="120" startHour="11" lockTime="false" moonlight="0.25" />
+  <Snow cellMetres="0.3" marginMetres="80" depositionMetresPerSecond="0.00012" initialDepth="0.68" initialDensity="155" spinUpSeconds="300" spinUpWind="13" maximumDepth="3" transportPerSecond="3" windThreshold="5" carryDepth="0.00015" reposeSlope="0.55" fallSpeedMetresPerSecond="0.8" />
+  <Gameplay indoorTemperature="18" flightWindLimit="17" flightVisibility="150" blockedDoorDepth="0.55" deepSnowDepth="0.6" snowSupport="true" />
+  <Quality particles="16000" maskWidth="192" maximumCells="12000000" />
+  <Audio wind="Content/Weather/Audio/wind.ogg" gust="Content/Weather/Audio/gust.ogg" siren="Content/Weather/Audio/siren.ogg" whistle="Content/Weather/Audio/whistle.ogg" windGain="0.95" gustGain="0.82" sirenGain="0.5" whistleGain="0.58" indoorTransmission="0.16" muffleBelowExposure="0.58" />
+  <Profile id="Clear" temperature="-42" wind="1.5" direction="67.5" gustiness="0.12" snowfall="0" drifting="0" visibility="35000" cloud="0.04" humidity="0.15" frost="0.15" pressure="640" minimum="60" maximum="200">
+    <To regime="Snowfall" weight="0.6" /><To regime="Drifting" weight="0.4" />
+  </Profile>
+  <Profile id="Snowfall" temperature="-37" wind="9" direction="67.5" gustiness="0.3" snowfall="0.85" drifting="0.25" visibility="200" cloud="0.8" humidity="0.35" frost="0.35" pressure="636" minimum="300" maximum="700">
+    <To regime="Clear" weight="0.05" /><To regime="Drifting" weight="0.25" /><To regime="Blizzard" weight="0.7" />
+  </Profile>
+  <Profile id="Drifting" temperature="-47" wind="12" direction="67.5" gustiness="0.28" snowfall="0" drifting="0.8" visibility="160" cloud="0.08" humidity="0.12" frost="0.25" pressure="632" minimum="180" maximum="600">
+    <To regime="Snowfall" weight="0.2" /><To regime="Blizzard" weight="0.8" />
+  </Profile>
+  <Profile id="Blizzard" temperature="-44" wind="16" direction="67.5" gustiness="0.32" snowfall="0.72" drifting="0.9" visibility="12" cloud="0.95" humidity="0.4" frost="0.65" pressure="628" minimum="360" maximum="900">
+    <To regime="Storm" weight="0.65" /><To regime="Recovery" weight="0.35" />
+  </Profile>
+  <Profile id="Storm" temperature="-53" wind="27" direction="67.5" gustiness="0.35" snowfall="0.92" drifting="1" visibility="1.5" cloud="1" humidity="0.35" frost="0.9" pressure="620" minimum="240" maximum="600">
+    <To regime="Blizzard" weight="0.35" /><To regime="Recovery" weight="0.65" />
+  </Profile>
+  <Profile id="Recovery" temperature="-49" wind="3" direction="67.5" gustiness="0.14" snowfall="0.05" drifting="0.08" visibility="6500" cloud="0.35" humidity="0.18" frost="0.7" pressure="638" minimum="120" maximum="420">
+    <To regime="Snowfall" weight="0.8" /><To regime="Clear" weight="0.2" />
+  </Profile>
+  <Schedule />
+</Weather>

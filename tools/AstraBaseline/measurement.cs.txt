@@ -1,0 +1,52 @@
+            if (Environment.GetEnvironmentVariable("VOSTOK_ASTRA_BASELINE") == "1")
+            {
+                var picks = Action(new {action="find_world_spots"}).GetProperty("extDoors").EnumerateArray()
+                    .Where(e=>!e.GetProperty("isOpen").GetBoolean()).OrderByDescending(e=>F(e,"maxSnow")).Take(5).ToArray();
+                if (picks.Length!=5) throw new InvalidOperationException("Need five closed exterior doors");
+                int[] ids=picks.Select(e=>e.GetProperty("itemId").GetInt32()).ToArray();
+                File.WriteAllText(Path.Combine(dir,"doors.json"),JsonSerializer.Serialize(picks));
+                Camera(F(picks[0],"worldX"),F(picks[0],"worldY"),1.2f);
+                Advance(1200);
+                Frame("calm");
+                void Perf(string args)=>Action(new {action="console",args="vostok_perf "+args});
+                void SetDoors(bool open)
+                {
+                    foreach (int id in ids)
+                    {
+                        var response=Action(new {action="set_door",id,open});
+                        Save((open?"open_":"close_")+id,response);
+                        if(response.GetProperty("isOpen").GetBoolean()!=open) throw new InvalidOperationException("Door refused "+id);
+                    }
+                }
+
+                void Begin(string tag)
+                {
+                    Perf("capture astra_"+tag+" 30");
+                    Thread.Sleep(350);
+                    Action(new {action="reset_timings"});
+                    Perf("mark "+tag);
+                }
+                void End(string tag)
+                {
+                    Perf("mark "+tag+"_end");
+                    Perf("off");
+                    Save("metrics_"+tag,call("/status",null));
+                    Thread.Sleep(850);
+                }
+                Begin("quiet"); Thread.Sleep(1650); End("quiet");
+                Begin("opening"); SetDoors(true); Thread.Sleep(1300); End("opening");
+                Save("after_open",Action(new {action="find_world_spots"}));
+                Frame("doors_open");
+                Begin("closing"); SetDoors(false); Thread.Sleep(1300); End("closing");
+                Save("after_close",Action(new {action="find_world_spots"}));
+                Frame("doors_closed");
+                Weather("set Blizzard 0"); Weather("wind 27 270 0"); Advance(1500);
+                Begin("blizzard"); Thread.Sleep(1650); End("blizzard");
+                Advance(850);
+                Frame("blizzard");
+                Save("baseline_audit",call("/audit",null));
+                Weather("set Clear 0"); Weather("wind 7 270 0");
+                log("Finished measured windows and five door cycles");
+                return 0;
+            }
+

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Шаблон документной анимации. Привязка scene использует маркер сцены или предмет с явно заданным tag либо identifier.
+  Поставьте enabled="true", задайте map="ИмяВашейПодлодки" (или "*") и скопируйте этот файл с новым именем в Content/Cinematics/.
+  Координаты Waypoint x/y задаются в пикселях относительно Anchor (100 px = 1 м).
+  Полная схема атрибутов: Content/Cinematics/cinematic.xsd
+-->
+<Cinematic id="custom_heli_arrival" version="2" enabled="false" overrideRoundStart="true" map="*" trigger="RoundStart" maxSeconds="75">
+  <Bindings>
+    <Bind id="scene" kind="Anchor" required="true" />
+    <Bind id="heli" kind="Rotorcraft" required="true" />
+    <Bind id="p2" kind="Actor" required="false" vehicle="heli" seat="2" />
+    <Bind id="p3" kind="Actor" required="false" vehicle="heli" seat="3" />
+    <Bind id="p4" kind="Actor" required="false" vehicle="heli" seat="4" />
+    <Bind id="p5" kind="Actor" required="false" vehicle="heli" seat="5" />
+    <Bind id="p6" kind="Actor" required="false" vehicle="heli" seat="6" />
+    <Bind id="p7" kind="Actor" required="false" vehicle="heli" seat="7" />
+    <Bind id="p8" kind="Actor" required="false" vehicle="heli" seat="8" />
+    <Bind id="p9" kind="Actor" required="false" vehicle="heli" seat="9" />
+  </Bindings>
+
+  <Passengers vehicle="heli" seats="2,3,4,5,6,7,8,9" />
+
+
+
+  <Stage id="approach" min="1.5" max="46.0" timeout="abort">
+    <Fade at="0" duration="1.0" enabled="false" />
+    <Letterbox at="0" duration="0.6" enabled="true" intensity="2.39" />
+    <Title at="0.2" duration="3.5" blend="0.5" value="&lt;ОПЕРАЦИЯ ВОСТОК" />
+    <Engine at="0" target="heli" enabled="true" value="warm" />
+    <Wash at="0" target="heli" duration="46" resource="vostok_rotorsnow" enabled="true" intensity="1.1" radius="14" />
+
+    <Camera at="0" target="heli" relativeTo="heli" mode="Follow" zoom="0.68" lookAhead="0.3" blend="0.5" />
+
+    <Flight at="0" target="heli" relativeTo="scene">
+      <Waypoint id="wp_entry" mode="Cruise" x="-6000" y="2200" speed="26" terminalSpeed="14" acceleration="9" jerk="12" radius="8" headingDegrees="0" />
+      <Waypoint id="wp_flare" mode="Hover" x="-1600" y="700" speed="14" acceleration="7" jerk="10" radius="5" hold="0.3" headingDegrees="0" />
+      <Waypoint id="wp_touchdown" mode="Land" x="0" y="0" speed="8" acceleration="6" jerk="10" radius="4" landingRate="1.8" landingSpeed="2.5" settle="0.45" maxSlopeDegrees="12" clearance="1.5" headingDegrees="0" headingToleranceDegrees="8" />
+    </Flight>
+
+    <Transition when="flight.heli.landed" to="disembark" />
+  </Stage>
+
+  <Stage id="disembark" min="2.2" max="24" timeout="end">
+    <Disembark target="p2" relativeTo="heli" seat="2" at="0.20" />
+    <Disembark target="p3" relativeTo="heli" seat="3" at="1.05" />
+    <Disembark target="p4" relativeTo="heli" seat="4" at="1.90" />
+    <Disembark target="p5" relativeTo="heli" seat="5" at="2.75" />
+    <Disembark target="p6" relativeTo="heli" seat="6" at="3.60" />
+    <Disembark target="p7" relativeTo="heli" seat="7" at="4.45" />
+    <Disembark target="p8" relativeTo="heli" seat="8" at="5.30" />
+    <Disembark target="p9" relativeTo="heli" seat="9" at="6.15" />
+    <Engine at="1.0" target="heli" enabled="false" />
+    <Letterbox at="1.2" duration="0.8" enabled="false" />
+    <Transition when="actors.done" to="end" />
+  </Stage>
+</Cinematic>

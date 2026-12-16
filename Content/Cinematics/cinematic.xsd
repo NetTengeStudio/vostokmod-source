@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+<xs:simpleType name="Id"><xs:restriction base="xs:string"><xs:pattern value="[A-Za-z0-9_.-]{1,64}"/></xs:restriction></xs:simpleType>
+<xs:complexType name="Cue"><xs:attribute name="id" type="xs:string"/><xs:attribute name="resource" type="xs:string"/><xs:attribute name="value" type="xs:string"/><xs:attribute name="target" type="xs:string"/><xs:attribute name="relativeTo" type="xs:string"/><xs:attribute name="mode" type="xs:string"/><xs:attribute name="after" type="xs:string"/><xs:attribute name="at" type="xs:float"/><xs:attribute name="duration" type="xs:float"/><xs:attribute name="x" type="xs:float"/><xs:attribute name="y" type="xs:float"/><xs:attribute name="endX" type="xs:float"/><xs:attribute name="endY" type="xs:float"/><xs:attribute name="vx" type="xs:float"/><xs:attribute name="vy" type="xs:float"/><xs:attribute name="speed" type="xs:float"/><xs:attribute name="radius" type="xs:float"/><xs:attribute name="zoom" type="xs:float"/><xs:attribute name="lookAhead" type="xs:float"/><xs:attribute name="frameX" type="xs:float"/><xs:attribute name="frameY" type="xs:float"/><xs:attribute name="blend" type="xs:float"/><xs:attribute name="intensity" type="xs:float"/><xs:attribute name="impulse" type="xs:float"/><xs:attribute name="cut" type="xs:boolean"/><xs:attribute name="enabled" type="xs:boolean"/><xs:attribute name="matchVelocity" type="xs:boolean"/><xs:attribute name="seat" type="xs:integer"/></xs:complexType>
+<xs:element name="Flight"><xs:complexType><xs:complexContent><xs:extension base="Cue"><xs:sequence><xs:element name="Waypoint" minOccurs="0" maxOccurs="32"><xs:complexType><xs:attribute name="id" type="xs:string"/><xs:attribute name="mode" type="xs:string"/><xs:attribute name="x" type="xs:float"/><xs:attribute name="y" type="xs:float"/><xs:attribute name="speed" type="xs:float"/><xs:attribute name="terminalSpeed" type="xs:float"/><xs:attribute name="radius" type="xs:float"/><xs:attribute name="acceleration" type="xs:float"/><xs:attribute name="jerk" type="xs:float"/><xs:attribute name="hold" type="xs:float"/><xs:attribute name="landingRate" type="xs:float"/><xs:attribute name="landingSpeed" type="xs:float"/><xs:attribute name="settle" type="xs:float"/><xs:attribute name="maxSlopeDegrees" type="xs:float"/><xs:attribute name="clearance" type="xs:float"/><xs:attribute name="headingDegrees" type="xs:float"/><xs:attribute name="headingToleranceDegrees" type="xs:float"/></xs:complexType></xs:element></xs:sequence></xs:extension></xs:complexContent></xs:complexType></xs:element>
+<xs:element name="Camera" type="Cue"/>
+<xs:element name="Move" type="Cue"/>
+<xs:element name="Face" type="Cue"/>
+<xs:element name="Pose" type="Cue"/>
+<xs:element name="Interact" type="Cue"/>
+<xs:element name="Board" type="Cue"/>
+<xs:element name="Disembark" type="Cue"/>
+<xs:element name="Signal" type="Cue"/>
+<xs:element name="Light" type="Cue"/>
+<xs:element name="Particle" type="Cue"/>
+<xs:element name="Sound" type="Cue"/>
+<xs:element name="Engine" type="Cue"/>
+<xs:element name="Wash" type="Cue"/>
+<xs:element name="Letterbox" type="Cue"/>
+<xs:element name="Fade" type="Cue"/>
+<xs:element name="Title" type="Cue"/>
+<xs:element name="Despawn" type="Cue"/>
+
+<xs:group name="Actions"><xs:choice><xs:element ref="Flight"/><xs:element ref="Camera"/><xs:element ref="Move"/><xs:element ref="Face"/><xs:element ref="Pose"/><xs:element ref="Interact"/><xs:element ref="Board"/><xs:element ref="Disembark"/><xs:element ref="Signal"/><xs:element ref="Light"/><xs:element ref="Particle"/><xs:element ref="Sound"/><xs:element ref="Engine"/><xs:element ref="Wash"/><xs:element ref="Letterbox"/><xs:element ref="Fade"/><xs:element ref="Title"/><xs:element ref="Despawn"/><xs:element name="Insert"><xs:complexType><xs:attribute name="sequence" type="Id" use="required"/><xs:attribute name="at" type="xs:float"/></xs:complexType></xs:element></xs:choice></xs:group>
+<xs:element name="Cinematic"><xs:complexType><xs:choice minOccurs="1" maxOccurs="unbounded">
+<xs:element name="Bindings"><xs:complexType><xs:sequence><xs:element name="Bind" minOccurs="0" maxOccurs="32"><xs:complexType><xs:attribute name="id" type="Id" use="required"/><xs:attribute name="kind" use="required"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="Anchor"/><xs:enumeration value="Rotorcraft"/><xs:enumeration value="Actor"/><xs:enumeration value="Item"/></xs:restriction></xs:simpleType></xs:attribute><xs:attribute name="required" type="xs:boolean"/><xs:attribute name="seat" type="xs:integer"/><xs:attribute name="vehicle" type="Id"/><xs:attribute name="tag" type="xs:string"/><xs:attribute name="identifier" type="xs:string"/><xs:attribute name="job" type="xs:string"/></xs:complexType></xs:element></xs:sequence></xs:complexType></xs:element>
+<xs:element name="Passengers"><xs:complexType><xs:attribute name="vehicle" type="Id" use="required"/><xs:attribute name="seats" type="xs:string" use="required"/></xs:complexType></xs:element>
+<xs:element name="Sequence"><xs:complexType><xs:group ref="Actions" minOccurs="0" maxOccurs="64"/><xs:attribute name="id" type="Id" use="required"/></xs:complexType></xs:element>
+<xs:element name="Stage"><xs:complexType><xs:choice minOccurs="0" maxOccurs="unbounded"><xs:group ref="Actions"/><xs:element name="Transition"><xs:complexType><xs:attribute name="when" type="xs:string"/><xs:attribute name="to" type="Id" use="required"/></xs:complexType></xs:element></xs:choice><xs:attribute name="id" type="Id" use="required"/><xs:attribute name="min" type="xs:float"/><xs:attribute name="max" type="xs:float"/><xs:attribute name="timeout" type="Id"/></xs:complexType></xs:element>
+<xs:element name="Events"><xs:complexType><xs:sequence><xs:element name="Event" minOccurs="0" maxOccurs="128"><xs:complexType><xs:attribute name="id" type="Id" use="required"/></xs:complexType></xs:element></xs:sequence></xs:complexType></xs:element>
+</xs:choice><xs:attribute name="id" type="Id" use="required"/><xs:attribute name="version" type="xs:integer" fixed="2" use="required"/><xs:attribute name="maxSeconds" type="xs:float"/>
+<xs:attribute name="enabled" type="xs:boolean"/><xs:attribute name="map" type="xs:string"/>
+<xs:attribute name="trigger" type="xs:string"/><xs:attribute name="triggerSignal" type="xs:string"/>
+<xs:attribute name="overrideRoundStart" type="xs:boolean"/><xs:attribute name="routeFrom" type="Id"/>
+</xs:complexType></xs:element>
+<xs:element name="Cinematics"><xs:complexType><xs:sequence><xs:element ref="Cinematic" minOccurs="1" maxOccurs="unbounded"/></xs:sequence></xs:complexType></xs:element>
+</xs:schema>

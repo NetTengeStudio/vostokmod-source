@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Items>
+  <Item name="Кино: сцена" identifier="vostok_cine_scene" aliases="scpitd_cine_scene" description="Корень катсцены. Свяжите (Пробел + щелчок) с первым кадром и вертолётом. Предпросмотр появляется при выборе маркера." category="Misc" tags="vostok_cinematic" scale="0.5" linkable="true" isshootable="false" hideinmenus="false">
+    <Sprite texture="%ModDir%/Content/Items/Cinematics/markers.png" sourcerect="0,0,128,128" depth="0.04" origin="0.5,0.5" />
+    <InventoryIcon texture="%ModDir%/Content/Items/Cinematics/markers.png" sourcerect="0,0,128,128" origin="0.5,0.5" />
+    <VostokCineScene />
+  </Item>
+  <Item name="Кино: кадр" identifier="vostok_cine_shot" aliases="scpitd_cine_shot" description="Этап сцены. Свяжите цепочкой с соседними кадрами; с кадром связываются камеры, первая точка маршрута, экипаж и эффекты." category="Misc" tags="vostok_cinematic" scale="0.5" linkable="true" isshootable="false" hideinmenus="false">
+    <Sprite texture="%ModDir%/Content/Items/Cinematics/markers.png" sourcerect="128,0,128,128" depth="0.04" origin="0.5,0.5" />
+    <InventoryIcon texture="%ModDir%/Content/Items/Cinematics/markers.png" sourcerect="128,0,128,128" origin="0.5,0.5" />
+    <VostokCineShot />
+  </Item>
+  <Item name="Кино: камера" identifier="vostok_cine_camera" aliases="scpitd_cine_camera" description="Ракурс: центр кадра в положении маркера. Проезд — связь со второй камерой; следящая — связь с вертолётом." category="Misc" tags="vostok_cinematic" scale="0.5" linkable="true" isshootable="false" hideinmenus="false">
+    <Sprite texture="%ModDir%/Content/Items/Cinematics/markers.png" sourcerect="256,0,128,128" depth="0.04" origin="0.5,0.5" />
+    <InventoryIcon texture="%ModDir%/Content/Items/Cinematics/markers.png" sourcerect="256,0,128,128" origin="0.5,0.5" />
+    <VostokCineCamera />
+  </Item>
+  <Item name="Кино: путевая точка" identifier="vostok_cine_waypoint" aliases="scpitd_cine_waypoint" description="Точка маршрута вертолёта. Связывайте точки цепочкой; первую — с кадром и вертолётом." category="Misc" tags="vostok_cinematic" scale="0.5" linkable="true" isshootable="false" hideinmenus="false">
+    <Sprite texture="%ModDir%/Content/Items/Cinematics/markers.png" sourcerect="384,0,128,128" depth="0.04" origin="0.5,0.5" />
+    <InventoryIcon texture="%ModDir%/Content/Items/Cinematics/markers.png" sourcerect="384,0,128,128" origin="0.5,0.5" />
+    <VostokCineWaypoint />
+  </Item>
+  <Item name="Кино: экипаж" identifier="vostok_cine_actor" aliases="scpitd_cine_actor" description="Действие экипажа: высадка, путь к маркеру, поворот, поза, посадка." category="Misc" tags="vostok_cinematic" scale="0.5" linkable="true" isshootable="false" hideinmenus="false">
+    <Sprite texture="%ModDir%/Content/Items/Cinematics/markers.png" sourcerect="512,0,128,128" depth="0.04" origin="0.5,0.5" />
+    <InventoryIcon texture="%ModDir%/Content/Items/Cinematics/markers.png" sourcerect="512,0,128,128" origin="0.5,0.5" />
+    <VostokCineActor />
+  </Item>
+  <Item name="Кино: эффект" identifier="vostok_cine_effect" aliases="scpitd_cine_effect" description="Звук, частицы, поток ротора, свет, сигнал, двигатели, чёрные полосы, затемнение или титр." category="Misc" tags="vostok_cinematic" scale="0.5" linkable="true" isshootable="false" hideinmenus="false">
+    <Sprite texture="%ModDir%/Content/Items/Cinematics/markers.png" sourcerect="640,0,128,128" depth="0.04" origin="0.5,0.5" />
+    <InventoryIcon texture="%ModDir%/Content/Items/Cinematics/markers.png" sourcerect="640,0,128,128" origin="0.5,0.5" />
+    <VostokCineEffect />
+  </Item>
+</Items>

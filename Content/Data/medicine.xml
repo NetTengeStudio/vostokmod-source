@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Medicine diagnoseskill="30">
+  <Hide affliction="h_fracture" symptom="vostok_headtrauma" />
+  <Hide affliction="n_fracture" symptom="vostok_necktrauma" />
+  <Hide affliction="t_paralysis" symptom="vostok_numbness" />
+</Medicine>

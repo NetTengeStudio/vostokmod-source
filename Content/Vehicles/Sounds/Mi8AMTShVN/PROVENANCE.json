@@ -1,0 +1,457 @@
+{
+  "source": "User supplied RCSM_Build_September_7_2026",
+  "scope": "Selections are bank-metadata matches and surrogates, not claims of subjective audition or of authenticity for the exact vehicle.",
+  "records": [
+    {
+      "output": "rotor.ogg",
+      "note": "Mi-8 exterior rotor band, recorded at governed idle",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 279,
+          "name": "mi8_engine_idle_close_01",
+          "volume": 1
+        }
+      ],
+      "sha256": "b7e84463c56bdfe7abc14f09abede8a54cf27d7201b5afd2bbdef9c75719f53c"
+    },
+    {
+      "output": "rotor_slap.ogg",
+      "note": "Mi-8 exterior blade slap band",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 279,
+          "name": "mi8_engine_idle_close_01",
+          "volume": 1
+        }
+      ],
+      "sha256": "abb0a712ee9a1868c9e832daed78af015c7433c94c834d767f1e53695ffb255f"
+    },
+    {
+      "output": "rotor_far.ogg",
+      "note": "Mi-8 distant rotor recording",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 1155,
+          "name": "mi8_engine_idle_far_03",
+          "volume": 1
+        }
+      ],
+      "sha256": "ffb22e02862649391e769b4158705cde0ae73ecd7aa1c795017d911e36b32b5d"
+    },
+    {
+      "output": "rotor_distant.ogg",
+      "note": "Mi-8 remote rotor recording, independent segment",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 1155,
+          "name": "mi8_engine_idle_far_03",
+          "volume": 1
+        }
+      ],
+      "sha256": "c865d14a851ad160baba0b44a217e8813fcc842882b2cfdc6e8a12d8da1a723f"
+    },
+    {
+      "output": "rotor_cockpit.ogg",
+      "note": "Mi-8 rotor heard through the cabin",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 307,
+          "name": "mi8_engine_idle_INT_01",
+          "volume": 1
+        }
+      ],
+      "sha256": "53d5014855618b93bd0c4db65a184a7ff8bd0a5e2f9f60a77de91f6ffa8860da"
+    },
+    {
+      "output": "turbine_idle.ogg",
+      "note": "Mi-8 exterior turbine band, complementary to the rotor layer",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 279,
+          "name": "mi8_engine_idle_close_01",
+          "volume": 1
+        }
+      ],
+      "sha256": "fc056871f53e5811691c0b17d807bdff83696fe1ccd6dd0a53b5ca162d988100"
+    },
+    {
+      "output": "turbine_idle_interior.ogg",
+      "note": "Mi-8 cabin turbine band, complementary to the rotor layer",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 307,
+          "name": "mi8_engine_idle_INT_01",
+          "volume": 1
+        }
+      ],
+      "sha256": "dce85551f114bd5339b3aca3cd8f4d963a85af7b03187457920ffce7fd910153"
+    },
+    {
+      "output": "turbine_low.ogg",
+      "note": "TV3-117 (low) on the Mi-24: the VK-2500 is its derivative",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 350,
+          "name": "mi24_engine_low_exterior_left",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "b778231ef359e0ee49cfaa7b507287daafc6aca9059516f3bc5d6fa3557ededf"
+    },
+    {
+      "output": "turbine_low_interior.ogg",
+      "note": "TV3-117 (low) heard in the Mi-24 cabin",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 161,
+          "name": "mi24_engine_low_interior_left",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "9efac6b643818e5b7a378e8b735fef13ea2e96b7618d316bd5ac73e4fe05cd32"
+    },
+    {
+      "output": "turbine_full.ogg",
+      "note": "TV3-117 (full) on the Mi-24: the VK-2500 is its derivative",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 559,
+          "name": "mi24_engine_full_exterior_left",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "f431f85c9d12053e22a37e95b698711128ff4e31c50c9d59d7206b3cfd247910"
+    },
+    {
+      "output": "turbine_full_interior.ogg",
+      "note": "TV3-117 (full) heard in the Mi-24 cabin",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 526,
+          "name": "mi24_engine_full_interior_left",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "145875fe75608eb40d6aec6aa74727185a796ed290177cb9093e013810ea08b3"
+    },
+    {
+      "output": "start.ogg",
+      "note": "TV3-117 start, exterior",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 246,
+          "name": "mi24_engine_start_exterior_left",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "f01d02a659a1c10f223b885ae2c1178b1049629f0e174f34d9283af530e53117"
+    },
+    {
+      "output": "start_interior.ogg",
+      "note": "TV3-117 start, cabin",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 263,
+          "name": "mi24_engine_start_interior_left",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "9d683f0b87bb2f32bebdad3c8351d949be6818d2aba2481bc62ba3c62f0718f2"
+    },
+    {
+      "output": "stop.ogg",
+      "note": "TV3-117 run-down, exterior",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 773,
+          "name": "mi24_engine_stop_exterior_left",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "75f33818b48b29219a8b77dad03ff43e8490c3470192a34897deedd626c13a01"
+    },
+    {
+      "output": "stop_interior.ogg",
+      "note": "TV3-117 run-down, cabin",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 1081,
+          "name": "mi24_engine_stop_interior_right",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "5d2a6d97b46e6e21c2dfbdb1288df53a1943f834c4a07f419c550180d4042303"
+    },
+    {
+      "output": "apu.ogg",
+      "note": "small gas-turbine APU at speed (AI-9V surrogate)",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 209,
+          "name": "MiG-29_APU",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "178d890d49994c9ff59bd0ed6dd6e0e2c9a0f85f705c97aed05b0c242fe9e919"
+    },
+    {
+      "output": "gearbox.ogg",
+      "note": "free-turbine and main gearbox whine (N2 tone)",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 936,
+          "name": "turbine_06_N1_8867_05_N2",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "62af932e89297749d4b6ee1b6d6932a5aedbc2d2c38a520ca05b31d2d3236364"
+    },
+    {
+      "output": "wind.ogg",
+      "note": "airflow over the canopy, cruise",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_common",
+          "stream": 4,
+          "name": "BF01_Vehicles_Shared_Aerodynamics_Low_Loop_02 0",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "47e85e5ce3dd14f2b7accb5a8e25bc51f4f4f7b684726e89eff6118d791f7a64"
+    },
+    {
+      "output": "wind_fast.ogg",
+      "note": "airflow, high speed",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_common",
+          "stream": 39,
+          "name": "BF01_Vehicles_Shared_Aerodynamics_Intense_Loop_02 0",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "6309b3593bfaa72b9cd8add4ecdda9bc4c847cc9bc2ef77ce9710bc0384ae86f"
+    },
+    {
+      "output": "vibration.ogg",
+      "note": "airframe vibration felt in the cockpit",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_common",
+          "stream": 23,
+          "name": "Vehicles_Air_Shared_Cockpit_Vibrations_Small_Wave",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "7634adb91f9e3d35a274716325367961d6522d930dd6c5e72c7279e51cdc4947"
+    },
+    {
+      "output": "buffet.ogg",
+      "note": "buffet: vortex ring and retreating-blade stall",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_common",
+          "stream": 5,
+          "name": "airstall_loop_01",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "84368d8477bee3ef36a20b2825a1dcaa2ec0483ae05a9eb0ae791b10d8836914"
+    },
+    {
+      "output": "rotor_damage.ogg",
+      "note": "damaged rotor: imbalance and torn skin",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_engines",
+          "stream": 67,
+          "name": "main_rotor_damage_layer_2",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "9d01e6cd0fcfec3b399f80a9a5a70113f5a8f4bdc1fe79315d7b5ce9e39c3a10"
+    },
+    {
+      "output": "turbine_damage.ogg",
+      "note": "damaged turbine: rubbing and surging",
+      "filters": "anull",
+      "loop": true,
+      "sources": [
+        {
+          "bank": "aircraft_common",
+          "stream": 61,
+          "name": "turbine_damage_layer",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "b1aa450d7b08c6884d17913cca67b5a9d1917e346caed78162eb64692ac5e4db"
+    },
+    {
+      "output": "touchdown.ogg",
+      "note": "gear touching down, felt through the airframe",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "aircraft_common",
+          "stream": 31,
+          "name": "vibration_on_landing_cockpit_01",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "2f4a283db00d452a7e2860d7715908e9d03755f248f5f536a6742fd3136d11be"
+    },
+    {
+      "output": "gear.ogg",
+      "note": "hydraulic gear actuator",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "aircraft_common",
+          "stream": 79,
+          "name": "liquid_pressure-002",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "dd87cd66b4dcd1d929cf620c5f5c34cab7bf885b18a95ab3c8dd42eafbae83d0"
+    },
+    {
+      "output": "warn_rotor.ogg",
+      "note": "cockpit warning: attack_angle_warning_ussr_1",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "aircraft_gui",
+          "stream": 176,
+          "name": "attack_angle_warning_ussr_1",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "b680fc932abef8b582b88db93ab454a654e51368b240039250a916fa0e3a38fd"
+    },
+    {
+      "output": "warn_critical.ogg",
+      "note": "cockpit warning: critical_event_warning",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "aircraft_gui",
+          "stream": 299,
+          "name": "critical_event_warning",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "5f250189d9d535c6237d4e2c4c98a0a58dda9e1da22bfa8ecf5814e7b482ae81"
+    },
+    {
+      "output": "warn_gear.ogg",
+      "note": "cockpit warning: f15_warning",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "aircraft_gui",
+          "stream": 237,
+          "name": "f15_warning",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "f13dcd2618ab3a0ea0ab2e6699f151e761e04542abdd4035ebc4d016e6f42974"
+    },
+    {
+      "output": "warn_missile.ogg",
+      "note": "cockpit warning: spo15launch",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "aircraft_gui",
+          "stream": 143,
+          "name": "spo15launch",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "1285668b000316e0209fbf33828a61ba7de1529478a3b4a6ec2c42cf54a6ee0d"
+    },
+    {
+      "output": "warn_laser.ogg",
+      "note": "cockpit warning: spo15lock",
+      "filters": "anull",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "aircraft_gui",
+          "stream": 123,
+          "name": "spo15lock",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "e2145285f2842e5dc2751490de1027fce27d245386f7e25b805c8ad6343e752f"
+    }
+  ],
+  "distribution": "Local user build; source rights not established."
+}

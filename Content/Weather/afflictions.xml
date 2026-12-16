@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Afflictions>
+  <Affliction name="Переохлаждение" identifier="vostok_cold" type="vostok_weather" description="Внутренняя температура ниже 35 °C. Требуются укрытие, сухая одежда и постепенное согревание. При тяжёлом охлаждении дрожь ослабевает." limbspecific="false" activationthreshold="0.1" showiconthreshold="1" maxstrength="100" healableinmedicalclinic="false" resetbetweenrounds="true" iconcolors="193,222,237,255;131,189,221,255;92,135,196,255" showinhealthscannerthreshold="1" showicontoothersthreshold="20">
+    <icon texture="%ModDir:3837391760%/Content/Afflictions/Icons/pp_cold_icons.png" sourcerect="779,1,125,127" origin="0,0" />
+    <Effect minstrength="0" maxstrength="30" minvitalitydecrease="0" maxvitalitydecrease="15" minspeedmultiplier="1" maxspeedmultiplier="0.85" minskillmultiplier="1" maxskillmultiplier="0.8" strengthchange="0" />
+    <Effect minstrength="30" maxstrength="70" minvitalitydecrease="15" maxvitalitydecrease="80" minspeedmultiplier="0.85" maxspeedmultiplier="0.45" minskillmultiplier="0.8" maxskillmultiplier="0.35" minscreenblur="0.05" maxscreenblur="0.4" strengthchange="0" />
+    <Effect minstrength="70" maxstrength="100" minvitalitydecrease="80" maxvitalitydecrease="200" minspeedmultiplier="0.45" maxspeedmultiplier="0.2" minskillmultiplier="0.35" maxskillmultiplier="0.1" minscreenblur="0.4" maxscreenblur="0.7" strengthchange="0" />
+    <Description minstrength="0" maxstrength="30" text="Дрожь и усталость: внутренняя температура опустилась ниже 35 °C. Уйдите с ветра, смените мокрые вещи и согревайте туловище." />
+    <Description minstrength="30" maxstrength="70" text="Движения и мышление замедляются. Дрожь слабеет по мере истощения. Нужны тёплое помещение, сухая одежда и помощь напарника." />
+    <Description minstrength="70" maxstrength="100" text="Критическое переохлаждение: сознание угасает, самостоятельное движение опасно. Требуются срочная помощь и осторожное согревание." />
+  </Affliction>
+  <Affliction name="Обморожение" identifier="vostok_frostbite" type="vostok_weather" description="Местное повреждение тканей после замерзания. Укрытие прекращает охлаждение, но глубокая травма не исчезает от одного согревания. Обратитесь к медику." limbspecific="true" activationthreshold="0.1" showiconthreshold="2" maxstrength="100" healableinmedicalclinic="true" resetbetweenrounds="true" iconcolors="193,222,237,255;131,189,221,255;92,135,196,255" showinhealthscannerthreshold="2" showicontoothersthreshold="20">
+    <icon texture="%ModDir:3837391760%/Content/Afflictions/Icons/pp_cold_icons.png" sourcerect="130,0,128,128" origin="0,0" />
+    <Effect minstrength="0" maxstrength="100" minvitalitydecrease="0" maxvitalitydecrease="12" minskillmultiplier="1" maxskillmultiplier="0.95" strengthchange="0" />
+    <Description minstrength="0" maxstrength="30" text="Замёрзшие ткани теряют чувствительность. Защитите участок и исключите повторное замерзание; не растирайте его." />
+    <Description minstrength="30" maxstrength="70" text="Повреждение тканей нарастает. После отогрева возможны боль и медленное восстановление чувствительности. Нужен медик." />
+    <Description minstrength="70" maxstrength="100" text="Глубокое повреждение тканей. Одно тепло не устраняет травму; необходимы медицинская помощь и защита от повторного холода." />
+  </Affliction>
+</Afflictions>

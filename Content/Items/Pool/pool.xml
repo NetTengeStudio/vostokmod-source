@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Items>
+  <Item name="Бильярд" identifier="vostok_pool" aliases="scpitd_pool" category="Misc" tags="vostok_pool" scale="0.23283549" linkable="false" allowasextracargo="false" canflipx="false" canflipy="false" health="100" indestructible="true">
+    <Sprite texture="%ModDir%/Content/Items/Pool/world.png" sourcerect="0,0,1299,484" origin="0.5,0.5" depth="0.8" />
+    <InventoryIcon texture="%ModDir%/Content/Items/Pool/table-open.png" sourcerect="0,0,1635,962" origin="0.5,0.5" />
+    <Body width="1299" height="484" bodytype="Static" />
+    <Controller direction="None" canbeselected="true" canbepicked="false" msg="itemmsgpressselect" hidehud="false" />
+  </Item>
+</Items>

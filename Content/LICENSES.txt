@@ -1,0 +1,27 @@
+Pool playing surface and pockets: BrightRetro, CC BY 3.0, https://opengameart.org/content/pool-table-3d-model
+The original playing mesh, rail noses and pockets are retained. Lower furniture and materials are adapted from the existing Pool table asset below; no server rules or physical rail coordinates were changed.
+Pool lower furniture and materials: Dovydas Alytas, BlenderKit Royalty Free, https://www.blenderkit.com/asset-gallery-detail/84a78996-6ed0-4833-a110-b00c36c348a8/
+Pool cue: Pushover , BlenderKit Royalty Free, https://www.blenderkit.com/asset-gallery-detail/30733947-e60f-48f7-b483-941aa4f94843/
+Pool balls: Kin Chen, BlenderKit Royalty Free, https://www.blenderkit.com/asset-gallery-detail/8e9afce8-6719-4434-b43f-4790f5c8764c/
+Chess board and pieces: Theo Müller, BlenderKit Royalty Free, https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/
+Printer: Lowpolylines Parussa, BlenderKit Royalty Free, https://www.blenderkit.com/asset-gallery-detail/123b4806-091c-4a43-a248-3348a2d4f89c/
+These models are distributed here only as rendered 2D game images, not as extractable original 3D models or source texture maps. Original material images and UVs are retained during rendering; no neural generation was used.
+License and rendering permission: https://www.blenderkit.com/docs/licenses/ and https://www.blenderkit.com/docs/licenses/licensing-faq/ . The FAQ expressly permits rendered 2D images and customized model renders.
+World projections, foot anchors, cue endpoints and output tray bounds are derived from the same render scenes. The chess board has no baked initial pieces.
+SCP souvenir cards and hands: Undertow Games and SCP: Containment Breach contributors, CC BY-SA 3.0, https://github.com/Regalis11/scpcb
+Adaptations: card face crop and inventory icon transparency, hand silhouettes extracted from their framed source images, cursor resize, cue extracted from its source canvas. SCP adaptations are CC BY-SA 3.0. Remaining imported images are unchanged.
+https://creativecommons.org/publicdomain/zero/1.0/
+https://creativecommons.org/licenses/by/3.0/
+https://creativecommons.org/licenses/by-sa/3.0/
+Access cards: Destroyanad, https://destroyanad.itch.io/destroys-3d-scp-keycards, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
+SCP logo: Aelanna, Dr. Mackenzie's Sketchbook, https://scpwiki.com/dr-mackenzie-s-sketchbook, CC BY-SA 3.0. Card crops, clearance captions, CR80 fitting and inventory downsampling are adaptations under CC BY-SA 4.0.
+Desktop icons: Tango Desktop Project, tango-icon-theme 0.8.90, Public Domain, https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz. Files retain their native 16/32 px resolution.
+Interface fonts: Source Code Pro (Adobe) and Exo 2 (Natanael Gama and project authors), SIL OFL 1.1. Unmodified Barotrauma font files; complete licenses in Content/Font/*.OFL.txt.
+BigBlue Terminal: VileR, CC BY-SA 4.0, https://int10h.org/blog/2015/12/bigblue-terminal-oldschool-fixed-width-font/. The original TerminalPlus font replaces the previously renamed Nerd Font modification. Full license: Content/Font/BigBlueTermPlus.LICENSE.txt.
+SCP: Containment Breach imported HUD, inventory images, footsteps, breathing and ambience: Regalis and contributors, CC BY-SA 3.0, https://github.com/Regalis11/scpcb. Per-file original paths, exact-match evidence and adaptations are recorded in Content/asset-sources.json.
+XP window controls: Adam Hammad and Jordan Scales, XP.css, MIT, https://github.com/botoxparty/XP.css. Native-size rasterizations of supplied SVGs; complete license in Content/UI/Xp/LICENSE.txt.
+PC-style playing cards: devurandom, CC0 1.0, https://opengameart.org/content/pc-style-playing-cards. Based on Adolf Charlemagne's public-domain Satin Deck. Native crops and icon compositions; see Content/UI/Durak/LICENSE.txt and sources.json.
+Primary package emote sounds, typing click, stamp sounds, document and stamp images: SCPITD project owner. The owner confirmed authorship and permission to redistribute these materials in this mod on 2026-10-16. Individual files and original paths are recorded in Content/asset-sources.json. This permission is not a public-domain dedication or a grant for unrelated asset packs.
+SCPITD background.png, board.png, logo.png, discord.png and HUD/Rp/WhiteFlag.png: SCPITD project owner. On 2026-10-16 the owner confirmed that all five are their own files in reply to the explicit authorship and redistribution question. They may be distributed in this mod under the owner's permission; this is not a public-domain dedication or a grant for unrelated asset packs. Original paths and the confirmation are recorded in Content/asset-sources.json.
+
+Restored primary interface font: original SCPITD Content/Font/DepartureMono.otf, restored byte-for-byte at the project owner's request. Its internal name is VCR RUS. This filename does not identify it as the separate Departure Mono font project; redistribution license has not been established in the available source records.

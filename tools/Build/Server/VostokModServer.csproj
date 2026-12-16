@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <VostokTarget>Server</VostokTarget>
+    <VostokGameAssembly>DedicatedServer</VostokGameAssembly>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+  </PropertyGroup>
+  <Import Project="../VostokMod.props" />
+</Project>

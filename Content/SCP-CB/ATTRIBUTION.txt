@@ -1,0 +1,10 @@
+SCP - Containment Breach
+Source: https://github.com/Regalis11/scpcb
+Original game and assets: Regalis and contributors
+License: Creative Commons Attribution-ShareAlike 3.0
+License: https://creativecommons.org/licenses/by-sa/3.0/
+
+This directory contains original SCP: Containment Breach assets used by the inventory interface.
+
+World sprite use: items/INVelectronics.jpg is the sprite of scpitd_disk (Content/Items/Meteo/meteo.xml).
+The mod containing this file must be distributed under CC BY-SA 3.0 (ShareAlike).

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<infotexts language="Russian" nowhitespace="false" translatedname="Русский">
+  <jobname.vostok_manager>Управляющий</jobname.vostok_manager>
+  <jobdescription.vostok_manager>Руководитель экспедиции.</jobdescription.vostok_manager>
+  <jobname.vostok_researcher>Исследователь</jobname.vostok_researcher>
+  <jobdescription.vostok_researcher>Занимается метеологией и собирает данные.</jobdescription.vostok_researcher>
+  <jobname.vostok_technician>Техник</jobname.vostok_technician>
+  <jobdescription.vostok_technician>Чинит и обслуживает генератор.</jobdescription.vostok_technician>
+  <jobname.vostok_laborer>Разнорабочий</jobname.vostok_laborer>
+  <jobdescription.vostok_laborer>Делает любую нужную работу. Особых навыков не требует.</jobdescription.vostok_laborer>
+</infotexts>

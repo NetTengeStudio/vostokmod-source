@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Override><Items>
+  <Item identifier="bovc4310" name="C-4310 Utility Truck" description="C-4310 6x6 utility truck with a workshop body. A driver and nine passengers: one in the cab and eight on benches in the body, who enter through the two side doors of the body. Stand at the tail of the stationary truck and press E to open the 36-slot cargo bay: small and medium items go in and out through the vanilla container panel. The vehicle is unarmed; engine, fuel, transmission, tyres, electrical system and occupants have functional damage." category="Machine" tags="vostok_vehicle" scale="0.5" health="350" maxstacksize="1" interactdistance="520" damagedbyprojectiles="true" spritecolor="0,0,0,0">
+    <Sprite texture="%ModDir%/Content/Vehicles/Items/Authored/c4310/overview.png" sourcerect="0,0,1554,665" depth="0.55" origin="0.509266,0.817792" />
+    <InventoryIcon texture="%ModDir%/Content/Vehicles/Items/Authored/c4310/overview.png" sourcerect="0,0,1554,665" origin="0.5,0.5" />
+    <Body width="1551" height="120" density="9500" friction="0.03" restitution="0" angulardamping="0" lineardamping="0" waterdragcoefficient="5" />
+    <AiTarget sightrange="1000" soundrange="0" maxsoundrange="16000" staticsight="true" fadeouttime="3" />
+    <VostokVehicleComponent ignitionon="false" machinegunrounds="0" machinegunreserve="0" smokerounds="0" />
+    <VostokVehicleAccessComponent canbeselected="true" selectkey="Select" msg="ItemMsgInteractSelect" hudpriority="10" />
+    <VostokVehicleRiderComponent seatindex="0" seatx="-580.4" seaty="186" opticx="-580.4" opticy="276" minzoom="0.75" maxzoom="1.2" />
+    <VostokVehicleRiderComponent seatindex="1" seatx="-580.4" seaty="186" opticx="-580.4" opticy="276" minzoom="0.75" maxzoom="1.8" />
+    <VostokVehicleRiderComponent seatindex="2" seatx="337" seaty="244" opticx="337" opticy="334" minzoom="0.75" maxzoom="1.0" />
+    <VostokVehicleRiderComponent seatindex="3" seatx="287" seaty="244" opticx="287" opticy="334" minzoom="0.75" maxzoom="1.0" />
+    <VostokVehicleRiderComponent seatindex="4" seatx="437" seaty="244" opticx="437" opticy="334" minzoom="0.75" maxzoom="1.0" />
+    <VostokVehicleRiderComponent seatindex="5" seatx="387" seaty="244" opticx="387" opticy="334" minzoom="0.75" maxzoom="1.0" />
+    <VostokVehicleRiderComponent seatindex="6" seatx="537" seaty="244" opticx="537" opticy="334" minzoom="0.75" maxzoom="1.0" />
+    <VostokVehicleRiderComponent seatindex="7" seatx="487" seaty="244" opticx="487" opticy="334" minzoom="0.75" maxzoom="1.0" />
+    <VostokVehicleRiderComponent seatindex="8" seatx="587" seaty="244" opticx="587" opticy="334" minzoom="0.75" maxzoom="1.0" />
+    <VostokVehicleRiderComponent seatindex="9" seatx="637" seaty="244" opticx="637" opticy="334" minzoom="0.75" maxzoom="1.0" />
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Select" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="">
+    </Controller>
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Aim" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="">
+    </Controller>
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="">
+    </Controller>
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="">
+    </Controller>
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="">
+    </Controller>
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="">
+    </Controller>
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="">
+    </Controller>
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="">
+    </Controller>
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="">
+    </Controller>
+    <Controller direction="Left" hidehud="true" canbeselected="false" selectkey="Use" forceusertostayattached="false" drawuserbehind="true" allowselectingwhenselectedbyother="false" allowselectingwhenselectedbybot="false" msg="">
+    </Controller>
+    <VostokVehicleCargoComponent capacity="36" slotsperrow="9" canbeselected="true" hideitems="true" autofill="false" hudpriority="20" msg="ItemMsgInteractSelect">
+      <GuiFrame relativesize="0.34,0.4" anchor="Center" style="ItemUI" />
+      <Containable items="smallitem,mediumitem" />
+    </VostokVehicleCargoComponent>
+    <VostokVehicleFuelComponent fuel="250" capacity="250" />
+    <VostokVehicleVisualComponent />
+  </Item>
+</Items></Override>

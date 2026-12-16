@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<VehicleAudioEvents version="1">
+  <Bank kind="Shot" gain="1.45" rangeDisplay="16000" pitchMin="0.95" pitchMax="1.05">
+    <Sound file="Sounds/cannon_shot_1.ogg" /><Sound file="Sounds/cannon_shot_2.ogg" />
+    <Sound file="Sounds/cannon_shot_3.ogg" /><Sound file="Sounds/cannon_shot_4.ogg" />
+  </Bank>
+  <Bank kind="ShotInterior" gain="1.15" rangeDisplay="4000" pitchMin="0.96" pitchMax="1.04">
+    <Sound file="Sounds/cannon_shot_int_1.ogg" /><Sound file="Sounds/cannon_shot_int_2.ogg" />
+  </Bank>
+  <Bank kind="Ricochet" gain="0.85" rangeDisplay="5500" pitchMin="0.92" pitchMax="1.08">
+    <Sound file="Sounds/ricochet.ogg" /><Sound file="Sounds/ricochet_2.ogg" /><Sound file="Sounds/ricochet_3.ogg" />
+  </Bank>
+  <Bank kind="Penetration" gain="0.88" rangeDisplay="5500" pitchMin="0.94" pitchMax="1.06">
+    <Sound file="Sounds/penetration.ogg" /><Sound file="Sounds/penetration_2.ogg" /><Sound file="Sounds/penetration_3.ogg" />
+  </Bank>
+  <Bank kind="ArmorStop" gain="0.78" rangeDisplay="5000" pitchMin="0.88" pitchMax="0.98"><Sound file="Sounds/penetration_3.ogg" /></Bank>
+  <Bank kind="Explosion" gain="1.35" rangeDisplay="12000" pitchMin="0.90" pitchMax="1.05">
+    <Sound file="Sounds/he_explosion_1.ogg" /><Sound file="Sounds/he_explosion_2.ogg" />
+  </Bank>
+  <Bank kind="AmmunitionDetonation" gain="1.6" rangeDisplay="14000" pitchMin="0.82" pitchMax="0.94">
+    <Sound file="Sounds/he_explosion_1.ogg" /><Sound file="Sounds/he_explosion_2.ogg" />
+  </Bank>
+  <Bank kind="Ram" gain="0.9" rangeDisplay="4500" pitchMin="0.85" pitchMax="1.05">
+    <Sound file="Sounds/crush_metal_1.ogg" /><Sound file="Sounds/crush_heavy_1.ogg" />
+  </Bank>
+  <Bank kind="Crush" gain="0.85" rangeDisplay="1800" pitchMin="0.85" pitchMax="1.05">
+    <Sound file="Sounds/crush_flesh_1.ogg" /><Sound file="Sounds/crush_flesh_2.ogg" /><Sound file="Sounds/crush_flesh_3.ogg" />
+  </Bank>
+  <Bank kind="AddOn" gain="1.1" rangeDisplay="9000" pitchMin="1.25" pitchMax="1.45">
+    <Sound file="Sounds/he_explosion_1.ogg" /><Sound file="Sounds/he_explosion_2.ogg" />
+  </Bank>
+  <Bank kind="CabinHum" gain="0.55" rangeDisplay="600" pitchMin="1" pitchMax="1"><Sound file="Sounds/cabin_hum.ogg" /></Bank>
+  <Bank kind="SquelchOn" gain="0.45" rangeDisplay="600" pitchMin="1" pitchMax="1"><Sound file="Sounds/radio_squelch_on.ogg" /></Bank>
+  <Bank kind="SquelchOff" gain="0.4" rangeDisplay="600" pitchMin="1" pitchMax="1"><Sound file="Sounds/radio_squelch_off.ogg" /></Bank>
+  <Bank kind="BurstArtNear" gain="1.5" rangeDisplay="14000" pitchMin="0.92" pitchMax="1.04">
+    <Sound file="Sounds/Burst/art_close_1.ogg" /><Sound file="Sounds/Burst/art_close_2.ogg" /><Sound file="Sounds/Burst/art_close_3.ogg" /><Sound file="Sounds/Burst/art_close_4.ogg" />
+  </Bank>
+  <Bank kind="BurstArtFar" gain="1.35" rangeDisplay="16000" pitchMin="0.94" pitchMax="1.04">
+    <Sound file="Sounds/Burst/art_far_1.ogg" /><Sound file="Sounds/Burst/art_far_2.ogg" /><Sound file="Sounds/Burst/art_far_3.ogg" /><Sound file="Sounds/Burst/art_far_4.ogg" />
+  </Bank>
+  <Bank kind="BurstTankNear" gain="1.3" rangeDisplay="11000" pitchMin="0.95" pitchMax="1.08">
+    <Sound file="Sounds/Burst/tank_close_1.ogg" /><Sound file="Sounds/Burst/tank_close_2.ogg" /><Sound file="Sounds/Burst/tank_close_3.ogg" /><Sound file="Sounds/Burst/tank_close_4.ogg" />
+  </Bank>
+  <Bank kind="BurstTankFar" gain="1.2" rangeDisplay="13000" pitchMin="0.95" pitchMax="1.06">
+    <Sound file="Sounds/Burst/tank_far_1.ogg" /><Sound file="Sounds/Burst/tank_far_2.ogg" /><Sound file="Sounds/Burst/tank_far_3.ogg" />
+  </Bank>
+  <Bank kind="BurstShapedNear" gain="1.15" rangeDisplay="8500" pitchMin="0.98" pitchMax="1.12">
+    <Sound file="Sounds/Burst/shaped_close_1.ogg" /><Sound file="Sounds/Burst/shaped_close_2.ogg" /><Sound file="Sounds/Burst/shaped_close_3.ogg" />
+  </Bank>
+  <Bank kind="BurstShapedFar" gain="1.0" rangeDisplay="10000" pitchMin="0.98" pitchMax="1.1">
+    <Sound file="Sounds/Burst/shaped_far_1.ogg" /><Sound file="Sounds/Burst/shaped_far_2.ogg" />
+  </Bank>
+  <Bank kind="BurstEarth" gain="0.8" rangeDisplay="7000" pitchMin="0.9" pitchMax="1.1">
+    <Sound file="Sounds/Burst/earth_1.ogg" /><Sound file="Sounds/Burst/earth_2.ogg" /><Sound file="Sounds/Burst/earth_3.ogg" />
+  </Bank>
+  <Bank kind="BurstMetal" gain="0.8" rangeDisplay="7000" pitchMin="0.92" pitchMax="1.1">
+    <Sound file="Sounds/Burst/metal_1.ogg" /><Sound file="Sounds/Burst/metal_2.ogg" /><Sound file="Sounds/Burst/metal_3.ogg" />
+  </Bank>
+  <Bank kind="BurstWater" gain="0.9" rangeDisplay="8000" pitchMin="0.92" pitchMax="1.06">
+    <Sound file="Sounds/Burst/water_1.ogg" /><Sound file="Sounds/Burst/water_2.ogg" /><Sound file="Sounds/Burst/water_3.ogg" />
+  </Bank>
+  <Bank kind="DestroyBoom" gain="1.7" rangeDisplay="18000" pitchMin="0.92" pitchMax="1.02">
+    <Sound file="Sounds/Burst/destroy_boom_1.ogg" /><Sound file="Sounds/Burst/destroy_boom_2.ogg" /><Sound file="Sounds/Burst/destroy_boom_3.ogg" /><Sound file="Sounds/Burst/destroy_boom_4.ogg" />
+  </Bank>
+  <Bank kind="DestroyFar" gain="1.5" rangeDisplay="20000" pitchMin="0.94" pitchMax="1.02">
+    <Sound file="Sounds/Burst/destroy_far_1.ogg" /><Sound file="Sounds/Burst/destroy_far_2.ogg" /><Sound file="Sounds/Burst/destroy_far_3.ogg" />
+  </Bank>
+  <Bank kind="DestroyPop" gain="1.1" rangeDisplay="9000" pitchMin="0.9" pitchMax="1.15">
+    <Sound file="Sounds/Burst/destroy_pop_1.ogg" /><Sound file="Sounds/Burst/destroy_pop_2.ogg" /><Sound file="Sounds/Burst/destroy_pop_3.ogg" /><Sound file="Sounds/Burst/destroy_pop_4.ogg" /><Sound file="Sounds/Burst/destroy_pop_5.ogg" />
+  </Bank>
+  <Bank kind="SmokeLaunch" gain="1.0" rangeDisplay="7000" pitchMin="0.95" pitchMax="1.08">
+    <Sound file="Sounds/Burst/smoke_launch_1.ogg" /><Sound file="Sounds/Burst/smoke_launch_2.ogg" /><Sound file="Sounds/Burst/smoke_launch_3.ogg" />
+  </Bank>
+  <Bank kind="Tinnitus" gain="0.55" rangeDisplay="600" pitchMin="1" pitchMax="1"><Sound file="Sounds/Atmosphere/tinnitus.ogg" /></Bank>
+
+  <Bank kind="WeaponReload" gain="0.8" rangeDisplay="2200" pitchMin="0.97" pitchMax="1.03"><Sound file="Sounds/t90_int_load_1.ogg" /></Bank>
+  <Bank kind="WeaponAmmoSwitch" gain="0.8" rangeDisplay="2200" pitchMin="0.97" pitchMax="1.03"><Sound file="Sounds/autoloader_servo.ogg" /></Bank>
+  <Bank kind="WeaponReserveFeed" gain="1.4" rangeDisplay="1600" pitchMin="0.85" pitchMax="0.95">
+    <Sound file="Content/Items/Weapons/ShotgunLoad1.ogg" game="true" /><Sound file="Content/Items/Weapons/ShotgunLoad2.ogg" game="true" /><Sound file="Content/Items/Weapons/ShotgunLoad3.ogg" game="true" />
+  </Bank>
+  <Bank kind="WeaponReady" gain="0.7" rangeDisplay="2000" pitchMin="0.97" pitchMax="1.03"><Sound file="Sounds/T72A/reload_complete.ogg" /></Bank>
+  <Bank kind="MachineGunReload" gain="1.1" rangeDisplay="2000" pitchMin="0.86" pitchMax="0.94">
+    <Sound file="Content/Items/Weapons/WEAPON_rifleReload0-20_1.ogg" game="true" /><Sound file="Content/Items/Weapons/WEAPON_rifleReload0-20_2.ogg" game="true" />
+  </Bank>
+  <Bank kind="Hatch" gain="1.0" rangeDisplay="2400" pitchMin="0.95" pitchMax="1.05"><Sound file="Sounds/T72A/hatch.ogg" /></Bank>
+  <Bank kind="ShiftUp" gain="1.0" rangeDisplay="2400" pitchMin="0.96" pitchMax="1.04"><Sound file="Sounds/T72A/shift_up.ogg" /></Bank>
+  <Bank kind="ShiftDown" gain="1.0" rangeDisplay="2400" pitchMin="0.96" pitchMax="1.04"><Sound file="Sounds/T72A/shift_down.ogg" /></Bank>
+</VehicleAudioEvents>

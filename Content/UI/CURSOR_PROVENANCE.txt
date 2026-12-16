@@ -1,0 +1,3 @@
+arrow.png is authored by Tools/prepare_cursor.py using polygon rasterization, no AI image generation.
+Native Barotrauma cursor rendering remains responsible for LatestMousePosition, GUI.Scale, focus and system visibility.
+Hotspot (0,0), source 36x48, visible arrow outline starts at the exact input point. Default native scale GUI.Scale/1.5.

@@ -1,0 +1,422 @@
+<?xml version='1.0' encoding='utf-8'?>
+<infotexts language="English" nowhitespace="false" translatedname="English">
+  <entityname.bovt80ud>T-80UD Main Battle Tank</entityname.bovt80ud>
+  <entitydescription.bovt80ud>T-80UD, 1000 hp 6TD-1 diesel. Climb onto the hull from the front or rear, then approach a hatch: [1] driver, [2] gunner, [3] commander. Hatch entry takes 3 seconds; [X] cancels or exits. Driver: [J] engine, Left/Right or I/K drive, Space brake; I/Up and direction for a powered turn. Gunner: [B] ammunition, LMB fire, [N] optics, [R] rangefinder. MZ: 28 ready rounds, up to 45 total. If the selected type runs out in the MZ, stop and press fire: one reserve transfer fills the free slots (30 seconds). Exit and interact with a wrench equipped for maintenance.</entitydescription.bovt80ud>
+  <entityname.bovapshell>3BM42 APFSDS Round</entityname.bovapshell>
+  <entityname.bovrepairparts>Vehicle repair parts</entityname.bovrepairparts>
+  <entitydescription.bovrepairparts>Carry these parts and equip a wrench to repair a vehicle. A full pack restores four completely damaged modules. Repair work consumes its condition. Hold the kit: left click a damaged zone, or right click to cycle modules. The repair panel shows the selected module.</entitydescription.bovrepairparts>
+  <bov.repair.partsrequired>Carry vehicle repair parts and equip a wrench.</bov.repair.partsrequired>
+  <entityname.bovheshell>3OF26 HE-FRAG Round</entityname.bovheshell>
+  <bov.hud.title>T-72 CREW TELEMETRY</bov.hud.title>
+  <bov.hud.driver>DRIVER</bov.hud.driver>
+  <bov.hud.gunner>GUNNER</bov.hud.gunner>
+  <bov.hud.commander>COMMANDER</bov.hud.commander>
+  <bov.hud.loader>LOADER</bov.hud.loader>
+  <bov.hud.passenger>PASSENGER</bov.hud.passenger>
+
+  <bov.hud.vacant>EMPTY</bov.hud.vacant>
+  <bov.hud.hull>HULL</bov.hud.hull>
+  <bov.hud.fuel>FUEL</bov.hud.fuel>
+  <bov.hud.engine>ENG</bov.hud.engine>
+  <bov.hud.gear>TRN</bov.hud.gear>
+  <bov.hud.tracks>TRK</bov.hud.tracks>
+  <bov.hud.gun>GUN</bov.hud.gun>
+  <bov.hud.ammo.safe>SAFE</bov.hud.ammo.safe>
+  <bov.hud.ready>RDY</bov.hud.ready>
+  <bov.hud.reloading>LOAD</bov.hud.reloading>
+  <bov.hud.optic.off>VIEW: EXT</bov.hud.optic.off>
+  <bov.hud.optics.day>TPD-K1 DAY</bov.hud.optics.day>
+  <bov.hud.optic.nvg>TKN-3MK NIGHT</bov.hud.optic.nvg>
+  <bov.hud.optics.thermal>SOSNA-U THERMAL</bov.hud.optics.thermal>
+  <bov.hud.optic.cmd>TKN-3MK CMD</bov.hud.optic.cmd>
+  <bov.module.HullFront>FRONT ARMOR</bov.module.HullFront>
+  <bov.module.HullFront.code>FR</bov.module.HullFront.code>
+  <bov.module.HullSide>SIDE ARMOR</bov.module.HullSide>
+  <bov.module.HullSide.code>SD</bov.module.HullSide.code>
+  <bov.module.HullRear>REAR ARMOR</bov.module.HullRear>
+  <bov.module.HullRear.code>RR</bov.module.HullRear.code>
+  <bov.module.Turret>TURRET</bov.module.Turret>
+  <bov.module.Turret.code>TUR</bov.module.Turret.code>
+  <bov.module.GunMantlet>MANTLET</bov.module.GunMantlet>
+  <bov.module.GunMantlet.code>MAN</bov.module.GunMantlet.code>
+  <bov.module.GunBarrel>BARREL</bov.module.GunBarrel>
+  <bov.module.GunBarrel.code>GUN</bov.module.GunBarrel.code>
+  <bov.module.LeftTrack>LEFT TRACK</bov.module.LeftTrack>
+  <bov.module.LeftTrack.code>LT</bov.module.LeftTrack.code>
+  <bov.module.RightTrack>RIGHT TRACK</bov.module.RightTrack>
+  <bov.module.RightTrack.code>RT</bov.module.RightTrack.code>
+  <bov.module.RoadWheels>ROAD WHEELS</bov.module.RoadWheels>
+  <bov.module.RoadWheels.code>WHL</bov.module.RoadWheels.code>
+  <bov.module.Engine>ENGINE</bov.module.Engine>
+  <bov.module.Engine.code>ENG</bov.module.Engine.code>
+  <bov.module.Transmission>TRANSMISSION</bov.module.Transmission>
+  <bov.module.Transmission.code>GEAR</bov.module.Transmission.code>
+  <bov.module.FuelTank>FUEL TANK</bov.module.FuelTank>
+  <bov.module.FuelTank.code>FUEL</bov.module.FuelTank.code>
+  <bov.module.AmmunitionRack>AMMUNITION</bov.module.AmmunitionRack>
+  <bov.module.AmmunitionRack.code>AMMO</bov.module.AmmunitionRack.code>
+  <bov.module.Driver>DRIVER</bov.module.Driver>
+  <bov.module.Driver.code>DRV</bov.module.Driver.code>
+  <bov.module.Gunner>GUNNER</bov.module.Gunner>
+  <bov.module.Gunner.code>GNR</bov.module.Gunner.code>
+  <bov.module.Commander>COMMANDER</bov.module.Commander>
+  <bov.module.Commander.code>CMD</bov.module.Commander.code>
+  <bov.module.Optics>OPTICS</bov.module.Optics>
+  <bov.module.Optics.code>OPT</bov.module.Optics.code>
+  <bov.module.Electrical>ELECTRICAL</bov.module.Electrical>
+  <bov.module.Electrical.code>ELEC</bov.module.Electrical.code>
+  <bov.module.Radio>RADIO</bov.module.Radio>
+  <bov.module.Radio.code>RAD</bov.module.Radio.code>
+  <bov.module.Hatch>HATCH</bov.module.Hatch>
+  <bov.module.Hatch.code>HTCH</bov.module.Hatch.code>
+  <bov.module.Loader>LOADER</bov.module.Loader>
+  <bov.module.Loader.code>LDR</bov.module.Loader.code>
+  <bov.module.Troops>TROOPS</bov.module.Troops>
+  <bov.module.Troops.code>TRP</bov.module.Troops.code>
+  <bov.module.SecondEngine>SECOND ENGINE</bov.module.SecondEngine>
+  <bov.module.SecondEngine.code>ENG2</bov.module.SecondEngine.code>
+  <bov.module.UpperRotor>UPPER ROTOR</bov.module.UpperRotor>
+  <bov.module.UpperRotor.code>URTR</bov.module.UpperRotor.code>
+  <bov.module.LowerRotor>LOWER ROTOR</bov.module.LowerRotor>
+  <bov.module.LowerRotor.code>LRTR</bov.module.LowerRotor.code>
+  <bov.module.Hydraulics>HYDRAULICS</bov.module.Hydraulics>
+  <bov.module.Hydraulics.code>HYD</bov.module.Hydraulics.code>
+  <bov.module.Stores>STORES</bov.module.Stores>
+  <bov.module.Stores.code>STOR</bov.module.Stores.code>
+  <bov.optics.range.standby>LRF READY</bov.optics.range.standby>
+  <bov.optics.range.measuring>MEASURING</bov.optics.range.measuring>
+  <bov.optics.range.tracking>LASER</bov.optics.range.tracking>
+  <bov.optics.range.manual>MANUAL</bov.optics.range.manual>
+  <bov.optics.range.noreturn>NO RETURN</bov.optics.range.noreturn>
+  <bov.optics.range.nosolution>NO SOLUTION</bov.optics.range.nosolution>
+  <bov.optics.range.nopower>LOW BATTERY</bov.optics.range.nopower>
+  <bov.optics.range.overheated>LRF OVERHEATED</bov.optics.range.overheated>
+  <bov.optics.range.damaged>LRF DAMAGED</bov.optics.range.damaged>
+  <bov.optics.ricochet>RICOCHET</bov.optics.ricochet>
+  <entityname.bovtrackkit>Track repair kit</entityname.bovtrackkit>
+  <entitydescription.bovtrackkit>Repairs tracks and road wheels. Select the vehicle repair panel, equip a wrench and carry this kit. Hold the kit: left click a damaged zone, or right click to cycle modules. The repair panel shows the selected module.</entitydescription.bovtrackkit>
+  <entityname.bovenginekit>Engine repair kit</entityname.bovenginekit>
+  <entitydescription.bovenginekit>Repairs the engine, transmission, fuel tank and electrics. Requires a wrench. Hold the kit: left click a damaged zone, or right click to cycle modules. The repair panel shows the selected module.</entitydescription.bovenginekit>
+  <entityname.bovweaponkit>Weapon repair kit</entityname.bovweaponkit>
+  <entitydescription.bovweaponkit>Repairs the gun, turret, optics and ammunition rack. Requires a wrench. Hold the kit: left click a damaged zone, or right click to cycle modules. The repair panel shows the selected module.</entitydescription.bovweaponkit>
+  <entityname.bovarmorkit>Armor patch kit</entityname.bovarmorkit>
+  <entitydescription.bovarmorkit>Repairs hull armor and hatches. Requires a wrench. Resources are consumed only for restored condition. Hold the kit: left click a damaged zone, or right click to cycle modules. The repair panel shows the selected module.</entitydescription.bovarmorkit>
+  <entityname.bovfuelcan>Fuel can</entityname.bovfuelcan>
+  <entitydescription.bovfuelcan>Holds 150 litres of diesel. Hold it and interact with a stopped vehicle to refuel.</entitydescription.bovfuelcan>
+  <entityname.bovextinguisher>Vehicle extinguisher</entityname.bovextinguisher>
+  <entitydescription.bovextinguisher>Three discharges. Hold it and interact with a burning or overheated vehicle.</entitydescription.bovextinguisher>
+  <entityname.bovapcrate>APFSDS crate</entityname.bovapcrate>
+  <entitydescription.bovapcrate>Ten APFSDS rounds. Hold it and interact with the commander hatch of a stopped vehicle.</entitydescription.bovapcrate>
+  <entityname.bovhecrate>HE-FRAG crate</entityname.bovhecrate>
+  <entitydescription.bovhecrate>Ten HE-FRAG rounds. Hold it and interact with the commander hatch of a stopped vehicle.</entitydescription.bovhecrate>
+  <entityname.bovheatcrate>HEAT ammunition crate</entityname.bovheatcrate>
+  <entitydescription.bovheatcrate>Ten HEAT rounds. Hold it and interact with the commander hatch of a stopped vehicle.</entitydescription.bovheatcrate>
+  <scpitd.driver.DisplayName>Driver seat</scpitd.driver.DisplayName>
+  <scpitd.driver.Description>Driver seat</scpitd.driver.Description>
+  <scpitd.driver.Tooltip>Driver seat</scpitd.driver.Tooltip>
+  <scpitd.driver.DisplayCategory>Tank — controls</scpitd.driver.DisplayCategory>
+  <scpitd.gunner.DisplayName>Gunner seat</scpitd.gunner.DisplayName>
+  <scpitd.gunner.Description>Gunner seat</scpitd.gunner.Description>
+  <scpitd.gunner.Tooltip>Gunner seat</scpitd.gunner.Tooltip>
+  <scpitd.gunner.DisplayCategory>Tank — controls</scpitd.gunner.DisplayCategory>
+  <scpitd.commander.DisplayName>Commander seat</scpitd.commander.DisplayName>
+  <scpitd.commander.Description>Commander seat</scpitd.commander.Description>
+  <scpitd.commander.Tooltip>Commander seat</scpitd.commander.Tooltip>
+  <scpitd.commander.DisplayCategory>Tank — controls</scpitd.commander.DisplayCategory>
+  <scpitd.exit.DisplayName>Exit / cancel boarding</scpitd.exit.DisplayName>
+  <scpitd.exit.Description>Exit / cancel boarding</scpitd.exit.Description>
+  <scpitd.exit.Tooltip>Exit / cancel boarding</scpitd.exit.Tooltip>
+  <scpitd.exit.DisplayCategory>Tank — controls</scpitd.exit.DisplayCategory>
+  <scpitd.ignition.DisplayName>Engine start / stop</scpitd.ignition.DisplayName>
+  <scpitd.ignition.Description>Engine start / stop</scpitd.ignition.Description>
+  <scpitd.ignition.Tooltip>Engine start / stop</scpitd.ignition.Tooltip>
+  <scpitd.ignition.DisplayCategory>Tank — controls</scpitd.ignition.DisplayCategory>
+  <scpitd.forward.DisplayName>Forward</scpitd.forward.DisplayName>
+  <scpitd.forward.Description>Forward</scpitd.forward.Description>
+  <scpitd.forward.Tooltip>Forward</scpitd.forward.Tooltip>
+  <scpitd.forward.DisplayCategory>Tank — controls</scpitd.forward.DisplayCategory>
+  <scpitd.reverse.DisplayName>Reverse</scpitd.reverse.DisplayName>
+  <scpitd.reverse.Description>Reverse</scpitd.reverse.Description>
+  <scpitd.reverse.Tooltip>Reverse</scpitd.reverse.Tooltip>
+  <scpitd.reverse.DisplayCategory>Tank — controls</scpitd.reverse.DisplayCategory>
+  <scpitd.brake.DisplayName>Brake</scpitd.brake.DisplayName>
+  <scpitd.brake.Description>Brake</scpitd.brake.Description>
+  <scpitd.brake.Tooltip>Brake</scpitd.brake.Tooltip>
+  <scpitd.brake.DisplayCategory>Tank — controls</scpitd.brake.DisplayCategory>
+  <scpitd.turnAround.DisplayName>Hull turn</scpitd.turnAround.DisplayName>
+  <scpitd.turnAround.Description>Hull turn</scpitd.turnAround.Description>
+  <scpitd.turnAround.Tooltip>Hull turn</scpitd.turnAround.Tooltip>
+  <scpitd.turnAround.DisplayCategory>Tank — controls</scpitd.turnAround.DisplayCategory>
+  <scpitd.ammunition.DisplayName>Select ammunition</scpitd.ammunition.DisplayName>
+  <scpitd.ammunition.Description>Select ammunition</scpitd.ammunition.Description>
+  <scpitd.ammunition.Tooltip>Select ammunition</scpitd.ammunition.Tooltip>
+  <scpitd.ammunition.DisplayCategory>Tank — controls</scpitd.ammunition.DisplayCategory>
+  <scpitd.opticMode.DisplayName>Optic mode</scpitd.opticMode.DisplayName>
+  <scpitd.opticMode.Description>Optic mode</scpitd.opticMode.Description>
+  <scpitd.opticMode.Tooltip>Optic mode</scpitd.opticMode.Tooltip>
+  <scpitd.opticMode.DisplayCategory>Tank — controls</scpitd.opticMode.DisplayCategory>
+  <scpitd.rangefinder.DisplayName>Rangefinder</scpitd.rangefinder.DisplayName>
+  <scpitd.rangefinder.Description>Rangefinder</scpitd.rangefinder.Description>
+  <scpitd.rangefinder.Tooltip>Rangefinder</scpitd.rangefinder.Tooltip>
+  <scpitd.rangefinder.DisplayCategory>Tank — controls</scpitd.rangefinder.DisplayCategory>
+  <scpitd.rangeIncrease.DisplayName>Increase range</scpitd.rangeIncrease.DisplayName>
+  <scpitd.rangeIncrease.Description>Increase range</scpitd.rangeIncrease.Description>
+  <scpitd.rangeIncrease.Tooltip>Increase range</scpitd.rangeIncrease.Tooltip>
+  <scpitd.rangeIncrease.DisplayCategory>Tank — controls</scpitd.rangeIncrease.DisplayCategory>
+  <scpitd.rangeDecrease.DisplayName>Decrease range</scpitd.rangeDecrease.DisplayName>
+  <scpitd.rangeDecrease.Description>Decrease range</scpitd.rangeDecrease.Description>
+  <scpitd.rangeDecrease.Tooltip>Decrease range</scpitd.rangeDecrease.Tooltip>
+  <scpitd.rangeDecrease.DisplayCategory>Tank — controls</scpitd.rangeDecrease.DisplayCategory>
+  <scpitd.rangeClear.DisplayName>Clear range</scpitd.rangeClear.DisplayName>
+  <scpitd.rangeClear.Description>Clear range</scpitd.rangeClear.Description>
+  <scpitd.rangeClear.Tooltip>Clear range</scpitd.rangeClear.Tooltip>
+  <scpitd.rangeClear.DisplayCategory>Tank — controls</scpitd.rangeClear.DisplayCategory>
+  <scpitd.hatch.DisplayName>Commander hatch</scpitd.hatch.DisplayName>
+  <scpitd.hatch.Description>Commander hatch</scpitd.hatch.Description>
+  <scpitd.hatch.Tooltip>Commander hatch</scpitd.hatch.Tooltip>
+  <scpitd.hatch.DisplayCategory>Tank — controls</scpitd.hatch.DisplayCategory>
+  <scpitd.machineGunReload.DisplayName>Machine gun reload</scpitd.machineGunReload.DisplayName>
+  <scpitd.machineGunReload.Description>Machine gun reload</scpitd.machineGunReload.Description>
+  <scpitd.machineGunReload.Tooltip>Machine gun reload</scpitd.machineGunReload.Tooltip>
+  <scpitd.machineGunReload.DisplayCategory>Tank — controls</scpitd.machineGunReload.DisplayCategory>
+  <scpitd.smoke.DisplayName>Smoke screen</scpitd.smoke.DisplayName>
+  <scpitd.smoke.Description>Smoke screen</scpitd.smoke.Description>
+  <scpitd.smoke.Tooltip>Smoke screen</scpitd.smoke.Tooltip>
+  <scpitd.smoke.DisplayCategory>Tank — controls</scpitd.smoke.DisplayCategory>
+  <scpitd.launcher.DisplayName>Launcher</scpitd.launcher.DisplayName>
+  <scpitd.launcher.Description>Operate the vehicle launcher</scpitd.launcher.Description>
+  <scpitd.launcher.Tooltip>Operate the vehicle launcher</scpitd.launcher.Tooltip>
+  <scpitd.launcher.DisplayCategory>Tank — controls</scpitd.launcher.DisplayCategory>
+  <scpitd.radioMode.DisplayName>Radio mode</scpitd.radioMode.DisplayName>
+  <scpitd.radioMode.Description>Radio mode</scpitd.radioMode.Description>
+  <scpitd.radioMode.Tooltip>Radio mode</scpitd.radioMode.Tooltip>
+  <scpitd.radioMode.DisplayCategory>Tank — controls</scpitd.radioMode.DisplayCategory>
+  <scpitd.radioChannel.DisplayName>Radio channel</scpitd.radioChannel.DisplayName>
+  <scpitd.radioChannel.Description>Radio channel</scpitd.radioChannel.Description>
+  <scpitd.radioChannel.Tooltip>Radio channel</scpitd.radioChannel.Tooltip>
+  <scpitd.radioChannel.DisplayCategory>Tank — controls</scpitd.radioChannel.DisplayCategory>
+  <scpitd.turretLeft.DisplayName>Traverse left</scpitd.turretLeft.DisplayName>
+  <scpitd.turretLeft.Description>Traverse left</scpitd.turretLeft.Description>
+  <scpitd.turretLeft.Tooltip>Traverse left</scpitd.turretLeft.Tooltip>
+  <scpitd.turretLeft.DisplayCategory>Tank — controls</scpitd.turretLeft.DisplayCategory>
+  <scpitd.turretRight.DisplayName>Traverse right</scpitd.turretRight.DisplayName>
+  <scpitd.turretRight.Description>Traverse right</scpitd.turretRight.Description>
+  <scpitd.turretRight.Tooltip>Traverse right</scpitd.turretRight.Tooltip>
+  <scpitd.turretRight.DisplayCategory>Tank — controls</scpitd.turretRight.DisplayCategory>
+  <scpitd.machineGunFire.DisplayName>Machine gun fire</scpitd.machineGunFire.DisplayName>
+  <scpitd.machineGunFire.Description>Machine gun fire</scpitd.machineGunFire.Description>
+  <scpitd.machineGunFire.Tooltip>Machine gun fire</scpitd.machineGunFire.Tooltip>
+  <scpitd.machineGunFire.DisplayCategory>Tank — controls</scpitd.machineGunFire.DisplayCategory>
+  <scpitd.crewSeat.DisplayName>Loader / passenger seat</scpitd.crewSeat.DisplayName>
+  <scpitd.crewSeat.Description>Loader / passenger seat</scpitd.crewSeat.Description>
+  <scpitd.crewSeat.Tooltip>Loader / passenger seat</scpitd.crewSeat.Tooltip>
+  <scpitd.crewSeat.DisplayCategory>Tank — controls</scpitd.crewSeat.DisplayCategory>
+  <scpitd.coaxialFire.DisplayName>Coaxial machine gun fire</scpitd.coaxialFire.DisplayName>
+  <scpitd.coaxialFire.Description>Coaxial machine gun fire</scpitd.coaxialFire.Description>
+  <scpitd.coaxialFire.Tooltip>Coaxial machine gun fire</scpitd.coaxialFire.Tooltip>
+  <scpitd.coaxialFire.DisplayCategory>Tank — controls</scpitd.coaxialFire.DisplayCategory>
+  <scpitd.charge.DisplayName>Howitzer charge</scpitd.charge.DisplayName>
+  <scpitd.charge.Description>Howitzer charge</scpitd.charge.Description>
+  <scpitd.charge.Tooltip>Howitzer charge</scpitd.charge.Tooltip>
+  <scpitd.charge.DisplayCategory>Tank — controls</scpitd.charge.DisplayCategory>
+  <scpitd.trajectory.DisplayName>Howitzer high/low angle</scpitd.trajectory.DisplayName>
+  <scpitd.trajectory.Description>Howitzer high/low angle</scpitd.trajectory.Description>
+  <scpitd.trajectory.Tooltip>Howitzer high/low angle</scpitd.trajectory.Tooltip>
+  <scpitd.trajectory.DisplayCategory>Tank — controls</scpitd.trajectory.DisplayCategory>
+  <scpitd.hudScale.DisplayName>Instrument scale</scpitd.hudScale.DisplayName>
+  <scpitd.hudScale.Description>Instrument scale</scpitd.hudScale.Description>
+  <scpitd.hudScale.Tooltip>Instrument scale</scpitd.hudScale.Tooltip>
+  <scpitd.hudScale.DisplayCategory>Tank — audio and presentation</scpitd.hudScale.DisplayCategory>
+  <scpitd.shakeStrength.DisplayName>Camera shake</scpitd.shakeStrength.DisplayName>
+  <scpitd.shakeStrength.Description>Camera shake</scpitd.shakeStrength.Description>
+  <scpitd.shakeStrength.Tooltip>Camera shake</scpitd.shakeStrength.Tooltip>
+  <scpitd.shakeStrength.DisplayCategory>Tank — audio and presentation</scpitd.shakeStrength.DisplayCategory>
+  <scpitd.opticStrength.DisplayName>Optic effect</scpitd.opticStrength.DisplayName>
+  <scpitd.opticStrength.Description>Optic effect</scpitd.opticStrength.Description>
+  <scpitd.opticStrength.Tooltip>Optic effect</scpitd.opticStrength.Tooltip>
+  <scpitd.opticStrength.DisplayCategory>Tank — audio and presentation</scpitd.opticStrength.DisplayCategory>
+  <scpitd.effectsQuality.DisplayName>Effects quality</scpitd.effectsQuality.DisplayName>
+  <scpitd.effectsQuality.Description>Effects quality: 0 low, 1 medium, 2 high.</scpitd.effectsQuality.Description>
+  <scpitd.effectsQuality.Tooltip>Effects quality: 0 low, 1 medium, 2 high.</scpitd.effectsQuality.Tooltip>
+  <scpitd.effectsQuality.DisplayCategory>Tank — audio and presentation</scpitd.effectsQuality.DisplayCategory>
+  <scpitd.meshQuality.DisplayName>3D budget</scpitd.meshQuality.DisplayName>
+  <scpitd.meshQuality.Description>3D budget: 0 low, 1 medium, 2 high.</scpitd.meshQuality.Description>
+  <scpitd.meshQuality.Tooltip>3D budget: 0 low, 1 medium, 2 high.</scpitd.meshQuality.Tooltip>
+  <scpitd.meshQuality.DisplayCategory>Tank — audio and presentation</scpitd.meshQuality.DisplayCategory>
+  <scpitd.shadowQuality.DisplayName>Shadow quality</scpitd.shadowQuality.DisplayName>
+  <scpitd.shadowQuality.Description>Shadow quality: 0 low, 1 medium, 2 high.</scpitd.shadowQuality.Description>
+  <scpitd.shadowQuality.Tooltip>Shadow quality: 0 low, 1 medium, 2 high.</scpitd.shadowQuality.Tooltip>
+  <scpitd.shadowQuality.DisplayCategory>Tank — audio and presentation</scpitd.shadowQuality.DisplayCategory>
+  <scpitd.meshTurning.DisplayName>Model rotation in 3D</scpitd.meshTurning.DisplayName>
+  <scpitd.meshTurning.Description>Model rotation in 3D</scpitd.meshTurning.Description>
+  <scpitd.meshTurning.Tooltip>Model rotation in 3D</scpitd.meshTurning.Tooltip>
+  <scpitd.meshTurning.DisplayCategory>Tank — audio and presentation</scpitd.meshTurning.DisplayCategory>
+  <scpitd.engineVolume.DisplayName>Engine volume</scpitd.engineVolume.DisplayName>
+  <scpitd.engineVolume.Description>Engine volume</scpitd.engineVolume.Description>
+  <scpitd.engineVolume.Tooltip>Engine volume</scpitd.engineVolume.Tooltip>
+  <scpitd.engineVolume.DisplayCategory>Tank — audio and presentation</scpitd.engineVolume.DisplayCategory>
+  <scpitd.weaponVolume.DisplayName>Weapon volume</scpitd.weaponVolume.DisplayName>
+  <scpitd.weaponVolume.Description>Weapon volume</scpitd.weaponVolume.Description>
+  <scpitd.weaponVolume.Tooltip>Weapon volume</scpitd.weaponVolume.Tooltip>
+  <scpitd.weaponVolume.DisplayCategory>Tank — audio and presentation</scpitd.weaponVolume.DisplayCategory>
+  <scpitd.radioVolume.DisplayName>Radio volume</scpitd.radioVolume.DisplayName>
+  <scpitd.radioVolume.Description>Radio volume</scpitd.radioVolume.Description>
+  <scpitd.radioVolume.Tooltip>Radio volume</scpitd.radioVolume.Tooltip>
+  <scpitd.radioVolume.DisplayCategory>Tank — audio and presentation</scpitd.radioVolume.DisplayCategory>
+  <scpitd.cabinVoice.DisplayName>Cabin voice effect</scpitd.cabinVoice.DisplayName>
+  <scpitd.cabinVoice.Description>Boxed-in crew voices inside a closed cabin and muffled voices heard through the hull</scpitd.cabinVoice.Description>
+  <scpitd.cabinVoice.Tooltip>Boxed-in crew voices inside a closed cabin and muffled voices heard through the hull</scpitd.cabinVoice.Tooltip>
+  <scpitd.cabinVoice.DisplayCategory>Tank — audio and presentation</scpitd.cabinVoice.DisplayCategory>
+  <scpitd.barkVolume.DisplayName>Crew voice volume</scpitd.barkVolume.DisplayName>
+  <scpitd.barkVolume.Description>Crew voice volume</scpitd.barkVolume.Description>
+  <scpitd.barkVolume.Tooltip>Crew voice volume</scpitd.barkVolume.Tooltip>
+  <scpitd.barkVolume.DisplayCategory>Tank — audio and presentation</scpitd.barkVolume.DisplayCategory>
+  <scpitd.environmentVolume.DisplayName>Environment volume</scpitd.environmentVolume.DisplayName>
+  <scpitd.environmentVolume.Description>Environment volume</scpitd.environmentVolume.Description>
+  <scpitd.environmentVolume.Tooltip>Environment volume</scpitd.environmentVolume.Tooltip>
+  <scpitd.environmentVolume.DisplayCategory>Tank — audio and presentation</scpitd.environmentVolume.DisplayCategory>
+  <scpitd.flashStrength.DisplayName>Flash strength</scpitd.flashStrength.DisplayName>
+  <scpitd.flashStrength.Description>Flash strength</scpitd.flashStrength.Description>
+  <scpitd.flashStrength.Tooltip>Flash strength</scpitd.flashStrength.Tooltip>
+  <scpitd.flashStrength.DisplayCategory>Tank — audio and presentation</scpitd.flashStrength.DisplayCategory>
+  <scpitd.barks.DisplayName>Crew callouts</scpitd.barks.DisplayName>
+  <scpitd.barks.Description>Crew callouts</scpitd.barks.Description>
+  <scpitd.barks.Tooltip>Crew callouts</scpitd.barks.Tooltip>
+  <scpitd.barks.DisplayCategory>Tank — audio and presentation</scpitd.barks.DisplayCategory>
+  <scpitd.subtitles.DisplayName>Crew subtitles</scpitd.subtitles.DisplayName>
+  <scpitd.subtitles.Description>Crew subtitles</scpitd.subtitles.Description>
+  <scpitd.subtitles.Tooltip>Crew subtitles</scpitd.subtitles.Tooltip>
+  <scpitd.subtitles.DisplayCategory>Tank — audio and presentation</scpitd.subtitles.DisplayCategory>
+  <scpitd.simulationControls.DisplayName>Simulation controls</scpitd.simulationControls.DisplayName>
+  <scpitd.simulationControls.Description>On: I/K and longitudinal controls. Off: arrows choose the travel direction on screen.</scpitd.simulationControls.Description>
+  <scpitd.simulationControls.Tooltip>On: I/K and longitudinal controls. Off: arrows choose the travel direction on screen.</scpitd.simulationControls.Tooltip>
+  <scpitd.simulationControls.DisplayCategory>Tank — audio and presentation</scpitd.simulationControls.DisplayCategory>
+  <scpitd.language.DisplayName>Language: 0 auto, 1 RU, 2 EN</scpitd.language.DisplayName>
+  <scpitd.language.Description>Language: 0 auto, 1 RU, 2 EN</scpitd.language.Description>
+  <scpitd.language.Tooltip>Language: 0 auto, 1 RU, 2 EN</scpitd.language.Tooltip>
+  <scpitd.language.DisplayCategory>Tank — audio and presentation</scpitd.language.DisplayCategory>
+  <entityname.bovmgammobox>NSVT belt box (450 rounds)</entityname.bovmgammobox>
+  <entityname.bovsmokepack>Smoke grenade pack (6)</entityname.bovsmokepack>
+  <entitydescription.bovmgammobox>Hold the box and interact with a stopped vehicle near the commander hatch. Resupply takes 12 seconds. Partial consumption is retained; the vehicle stores 450 reserve rounds in addition to the loaded belt.</entitydescription.bovmgammobox>
+  <entitydescription.bovsmokepack>Hold the pack and interact with a stopped vehicle. Replenishing six launcher cells takes 8 seconds; grenades are consumed individually.</entitydescription.bovsmokepack>
+  <entityname.boverakit>ERA block kit</entityname.boverakit>
+  <entitydescription.boverakit>Four explosive reactive armour blocks. Hold it and interact with a stopped vehicle to replace lost blocks.</entitydescription.boverakit>
+  <entityname.bovt72a>T-72A Main Battle Tank</entityname.bovt72a>
+  <entitydescription.bovt72a>T-72A main battle tank. Climb onto the hull from the front or rear and approach a free crew hatch. Driver: J engine, A/D or I/K drive, Space brake, T turn around. Gunner: B ammunition, LMB fire, RMB coaxial PKT, N day/thermal, R rangefinder; the carousel autoloader reloads in 7.5 s regardless of the crew. Commander: H hatch, LMB NSVT machine gun when the hatch is open. Exposed carousel charges detonate when the ammunition is set on fire.</entitydescription.bovt72a>
+  <entityname.bovm1a1>M1A1 Abrams Main Battle Tank</entityname.bovm1a1>
+  <entitydescription.bovm1a1>M1A1 Abrams main battle tank with an AGT-1500 gas turbine: highest torque at stall, slow throttle response and very high fuel use even at idle. The 120 mm gun is loaded by hand from the turret bustle; reload time depends on the loader seat being manned. The bustle stowage is isolated behind blow-out panels: an ammunition fire vents outward and destroys the ready rounds, not the tank. Gunner: B ammunition, LMB fire, RMB coaxial M240. Commander: H hatch, LMB M2 machine gun. 4 takes the loader seat.</entitydescription.bovm1a1>
+  <entityname.bovbtr80a>BTR-80A Armoured Personnel Carrier</entityname.bovbtr80a>
+  <entitydescription.bovbtr80a>BTR-80A wheeled armoured personnel carrier: three crew and seven troops, side doors between the axles and a roof hatch. Wheeled: fast on hard ground, sinks in soft ground, turns around only while moving on its turning circle. Amphibious: floats in flooded compartments and swims on its water jet. Gunner: LMB fires the 2A72 30 mm cannon (dual feed, B switches between AP-T and HE-I belts), RMB coaxial PKT; the gun elevates to 70 degrees. 4 takes a troop seat. Armour stops rifle fire only.</entitydescription.bovbtr80a>
+  <entityname.bovmstas>2S19M1 Msta-S Self-Propelled Howitzer</entityname.bovmstas>
+  <entitydescription.bovmstas>2S19M1 Msta-S 152 mm self-propelled howitzer, crew of five: driver [1], gunner [2], commander [3] and two loaders ([4] takes a free loader seat). Indirect fire: halt the hull, turn the turret toward the target and lay the crosshair on it, then press [R] for a laser range or set the range by hand with [PageUp]/[PageDown] ([Delete] clears it). The fire computer lifts the barrel to the solution; the gun fires only with the hull at rest and the barrel settled. [C] cycles the propellant charge, [V] switches low-angle and high-angle fire, [B] cycles 3OF45 HE-FRAG, 3OF61 HE-BB and BP-540 HEAT, LMB fires. Two loaders serve the gun: with one loader the rate of fire halves, without any the gunner loads alone. Charges are stowed in the turret and detonate when set on fire. Commander: [H] hatch, LMB remote NSVT. Fire support: gunner or commander press [M] for the fire direction computer, a map of the level with every call for fire. Observers on foot call fire with a laser designator or a signal flare; accept a call, and the turret lays itself while the gunner loads and fires. Enter a met sounding, or the computer assumes standard air and the shells will drift with the real wind.</entitydescription.bovmstas>
+  <scpitd.fireComputer.DisplayName>Fire direction computer</scpitd.fireComputer.DisplayName>
+  <scpitd.fireComputer.Description>Fire direction computer</scpitd.fireComputer.Description>
+  <scpitd.fireComputer.Tooltip>Fire direction computer</scpitd.fireComputer.Tooltip>
+  <scpitd.fireComputer.DisplayCategory>Tank — controls</scpitd.fireComputer.DisplayCategory>
+  <scpitd.correctLeft.DisplayName>Observer: shift fire left</scpitd.correctLeft.DisplayName>
+  <scpitd.correctLeft.Description>Observer: shift fire left</scpitd.correctLeft.Description>
+  <scpitd.correctLeft.Tooltip>Observer: shift fire left</scpitd.correctLeft.Tooltip>
+  <scpitd.correctLeft.DisplayCategory>Tank — controls</scpitd.correctLeft.DisplayCategory>
+  <scpitd.correctRight.DisplayName>Observer: shift fire right</scpitd.correctRight.DisplayName>
+  <scpitd.correctRight.Description>Observer: shift fire right</scpitd.correctRight.Description>
+  <scpitd.correctRight.Tooltip>Observer: shift fire right</scpitd.correctRight.Tooltip>
+  <scpitd.correctRight.DisplayCategory>Tank — controls</scpitd.correctRight.DisplayCategory>
+  <entityname.bovdesignator>Laser Target Designator</entityname.bovdesignator>
+  <entitydescription.bovdesignator>Hand-held laser designator for calling in fire support. Hold it, aim at the target and press the use key: the spot under the cursor is reported to the howitzer crews as a call for fire. The distance is measured, but a hand-held spot is only good to a metre or two, so watch the first round and shift the fire with the correction keys. Range 800 m.</entitydescription.bovdesignator>
+  <entityname.bovsignalflare>Signal Flare</entityname.bovsignalflare>
+  <entitydescription.bovsignalflare>A red signal flare. Light it and throw it at the target; when it lies still, its smoke marks the spot and a call for fire goes to the howitzer crews. A target marked by a flare is easy to see but imprecise, and the first round is a ranging round.</entitydescription.bovsignalflare>
+  <entityname.bovt72b3a>T-72B3A Main Battle Tank</entityname.bovt72b3a>
+  <entitydescription.bovt72b3a>T-72B3A (obr. 2016 with Arena-M). History: the T-72B3 programme (2010-2017) brought some 1,500 Soviet T-72B up to a modern standard at Uralvagonzavod: the Sosna-U thermal sight, the 2A46M-5 gun with its new autoloader for the longer 3BM59/60 rods, the 9K119M Refleks-M guided weapon and digital radios. The 2016 standard added the 1130 hp V-92S2F, Relikt ERA and slat screens; a small batch was fitted with the Arena-M active protection, whose radar sees an incoming missile and kills it with a fragmentation charge a few metres from the hull. In service with the Russian army; seen in large numbers since 2022. Controls: see the item description.</entitydescription.bovt72b3a>
+  <entityname.bovleopard2a5>Leopard 2A5 Main Battle Tank</entityname.bovleopard2a5>
+  <entitydescription.bovleopard2a5>Leopard 2A5. History: built by Krauss-Maffei Wegmann from 1995 by conversion of Leopard 2A4, the A5 answered the lessons of the 1990s with the arrow-head add-on armour on the turret front, an electric gun and turret drive in place of the hydraulics, the commander's independent thermal periscope and a driver's rear-view camera. Adopted by Germany, the Netherlands, Sweden (Strv 122), Spain, Denmark, Poland and others; Danish and Canadian 2A5/2A6 fought in Afghanistan, Polish and German 2A4/2A5 were supplied to Ukraine in 2023.</entitydescription.bovleopard2a5>
+  <entityname.bovm3a3>M3A3 Bradley Cavalry Fighting Vehicle</entityname.bovm3a3>
+  <entitydescription.bovm3a3>M3A3 Bradley. History: the Bradley family (FMC, now BAE Systems) entered US service in 1981; the M3 cavalry version carries two scouts and extra missiles in place of the M2's six infantrymen. The A3 standard (from 2000) is the digital Bradley: the IBAS sight with second-generation FLIR, the commander's independent viewer, a hunter-killer fire control and the TOW-2B fly-over-shoot-down missile. In the 1991 Gulf War Bradleys destroyed more Iraqi armour than the Abrams; since 2023 the Bradley has served with Ukraine.</entitydescription.bovm3a3>
+  <entityname.bovbmd4>BMD-4 Airborne Fighting Vehicle</entityname.bovbmd4>
+  <entitydescription.bovbmd4>BMD-4. History: developed by the Kurgan machine works for the Russian airborne troops (VDV) on the hull of the BMD-3, accepted in 2004. Its Bakhcha-U fighting module from the KBP Tula bureau is the same as the BMP-3's weapon set: the 2A70 100 mm gun-launcher firing high-explosive shells and the 9M117 laser beam-riding missiles, and a coaxial 2A72 30 mm cannon. The BMD-4M (2015) followed on a new hull. Parachuted with its crew inside.</entitydescription.bovbmd4>
+  <entityname.bovpzh2000>PzH 2000 Self-Propelled Howitzer</entityname.bovpzh2000>
+  <entitydescription.bovpzh2000>Panzerhaubitze 2000. History: developed by Krauss-Maffei Wegmann and Rheinmetall after the failed tri-national SP-70, in service with the Bundeswehr from 1998 and with Italy, the Netherlands, Greece, Lithuania, Hungary and Croatia. Its automatic loader and the L52 barrel made it the fastest-firing heavy howitzer of its time: a burst of three rounds in under ten seconds and multiple rounds simultaneous impact. It fired in combat in Afghanistan (Dutch army, 2006) and since 2022 in Ukraine.</entitydescription.bovpzh2000>
+  <scpitd.pedalLeft.DisplayName>Helicopter: left pedal</scpitd.pedalLeft.DisplayName>
+  <scpitd.pedalLeft.Description>Helicopter: left pedal</scpitd.pedalLeft.Description>
+  <scpitd.pedalLeft.Tooltip>Helicopter: left pedal</scpitd.pedalLeft.Tooltip>
+  <scpitd.pedalLeft.DisplayCategory>Helicopter — controls</scpitd.pedalLeft.DisplayCategory>
+  <scpitd.pedalRight.DisplayName>Helicopter: right pedal</scpitd.pedalRight.DisplayName>
+  <scpitd.pedalRight.Description>Helicopter: right pedal</scpitd.pedalRight.Description>
+  <scpitd.pedalRight.Tooltip>Helicopter: right pedal</scpitd.pedalRight.Tooltip>
+  <scpitd.pedalRight.DisplayCategory>Helicopter — controls</scpitd.pedalRight.DisplayCategory>
+  <scpitd.landingGear.DisplayName>Helicopter: landing gear up/down</scpitd.landingGear.DisplayName>
+  <scpitd.landingGear.Description>Helicopter: landing gear up/down</scpitd.landingGear.Description>
+  <scpitd.landingGear.Tooltip>Helicopter: landing gear up/down</scpitd.landingGear.Tooltip>
+  <scpitd.landingGear.DisplayCategory>Helicopter — controls</scpitd.landingGear.DisplayCategory>
+  <scpitd.stabilization.DisplayName>Helicopter: stability augmentation on/off</scpitd.stabilization.DisplayName>
+  <scpitd.stabilization.Description>Helicopter: stability augmentation on/off</scpitd.stabilization.Description>
+  <scpitd.stabilization.Tooltip>Helicopter: stability augmentation on/off</scpitd.stabilization.Tooltip>
+  <scpitd.stabilization.DisplayCategory>Helicopter — controls</scpitd.stabilization.DisplayCategory>
+  <scpitd.eject.DisplayName>Helicopter: eject (hold)</scpitd.eject.DisplayName>
+  <scpitd.eject.Description>Helicopter: eject (hold)</scpitd.eject.Description>
+  <scpitd.eject.Tooltip>Helicopter: eject (hold)</scpitd.eject.Tooltip>
+  <scpitd.eject.DisplayCategory>Helicopter — controls</scpitd.eject.DisplayCategory>
+  <entityname.bovka52>Ka-52 Alligator Reconnaissance and Attack Helicopter</entityname.bovka52>
+  <entitydescription.bovka52>Ka-52 Alligator. History: the two-seat development of the single-seat Ka-50 (Kamov), first flown in 1997 and in Russian service since 2011; the crew sit side by side, pilot left, weapons operator right, both with flight controls and K-37-800 rocket ejection seats (the blades are cut away first). Two coaxial three-blade rotors 14.5 m across, no tail rotor: yaw comes from differential collective, so the whole power goes into lift. Two VK-2500 turboshafts of 2,400 hp (2,700 hp emergency on one engine); 10.4 t take-off, 300 km/h, hover out of ground effect at full weight takes most of the power. Armament: 30 mm 2A42 on the NPPU-80 mount, 460 rounds in two belts (3UOF8 HE-I, 3UBR6 AP-T), elevation +3.5 to -37 degrees; four wing stations. Armoured cockpit against 12.7 mm and 23 mm fragments. Crew: 2. Pilot: J starts the engines (APU, then each turboshaft, about half a minute), W/S collective, A/D tilts the rotor toward where you want to go, Q/E pedals, T turns about, Space holds the hover in the air and brakes on the ground, L gear, Z stability augmentation, hold End to eject. Operator: mouse aims the cannon and sight, LMB fires, B switches belts. If the pilot is hit, the operator can fly.</entitydescription.bovka52>
+  <bov.module.LandingGear>LANDING GEAR</bov.module.LandingGear>
+  <bov.module.LandingGear.code>LG</bov.module.LandingGear.code>
+  <bov.module.Radar>RADAR</bov.module.Radar>
+  <bov.module.Radar.code>RDR</bov.module.Radar.code>
+  <bov.module.LauncherDrive>LAUNCHER DRIVE</bov.module.LauncherDrive>
+  <bov.module.LauncherDrive.code>LNCH</bov.module.LauncherDrive.code>
+  <bov.module.WarningReceiver>WARNING RECEIVER</bov.module.WarningReceiver>
+  <bov.module.WarningReceiver.code>RWR</bov.module.WarningReceiver.code>
+  <bov.module.PowerUnit>POWER UNIT</bov.module.PowerUnit>
+  <bov.module.PowerUnit.code>APU</bov.module.PowerUnit.code>
+  <scpitd.mfdPage.DisplayName>Cockpit: next display page</scpitd.mfdPage.DisplayName>
+  <scpitd.mfdPage.Description>Cockpit: next display page</scpitd.mfdPage.Description>
+  <scpitd.mfdPage.Tooltip>Cockpit: next display page</scpitd.mfdPage.Tooltip>
+  <scpitd.mfdPage.DisplayCategory>Cockpit</scpitd.mfdPage.DisplayCategory>
+  <scpitd.cockpitCursor.DisplayName>Cockpit: cursor mode (click switches and display buttons)</scpitd.cockpitCursor.DisplayName>
+  <scpitd.cockpitCursor.Description>Cockpit: cursor mode (click switches and display buttons)</scpitd.cockpitCursor.Description>
+  <scpitd.cockpitCursor.Tooltip>Cockpit: cursor mode (click switches and display buttons)</scpitd.cockpitCursor.Tooltip>
+  <scpitd.cockpitCursor.DisplayCategory>Cockpit</scpitd.cockpitCursor.DisplayCategory>
+  <scpitd.masterCaution.DisplayName>Cockpit: acknowledge warnings</scpitd.masterCaution.DisplayName>
+  <scpitd.masterCaution.Description>Cockpit: acknowledge warnings</scpitd.masterCaution.Description>
+  <scpitd.masterCaution.Tooltip>Cockpit: acknowledge warnings</scpitd.masterCaution.Tooltip>
+  <scpitd.masterCaution.DisplayCategory>Cockpit</scpitd.masterCaution.DisplayCategory>
+  <scpitd.weaponSelect.DisplayName>Helicopter operator: next weapon</scpitd.weaponSelect.DisplayName>
+  <scpitd.weaponSelect.Description>Helicopter operator: next weapon</scpitd.weaponSelect.Description>
+  <scpitd.weaponSelect.Tooltip>Helicopter operator: next weapon</scpitd.weaponSelect.Tooltip>
+  <scpitd.weaponSelect.DisplayCategory>Helicopter — controls</scpitd.weaponSelect.DisplayCategory>
+  <scpitd.flares.DisplayName>Deploy flares</scpitd.flares.DisplayName>
+  <scpitd.flares.Description>Deploy flares</scpitd.flares.Description>
+  <scpitd.flares.Tooltip>Deploy flares</scpitd.flares.Tooltip>
+  <scpitd.flares.DisplayCategory>Helicopter — defence</scpitd.flares.DisplayCategory>
+  <scpitd.chaff.DisplayName>Deploy chaff</scpitd.chaff.DisplayName>
+  <scpitd.chaff.Description>Deploy chaff</scpitd.chaff.Description>
+  <scpitd.chaff.Tooltip>Deploy chaff</scpitd.chaff.Tooltip>
+  <scpitd.chaff.DisplayCategory>Helicopter — defence</scpitd.chaff.DisplayCategory>
+  <entityname.bovflarepack>Flare cartridges (32)</entityname.bovflarepack>
+  <entitydescription.bovflarepack>Hold the pack and interact with a landed helicopter to reload its countermeasure dispensers.</entitydescription.bovflarepack>
+  <entityname.bovchaffpack>Chaff cartridges (32)</entityname.bovchaffpack>
+  <entitydescription.bovchaffpack>Hold the pack and interact with a landed helicopter to reload its countermeasure dispensers.</entitydescription.bovchaffpack>
+  <scpitd.radarPower.DisplayName>Radar emission</scpitd.radarPower.DisplayName>
+  <scpitd.radarPower.Description>F10: switch the radar between standby and emitting. An emitting radar forms tracks and is heard by enemy warning receivers.</scpitd.radarPower.Description>
+  <scpitd.radarPower.Tooltip>F10: switch the radar between standby and emitting. An emitting radar forms tracks and is heard by enemy warning receivers.</scpitd.radarPower.Tooltip>
+  <scpitd.radarPower.DisplayCategory>Sensors</scpitd.radarPower.DisplayCategory>
+  <scpitd.targetLock.DisplayName>Target lock</scpitd.targetLock.DisplayName>
+  <scpitd.targetLock.Description>P: acquire or release optical target tracking for the Vikhr. Keep the target within the sensor arc until impact.</scpitd.targetLock.Description>
+  <scpitd.targetLock.Tooltip>P: acquire or release optical target tracking for the Vikhr. Keep the target within the sensor arc until impact.</scpitd.targetLock.Tooltip>
+  <scpitd.targetLock.DisplayCategory>Vehicle controls</scpitd.targetLock.DisplayCategory>
+  <entityname.bovbmp2m>BMP-2M Berezhok Infantry Fighting Vehicle</entityname.bovbmp2m>
+  <entitydescription.bovbmp2m>BMP-2M Berezhok. History: the BMP-2 (Kurgan machine works) entered Soviet service in 1980 with the 30 mm 2A42 cannon and the Konkurs missile. The Berezhok modernisation of the Tula KBP bureau (2005) keeps the cannon and adds the BPK-3-42 thermal sight, an automatic target tracker, a 30 mm AG-30M grenade launcher and four 9M133 Kornet laser beam-riding missiles in two launchers on the turret sides, so that a BMP-2 can engage tanks at 5.5 km. Russian units received Berezhok vehicles from 2018.</entitydescription.bovbmp2m>
+  <entityname.bovbtr82at>BTR-82AT Armoured Personnel Carrier</entityname.bovbtr82at>
+  <entitydescription.bovbtr82at>BTR-82AT. History: the BTR-82A (Arzamas machine works, in service since 2013) is the BTR-80 hull with a 300 hp KAMAZ diesel, spall liners and the BPPU fighting module with a stabilised 30 mm 2A72 cannon and the TKN-4GA day/night sight. This variant adds a 9M133 Kornet launcher beside the turret, a field answer to the lack of anti-tank weapons on wheeled carriers.</entitydescription.bovbtr82at>
+  <entityname.bovadats>ADATS Air Defence Vehicle</entityname.bovadats>
+  <entitydescription.bovadats>ADATS Bradley prototype. X-band search radar, passive FLIR/TV engagement tracking and eight beam-riding MIM-146 missiles. Radar and optical tracking operate independently; terrain and obscurants constrain engagement.</entitydescription.bovadats>
+  <entityname.bovc4310>C-4310 Utility Truck</entityname.bovc4310>
+  <entitydescription.bovc4310>A 6x6 utility truck with a diesel engine and a workshop body. A driver and nine passengers: one in the cab, eight on benches in the body behind two side doors. A 36-slot cargo bay is loaded from the tail: stop the truck, stand behind it and press E. Towing, repair and resupply use the common vehicle systems. It carries no weapon or combat sensors.</entitydescription.bovc4310>
+  <entityname.bovbtr70ags>BTR-70 AGS Armoured Carrier</entityname.bovbtr70ags>
+  <entitydescription.bovbtr70ags>An amphibious BTR-70 with KPVT, PKT and an independently aimed AGS-17. The grenade launcher fires low-velocity explosive projectiles through the common ballistic pipeline.</entitydescription.bovbtr70ags>
+  <entityname.bovmh60dap>MH-60L DAP</entityname.bovmh60dap>
+  <entitydescription.bovmh60dap>MH-60L DAP: 4 seats, two turboshafts, main and tail rotors, fixed landing gear. Pilot: J start, W/S collective, A/D cyclic, Q/E pedals, Space hover. Operator: sight and installed rocket/missile stores.</entitydescription.bovmh60dap>
+  <entityname.bovmi35m>Mi-35M</entityname.bovmi35m>
+  <entitydescription.bovmi35m>Mi-35M: 10 seats, two turboshafts, main and tail rotors, fixed landing gear. Pilot: J start, W/S collective, A/D cyclic, Q/E pedals, Space hover. Operator: sight and installed rocket/missile stores.</entitydescription.bovmi35m>
+  <entityname.bovmi8amtshvn>Mi-8AMTSh-VN</entityname.bovmi8amtshvn>
+  <entitydescription.bovmi8amtshvn>Mi-8AMTSh-VN: pilot, copilot/operator, flight engineer and 18 cabin seats. Two VK-2500-03 engines, fixed gear, 2 fixed Kord guns, 80 S-8KOM rockets and 8 beam-riding Ataka missiles. Pilot: J start, W/S collective, A/D cyclic, Q/E pedals, Space hover. Operator: stabilized sight and weapons. Engineer: flight, systems and cabin monitoring. Full fuel, stores and occupied cabin exceed the 13,500 kg takeoff limit; reduce fuel or payload.</entitydescription.bovmi8amtshvn>
+</infotexts>

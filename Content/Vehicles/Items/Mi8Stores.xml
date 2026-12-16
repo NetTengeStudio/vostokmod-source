@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Override><Items>
+  <Item identifier="bovs8kom" name="S-8KOM rocket" category="Weapon" hideinmenus="true" scale="0.22" health="20" maxstacksize="1" impactsoundtag="impact_metal_heavy" spritecolor="0,0,0,0">
+    <Sprite texture="Content/Items/Weapons/TurretsAndDepthCharges.png" sourcerect="2,91,215,33" depth="0.55" origin="0.5,0.5" />
+    <Body width="215" height="30" density="30" friction="0" restitution="0" waterdragcoefficient="0.2" />
+    <Projectile characterusable="false" launchimpulse="72" removeonhit="true" maxtargetstohit="1" damagedoors="true" penetration="1.0">
+      <Attack structuredamage="85" itemdamage="95" penetration="1.0" targetforce="500" severlimbsprobability=".8" stun="2">
+        <Affliction identifier="gunshotwound" strength="300" />
+        <Affliction identifier="burn" strength="80" />
+        <Affliction identifier="burn" strength="35" />
+      </Attack>
+      <StatusEffect type="OnImpact" target="This">
+        <Remove />
+      </StatusEffect>
+    </Projectile>
+    <VostokVehicleMissileComponent />
+  </Item>
+  <Item identifier="bov9m1201" name="9M120-1 Ataka missile" category="Weapon" hideinmenus="true" scale="0.22" health="20" maxstacksize="1" impactsoundtag="impact_metal_heavy" spritecolor="0,0,0,0">
+    <Sprite texture="Content/Items/Weapons/TurretsAndDepthCharges.png" sourcerect="2,91,215,33" depth="0.55" origin="0.5,0.5" />
+    <Body width="215" height="30" density="30" friction="0" restitution="0" waterdragcoefficient="0.2" />
+    <Projectile characterusable="false" launchimpulse="72" removeonhit="true" maxtargetstohit="1" damagedoors="true" penetration="1.0">
+      <Attack structuredamage="85" itemdamage="95" penetration="1.0" targetforce="500" severlimbsprobability=".8" stun="2">
+        <Affliction identifier="gunshotwound" strength="300" />
+        <Affliction identifier="burn" strength="80" />
+        <Affliction identifier="burn" strength="35" />
+      </Attack>
+      <StatusEffect type="OnImpact" target="This">
+        <Remove />
+      </StatusEffect>
+    </Projectile>
+    <VostokVehicleMissileComponent />
+  </Item>
+</Items></Override>

@@ -1,0 +1,172 @@
+using System;
+using Barotrauma;
+using Vostok.Vehicles.Core;
+using Vostok.Vehicles.Physics;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+namespace Vostok.Vehicles;
+internal static partial class VehicleMeshRenderer
+{
+    private static bool TurretPart(Part part, VehicleGeometry geometry) => MeshArticulation.TurnsWithTurret(part.Kind,
+        part.Kind == 6 && (uint)part.Wheel < (uint)geometry.SeatCount && geometry.Seats[part.Wheel].Turret,
+        geometry.Launcher?.Turret == true, geometry.Sensors.SightMount == Combat.SensorMount.Turret, geometry.Sensors.RadarMount == Combat.SensorMount.Turret);
+
+    private static Matrix PartPose(Part part, Item item, VostokVehicleComponent tracked, VostokVehicleTurretWreckComponent wreck,
+        VostokVehicleVisualComponent presentation, VehicleGeometry layout, bool turret, ulong hanging, in Matrix orientation)
+    {
+        float units = layout.NominalScale / 100;
+        var shape = new MeshArticulation.PartShape(part.Kind, part.Wheel, part.Pivot, part.Min, part.Max);
+        Matrix articulation = Matrix.Identity;
+        switch (part.Kind)
+        {
+            case 6 when (uint)part.Wheel < (uint)layout.SeatCount:
+            {
+                VehicleSeatSpec seat = layout.Seats[part.Wheel];
+                float opening = part.Wheel == 2 && tracked?.Spec.Geometry.Tactical.CommanderGun != false ? tracked?.Tactical.HatchFraction ?? 1 : 0;
+                // Side-view boarding uses the camera-facing door, including
+                // passengers assigned a seat on the other side of the cab.
+                bool sideEntry = tracked?.Spec.Wheeled != null && seat.Hinge == HatchHinge.Leaf;
+                bool facing = part.Pivot.Z * orientation.M33 >= 0;
+                for (int other = 0; other < layout.SeatCount; other++)
+                {
+                    var entry = layout.Seats[other];
+                    bool shared = sideEntry
+                        ? facing && entry.Hinge == seat.Hinge && entry.Hatch.X == seat.Hatch.X && entry.Hatch.Y == seat.Hatch.Y
+                        : entry.Hatch == seat.Hatch;
+                    if (shared) opening = MathF.Max(opening, VehicleBoardingService.HatchOpening(item, other));
+                }
+                articulation = MeshArticulation.Hatch(shape, opening, seat.Hinge, seat.SlideTravel);
+                break;
+            }
+            case 7 when tracked != null:
+            {
+                VehicleTacticalState gun = tracked.Tactical;
+                articulation = MeshArticulation.MachineGun(part.Wheel == 5, layout.Tactical.MachineGunTrunnion * units, layout.Tactical.MachineGunAxis * units,
+                    gun.MachineGunPitch + gun.MachineGunClimb, gun.MachineGunYaw, gun.Recoil.Fraction(RecoilStation.Commander) * VehicleRecoil.PintleStrokeMetres);
+                break;
+            }
+            case 2 or 4:
+            {
+                float elevation = wreck?.GunElevation ?? presentation?.MeshMotion.GunElevation ?? 0;
+                articulation = MeshArticulation.Gun(shape, elevation, VehicleRecoil.Tube(item) * units);
+                break;
+            }
+            case 10 or 11 or 12 when (hanging >> part.Wheel & 1) != 0:
+                articulation = MeshArticulation.Hanging(shape);
+                break;
+            case MeshArticulation.GearLeg or GearRig.WheelPart or GearRig.CarrierPart or GearRig.ShockOuterPart or GearRig.ShockInnerPart or GearRig.DoorPart or GearRig.FixedPart or GearRig.ActuatorOuterPart or GearRig.ActuatorInnerPart
+                when tracked?.Rotor is { } legs && (uint)part.Wheel < (uint)legs.Spec.Gear.Length:
+                articulation = GearPose(part, legs);
+                break;
+            case MeshArticulation.LauncherBody or MeshArticulation.LauncherRound when layout.Launcher is { } launcher:
+            {
+                float swing = launcher.Mount == Combat.LauncherMount.Bore
+                    ? wreck?.GunElevation ?? presentation?.MeshMotion.GunElevation ?? 0
+                    : (tracked?.Tactical.Launcher.Elevation ?? launcher.StowedElevation) - launcher.StowedElevation;
+                articulation = MeshArticulation.Launcher(part.Pivot, swing);
+                break;
+            }
+            case MeshArticulation.Sight:
+                articulation = MeshArticulation.SightBall(part.Pivot, part.Wheel == 1, tracked?.Sensors.Sight.Yaw ?? 0f, tracked?.Sensors.Sight.Elevation ?? 0f);
+                break;
+            case (int)VehicleMeshPartKind.Radar:
+                articulation = MeshArticulation.Radar(part.Pivot, tracked?.Sensors.Radar.Antenna ?? 0f);
+                break;
+            case 3 when presentation != null:
+            {
+                ref readonly TrackVisualMotion motion = ref presentation.MeshMotion;
+                float lift = part.Wheel >= 0 && motion.WheelOffsets.Length > part.Wheel ? -motion.WheelOffsets[part.Wheel] * units : 0;
+                articulation = MeshArticulation.RoadWheel(shape, motion.WheelAngleAt(part.Wheel, part.Pivot.Z > 0), lift);
+                if (tracked?.Spec.Wheeled != null && part.Wheel >= 0 && part.Wheel < layout.RoadWheelCount)
+                {
+                    VehicleModuleState modules = tracked.Modules;
+                    if (GameMain.NetworkMember != null && VehicleModuleChannel.TryGet(item.ID, out VehicleModuleState remote)) modules = remote;
+                    VehicleModuleId module = part.Wheel == 0 ? VehicleModuleId.LeftTrack : part.Wheel == 1 ? VehicleModuleId.RightTrack : VehicleModuleId.RoadWheels;
+                    float radius = WheeledDynamics.TyreRadius(tracked.Spec.Wheeled, modules.Health(module));
+                    articulation = Matrix.CreateTranslation(-part.Pivot) * Matrix.CreateScale(radius, radius, 1) *
+                        Matrix.CreateTranslation(part.Pivot) * articulation;
+                }
+                break;
+            }
+        }
+        if (turret) articulation *= MeshArticulation.Turret(layout.Gun.Mount * units, tracked?.Tactical.TurretYaw ?? 0);
+        return articulation * orientation;
+    }
+
+    private static Matrix GearPose(Part part, Rotorcraft.RotorcraftRuntime legs)
+    {
+        ref readonly var leg = ref legs.Spec.Gear[part.Wheel];
+        ref readonly var state = ref legs.State.Gear.Legs[part.Wheel];
+        return leg.Rig.Pose(part.Kind, state.Position, state.Stroke - leg.Strut.StaticStroke, state.WheelAngle, state.Castor);
+    }
+
+    private static Matrix Orientation(Item item, VostokVehicleComponent tracked, VostokVehicleTurretWreckComponent wreck)
+    {
+        if (tracked?.Rotor is { } rotor) return Orientation(rotor, item.body.DrawRotation);
+        return Matrix.CreateRotationY(tracked?.Steering.Heading ?? wreck?.ModelYaw ?? 0);
+    }
+
+    private static Matrix Orientation(Rotorcraft.RotorcraftRuntime rotor, float rotation)
+    {
+        Rotorcraft.Attitude attitude = rotor.PresentationAttitude((float)Timing.Alpha);
+        return MeshArticulation.Picture(attitude.Forward, attitude.Up, attitude.Left, rotation);
+    }
+
+    private static Matrix RotorPose(Part part, Item item, VostokVehicleComponent tracked, float phase) => RotorPose(part, tracked.Rotor, Orientation(item, tracked, null), phase);
+
+    private static Matrix RotorPose(Part part, Rotorcraft.RotorcraftRuntime rotor, Matrix orientation, float phase)
+    {
+        Matrix spin;
+        if (part.Wheel == 1 && rotor.Spec.TailRotor is { } tail)
+            spin = Matrix.CreateTranslation(-part.Pivot) * Matrix.CreateFromAxisAngle(new Vector3(-tail.Axis.X, tail.Axis.Y, tail.Axis.Z), -phase) * Matrix.CreateTranslation(part.Pivot);
+        else
+        {
+            RotorDiscFrame current = part.Kind == MeshArticulation.RotorHub
+                ? new RotorDiscFrame(rotor.Spec.Rotor.ShaftTilt, rotor.Spec.Rotor.ShaftLateral) : rotor.Spec.DiscAt(part.Wheel, in rotor.State);
+            spin = MeshArticulation.RotorInFrame(part.Pivot, phase, rotor.Spec.MeshDiscAt(part.Wheel), in current);
+        }
+        return spin * orientation;
+    }
+
+    private const int DiscSegments = 64;
+
+    private static void AddRotorDiscs(GraphicsDevice graphics, Model model, VehicleGeometry geometry)
+    {
+        var pivots = new System.Collections.Generic.Dictionary<int, Vector3>();
+        foreach (Part part in model.Parts)
+            if (part.Kind == MeshArticulation.RotorBlade) pivots[part.Wheel] = part.Pivot;
+        foreach (var (rotor, pivot) in pivots)
+        {
+            float radius = geometry.Rotorcraft.RotorAt(rotor).Radius, inner = radius * .12f, innerNorm = inner / radius;
+            RotorDiscFrame frame = geometry.Rotorcraft.MeshDiscAt(rotor);
+            float coneSlope = rotor == 0 ? .034f : 0f;
+            var vertices = new MeshVertex[DiscSegments * 6];
+            Color shade = new(34, 34, 32, 255);
+            Vector3 upNormal = new(-frame.Up.X, frame.Up.Y, frame.Up.Z);
+            for (int i = 0; i < DiscSegments; i++)
+            {
+                float a0 = i * MathF.Tau / DiscSegments, a1 = (i + 1) * MathF.Tau / DiscSegments;
+                Vector3 Ring(float r, float a)
+                {
+                    Vector3 offset = frame.Blade(a, r) + frame.Up * (coneSlope * MathF.Max(0f, r - inner));
+                    return pivot + new Vector3(-offset.X, offset.Y, offset.Z);
+                }
+                Vector3 p0 = Ring(inner, a0), p1 = Ring(radius, a0), p2 = Ring(radius, a1), p3 = Ring(inner, a1);
+                Vector2 u0 = new(innerNorm, a0), u1 = new(1f, a0), u2 = new(1f, a1), u3 = new(innerNorm, a1);
+                int at = i * 6;
+                vertices[at++] = new MeshVertex { Position = p0, Normal = upNormal, UV = u0, Occlusion = shade };
+                vertices[at++] = new MeshVertex { Position = p1, Normal = upNormal, UV = u1, Occlusion = shade };
+                vertices[at++] = new MeshVertex { Position = p2, Normal = upNormal, UV = u2, Occlusion = shade };
+                vertices[at++] = new MeshVertex { Position = p0, Normal = upNormal, UV = u0, Occlusion = shade };
+                vertices[at++] = new MeshVertex { Position = p2, Normal = upNormal, UV = u2, Occlusion = shade };
+                vertices[at++] = new MeshVertex { Position = p3, Normal = upNormal, UV = u3, Occlusion = shade };
+            }
+            if (!model.Textures.TryGetValue("@solid", out Texture2D solid))
+            { solid = new Texture2D(graphics, 1, 1); solid.SetData(new[] { Color.White }); model.Textures.Add("@solid", solid); }
+            Part disc = new() { Kind = MeshArticulation.RotorDisc, Wheel = rotor, Pivot = pivot, Alpha = .99f, Texture = solid, VertexAlbedo = true,
+                Count = vertices.Length, VertexCount = vertices.Length, IndexCount = vertices.Length };
+            model.Parts.Add(disc);
+            Index(graphics, model, disc, vertices);
+        }
+    }
+}

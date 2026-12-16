@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Override><Items>
+  <Item identifier="bovtowcable" name="Tow cable / Буксировочный трос" description="Hold the cable and select two nearby vehicles. Pick up the deployed cable and select either endpoint to disconnect. / Возьмите трос и выберите две машины. Подберите уложенный трос и выберите одну из машин для отсоединения." category="Equipment" tags="smallitem,bovtowcable" health="100" scale="0.35" maxstacksize="1" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light">
+    <InventoryIcon texture="%ModDir%/Content/Vehicles/Items/Service/tow.png" sourcerect="0,0,256,256" origin="0.5,0.6" />
+    <Sprite texture="%ModDir%/Content/Vehicles/Items/Service/tow.png" sourcerect="0,0,256,256" origin="0.5,0.5" depth="0.6" />
+    <Body width="185" height="110" density="10" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="25,-10" handle1="0,18" msg="ItemMsgPickUpSelect" />
+    <VostokVehicleTowCableComponent lengthMetres="12" breakingForceNewtons="500000" stiffnessNewtonsPerMetre="160000" dampingNewtonsPerMetrePerSecond="40000" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="30">
+      <RequiredSkill identifier="mechanical" level="45" />
+      <RequiredItem identifier="steel" amount="6" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="steel" amount="2" mincondition="0.25" />
+    </Deconstruct>
+    <Price baseprice="500">
+      <Price storeidentifier="merchantmilitary" minavailable="1" maxavailable="3" />
+    </Price>
+  </Item>
+</Items></Override>

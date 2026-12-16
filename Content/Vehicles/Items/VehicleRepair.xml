@@ -1,0 +1,209 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Override><Items>
+  <Item identifier="bovrepairparts" name="" description="" category="Equipment" tags="smallitem,bovrepairparts" health="100" scale="0.35" maxstacksize="1" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light">
+    <InventoryIcon texture="Content/Items/InventoryIconAtlas.png" sourcerect="640,256,64,64" origin="0.5,0.6" />
+    <Sprite texture="Content/Items/Tools/tools.png" sourcerect="314,1,94,74" origin="0.5,0.5" depth="0.6" />
+    <Body width="90" height="60" density="10" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="25,-10" handle1="0,18" msg="ItemMsgPickUpSelect" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="20">
+      <RequiredSkill identifier="mechanical" level="45" />
+      <RequiredItem identifier="steel" amount="3" />
+      <RequiredItem identifier="plastic" amount="1" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="steel" amount="1" mincondition="0.25" />
+    </Deconstruct>
+    <Price baseprice="400">
+      <Price storeidentifier="merchantoutpost" minavailable="2" maxavailable="5" />
+      <Price storeidentifier="merchantmilitary" minavailable="3" maxavailable="6" />
+    </Price>
+    <VostokVehicleRepairPartsComponent partsperfullrepair="25" repairratemultiplier="1" />
+  </Item>
+  <Item identifier="bovtrackkit" name="" description="" category="Equipment" tags="smallitem,bovrepairparts,bovtrackkit" health="100" scale="0.35" maxstacksize="1" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light" spritecolor="155,180,120,255">
+    <InventoryIcon texture="Content/Items/InventoryIconAtlas.png" sourcerect="640,256,64,64" origin="0.5,0.6" color="155,180,120,255" />
+    <Sprite texture="Content/Items/Tools/tools.png" sourcerect="314,1,94,74" origin="0.5,0.5" depth="0.6" />
+    <Body width="90" height="60" density="10" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="25,-10" handle1="0,18" msg="ItemMsgPickUpSelect" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="16">
+      <RequiredSkill identifier="mechanical" level="40" />
+      <RequiredItem identifier="steel" amount="4" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="steel" amount="1" mincondition="0.25" />
+    </Deconstruct>
+    <Price baseprice="180">
+      <Price storeidentifier="merchantoutpost" minavailable="2" maxavailable="5" />
+      <Price storeidentifier="merchantmilitary" minavailable="3" maxavailable="6" />
+    </Price>
+    <VostokVehicleRepairPartsComponent partsperfullrepair="15" repairratemultiplier="1.2" />
+  </Item>
+  <Item identifier="bovenginekit" name="" description="" category="Equipment" tags="smallitem,bovrepairparts,bovenginekit" health="100" scale="0.35" maxstacksize="1" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light" spritecolor="220,170,80,255">
+    <InventoryIcon texture="Content/Items/InventoryIconAtlas.png" sourcerect="640,256,64,64" origin="0.5,0.6" color="220,170,80,255" />
+    <Sprite texture="Content/Items/Tools/tools.png" sourcerect="314,1,94,74" origin="0.5,0.5" depth="0.6" />
+    <Body width="90" height="60" density="10" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="25,-10" handle1="0,18" msg="ItemMsgPickUpSelect" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="24">
+      <RequiredSkill identifier="mechanical" level="55" />
+      <RequiredItem identifier="steel" amount="3" />
+      <RequiredItem identifier="plastic" amount="2" />
+      <RequiredItem identifier="copper" amount="2" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="steel" amount="1" mincondition="0.25" />
+    </Deconstruct>
+    <Price baseprice="260">
+      <Price storeidentifier="merchantoutpost" minavailable="2" maxavailable="5" />
+      <Price storeidentifier="merchantmilitary" minavailable="3" maxavailable="6" />
+    </Price>
+    <VostokVehicleRepairPartsComponent partsperfullrepair="20" repairratemultiplier="1.1" />
+  </Item>
+  <Item identifier="bovweaponkit" name="" description="" category="Equipment" tags="smallitem,bovrepairparts,bovweaponkit" health="100" scale="0.35" maxstacksize="1" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light" spritecolor="145,160,205,255">
+    <InventoryIcon texture="Content/Items/InventoryIconAtlas.png" sourcerect="640,256,64,64" origin="0.5,0.6" color="145,160,205,255" />
+    <Sprite texture="Content/Items/Tools/tools.png" sourcerect="314,1,94,74" origin="0.5,0.5" depth="0.6" />
+    <Body width="90" height="60" density="10" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="25,-10" handle1="0,18" msg="ItemMsgPickUpSelect" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="30">
+      <RequiredSkill identifier="mechanical" level="65" />
+      <RequiredItem identifier="steel" amount="4" />
+      <RequiredItem identifier="plastic" amount="2" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="steel" amount="1" mincondition="0.25" />
+    </Deconstruct>
+    <Price baseprice="320">
+      <Price storeidentifier="merchantoutpost" minavailable="2" maxavailable="5" />
+      <Price storeidentifier="merchantmilitary" minavailable="3" maxavailable="6" />
+    </Price>
+    <VostokVehicleRepairPartsComponent partsperfullrepair="20" repairratemultiplier="1" />
+  </Item>
+  <Item identifier="bovarmorkit" name="" description="" category="Equipment" tags="smallitem,bovrepairparts,bovarmorkit" health="100" scale="0.35" maxstacksize="1" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light" spritecolor="155,155,155,255">
+    <InventoryIcon texture="Content/Items/InventoryIconAtlas.png" sourcerect="640,256,64,64" origin="0.5,0.6" color="155,155,155,255" />
+    <Sprite texture="Content/Items/Tools/tools.png" sourcerect="314,1,94,74" origin="0.5,0.5" depth="0.6" />
+    <Body width="90" height="60" density="10" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="25,-10" handle1="0,18" msg="ItemMsgPickUpSelect" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="24">
+      <RequiredSkill identifier="mechanical" level="45" />
+      <RequiredItem identifier="steel" amount="6" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="steel" amount="1" mincondition="0.25" />
+    </Deconstruct>
+    <Price baseprice="220">
+      <Price storeidentifier="merchantoutpost" minavailable="2" maxavailable="5" />
+      <Price storeidentifier="merchantmilitary" minavailable="3" maxavailable="6" />
+    </Price>
+    <VostokVehicleRepairPartsComponent partsperfullrepair="15" repairratemultiplier="1.15" />
+  </Item>
+  <Item identifier="bovfuelcan" name="" description="" category="Equipment" tags="smallitem,bovservice" health="100" scale="0.35" maxstacksize="1" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light" spritecolor="210,185,90,255">
+    <InventoryIcon texture="Content/Items/InventoryIconAtlas.png" sourcerect="640,256,64,64" origin="0.5,0.6" color="210,185,90,255" />
+    <Sprite texture="Content/Items/Tools/tools.png" sourcerect="314,1,94,74" origin="0.5,0.5" depth="0.6" />
+    <Body width="90" height="60" density="10" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="25,-10" handle1="0,18" msg="ItemMsgPickUpSelect" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="30">
+      <RequiredSkill identifier="mechanical" level="45" />
+      <RequiredItem identifier="ethanol" amount="2" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="steel" amount="1" mincondition="0.25" />
+    </Deconstruct>
+    <Price baseprice="150">
+      <Price storeidentifier="merchantoutpost" minavailable="2" maxavailable="5" />
+      <Price storeidentifier="merchantmilitary" minavailable="3" maxavailable="6" />
+    </Price>
+    <VostokVehicleSupplyComponent kind="fuel" units="150" seconds="10" />
+  </Item>
+  <Item identifier="bovextinguisher" name="" description="" category="Equipment" tags="smallitem,bovservice" health="100" scale="0.35" maxstacksize="1" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light" spritecolor="215,85,65,255">
+    <InventoryIcon texture="Content/Items/InventoryIconAtlas.png" sourcerect="640,256,64,64" origin="0.5,0.6" color="215,85,65,255" />
+    <Sprite texture="Content/Items/Tools/tools.png" sourcerect="314,1,94,74" origin="0.5,0.5" depth="0.6" />
+    <Body width="90" height="60" density="10" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="25,-10" handle1="0,18" msg="ItemMsgPickUpSelect" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="30">
+      <RequiredSkill identifier="mechanical" level="45" />
+      <RequiredItem identifier="aluminium" amount="2" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="steel" amount="1" mincondition="0.25" />
+    </Deconstruct>
+    <Price baseprice="150">
+      <Price storeidentifier="merchantoutpost" minavailable="2" maxavailable="5" />
+      <Price storeidentifier="merchantmilitary" minavailable="3" maxavailable="6" />
+    </Price>
+    <VostokVehicleSupplyComponent kind="extinguisher" units="3" seconds="4" />
+  </Item>
+  <Item identifier="bovapcrate" name="" description="" category="Equipment" tags="smallitem,bovservice" health="100" scale="0.35" maxstacksize="1" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light" spritecolor="120,150,210,255">
+    <InventoryIcon texture="Content/Items/InventoryIconAtlas.png" sourcerect="640,256,64,64" origin="0.5,0.6" color="120,150,210,255" />
+    <Sprite texture="Content/Items/Tools/tools.png" sourcerect="314,1,94,74" origin="0.5,0.5" depth="0.6" />
+    <Body width="90" height="60" density="10" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="25,-10" handle1="0,18" msg="ItemMsgPickUpSelect" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="30">
+      <RequiredSkill identifier="mechanical" level="45" />
+      <RequiredItem identifier="steel" amount="5" />
+      <RequiredItem identifier="incendium" amount="2" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="steel" amount="1" mincondition="0.25" />
+    </Deconstruct>
+    <Price baseprice="500">
+      <Price storeidentifier="merchantoutpost" minavailable="2" maxavailable="5" />
+      <Price storeidentifier="merchantmilitary" minavailable="3" maxavailable="6" />
+    </Price>
+    <VostokVehicleSupplyComponent kind="ap" units="10" seconds="24" />
+  </Item>
+  <Item identifier="boverakit" name="" description="" category="Equipment" tags="smallitem,bovservice" health="100" scale="0.35" maxstacksize="1" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light" spritecolor="120,130,95,255">
+    <InventoryIcon texture="Content/Items/InventoryIconAtlas.png" sourcerect="640,256,64,64" origin="0.5,0.6" color="120,130,95,255" />
+    <Sprite texture="Content/Items/Tools/tools.png" sourcerect="314,1,94,74" origin="0.5,0.5" depth="0.6" />
+    <Body width="90" height="60" density="10" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="25,-10" handle1="0,18" msg="ItemMsgPickUpSelect" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="30">
+      <RequiredSkill identifier="mechanical" level="45" />
+      <RequiredItem identifier="steel" amount="5" />
+      <RequiredItem identifier="incendium" amount="2" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="steel" amount="1" mincondition="0.25" />
+    </Deconstruct>
+    <Price baseprice="500">
+      <Price storeidentifier="merchantoutpost" minavailable="2" maxavailable="5" />
+      <Price storeidentifier="merchantmilitary" minavailable="3" maxavailable="6" />
+    </Price>
+    <VostokVehicleSupplyComponent kind="era" units="4" seconds="20" />
+  </Item>
+  <Item identifier="bovhecrate" name="" description="" category="Equipment" tags="smallitem,bovservice" health="100" scale="0.35" maxstacksize="1" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light" spritecolor="200,165,75,255">
+    <InventoryIcon texture="Content/Items/InventoryIconAtlas.png" sourcerect="640,256,64,64" origin="0.5,0.6" color="200,165,75,255" />
+    <Sprite texture="Content/Items/Tools/tools.png" sourcerect="314,1,94,74" origin="0.5,0.5" depth="0.6" />
+    <Body width="90" height="60" density="10" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="25,-10" handle1="0,18" msg="ItemMsgPickUpSelect" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="30">
+      <RequiredSkill identifier="mechanical" level="45" />
+      <RequiredItem identifier="steel" amount="4" />
+      <RequiredItem identifier="incendium" amount="2" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="steel" amount="1" mincondition="0.25" />
+    </Deconstruct>
+    <Price baseprice="450">
+      <Price storeidentifier="merchantoutpost" minavailable="2" maxavailable="5" />
+      <Price storeidentifier="merchantmilitary" minavailable="3" maxavailable="6" />
+    </Price>
+    <VostokVehicleSupplyComponent kind="he" units="10" seconds="24" />
+  </Item>
+  <Item identifier="bovheatcrate" name="" description="" category="Equipment" tags="smallitem,bovservice" health="100" scale="0.35" maxstacksize="1" cargocontaineridentifier="metalcrate" impactsoundtag="impact_metal_light" spritecolor="205,115,85,255">
+    <InventoryIcon texture="Content/Items/InventoryIconAtlas.png" sourcerect="640,256,64,64" origin="0.5,0.6" color="205,115,85,255" />
+    <Sprite texture="Content/Items/Tools/tools.png" sourcerect="314,1,94,74" origin="0.5,0.5" depth="0.6" />
+    <Body width="90" height="60" density="10" />
+    <Holdable slots="Any,RightHand,LeftHand" holdpos="25,-10" handle1="0,18" msg="ItemMsgPickUpSelect" />
+    <Fabricate suitablefabricators="fabricator" requiredtime="30">
+      <RequiredSkill identifier="mechanical" level="45" />
+      <RequiredItem identifier="steel" amount="5" />
+      <RequiredItem identifier="incendium" amount="2" />
+    </Fabricate>
+    <Deconstruct time="10">
+      <Item identifier="steel" amount="1" mincondition="0.25" />
+    </Deconstruct>
+    <Price baseprice="600">
+      <Price storeidentifier="merchantoutpost" minavailable="2" maxavailable="5" />
+      <Price storeidentifier="merchantmilitary" minavailable="3" maxavailable="6" />
+    </Price>
+    <VostokVehicleSupplyComponent kind="heat" units="10" seconds="24" />
+  </Item>
+</Items></Override>

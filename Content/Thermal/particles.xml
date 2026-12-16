@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<prefabs>
+  <vostok_breath lifetime="1.35" lifetimemin="0.75" startsizemin="0.038,0.032" startsizemax="0.062,0.052" sizechangemin="0.14,0.12" sizechangemax="0.24,0.20" startcolor="226,236,248,68" endcolor="232,240,252,0" velocitychange="0,24" drag="1.65" waterdrag="5" drawtarget="Air" blendstate="AlphaBlend" priority="1" usecollision="true" deleteoncollision="true" collisionradius="1" startrotationmin="0" startrotationmax="360">
+    <sprite texture="Content/Particles/ParticleAtlas.png" sourcerect="128,0,128,128" depth="0.01" />
+  </vostok_breath>
+</prefabs>

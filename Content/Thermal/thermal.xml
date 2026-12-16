@@ -1,0 +1,221 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ThermalSystem version="1">
+  <Pacing timeScale="1" recoveryPace="6" />
+  <Portable identifier="pp_compactheater" watts="60" joulesPerCondition="200" />
+  <Rooms wallU=".32" fabricCapacity="18000" depth="3" initialIndoor="18" airChangesPerHour=".18" />
+  <Field mixing=".08" windMixing=".08" buoyancy=".12" waterMixing=".006" />
+  <Garments>
+    <Garment identifier="aar_ballistichelmet2-open" slot="Head">
+      <Region part="Head" clo="1.4" coverage="0.55" windproof="0.85" waterproof="0.45" />
+    </Garment>
+    <Garment identifier="aar_ballistichelmet7" slot="Head">
+      <Region part="Head" clo="1.4" coverage="0.55" windproof="0.85" waterproof="0.45" />
+    </Garment>
+    <Garment identifier="aar_facemask" slot="HealthInterface">
+      <Region part="Head" clo="0.65" coverage="0.45" windproof="0.75" waterproof="0.3" />
+    </Garment>
+    <Garment identifier="aar_hiddenarmor" slot="OuterClothes">
+      <Region part="Trunk" clo="1.4" coverage="0.8" windproof="0.9" waterproof="0.4" />
+      <Region part="Arms" clo="0.5" coverage="0.2" windproof="0.7" waterproof="0.25" />
+      <Region part="Legs" clo="0.6" coverage="0.3" windproof="0.6" waterproof="0.2" />
+    </Garment>
+    <Garment identifier="aar_Medicalbodyarmor" slot="OuterClothes">
+      <Region part="Trunk" clo="1.4" coverage="0.8" windproof="0.9" waterproof="0.4" />
+      <Region part="Arms" clo="0.5" coverage="0.2" windproof="0.7" waterproof="0.25" />
+      <Region part="Legs" clo="0.6" coverage="0.3" windproof="0.6" waterproof="0.2" />
+    </Garment>
+    <Garment identifier="co_headset_protective" slot="Head">
+      <Region part="Head" clo="1.4" coverage="0.55" windproof="0.85" waterproof="0.45" />
+    </Garment>
+    <Garment identifier="coalitionuniformcaptain" slot="InnerClothes">
+      <Region part="Trunk" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Arms" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Legs" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Hands" clo="0.6" coverage="0.9" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="2.8" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="commonerclothes2" slot="InnerClothes">
+      <Region part="Trunk" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Arms" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Legs" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Hands" clo="0.15" coverage="0.3" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="1.5" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="commonerclothes3" slot="InnerClothes">
+      <Region part="Trunk" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Arms" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Legs" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Hands" clo="0.15" coverage="0.3" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="1.5" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="commonerclothes4" slot="InnerClothes">
+      <Region part="Trunk" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Arms" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Legs" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Hands" clo="0.15" coverage="0.3" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="1.5" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="commonerclothes5" slot="InnerClothes">
+      <Region part="Trunk" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Arms" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Legs" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Hands" clo="0.15" coverage="0.3" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="1.5" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="doctorsuniform1" slot="InnerClothes">
+      <Region part="Trunk" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Arms" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Legs" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Hands" clo="0.15" coverage="0.3" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="1.5" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="doctorsuniform2" slot="InnerClothes">
+      <Region part="Trunk" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Arms" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Legs" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Hands" clo="0.15" coverage="0.3" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="1.5" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="doctorsuniformelite" slot="InnerClothes">
+      <Region part="Trunk" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Arms" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Legs" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Hands" clo="0.15" coverage="0.3" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="1.5" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="engineerhelmet" slot="Head">
+      <Region part="Head" clo="1.4" coverage="0.55" windproof="0.85" waterproof="0.45" />
+    </Garment>
+    <Garment identifier="limbarmorerc" slot="Bag">
+      <Region part="Arms" clo="1.1" coverage="0.75" windproof="0.8" waterproof="0.2" />
+      <Region part="Legs" clo="1.1" coverage="0.75" windproof="0.8" waterproof="0.2" />
+      <Region part="Hands" clo="0.6" coverage="0.55" windproof="0.5" waterproof="0.1" />
+      <Region part="Feet" clo="0.6" coverage="0.55" windproof="0.5" waterproof="0.1" />
+    </Garment>
+    <Garment identifier="mechanicseparatistsuniform2" slot="InnerClothes">
+      <Region part="Trunk" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Arms" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Legs" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Hands" clo="0.6" coverage="0.9" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="2.8" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="militaryclothes_capper_officer" slot="OuterClothes">
+      <Region part="Trunk" clo="1.4" coverage="0.8" windproof="0.9" waterproof="0.4" />
+      <Region part="Arms" clo="0.5" coverage="0.2" windproof="0.7" waterproof="0.25" />
+      <Region part="Legs" clo="0.6" coverage="0.3" windproof="0.6" waterproof="0.2" />
+    </Garment>
+    <Garment identifier="militaryclothes_medic" slot="InnerClothes">
+      <Region part="Trunk" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Arms" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Legs" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Hands" clo="0.6" coverage="0.9" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="2.8" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="militaryclothes_merc" slot="InnerClothes">
+      <Region part="Trunk" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Arms" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Legs" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Hands" clo="0.6" coverage="0.9" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="2.8" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="minerclothes" slot="InnerClothes">
+      <Region part="Trunk" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Arms" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Legs" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Hands" clo="0.6" coverage="0.9" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="2.8" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="minerclothesold" slot="InnerClothes">
+      <Region part="Trunk" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Arms" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Legs" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Hands" clo="0.6" coverage="0.9" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="2.8" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="minerhelmeterc" slot="Head">
+      <Region part="Head" clo="1.4" coverage="0.55" windproof="0.85" waterproof="0.45" />
+    </Garment>
+    <Garment identifier="oldgunnerhelmetgasmask_erc" slot="Head">
+      <Region part="Head" clo="1.4" coverage="0.9" windproof="0.85" waterproof="0.45" />
+    </Garment>
+    <Garment identifier="oldgunnerhelmetnvg" slot="Head">
+      <Region part="Head" clo="1.4" coverage="0.55" windproof="0.85" waterproof="0.45" />
+    </Garment>
+    <Garment identifier="oldgunnerhelmetpiratebandana" slot="Head">
+      <Region part="Head" clo="1.4" coverage="0.55" windproof="0.85" waterproof="0.45" />
+    </Garment>
+    <Garment identifier="researcherclothes2" slot="InnerClothes">
+      <Region part="Trunk" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Arms" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Legs" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Hands" clo="0.15" coverage="0.3" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="1.5" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="researcherclothes2helmet" slot="Head">
+      <Region part="Head" clo="1.4" coverage="0.9" windproof="0.85" waterproof="0.45" />
+    </Garment>
+    <Garment identifier="safetyharness" slot="OuterClothes">
+      <Region part="Trunk" clo="0.2" coverage="0.15" windproof="0.15" waterproof="0.05" />
+    </Garment>
+    <Garment identifier="scp_combatmedicuniform" slot="InnerClothes">
+      <Region part="Trunk" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Arms" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Legs" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Hands" clo="0.6" coverage="0.9" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="2.8" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="scp_heavymechanicsuit1" slot="InnerClothes">
+      <Region part="Trunk" clo="3.8" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Arms" clo="3.8" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Legs" clo="3.8" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Hands" clo="0.6" coverage="0.9" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="2.8" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="separatistushanka" slot="Head">
+      <Region part="Head" clo="3" coverage="0.72" windproof="0.85" waterproof="0.45" />
+    </Garment>
+    <Garment identifier="sgt_banditclothes1" slot="InnerClothes">
+      <Region part="Trunk" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Arms" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Legs" clo="2.2" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Hands" clo="0.15" coverage="0.3" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="1.5" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="sgt_trenchcoat" slot="OuterClothes">
+      <Region part="Trunk" clo="3.8" coverage="1" windproof="0.95" waterproof="0.65" />
+      <Region part="Arms" clo="3.5" coverage="1" windproof="0.95" waterproof="0.65" />
+      <Region part="Legs" clo="2.2" coverage="0.8" windproof="0.9" waterproof="0.6" />
+      <Region part="Hands" clo="0.2" coverage="0.2" windproof="0.6" waterproof="0.1" />
+    </Garment>
+    <Garment identifier="vipclothes4erc" slot="InnerClothes">
+      <Region part="Trunk" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Arms" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Legs" clo="1.3" coverage="1" windproof="0.5" waterproof="0.35" />
+      <Region part="Hands" clo="0.15" coverage="0.3" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="1.5" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+    <Garment identifier="warmcap" slot="Head">
+      <Region part="Head" clo="3" coverage="0.55" windproof="0.85" waterproof="0.45" />
+    </Garment>
+    <Garment identifier="warmcappiratebandana" slot="Head">
+      <Region part="Head" clo="3" coverage="0.55" windproof="0.85" waterproof="0.45" />
+    </Garment>
+    <Garment identifier="watchmanclothes" slot="InnerClothes">
+      <Region part="Trunk" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Arms" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Legs" clo="3.0" coverage="1" windproof="0.8" waterproof="0.35" />
+      <Region part="Hands" clo="0.6" coverage="0.9" windproof="0.6" waterproof="0.2" />
+      <Region part="Feet" clo="2.8" coverage="1" windproof="0.85" waterproof="0.65" />
+    </Garment>
+  </Garments>
+  <Sources>
+    <Source identifier="opdeco_heater" mode="light" watts="5000" radius="6" target="24" radiantFraction="0.6" size="0.35" pattern="panel" regulated="true" />
+    <Source identifier="barrel_erc" mode="deconstructor" watts="14000" radius="7" target="45" radiantFraction="0.45" size="0.5" />
+    <Source identifier="ekdockyard_generatordiesel_large" mode="reactor" watts="2500" radius="4" target="40" radiantFraction="0.3" size="0.7" />
+    <Source identifier="ekdockyard_generatordiesel_medium" mode="reactor" watts="1500" radius="4" target="40" radiantFraction="0.3" size="0.6" />
+    <Source identifier="ethanolgeneratorerc" mode="light" watts="500" radius="3" target="32" radiantFraction="0.3" size="0.4" />
+    <Source identifier="he-stove" mode="powered" watts="150" radius="0.1" target="24" radiantFraction="0" />
+    <Source identifier="he-oven" mode="powered" watts="300" radius="0.1" target="24" radiantFraction="0" />
+    <Source identifier="vostok_bath" mode="powered" watts="6000" radius="3" target="60" radiantFraction="0.45" size="0.5" regulated="true" />
+  </Sources>
+</ThermalSystem>

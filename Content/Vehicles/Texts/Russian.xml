@@ -1,0 +1,422 @@
+<?xml version='1.0' encoding='utf-8'?>
+<infotexts language="Russian" nowhitespace="false" translatedname="Русский">
+  <entityname.bovt80ud>Основной боевой танк Т-80УД</entityname.bovt80ud>
+  <entitydescription.bovt80ud>Т-80УД, двигатель 6ТД-1, 1000 л.с. Подъём на корпус — спереди или сзади. На корпусе подойдите к люку: [1] мехвод, [2] наводчик, [3] командир; вход занимает 3 с. [X] отмена или выход. Мехвод: [J] двигатель, Влево/Вправо или I/K движение, Пробел тормоз; I/Вверх и направление — разворот. Наводчик: [B] боеприпас, ЛКМ огонь, [N] оптика, [R] дальномер. МЗ: 28 выстрелов, общий БК до 45. Если выбранный тип закончился в МЗ, остановитесь и нажмите огонь: одна перекладка заполнит свободные ячейки из резерва (30 с). Для ремонта выйдите и взаимодействуйте с гаечным ключом в руке.</entitydescription.bovt80ud>
+  <entityname.bovapshell>Выстрел 3БМ42 (БОПС)</entityname.bovapshell>
+  <entityname.bovrepairparts>Запчасти для бронетехники</entityname.bovrepairparts>
+  <entitydescription.bovrepairparts>Положите запчасти в инвентарь и возьмите ключ для ремонта техники. Полный комплект восстанавливает четыре полностью повреждённых модуля. Ремонт расходует состояние комплекта. Держите комплект: левой кнопкой выберите повреждённую зону, правой переберите модули. Выбор отображается в панели ремонта.</entitydescription.bovrepairparts>
+  <bov.repair.partsrequired>Нужны запчасти для бронетехники в инвентаре и ключ в руке.</bov.repair.partsrequired>
+  <entityname.bovheshell>Выстрел 3ОФ26 (ОФС)</entityname.bovheshell>
+  <bov.hud.title>Т-72 БОРТОВАЯ СЕТЬ</bov.hud.title>
+  <bov.hud.driver>МЕХВОД</bov.hud.driver>
+  <bov.hud.gunner>НАВОДЧИК</bov.hud.gunner>
+  <bov.hud.commander>КОМАНДИР</bov.hud.commander>
+  <bov.hud.loader>ЗАРЯЖАЮЩИЙ</bov.hud.loader>
+  <bov.hud.passenger>ПАССАЖИР</bov.hud.passenger>
+
+  <bov.hud.vacant>ПУСТО</bov.hud.vacant>
+  <bov.hud.hull>КОРПУС</bov.hud.hull>
+  <bov.hud.fuel>ТОПЛИВО</bov.hud.fuel>
+  <bov.hud.engine>ДВС</bov.hud.engine>
+  <bov.hud.gear>КПП</bov.hud.gear>
+  <bov.hud.tracks>ГУС</bov.hud.tracks>
+  <bov.hud.gun>ОРУД</bov.hud.gun>
+  <bov.hud.ammo.safe>ПРЕД</bov.hud.ammo.safe>
+  <bov.hud.ready>ГОТОВ</bov.hud.ready>
+  <bov.hud.reloading>ЗАРЯД</bov.hud.reloading>
+  <bov.hud.optic.off>ОБЗОР: ВНЕШ</bov.hud.optic.off>
+  <bov.hud.optics.day>ТПД-К1 ДЕНЬ</bov.hud.optics.day>
+  <bov.hud.optic.nvg>ТКН-3МК ПНВ</bov.hud.optic.nvg>
+  <bov.hud.optics.thermal>СОСНА-У ТПВ</bov.hud.optics.thermal>
+  <bov.hud.optic.cmd>ТКН-3МК КОМ</bov.hud.optic.cmd>
+  <bov.module.HullFront>ЛОБОВАЯ БРОНЯ</bov.module.HullFront>
+  <bov.module.HullFront.code>ЛБ</bov.module.HullFront.code>
+  <bov.module.HullSide>БОРТОВАЯ БРОНЯ</bov.module.HullSide>
+  <bov.module.HullSide.code>БРТ</bov.module.HullSide.code>
+  <bov.module.HullRear>КОРМОВАЯ БРОНЯ</bov.module.HullRear>
+  <bov.module.HullRear.code>КРМ</bov.module.HullRear.code>
+  <bov.module.Turret>БАШНЯ</bov.module.Turret>
+  <bov.module.Turret.code>БШ</bov.module.Turret.code>
+  <bov.module.GunMantlet>МАСКА ОРУДИЯ</bov.module.GunMantlet>
+  <bov.module.GunMantlet.code>МС</bov.module.GunMantlet.code>
+  <bov.module.GunBarrel>СТВОЛ</bov.module.GunBarrel>
+  <bov.module.GunBarrel.code>СТВ</bov.module.GunBarrel.code>
+  <bov.module.LeftTrack>ЛЕВАЯ ГУСЕНИЦА</bov.module.LeftTrack>
+  <bov.module.LeftTrack.code>ЛГ</bov.module.LeftTrack.code>
+  <bov.module.RightTrack>ПРАВАЯ ГУСЕНИЦА</bov.module.RightTrack>
+  <bov.module.RightTrack.code>ПГ</bov.module.RightTrack.code>
+  <bov.module.RoadWheels>ОПОРНЫЕ КАТКИ</bov.module.RoadWheels>
+  <bov.module.RoadWheels.code>КТК</bov.module.RoadWheels.code>
+  <bov.module.Engine>ДВИГАТЕЛЬ</bov.module.Engine>
+  <bov.module.Engine.code>ДВС</bov.module.Engine.code>
+  <bov.module.Transmission>ТРАНСМИССИЯ</bov.module.Transmission>
+  <bov.module.Transmission.code>КПП</bov.module.Transmission.code>
+  <bov.module.FuelTank>ТОПЛИВНЫЙ БАК</bov.module.FuelTank>
+  <bov.module.FuelTank.code>БАК</bov.module.FuelTank.code>
+  <bov.module.AmmunitionRack>БОЕУКЛАДКА</bov.module.AmmunitionRack>
+  <bov.module.AmmunitionRack.code>БК</bov.module.AmmunitionRack.code>
+  <bov.module.Driver>МЕХВОД</bov.module.Driver>
+  <bov.module.Driver.code>МВ</bov.module.Driver.code>
+  <bov.module.Gunner>НАВОДЧИК</bov.module.Gunner>
+  <bov.module.Gunner.code>НВ</bov.module.Gunner.code>
+  <bov.module.Commander>КОМАНДИР</bov.module.Commander>
+  <bov.module.Commander.code>КМ</bov.module.Commander.code>
+  <bov.module.Optics>ОПТИКА</bov.module.Optics>
+  <bov.module.Optics.code>ОПТ</bov.module.Optics.code>
+  <bov.module.Electrical>ЭЛЕКТРИКА</bov.module.Electrical>
+  <bov.module.Electrical.code>ЭЛ</bov.module.Electrical.code>
+  <bov.module.Radio>РАДИОСТАНЦИЯ</bov.module.Radio>
+  <bov.module.Radio.code>РД</bov.module.Radio.code>
+  <bov.module.Hatch>ЛЮК</bov.module.Hatch>
+  <bov.module.Hatch.code>ЛЮК</bov.module.Hatch.code>
+  <bov.module.Loader>ЗАРЯЖАЮЩИЙ</bov.module.Loader>
+  <bov.module.Loader.code>ЗАР</bov.module.Loader.code>
+  <bov.module.Troops>ДЕСАНТ</bov.module.Troops>
+  <bov.module.Troops.code>ДЕС</bov.module.Troops.code>
+  <bov.module.SecondEngine>ВТОРОЙ ДВИГАТЕЛЬ</bov.module.SecondEngine>
+  <bov.module.SecondEngine.code>ДВ2</bov.module.SecondEngine.code>
+  <bov.module.UpperRotor>ВЕРХНИЙ ВИНТ</bov.module.UpperRotor>
+  <bov.module.UpperRotor.code>ВВ</bov.module.UpperRotor.code>
+  <bov.module.LowerRotor>НИЖНИЙ ВИНТ</bov.module.LowerRotor>
+  <bov.module.LowerRotor.code>НВ</bov.module.LowerRotor.code>
+  <bov.module.Hydraulics>ГИДРАВЛИКА</bov.module.Hydraulics>
+  <bov.module.Hydraulics.code>ГИД</bov.module.Hydraulics.code>
+  <bov.module.Stores>ПОДВЕСКИ</bov.module.Stores>
+  <bov.module.Stores.code>ПДВ</bov.module.Stores.code>
+  <bov.optics.range.standby>ЛД ГОТОВ</bov.optics.range.standby>
+  <bov.optics.range.measuring>ИЗМЕРЕНИЕ</bov.optics.range.measuring>
+  <bov.optics.range.tracking>ЛАЗЕР</bov.optics.range.tracking>
+  <bov.optics.range.manual>РУЧНОЙ</bov.optics.range.manual>
+  <bov.optics.range.noreturn>НЕТ ОТРАЖЕНИЯ</bov.optics.range.noreturn>
+  <bov.optics.range.nosolution>НЕТ РЕШЕНИЯ</bov.optics.range.nosolution>
+  <bov.optics.range.nopower>БАТАРЕЯ РАЗРЯЖЕНА</bov.optics.range.nopower>
+  <bov.optics.range.overheated>ЛД ПЕРЕГРЕТ</bov.optics.range.overheated>
+  <bov.optics.range.damaged>ЛД ПОВРЕЖДЁН</bov.optics.range.damaged>
+  <bov.optics.ricochet>РИКОШЕТ</bov.optics.ricochet>
+  <entityname.bovtrackkit>Гусеничный ремкомплект</entityname.bovtrackkit>
+  <entitydescription.bovtrackkit>Чинит гусеницы и катки. Выберите панель ремонта танка, возьмите ключ и этот комплект. Держите комплект: левой кнопкой выберите повреждённую зону, правой переберите модули. Выбор отображается в панели ремонта.</entitydescription.bovtrackkit>
+  <entityname.bovenginekit>Моторный ремкомплект</entityname.bovenginekit>
+  <entitydescription.bovenginekit>Чинит двигатель, трансмиссию, топливный бак и электрику. Требуется ключ. Держите комплект: левой кнопкой выберите повреждённую зону, правой переберите модули. Выбор отображается в панели ремонта.</entitydescription.bovenginekit>
+  <entityname.bovweaponkit>Оружейный ремкомплект</entityname.bovweaponkit>
+  <entitydescription.bovweaponkit>Чинит орудие, башню, оптику и боеукладку. Требуется ключ. Держите комплект: левой кнопкой выберите повреждённую зону, правой переберите модули. Выбор отображается в панели ремонта.</entitydescription.bovweaponkit>
+  <entityname.bovarmorkit>Броневые заплатки</entityname.bovarmorkit>
+  <entitydescription.bovarmorkit>Чинят броню корпуса и люки. Требуется ключ. Расход соответствует восстановленному состоянию. Держите комплект: левой кнопкой выберите повреждённую зону, правой переберите модули. Выбор отображается в панели ремонта.</entitydescription.bovarmorkit>
+  <entityname.bovfuelcan>Канистра топлива</entityname.bovfuelcan>
+  <entitydescription.bovfuelcan>150 литров дизельного топлива. Возьмите в руки и взаимодействуйте с остановленным танком для заправки.</entitydescription.bovfuelcan>
+  <entityname.bovextinguisher>Огнетушитель техники</entityname.bovextinguisher>
+  <entitydescription.bovextinguisher>Три заряда. Возьмите в руки и взаимодействуйте с горящим или перегретым танком.</entitydescription.bovextinguisher>
+  <entityname.bovapcrate>Ящик БОПС</entityname.bovapcrate>
+  <entitydescription.bovapcrate>Десять бронебойных подкалиберных снарядов. Возьмите в руки и взаимодействуйте с люком командира остановленного танка.</entitydescription.bovapcrate>
+  <entityname.bovhecrate>Ящик ОФС</entityname.bovhecrate>
+  <entitydescription.bovhecrate>Десять осколочно-фугасных снарядов. Возьмите в руки и взаимодействуйте с люком командира остановленного танка.</entitydescription.bovhecrate>
+  <entityname.bovheatcrate>Ящик КС</entityname.bovheatcrate>
+  <entitydescription.bovheatcrate>Десять кумулятивных снарядов. Возьмите в руки и взаимодействуйте с люком командира остановленного танка.</entitydescription.bovheatcrate>
+  <scpitd.driver.DisplayName>Место мехвода</scpitd.driver.DisplayName>
+  <scpitd.driver.Description>Место мехвода</scpitd.driver.Description>
+  <scpitd.driver.Tooltip>Место мехвода</scpitd.driver.Tooltip>
+  <scpitd.driver.DisplayCategory>Танк — управление</scpitd.driver.DisplayCategory>
+  <scpitd.gunner.DisplayName>Место наводчика</scpitd.gunner.DisplayName>
+  <scpitd.gunner.Description>Место наводчика</scpitd.gunner.Description>
+  <scpitd.gunner.Tooltip>Место наводчика</scpitd.gunner.Tooltip>
+  <scpitd.gunner.DisplayCategory>Танк — управление</scpitd.gunner.DisplayCategory>
+  <scpitd.commander.DisplayName>Место командира</scpitd.commander.DisplayName>
+  <scpitd.commander.Description>Место командира</scpitd.commander.Description>
+  <scpitd.commander.Tooltip>Место командира</scpitd.commander.Tooltip>
+  <scpitd.commander.DisplayCategory>Танк — управление</scpitd.commander.DisplayCategory>
+  <scpitd.exit.DisplayName>Выход / отмена посадки</scpitd.exit.DisplayName>
+  <scpitd.exit.Description>Выход / отмена посадки</scpitd.exit.Description>
+  <scpitd.exit.Tooltip>Выход / отмена посадки</scpitd.exit.Tooltip>
+  <scpitd.exit.DisplayCategory>Танк — управление</scpitd.exit.DisplayCategory>
+  <scpitd.ignition.DisplayName>Запуск двигателя</scpitd.ignition.DisplayName>
+  <scpitd.ignition.Description>Запуск двигателя</scpitd.ignition.Description>
+  <scpitd.ignition.Tooltip>Запуск двигателя</scpitd.ignition.Tooltip>
+  <scpitd.ignition.DisplayCategory>Танк — управление</scpitd.ignition.DisplayCategory>
+  <scpitd.forward.DisplayName>Вперёд</scpitd.forward.DisplayName>
+  <scpitd.forward.Description>Вперёд</scpitd.forward.Description>
+  <scpitd.forward.Tooltip>Вперёд</scpitd.forward.Tooltip>
+  <scpitd.forward.DisplayCategory>Танк — управление</scpitd.forward.DisplayCategory>
+  <scpitd.reverse.DisplayName>Назад</scpitd.reverse.DisplayName>
+  <scpitd.reverse.Description>Назад</scpitd.reverse.Description>
+  <scpitd.reverse.Tooltip>Назад</scpitd.reverse.Tooltip>
+  <scpitd.reverse.DisplayCategory>Танк — управление</scpitd.reverse.DisplayCategory>
+  <scpitd.brake.DisplayName>Тормоз</scpitd.brake.DisplayName>
+  <scpitd.brake.Description>Тормоз</scpitd.brake.Description>
+  <scpitd.brake.Tooltip>Тормоз</scpitd.brake.Tooltip>
+  <scpitd.brake.DisplayCategory>Танк — управление</scpitd.brake.DisplayCategory>
+  <scpitd.turnAround.DisplayName>Разворот корпуса</scpitd.turnAround.DisplayName>
+  <scpitd.turnAround.Description>Разворот корпуса</scpitd.turnAround.Description>
+  <scpitd.turnAround.Tooltip>Разворот корпуса</scpitd.turnAround.Tooltip>
+  <scpitd.turnAround.DisplayCategory>Танк — управление</scpitd.turnAround.DisplayCategory>
+  <scpitd.ammunition.DisplayName>Выбор боеприпаса</scpitd.ammunition.DisplayName>
+  <scpitd.ammunition.Description>Выбор боеприпаса</scpitd.ammunition.Description>
+  <scpitd.ammunition.Tooltip>Выбор боеприпаса</scpitd.ammunition.Tooltip>
+  <scpitd.ammunition.DisplayCategory>Танк — управление</scpitd.ammunition.DisplayCategory>
+  <scpitd.opticMode.DisplayName>Режим прицела</scpitd.opticMode.DisplayName>
+  <scpitd.opticMode.Description>Режим прицела</scpitd.opticMode.Description>
+  <scpitd.opticMode.Tooltip>Режим прицела</scpitd.opticMode.Tooltip>
+  <scpitd.opticMode.DisplayCategory>Танк — управление</scpitd.opticMode.DisplayCategory>
+  <scpitd.rangefinder.DisplayName>Дальномер</scpitd.rangefinder.DisplayName>
+  <scpitd.rangefinder.Description>Дальномер</scpitd.rangefinder.Description>
+  <scpitd.rangefinder.Tooltip>Дальномер</scpitd.rangefinder.Tooltip>
+  <scpitd.rangefinder.DisplayCategory>Танк — управление</scpitd.rangefinder.DisplayCategory>
+  <scpitd.rangeIncrease.DisplayName>Дальность +</scpitd.rangeIncrease.DisplayName>
+  <scpitd.rangeIncrease.Description>Дальность +</scpitd.rangeIncrease.Description>
+  <scpitd.rangeIncrease.Tooltip>Дальность +</scpitd.rangeIncrease.Tooltip>
+  <scpitd.rangeIncrease.DisplayCategory>Танк — управление</scpitd.rangeIncrease.DisplayCategory>
+  <scpitd.rangeDecrease.DisplayName>Дальность −</scpitd.rangeDecrease.DisplayName>
+  <scpitd.rangeDecrease.Description>Дальность −</scpitd.rangeDecrease.Description>
+  <scpitd.rangeDecrease.Tooltip>Дальность −</scpitd.rangeDecrease.Tooltip>
+  <scpitd.rangeDecrease.DisplayCategory>Танк — управление</scpitd.rangeDecrease.DisplayCategory>
+  <scpitd.rangeClear.DisplayName>Сброс дальности</scpitd.rangeClear.DisplayName>
+  <scpitd.rangeClear.Description>Сброс дальности</scpitd.rangeClear.Description>
+  <scpitd.rangeClear.Tooltip>Сброс дальности</scpitd.rangeClear.Tooltip>
+  <scpitd.rangeClear.DisplayCategory>Танк — управление</scpitd.rangeClear.DisplayCategory>
+  <scpitd.hatch.DisplayName>Люк командира</scpitd.hatch.DisplayName>
+  <scpitd.hatch.Description>Люк командира</scpitd.hatch.Description>
+  <scpitd.hatch.Tooltip>Люк командира</scpitd.hatch.Tooltip>
+  <scpitd.hatch.DisplayCategory>Танк — управление</scpitd.hatch.DisplayCategory>
+  <scpitd.machineGunReload.DisplayName>Перезарядка пулемёта</scpitd.machineGunReload.DisplayName>
+  <scpitd.machineGunReload.Description>Перезарядка пулемёта</scpitd.machineGunReload.Description>
+  <scpitd.machineGunReload.Tooltip>Перезарядка пулемёта</scpitd.machineGunReload.Tooltip>
+  <scpitd.machineGunReload.DisplayCategory>Танк — управление</scpitd.machineGunReload.DisplayCategory>
+  <scpitd.smoke.DisplayName>Дымовая завеса</scpitd.smoke.DisplayName>
+  <scpitd.smoke.Description>Дымовая завеса</scpitd.smoke.Description>
+  <scpitd.smoke.Tooltip>Дымовая завеса</scpitd.smoke.Tooltip>
+  <scpitd.smoke.DisplayCategory>Танк — управление</scpitd.smoke.DisplayCategory>
+  <scpitd.launcher.DisplayName>Пусковая установка</scpitd.launcher.DisplayName>
+  <scpitd.launcher.Description>Управление пусковой установкой машины</scpitd.launcher.Description>
+  <scpitd.launcher.Tooltip>Управление пусковой установкой машины</scpitd.launcher.Tooltip>
+  <scpitd.launcher.DisplayCategory>Танк — управление</scpitd.launcher.DisplayCategory>
+  <scpitd.radioMode.DisplayName>Режим рации</scpitd.radioMode.DisplayName>
+  <scpitd.radioMode.Description>Режим рации</scpitd.radioMode.Description>
+  <scpitd.radioMode.Tooltip>Режим рации</scpitd.radioMode.Tooltip>
+  <scpitd.radioMode.DisplayCategory>Танк — управление</scpitd.radioMode.DisplayCategory>
+  <scpitd.radioChannel.DisplayName>Канал рации</scpitd.radioChannel.DisplayName>
+  <scpitd.radioChannel.Description>Канал рации</scpitd.radioChannel.Description>
+  <scpitd.radioChannel.Tooltip>Канал рации</scpitd.radioChannel.Tooltip>
+  <scpitd.radioChannel.DisplayCategory>Танк — управление</scpitd.radioChannel.DisplayCategory>
+  <scpitd.turretLeft.DisplayName>Башня влево</scpitd.turretLeft.DisplayName>
+  <scpitd.turretLeft.Description>Башня влево</scpitd.turretLeft.Description>
+  <scpitd.turretLeft.Tooltip>Башня влево</scpitd.turretLeft.Tooltip>
+  <scpitd.turretLeft.DisplayCategory>Танк — управление</scpitd.turretLeft.DisplayCategory>
+  <scpitd.turretRight.DisplayName>Башня вправо</scpitd.turretRight.DisplayName>
+  <scpitd.turretRight.Description>Башня вправо</scpitd.turretRight.Description>
+  <scpitd.turretRight.Tooltip>Башня вправо</scpitd.turretRight.Tooltip>
+  <scpitd.turretRight.DisplayCategory>Танк — управление</scpitd.turretRight.DisplayCategory>
+  <scpitd.machineGunFire.DisplayName>Огонь пулемёта</scpitd.machineGunFire.DisplayName>
+  <scpitd.machineGunFire.Description>Огонь пулемёта</scpitd.machineGunFire.Description>
+  <scpitd.machineGunFire.Tooltip>Огонь пулемёта</scpitd.machineGunFire.Tooltip>
+  <scpitd.machineGunFire.DisplayCategory>Танк — управление</scpitd.machineGunFire.DisplayCategory>
+  <scpitd.crewSeat.DisplayName>Место заряжающего / десанта</scpitd.crewSeat.DisplayName>
+  <scpitd.crewSeat.Description>Место заряжающего / десанта</scpitd.crewSeat.Description>
+  <scpitd.crewSeat.Tooltip>Место заряжающего / десанта</scpitd.crewSeat.Tooltip>
+  <scpitd.crewSeat.DisplayCategory>Танк — управление</scpitd.crewSeat.DisplayCategory>
+  <scpitd.coaxialFire.DisplayName>Огонь спаренного пулемёта</scpitd.coaxialFire.DisplayName>
+  <scpitd.coaxialFire.Description>Огонь спаренного пулемёта</scpitd.coaxialFire.Description>
+  <scpitd.coaxialFire.Tooltip>Огонь спаренного пулемёта</scpitd.coaxialFire.Tooltip>
+  <scpitd.coaxialFire.DisplayCategory>Танк — управление</scpitd.coaxialFire.DisplayCategory>
+  <scpitd.charge.DisplayName>Заряд гаубицы</scpitd.charge.DisplayName>
+  <scpitd.charge.Description>Заряд гаубицы</scpitd.charge.Description>
+  <scpitd.charge.Tooltip>Заряд гаубицы</scpitd.charge.Tooltip>
+  <scpitd.charge.DisplayCategory>Танк — управление</scpitd.charge.DisplayCategory>
+  <scpitd.trajectory.DisplayName>Навесная/настильная траектория</scpitd.trajectory.DisplayName>
+  <scpitd.trajectory.Description>Навесная/настильная траектория</scpitd.trajectory.Description>
+  <scpitd.trajectory.Tooltip>Навесная/настильная траектория</scpitd.trajectory.Tooltip>
+  <scpitd.trajectory.DisplayCategory>Танк — управление</scpitd.trajectory.DisplayCategory>
+  <scpitd.hudScale.DisplayName>Масштаб приборов</scpitd.hudScale.DisplayName>
+  <scpitd.hudScale.Description>Масштаб приборов</scpitd.hudScale.Description>
+  <scpitd.hudScale.Tooltip>Масштаб приборов</scpitd.hudScale.Tooltip>
+  <scpitd.hudScale.DisplayCategory>Танк — звук и изображение</scpitd.hudScale.DisplayCategory>
+  <scpitd.shakeStrength.DisplayName>Тряска камеры</scpitd.shakeStrength.DisplayName>
+  <scpitd.shakeStrength.Description>Тряска камеры</scpitd.shakeStrength.Description>
+  <scpitd.shakeStrength.Tooltip>Тряска камеры</scpitd.shakeStrength.Tooltip>
+  <scpitd.shakeStrength.DisplayCategory>Танк — звук и изображение</scpitd.shakeStrength.DisplayCategory>
+  <scpitd.opticStrength.DisplayName>Эффект оптики</scpitd.opticStrength.DisplayName>
+  <scpitd.opticStrength.Description>Эффект оптики</scpitd.opticStrength.Description>
+  <scpitd.opticStrength.Tooltip>Эффект оптики</scpitd.opticStrength.Tooltip>
+  <scpitd.opticStrength.DisplayCategory>Танк — звук и изображение</scpitd.opticStrength.DisplayCategory>
+  <scpitd.effectsQuality.DisplayName>Качество эффектов</scpitd.effectsQuality.DisplayName>
+  <scpitd.effectsQuality.Description>Качество эффектов: 0 низкое, 1 среднее, 2 высокое.</scpitd.effectsQuality.Description>
+  <scpitd.effectsQuality.Tooltip>Качество эффектов: 0 низкое, 1 среднее, 2 высокое.</scpitd.effectsQuality.Tooltip>
+  <scpitd.effectsQuality.DisplayCategory>Танк — звук и изображение</scpitd.effectsQuality.DisplayCategory>
+  <scpitd.meshQuality.DisplayName>Бюджет 3D</scpitd.meshQuality.DisplayName>
+  <scpitd.meshQuality.Description>Бюджет 3D: 0 низкое, 1 среднее, 2 высокое.</scpitd.meshQuality.Description>
+  <scpitd.meshQuality.Tooltip>Бюджет 3D: 0 низкое, 1 среднее, 2 высокое.</scpitd.meshQuality.Tooltip>
+  <scpitd.meshQuality.DisplayCategory>Танк — звук и изображение</scpitd.meshQuality.DisplayCategory>
+  <scpitd.shadowQuality.DisplayName>Качество теней</scpitd.shadowQuality.DisplayName>
+  <scpitd.shadowQuality.Description>Качество теней: 0 низкое, 1 среднее, 2 высокое.</scpitd.shadowQuality.Description>
+  <scpitd.shadowQuality.Tooltip>Качество теней: 0 низкое, 1 среднее, 2 высокое.</scpitd.shadowQuality.Tooltip>
+  <scpitd.shadowQuality.DisplayCategory>Танк — звук и изображение</scpitd.shadowQuality.DisplayCategory>
+  <scpitd.meshTurning.DisplayName>Поворот модели в 3D</scpitd.meshTurning.DisplayName>
+  <scpitd.meshTurning.Description>Поворот модели в 3D</scpitd.meshTurning.Description>
+  <scpitd.meshTurning.Tooltip>Поворот модели в 3D</scpitd.meshTurning.Tooltip>
+  <scpitd.meshTurning.DisplayCategory>Танк — звук и изображение</scpitd.meshTurning.DisplayCategory>
+  <scpitd.engineVolume.DisplayName>Громкость двигателя</scpitd.engineVolume.DisplayName>
+  <scpitd.engineVolume.Description>Громкость двигателя</scpitd.engineVolume.Description>
+  <scpitd.engineVolume.Tooltip>Громкость двигателя</scpitd.engineVolume.Tooltip>
+  <scpitd.engineVolume.DisplayCategory>Танк — звук и изображение</scpitd.engineVolume.DisplayCategory>
+  <scpitd.weaponVolume.DisplayName>Громкость оружия</scpitd.weaponVolume.DisplayName>
+  <scpitd.weaponVolume.Description>Громкость оружия</scpitd.weaponVolume.Description>
+  <scpitd.weaponVolume.Tooltip>Громкость оружия</scpitd.weaponVolume.Tooltip>
+  <scpitd.weaponVolume.DisplayCategory>Танк — звук и изображение</scpitd.weaponVolume.DisplayCategory>
+  <scpitd.radioVolume.DisplayName>Громкость рации</scpitd.radioVolume.DisplayName>
+  <scpitd.radioVolume.Description>Громкость рации</scpitd.radioVolume.Description>
+  <scpitd.radioVolume.Tooltip>Громкость рации</scpitd.radioVolume.Tooltip>
+  <scpitd.radioVolume.DisplayCategory>Танк — звук и изображение</scpitd.radioVolume.DisplayCategory>
+  <scpitd.cabinVoice.DisplayName>Эффект голоса в кабине</scpitd.cabinVoice.DisplayName>
+  <scpitd.cabinVoice.Description>Голоса экипажа «как в бочке» в закрытой кабине и глухие голоса сквозь броню</scpitd.cabinVoice.Description>
+  <scpitd.cabinVoice.Tooltip>Голоса экипажа «как в бочке» в закрытой кабине и глухие голоса сквозь броню</scpitd.cabinVoice.Tooltip>
+  <scpitd.cabinVoice.DisplayCategory>Танк — звук и изображение</scpitd.cabinVoice.DisplayCategory>
+  <scpitd.barkVolume.DisplayName>Громкость экипажа</scpitd.barkVolume.DisplayName>
+  <scpitd.barkVolume.Description>Громкость экипажа</scpitd.barkVolume.Description>
+  <scpitd.barkVolume.Tooltip>Громкость экипажа</scpitd.barkVolume.Tooltip>
+  <scpitd.barkVolume.DisplayCategory>Танк — звук и изображение</scpitd.barkVolume.DisplayCategory>
+  <scpitd.environmentVolume.DisplayName>Громкость окружения</scpitd.environmentVolume.DisplayName>
+  <scpitd.environmentVolume.Description>Громкость окружения</scpitd.environmentVolume.Description>
+  <scpitd.environmentVolume.Tooltip>Громкость окружения</scpitd.environmentVolume.Tooltip>
+  <scpitd.environmentVolume.DisplayCategory>Танк — звук и изображение</scpitd.environmentVolume.DisplayCategory>
+  <scpitd.flashStrength.DisplayName>Яркость вспышек</scpitd.flashStrength.DisplayName>
+  <scpitd.flashStrength.Description>Яркость вспышек</scpitd.flashStrength.Description>
+  <scpitd.flashStrength.Tooltip>Яркость вспышек</scpitd.flashStrength.Tooltip>
+  <scpitd.flashStrength.DisplayCategory>Танк — звук и изображение</scpitd.flashStrength.DisplayCategory>
+  <scpitd.barks.DisplayName>Реплики экипажа</scpitd.barks.DisplayName>
+  <scpitd.barks.Description>Реплики экипажа</scpitd.barks.Description>
+  <scpitd.barks.Tooltip>Реплики экипажа</scpitd.barks.Tooltip>
+  <scpitd.barks.DisplayCategory>Танк — звук и изображение</scpitd.barks.DisplayCategory>
+  <scpitd.subtitles.DisplayName>Субтитры экипажа</scpitd.subtitles.DisplayName>
+  <scpitd.subtitles.Description>Субтитры экипажа</scpitd.subtitles.Description>
+  <scpitd.subtitles.Tooltip>Субтитры экипажа</scpitd.subtitles.Tooltip>
+  <scpitd.subtitles.DisplayCategory>Танк — звук и изображение</scpitd.subtitles.DisplayCategory>
+  <scpitd.simulationControls.DisplayName>Управление симуляцией</scpitd.simulationControls.DisplayName>
+  <scpitd.simulationControls.Description>Включено: I/K и продольное управление. Выключено: стрелки выбирают направление движения по экрану.</scpitd.simulationControls.Description>
+  <scpitd.simulationControls.Tooltip>Включено: I/K и продольное управление. Выключено: стрелки выбирают направление движения по экрану.</scpitd.simulationControls.Tooltip>
+  <scpitd.simulationControls.DisplayCategory>Танк — звук и изображение</scpitd.simulationControls.DisplayCategory>
+  <scpitd.language.DisplayName>Язык: 0 авто, 1 RU, 2 EN</scpitd.language.DisplayName>
+  <scpitd.language.Description>Язык: 0 авто, 1 RU, 2 EN</scpitd.language.Description>
+  <scpitd.language.Tooltip>Язык: 0 авто, 1 RU, 2 EN</scpitd.language.Tooltip>
+  <scpitd.language.DisplayCategory>Танк — звук и изображение</scpitd.language.DisplayCategory>
+  <entityname.bovmgammobox>Коробка лент NSVT (450 патронов)</entityname.bovmgammobox>
+  <entityname.bovsmokepack>Комплект дымовых гранат (6 шт.)</entityname.bovsmokepack>
+  <entitydescription.bovmgammobox>Держите коробку в руках и взаимодействуйте с остановившимся танком у командирского люка. Пополнение занимает 12 секунд. Частичный расход сохраняется; запас танка — 450 патронов сверх заряженной ленты.</entitydescription.bovmgammobox>
+  <entitydescription.bovsmokepack>Держите комплект в руках и взаимодействуйте с остановившимся танком. Пополнение шести пусковых ячеек занимает 8 секунд; гранаты расходуются поштучно.</entitydescription.bovsmokepack>
+  <entityname.boverakit>Комплект блоков ДЗ</entityname.boverakit>
+  <entitydescription.boverakit>Четыре блока динамической защиты. Возьмите в руки и взаимодействуйте с остановленным танком, чтобы заменить сорванные блоки.</entitydescription.boverakit>
+  <entityname.bovt72a>Основной боевой танк Т-72А</entityname.bovt72a>
+  <entitydescription.bovt72a>Т-72А, основной боевой танк. Забирайтесь на корпус спереди или сзади и подойдите к свободному люку экипажа. Мехвод: J двигатель, A/D или I/K движение, Пробел тормоз, T разворот. Наводчик: B боеприпас, ЛКМ огонь, ПКМ спаренный ПКТ, N день/тепловизор, R дальномер; автомат заряжания (карусель) заряжает за 7,5 с независимо от экипажа. Командир: H люк, ЛКМ пулемёт НСВТ при открытом люке. Заряды в карусели детонируют при возгорании боекомплекта.</entitydescription.bovt72a>
+  <entityname.bovm1a1>Основной боевой танк M1A1 «Абрамс»</entityname.bovm1a1>
+  <entitydescription.bovm1a1>M1A1 «Абрамс», основной боевой танк с газотурбинным двигателем AGT-1500: максимальный момент с места, вялый отклик на газ и очень большой расход топлива даже на холостом ходу. 120-мм орудие заряжается вручную из кормовой ниши башни; время перезарядки зависит от занятого места заряжающего. Боеукладка в нише отделена вышибными панелями: пожар боекомплекта выбрасывается наружу и уничтожает готовые выстрелы, а не танк. Наводчик: B боеприпас, ЛКМ огонь, ПКМ спаренный M240. Командир: H люк, ЛКМ пулемёт M2. 4 — место заряжающего.</entitydescription.bovm1a1>
+  <entityname.bovbtr80a>Бронетранспортёр БТР-80А</entityname.bovbtr80a>
+  <entitydescription.bovbtr80a>БТР-80А, колёсный бронетранспортёр: три члена экипажа и семь десантников, боковые двери между осями и крышевой люк. Колёсная машина: быстрая по твёрдому грунту, вязнет в мягком, разворачивается только в движении по кругу поворота. Плавающая: держится на воде в затопленных отсеках и плывёт на водомёте. Наводчик: ЛКМ — 30-мм пушка 2А72 (двойная подача, B переключает БТ и ОФЗ), ПКМ — спаренный ПКТ; орудие поднимается на 70 градусов. 4 — место десантника. Броня держит только пули стрелкового оружия.</entitydescription.bovbtr80a>
+  <entityname.bovmstas>Самоходная гаубица 2С19М1 «Мста-С»</entityname.bovmstas>
+  <entitydescription.bovmstas>Самоходная гаубица 2С19М1 «Мста-С», 152 мм, экипаж пять человек: мехвод [1], наводчик [2], командир [3] и два заряжающих ([4] — свободное место заряжающего). Стрельба с закрытой позиции: остановите машину, поверните башню к цели и наведите на неё прицел, затем [R] — лазерный дальномер, либо задайте дальность вручную [PageUp]/[PageDown] ([Delete] сбрасывает). Баллистический вычислитель поднимет ствол на нужный угол; орудие стреляет только на неподвижном корпусе, когда ствол успокоился. [C] — заряд (полный и уменьшенные), [V] — настильная или навесная траектория, [B] — ОФС 3ОФ45, ОФС ДД 3ОФ61 или кумулятивный БП-540, ЛКМ — огонь. Орудие обслуживают два заряжающих: с одним скорострельность вдвое ниже, без них наводчик заряжает сам. Заряды лежат в башне и детонируют при пожаре. Командир: [H] люк, ЛКМ — дистанционный НСВТ. Огневая поддержка: наводчик или командир открывают компьютер [M] — карту уровня со всеми вызовами огня. Наблюдатели пешком вызывают огонь лазерным целеуказателем или сигнальной ракетой; примите вызов — башня наведётся сама, наводчик заряжает и стреляет. Введите метеозондирование, иначе компьютер считает по стандартной атмосфере, и снаряды снесёт реальным ветром.</entitydescription.bovmstas>
+  <scpitd.fireComputer.DisplayName>Компьютер огневой поддержки</scpitd.fireComputer.DisplayName>
+  <scpitd.fireComputer.Description>Компьютер огневой поддержки</scpitd.fireComputer.Description>
+  <scpitd.fireComputer.Tooltip>Компьютер огневой поддержки</scpitd.fireComputer.Tooltip>
+  <scpitd.fireComputer.DisplayCategory>Танк — управление</scpitd.fireComputer.DisplayCategory>
+  <scpitd.correctLeft.DisplayName>Наблюдатель: поправка влево</scpitd.correctLeft.DisplayName>
+  <scpitd.correctLeft.Description>Наблюдатель: поправка влево</scpitd.correctLeft.Description>
+  <scpitd.correctLeft.Tooltip>Наблюдатель: поправка влево</scpitd.correctLeft.Tooltip>
+  <scpitd.correctLeft.DisplayCategory>Танк — управление</scpitd.correctLeft.DisplayCategory>
+  <scpitd.correctRight.DisplayName>Наблюдатель: поправка вправо</scpitd.correctRight.DisplayName>
+  <scpitd.correctRight.Description>Наблюдатель: поправка вправо</scpitd.correctRight.Description>
+  <scpitd.correctRight.Tooltip>Наблюдатель: поправка вправо</scpitd.correctRight.Tooltip>
+  <scpitd.correctRight.DisplayCategory>Танк — управление</scpitd.correctRight.DisplayCategory>
+  <entityname.bovdesignator>Лазерный целеуказатель</entityname.bovdesignator>
+  <entitydescription.bovdesignator>Ручной лазерный целеуказатель для вызова огневой поддержки. Возьмите в руки, наведите на цель и нажмите «Использовать»: точка под курсором уйдёт расчётам гаубиц как вызов огня. Дальность измеряется, но ручная точка точна лишь до метра-двух, поэтому следите за первым снарядом и сносите огонь клавишами поправки. Дальность 800 м.</entitydescription.bovdesignator>
+  <entityname.bovsignalflare>Сигнальная ракета</entityname.bovsignalflare>
+  <entitydescription.bovsignalflare>Красная сигнальная ракета. Зажгите и бросьте в сторону цели; когда она ляжет, дым отметит место, и расчётам гаубиц уйдёт вызов огня. Цель по ракете видно хорошо, но точность невелика, и первый снаряд пристрелочный.</entitydescription.bovsignalflare>
+  <entityname.bovt72b3a>Основной боевой танк Т-72Б3А</entityname.bovt72b3a>
+  <entitydescription.bovt72b3a>Т-72Б3А (обр. 2016 г. с КАЗ «Арена-М»). Историческая справка: по программе модернизации Т-72Б3 (2010-2017) на Уралвагонзаводе около 1500 советских Т-72Б получили тепловизионный прицел «Сосна-У», пушку 2А46М-5 с новым автоматом заряжания под длинные сердечники 3БМ59/60, комплекс управляемого вооружения 9К119М «Рефлекс-М» и цифровую связь. Образец 2016 года получил двигатель В-92С2Ф мощностью 1130 л. с., ДЗ «Реликт» и решётчатые экраны; небольшая партия оснащена комплексом активной защиты «Арена-М»: его РЛС видит подлетающую ракету и поражает её осколочным боеприпасом в нескольких метрах от корпуса. На вооружении Сухопутных войск России. Управление: см. описание предмета.</entitydescription.bovt72b3a>
+  <entityname.bovleopard2a5>Основной боевой танк Leopard 2A5</entityname.bovleopard2a5>
+  <entitydescription.bovleopard2a5>Leopard 2A5. Историческая справка: с 1995 года фирма Krauss-Maffei Wegmann переделывала в этот вариант Leopard 2A4. По опыту 1990-х башня получила клиновидные навесные модули лобовой брони, электрические приводы наведения вместо гидравлических, независимый тепловизионный прицел командира и камеру заднего вида для механика-водителя. Состоит на вооружении Германии, Нидерландов, Швеции (Strv 122), Испании, Дании, Польши и других стран; датские и канадские машины воевали в Афганистане, польские и германские Leopard 2A4/2A5 поставлялись Украине в 2023 году.</entitydescription.bovleopard2a5>
+  <entityname.bovm3a3>Боевая разведывательная машина M3A3 «Брэдли»</entityname.bovm3a3>
+  <entitydescription.bovm3a3>M3A3 «Брэдли». Историческая справка: семейство «Брэдли» (FMC, ныне BAE Systems) принято на вооружение армии США в 1981 году; разведывательный вариант M3 вместо шести пехотинцев M2 везёт двух разведчиков и дополнительные ракеты. Стандарт A3 (с 2000 года) это «цифровой» «Брэдли»: прицел IBAS с тепловизором второго поколения, независимый прицел командира, режим «охотник-стрелок» и ракета TOW-2B, поражающая танк сверху при пролёте над ним. В войне 1991 года в Персидском заливе «Брэдли» уничтожили больше иракской бронетехники, чем «Абрамсы»; с 2023 года машина воюет в составе ВСУ.</entitydescription.bovm3a3>
+  <entityname.bovbmd4>Боевая машина десанта БМД-4</entityname.bovbmd4>
+  <entitydescription.bovbmd4>БМД-4. Историческая справка: создана Курганским машиностроительным заводом для Воздушно-десантных войск на базе БМД-3, принята на вооружение в 2004 году. Боевой модуль «Бахча-У» тульского КБП имеет тот же состав вооружения, что и БМП-3: 100-мм орудие-пусковая установка 2А70 стреляет осколочно-фугасными снарядами и управляемыми ракетами 9М117 с наведением по лазерному лучу, со спаренной 30-мм пушкой 2А72. В 2015 году её сменила БМД-4М на новом корпусе. Десантируется на парашютах вместе с экипажем.</entitydescription.bovbmd4>
+  <entityname.bovpzh2000>Самоходная гаубица PzH 2000</entityname.bovpzh2000>
+  <entitydescription.bovpzh2000>Panzerhaubitze 2000. Историческая справка: создана Krauss-Maffei Wegmann и Rheinmetall после неудачи трёхсторонней программы SP-70; на вооружении бундесвера с 1998 года, а также Италии, Нидерландов, Греции, Литвы, Венгрии и Хорватии. Автомат заряжания и ствол длиной 52 калибра сделали её самой скорострельной тяжёлой гаубицей своего времени: три выстрела менее чем за десять секунд и режим «огненного вала» с одновременным падением нескольких снарядов. Применялась в бою в Афганистане (армия Нидерландов, 2006) и с 2022 года на Украине.</entitydescription.bovpzh2000>
+  <scpitd.pedalLeft.DisplayName>Вертолёт: левая педаль</scpitd.pedalLeft.DisplayName>
+  <scpitd.pedalLeft.Description>Вертолёт: левая педаль</scpitd.pedalLeft.Description>
+  <scpitd.pedalLeft.Tooltip>Вертолёт: левая педаль</scpitd.pedalLeft.Tooltip>
+  <scpitd.pedalLeft.DisplayCategory>Вертолёт — управление</scpitd.pedalLeft.DisplayCategory>
+  <scpitd.pedalRight.DisplayName>Вертолёт: правая педаль</scpitd.pedalRight.DisplayName>
+  <scpitd.pedalRight.Description>Вертолёт: правая педаль</scpitd.pedalRight.Description>
+  <scpitd.pedalRight.Tooltip>Вертолёт: правая педаль</scpitd.pedalRight.Tooltip>
+  <scpitd.pedalRight.DisplayCategory>Вертолёт — управление</scpitd.pedalRight.DisplayCategory>
+  <scpitd.landingGear.DisplayName>Вертолёт: уборка/выпуск шасси</scpitd.landingGear.DisplayName>
+  <scpitd.landingGear.Description>Вертолёт: уборка/выпуск шасси</scpitd.landingGear.Description>
+  <scpitd.landingGear.Tooltip>Вертолёт: уборка/выпуск шасси</scpitd.landingGear.Tooltip>
+  <scpitd.landingGear.DisplayCategory>Вертолёт — управление</scpitd.landingGear.DisplayCategory>
+  <scpitd.stabilization.DisplayName>Вертолёт: автопилот стабилизации вкл/выкл</scpitd.stabilization.DisplayName>
+  <scpitd.stabilization.Description>Вертолёт: автопилот стабилизации вкл/выкл</scpitd.stabilization.Description>
+  <scpitd.stabilization.Tooltip>Вертолёт: автопилот стабилизации вкл/выкл</scpitd.stabilization.Tooltip>
+  <scpitd.stabilization.DisplayCategory>Вертолёт — управление</scpitd.stabilization.DisplayCategory>
+  <scpitd.eject.DisplayName>Вертолёт: катапультирование (удерживать)</scpitd.eject.DisplayName>
+  <scpitd.eject.Description>Вертолёт: катапультирование (удерживать)</scpitd.eject.Description>
+  <scpitd.eject.Tooltip>Вертолёт: катапультирование (удерживать)</scpitd.eject.Tooltip>
+  <scpitd.eject.DisplayCategory>Вертолёт — управление</scpitd.eject.DisplayCategory>
+  <entityname.bovka52>Разведывательно-ударный вертолёт Ка-52 «Аллигатор»</entityname.bovka52>
+  <entitydescription.bovka52>Ка-52 «Аллигатор». Историческая справка: двухместное развитие одноместного Ка-50 (ОКБ Камова), первый полёт в 1997 году, на вооружении с 2011 года; экипаж сидит рядом — лётчик слева, штурман-оператор справа, у обоих органы управления и катапультные кресла К-37-800 (перед выстрелом кресла отстреливаются лопасти). Две соосные трёхлопастные несущие системы диаметром 14,5 м без рулевого винта: путевое управление дифференциальным шагом, вся мощность идёт на подъёмную силу. Два ТВаД ВК-2500 по 2400 л.с. (2700 л.с. на чрезвычайном режиме при отказе второго); взлётная масса 10,4 т, 300 км/ч, висение вне влияния земли при полной массе забирает почти всю мощность. Вооружение: 30-мм 2А42 на установке НППУ-80, 460 выстрелов двумя лентами (3УОФ8 ОФЗ, 3УБР6 БТ), углы от +3,5 до -37 градусов; четыре узла подвески на крыле. Бронированная кабина держит 12,7 мм и осколки 23 мм. Экипаж: 2. Лётчик: J — запуск (ВСУ, затем каждый двигатель, около полуминуты), W/S — общий шаг, A/D — наклон винта в сторону движения, Q/E — педали, T — разворот, Пробел — висение в воздухе и тормоза на земле, L — шасси, Z — автопилот стабилизации, удерживать End — катапультирование. Оператор: мышь — пушка и прицел, ЛКМ — огонь, B — смена ленты. Если лётчик ранен, вертолёт может вести оператор.</entitydescription.bovka52>
+  <bov.module.LandingGear>ШАССИ</bov.module.LandingGear>
+  <bov.module.LandingGear.code>ШАС</bov.module.LandingGear.code>
+  <bov.module.Radar>РЛС</bov.module.Radar>
+  <bov.module.Radar.code>РЛС</bov.module.Radar.code>
+  <bov.module.LauncherDrive>ПРИВОД ПУ</bov.module.LauncherDrive>
+  <bov.module.LauncherDrive.code>ППУ</bov.module.LauncherDrive.code>
+  <bov.module.WarningReceiver>СПО</bov.module.WarningReceiver>
+  <bov.module.WarningReceiver.code>СПО</bov.module.WarningReceiver.code>
+  <bov.module.PowerUnit>ВСУ</bov.module.PowerUnit>
+  <bov.module.PowerUnit.code>ВСУ</bov.module.PowerUnit.code>
+  <scpitd.mfdPage.DisplayName>Кабина: следующая страница МФД</scpitd.mfdPage.DisplayName>
+  <scpitd.mfdPage.Description>Кабина: следующая страница МФД</scpitd.mfdPage.Description>
+  <scpitd.mfdPage.Tooltip>Кабина: следующая страница МФД</scpitd.mfdPage.Tooltip>
+  <scpitd.mfdPage.DisplayCategory>Кабина</scpitd.mfdPage.DisplayCategory>
+  <scpitd.cockpitCursor.DisplayName>Кабина: режим курсора (кнопки и переключатели)</scpitd.cockpitCursor.DisplayName>
+  <scpitd.cockpitCursor.Description>Кабина: режим курсора (кнопки и переключатели)</scpitd.cockpitCursor.Description>
+  <scpitd.cockpitCursor.Tooltip>Кабина: режим курсора (кнопки и переключатели)</scpitd.cockpitCursor.Tooltip>
+  <scpitd.cockpitCursor.DisplayCategory>Кабина</scpitd.cockpitCursor.DisplayCategory>
+  <scpitd.masterCaution.DisplayName>Кабина: квитировать сигнализацию</scpitd.masterCaution.DisplayName>
+  <scpitd.masterCaution.Description>Кабина: квитировать сигнализацию</scpitd.masterCaution.Description>
+  <scpitd.masterCaution.Tooltip>Кабина: квитировать сигнализацию</scpitd.masterCaution.Tooltip>
+  <scpitd.masterCaution.DisplayCategory>Кабина</scpitd.masterCaution.DisplayCategory>
+  <scpitd.weaponSelect.DisplayName>Оператор вертолёта: следующее оружие</scpitd.weaponSelect.DisplayName>
+  <scpitd.weaponSelect.Description>Оператор вертолёта: следующее оружие</scpitd.weaponSelect.Description>
+  <scpitd.weaponSelect.Tooltip>Оператор вертолёта: следующее оружие</scpitd.weaponSelect.Tooltip>
+  <scpitd.weaponSelect.DisplayCategory>Вертолёт — управление</scpitd.weaponSelect.DisplayCategory>
+  <scpitd.flares.DisplayName>Выпустить ЛТЦ</scpitd.flares.DisplayName>
+  <scpitd.flares.Description>Выпустить ЛТЦ</scpitd.flares.Description>
+  <scpitd.flares.Tooltip>Выпустить ЛТЦ</scpitd.flares.Tooltip>
+  <scpitd.flares.DisplayCategory>Вертолёт — защита</scpitd.flares.DisplayCategory>
+  <scpitd.chaff.DisplayName>Выпустить диполи</scpitd.chaff.DisplayName>
+  <scpitd.chaff.Description>Выпустить диполи</scpitd.chaff.Description>
+  <scpitd.chaff.Tooltip>Выпустить диполи</scpitd.chaff.Tooltip>
+  <scpitd.chaff.DisplayCategory>Вертолёт — защита</scpitd.chaff.DisplayCategory>
+  <entityname.bovflarepack>Патроны ЛТЦ (32 шт.)</entityname.bovflarepack>
+  <entitydescription.bovflarepack>Возьмите комплект в руки и взаимодействуйте с приземлившимся вертолётом для пополнения патронов помех.</entitydescription.bovflarepack>
+  <entityname.bovchaffpack>Дипольные патроны (32 шт.)</entityname.bovchaffpack>
+  <entitydescription.bovchaffpack>Возьмите комплект в руки и взаимодействуйте с приземлившимся вертолётом для пополнения патронов помех.</entitydescription.bovchaffpack>
+  <scpitd.radarPower.DisplayName>Излучение РЛС</scpitd.radarPower.DisplayName>
+  <scpitd.radarPower.Description>F10: перевести РЛС из дежурного режима в излучение и обратно. Излучающая РЛС строит трассы и слышна вражеским СПО.</scpitd.radarPower.Description>
+  <scpitd.radarPower.Tooltip>F10: перевести РЛС из дежурного режима в излучение и обратно. Излучающая РЛС строит трассы и слышна вражеским СПО.</scpitd.radarPower.Tooltip>
+  <scpitd.radarPower.DisplayCategory>Датчики</scpitd.radarPower.DisplayCategory>
+  <scpitd.targetLock.DisplayName>Захват цели</scpitd.targetLock.DisplayName>
+  <scpitd.targetLock.Description>P: захват или сброс оптического сопровождения цели для Скальпеля. Удерживайте цель в секторе датчика до попадания.</scpitd.targetLock.Description>
+  <scpitd.targetLock.Tooltip>P: захват или сброс оптического сопровождения цели для Скальпеля. Удерживайте цель в секторе датчика до попадания.</scpitd.targetLock.Tooltip>
+  <scpitd.targetLock.DisplayCategory>Управление техникой</scpitd.targetLock.DisplayCategory>
+  <entityname.bovbmp2m>Боевая машина пехоты БМП-2М «Бережок»</entityname.bovbmp2m>
+  <entitydescription.bovbmp2m>БМП-2М «Бережок». Историческая справка: БМП-2 (Курганский машиностроительный завод) принята на вооружение Советской армии в 1980 году с 30-мм пушкой 2А42 и ПТРК «Конкурс». Модернизация «Бережок» тульского КБП (2005) сохраняет пушку и добавляет тепловизионный прицел БПК-3-42, автомат сопровождения цели, 30-мм гранатомёт АГ-30М и четыре управляемые ракеты 9М133 «Корнет» с наведением по лазерному лучу в двух пусковых установках по бортам башни, так что БМП-2 может бороться с танками на дальности 5,5 км. В войска машины «Бережок» поступают с 2018 года.</entitydescription.bovbmp2m>
+  <entityname.bovbtr82at>Бронетранспортёр БТР-82АТ</entityname.bovbtr82at>
+  <entitydescription.bovbtr82at>БТР-82АТ. Историческая справка: БТР-82А (Арзамасский машиностроительный завод, на вооружении с 2013 года) это корпус БТР-80 с 300-сильным дизелем КАМАЗ, противоосколочным подбоем и боевым модулем БППУ со стабилизированной 30-мм пушкой 2А72 и прицелом ТКН-4ГА. Этот вариант дополнен пусковой установкой ПТУР 9М133 «Корнет» рядом с башней, полевым ответом на отсутствие противотанкового оружия у колёсных бронетранспортёров.</entitydescription.bovbtr82at>
+  <entityname.bovadats>Зенитный ракетный комплекс ADATS</entityname.bovadats>
+  <entitydescription.bovadats>Прототип ADATS на шасси Bradley. Обзорная РЛС X-диапазона, пассивное сопровождение ТВ/ТПВ и восемь ракет MIM-146 с наведением по лазерному лучу. Радар и оптическое сопровождение работают независимо; рельеф и аэрозоли ограничивают применение.</entitydescription.bovadats>
+  <entityname.bovc4310>К-4310 с кузовом-фургоном</entityname.bovc4310>
+  <entitydescription.bovc4310>Трёхосный грузовик с дизельным двигателем и кузовом-фургоном. Водитель и девять пассажиров: один в кабине, восемь на скамьях в кузове за двумя боковыми дверями. Грузовой отсек на 36 ячеек загружается сзади: остановите машину, встаньте у заднего борта и нажмите E, мелкие и средние предметы кладутся и берутся через обычную панель контейнера. Буксировка, ремонт и снабжение используют общие механизмы техники. Вооружения и боевых сенсоров нет.</entitydescription.bovc4310>
+  <entityname.bovbtr70ags>Бронетранспортёр БТР-70 с АГС</entityname.bovbtr70ags>
+  <entitydescription.bovbtr70ags>Плавающий БТР-70 с КПВТ, ПКТ и независимо наводимым АГС-17. Гранатомёт использует низкоскоростные осколочные боеприпасы в общем баллистическом тракте.</entitydescription.bovbtr70ags>
+  <entityname.bovmh60dap>MH-60L DAP</entityname.bovmh60dap>
+  <entitydescription.bovmh60dap>MH-60L DAP: 4 мест, два двигателя, несущий и рулевой винты, неубираемое шасси. Пилот: J запуск, W/S общий шаг, A/D циклический шаг, Q/E педали, Space висение. Оператор: прицел и установленные ракетные подвески.</entitydescription.bovmh60dap>
+  <entityname.bovmi35m>Ми-35М</entityname.bovmi35m>
+  <entitydescription.bovmi35m>Ми-35М: 10 мест, два двигателя, несущий и рулевой винты, неубираемое шасси. Пилот: J запуск, W/S общий шаг, A/D циклический шаг, Q/E педали, Space висение. Оператор: прицел и установленные ракетные подвески.</entitydescription.bovmi35m>
+  <entityname.bovmi8amtshvn>Ми-8АМТШ-ВН</entityname.bovmi8amtshvn>
+  <entitydescription.bovmi8amtshvn>Ми-8АМТШ-ВН: КВС, правый пилот/оператор, борттехник и 18 мест десанта. Два ВК-2500-03, неубираемое шасси, два курсовых «Корда», 80 С-8КОМ и 8 лазерно-лучевых «Атак». КВС: J запуск, W/S общий шаг, A/D циклический шаг, Q/E педали, Space висение. Оператор: стабилизированный прицел и вооружение. Борттехник: контроль полёта, систем и кабины. Полные баки, подвески и заполненная кабина превышают взлётные 13 500 кг; уменьшите запас топлива или загрузку.</entitydescription.bovmi8amtshvn>
+</infotexts>

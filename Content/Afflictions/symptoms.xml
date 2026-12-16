@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Afflictions>
+  <Affliction name="Травма головы" identifier="vostok_headtrauma" type="vostok_symptom" description="Сильная боль в голове, кровь в волосах, спутанность. Что именно повреждено, без диагностики не понять." limbspecific="false" indicatorlimb="Head" activationthreshold="0" showiconthreshold="5" showicontoothersthreshold="5" showinhealthscannerthreshold="5" maxstrength="100" healableinmedicalclinic="false">
+    <icon texture="Content/UI/MainIconsAtlas.png" sourcerect="128,640,128,128" color="210,90,70,255" origin="0,0" />
+  </Affliction>
+  <Affliction name="Травма шеи" identifier="vostok_necktrauma" type="vostok_symptom" description="Боль в шее, движения головой резко болезненны. Без диагностики неясно, задет ли позвоночник." limbspecific="false" indicatorlimb="Head" activationthreshold="0" showiconthreshold="5" showicontoothersthreshold="5" showinhealthscannerthreshold="5" maxstrength="100" healableinmedicalclinic="false">
+    <icon texture="Content/UI/MainIconsAtlas.png" sourcerect="128,640,128,128" color="210,140,70,255" origin="0,0" />
+  </Affliction>
+  <Affliction name="Онемение" identifier="vostok_numbness" type="vostok_symptom" description="Не чувствует части тела, не может ими пошевелить. Причину установит только диагностика." limbspecific="false" indicatorlimb="Torso" activationthreshold="0" showiconthreshold="5" showicontoothersthreshold="5" showinhealthscannerthreshold="5" maxstrength="100" healableinmedicalclinic="false">
+    <icon texture="Content/UI/MainIconsAtlas.png" sourcerect="128,640,128,128" color="160,160,220,255" origin="0,0" />
+  </Affliction>
+</Afflictions>

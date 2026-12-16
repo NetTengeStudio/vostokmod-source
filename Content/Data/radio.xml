@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Radio>
+  <Channel from="100" to="199" name="Охрана" access="job:vostok_manager|job:mtf|clearance>=3|tag:radio_security" />
+  <Channel from="200" to="249" name="Медблок" access="job:vostok_researcher|clearance>=3|tag:radio_medical" />
+  <Channel from="250" to="299" name="Инженеры" access="job:vostok_technician|clearance>=3|tag:radio_engineering" />
+  <Channel from="800" to="899" name="Командование" access="job:vostok_manager|clearance>=4|tag:radio_command" />
+  <Channel from="900" to="999" name="МОГ" access="job:mtf|tag:radio_mtf" />
+</Radio>

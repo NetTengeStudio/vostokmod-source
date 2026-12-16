@@ -1,0 +1,306 @@
+<?xml version='1.0' encoding='utf-8'?>
+<VehicleDefinitions version="1">
+  <Ballistics worldScale="0.12" />
+  <Ammunition id="vostok:bovs8kom" prefab="bovs8kom" kind="heat" code="S-8" name="S-8KOM HEAT-FRAG rocket" nameRu="НАР С-8КОМ" lifetimeSeconds="15" maximumRangeMetres="4500" dispersionMilliradians="4" massKg="11.3" caliberMeters="0.08" muzzleSpeedMetersPerSecond="40" ballisticCoefficient="3" penetrationMm="400" armingDistanceMetres="0" explosiveMassKg="0.9" explosionRadiusDisplay="55" lengthMetres="1.57" bodyColour="92,96,86" guidance="none" cruiseSpeed="610" burnSeconds="0.69" shapedChargeEnergyFraction="0.35" blastImpulseEnergyFraction="0.002" blastFragmentEnergyFraction="0.03" blastFragmentPenetrationMm="30" blastCharacterImpulse="20" blastCharacterDamage="40" blastStructureDamage="80" blastItemDamage="50" ricochetStartDegrees="76" ricochetCertainDegrees="85" normalizationDegrees="0" ricochetEnergyRetention="0.4" gravityScale="1" />
+  <Ammunition id="vostok:bov9m1201" prefab="bov9m1201" kind="heat" code="ATAKA1" name="9M120-1 Ataka beam-riding ATGM" nameRu="9М120-1 Атака лазерно-лучевая УР" lifetimeSeconds="25" maximumRangeMetres="6000" dispersionMilliradians="0.1" massKg="49.5" caliberMeters="0.13" muzzleSpeedMetersPerSecond="50" ballisticCoefficient="2.5" penetrationMm="800" armingDistanceMetres="0" explosiveMassKg="5" explosionRadiusDisplay="70" lengthMetres="2.1" bodyColour="70,82,58" guidance="beam" cruiseSpeed="550" burnSeconds="2" maximumG="12" controlRangeMetres="6000" loopHertz="1.2" loopDamping="0.8" gatherSeconds="0.4" fuze="contact" shapedChargeEnergyFraction="0.35" blastImpulseEnergyFraction="0.002" blastFragmentEnergyFraction="0.03" blastFragmentPenetrationMm="30" blastCharacterImpulse="20" blastCharacterDamage="40" blastStructureDamage="80" blastItemDamage="50" ricochetStartDegrees="76" ricochetCertainDegrees="85" normalizationDegrees="0" ricochetEnergyRetention="0.4" gravityScale="1" />
+  <Surface id="vostok:metal" grip="0.82" rollingResistance="1" slip="0.16" dust="0" cohesion="0" />
+  <Surface id="vostok:concrete" grip="0.94" rollingResistance="0.92" slip="0.1" dust="0.35" cohesion="0" />
+  <Surface id="vostok:dirt" grip="0.78" rollingResistance="1.6" slip="0.22" dust="1" cohesion="0.5" />
+  <Surface id="vostok:sand" grip="0.68" rollingResistance="2.6" slip="0.3" dust="1.2" cohesion="0.1" />
+  <Surface id="vostok:rock" grip="0.88" rollingResistance="1.1" slip="0.14" dust="0.5" cohesion="0.05" />
+  <Surface id="vostok:mud" grip="0.48" rollingResistance="3.2" slip="0.48" dust="0.05" cohesion="1" />
+  <Surface id="vostok:snow" grip="0.44" rollingResistance="2.2" slip="0.52" dust="0.3" cohesion="0.8" />
+  <Surface id="vostok:ice" grip="0.24" rollingResistance="0.7" slip="0.68" dust="0" cohesion="0" />
+  <Surface id="vostok:shallow-water" grip="0.56" rollingResistance="2.2" slip="0.4" dust="0" cohesion="0" />
+  <Vehicle id="vostok:c4310" prefab="bovc4310" geometry="c4310" massKg="12600" safeimpactspeed="1.8" impactjoulesperdamage="25" knockdownspeed="2.6" impactcooldown="0.8" crushforcethreshold="1600" crushnewtonsperdamagesecond="350" maximumimpactdamage="240" maximumcrushdamagepersecond="240" widthDisplay="1551" lengthDisplay="1551" contactheight="-0.2557" sweepspeedthreshold="4" sweepskin="0.06" surfacetransitionlength="0.72" exhaustxdisplay="-368.0" exhaustydisplay="462.0" enginedamagexdisplay="444.8" enginedamageydisplay="371.1" ambienttemperaturec="10" engineheatcapacity="180000" barrelheatcapacity="15000" engineheatwatts="60000" fireheatwatts="150000" enginecoolingwattsperkelvin="500" barrelcoolingwattsperkelvin="60" watercoolingmultiplier="6" shotheatfraction="0.025" probetravel="0.7" restlength="0.45" suspensionfrequency="1.3" compressiondampingratio="0.45" rebounddampingratio="0.6" bumpstoplength="0.14" bumpstopmultiplier="0.5" maxloadfactor="3" grip="0.85" maxdriveforce="120000" maxbrakeforce="120000" maxspeed="23.6111111" maxreversespeed="3.33333333" slipgain="8" rollingcoefficient="0.0272727273" idlerpm="600" ratedrpm="2600" peaktorquerpm="1700" redlinerpm="2800" peaktorque="637" engineresponserate="1500" finaldrive="6.62074" sprocketradius="0.596" efficiency="0.86" reverseratio="7.38" shiftuprpm="2500" shiftdownrpm="1500" shifttime="0.5" clutchengagerate="4" clutchreleaserate="14" trackequivalentmass="1700" maximumpowerwatts="154000" enginedrag="60" engineinertia="1.2" gear1="7.82" gear2="4.03" gear3="2.5" gear4="1.53" gear5="1">
+    <Wheeled clutchTorqueNm="1100" launchRpm="1050" governorSeconds="0.18" throttleRisePerSecond="1.8" throttleFallPerSecond="5" tireRelaxationMetres="0.32" solverIterations="24" cylinders="8" shiftHoldSeconds="0.8" impactSafeSpeed="2" impactJoulesPerHealth="180000" crewCrushStrokeMetres="0.35" fuelDensityKgPerLitre="0.832" deflatedRadiusFraction="0.72" deflatedGripFraction="0.25" deflatedRollingMultiplier="5" contactWidthMetres="0.76" />
+    <FireControl maximumRangeMetres="1500" underwaterRangeMetres="20" delaySeconds="1.5" cooldownSeconds="2" errorMetres="8" relativeError="0.06" batteryJoules="6000" pulseJoules="10" rechargeWatts="200" heatPerPulseC="0" maximumTemperatureC="80" coolingWattsPerKelvin="10" heatCapacity="500" measurementLifetimeSeconds="5" manualStepMetres="25" />
+    <BodyFixture id="armored-hull" massShare="0.9149" role="roof" xDisplay="-15.3" yDisplay="251" widthDisplay="1549.4" heightDisplay="581.8">
+      <Vertex xDisplay="-790" yDisplay="248.3" />
+      <Vertex xDisplay="-310.8" yDisplay="-39.9" />
+      <Vertex xDisplay="529.2" yDisplay="-39.9" />
+      <Vertex xDisplay="744.2" yDisplay="71.6" />
+      <Vertex xDisplay="759.3" yDisplay="341" />
+      <Vertex xDisplay="712.2" yDisplay="527" />
+      <Vertex xDisplay="203.5" yDisplay="541.8" />
+      <Vertex xDisplay="-404.9" yDisplay="519.5" />
+      <Wreck>
+        <Vertex xDisplay="759.4000" yDisplay="413.7675" />
+        <Vertex xDisplay="647.4209" yDisplay="525.7466" />
+        <Vertex xDisplay="-548.3922" yDisplay="525.7466" />
+        <Vertex xDisplay="-789.3989" yDisplay="284.7400" />
+        <Vertex xDisplay="-789.3989" yDisplay="31.9920" />
+        <Vertex xDisplay="-720.0969" yDisplay="-37.3100" />
+        <Vertex xDisplay="574.1711" yDisplay="-37.3100" />
+        <Vertex xDisplay="759.4000" yDisplay="147.9189" />
+      </Wreck>
+    </BodyFixture>
+    <BodyFixture id="wheels" massShare="0.0851" role="track" xDisplay="76.7" yDisplay="33.2" widthDisplay="1096.4" heightDisplay="304.8">
+      <Vertex xDisplay="-378.2" yDisplay="-119.2" />
+      <Vertex xDisplay="569.1" yDisplay="-119.2" />
+      <Vertex xDisplay="624.8" yDisplay="-42.7" />
+      <Vertex xDisplay="624.8" yDisplay="74.2" />
+      <Vertex xDisplay="569.1" yDisplay="185.5" />
+      <Vertex xDisplay="-378.2" yDisplay="185.5" />
+      <Vertex xDisplay="-471.5" yDisplay="74.2" />
+      <Vertex xDisplay="-471.5" yDisplay="-42.7" />
+      <Wreck>
+        <Vertex xDisplay="624.9000" yDisplay="168.9209" />
+        <Vertex xDisplay="608.2209" yDisplay="185.6000" />
+        <Vertex xDisplay="-435.9189" yDisplay="185.6000" />
+        <Vertex xDisplay="-471.5000" yDisplay="150.0189" />
+        <Vertex xDisplay="-471.5000" yDisplay="-30.3360" />
+        <Vertex xDisplay="-464.5260" yDisplay="-37.3100" />
+        <Vertex xDisplay="509.7136" yDisplay="-37.3100" />
+        <Vertex xDisplay="624.9000" yDisplay="77.8764" />
+      </Wreck>
+    </BodyFixture>
+    <DamageZone module="LeftTrack" xDisplay="343" yDisplay="-120" widthDisplay="239" heightDisplay="240" priority="230" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="1" />
+    <DamageZone module="RightTrack" xDisplay="-320" yDisplay="-120" widthDisplay="240" heightDisplay="240" priority="230" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="1" />
+    <DamageZone module="RoadWheels" xDisplay="-582" yDisplay="-120" widthDisplay="239" heightDisplay="240" priority="230" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="1" />
+    <DamageZone module="Driver" xDisplay="510" yDisplay="-316" widthDisplay="140" heightDisplay="160" priority="174" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="1" />
+    <DamageZone module="Troops" xDisplay="-707" yDisplay="-374" widthDisplay="1357" heightDisplay="218" priority="172" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="1" />
+    <DamageZone module="FuelTank" xDisplay="-70" yDisplay="-160" widthDisplay="110" heightDisplay="100" priority="165" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="1" />
+    <DamageZone module="Engine" xDisplay="440" yDisplay="-300" widthDisplay="280" heightDisplay="240" priority="160" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="1" />
+    <DamageZone module="Transmission" xDisplay="170" yDisplay="-170" widthDisplay="270" heightDisplay="120" priority="155" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="1" />
+    <DamageZone module="Electrical" xDisplay="218" yDisplay="-223" widthDisplay="107" heightDisplay="111" priority="150" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="1" />
+    <DamageZone module="Radio" xDisplay="112" yDisplay="-408" widthDisplay="93" heightDisplay="148" priority="145" frontArmorMm="9" sideArmorMm="7" rearArmorMm="7" />
+    <DamageZone module="HullFront" xDisplay="405" yDisplay="-542" widthDisplay="386" heightDisplay="582" priority="50" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="1" />
+    <DamageZone module="HullRear" xDisplay="-760" yDisplay="-542" widthDisplay="111" heightDisplay="542" priority="49" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="1" />
+    <DamageZone module="HullSide" xDisplay="-649" yDisplay="-542" widthDisplay="1053" heightDisplay="582" priority="1" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="1" />
+    <DamageZone module="Hatch" priority="254" frontArmorMm="5" sideArmorMm="5" rearArmorMm="5" topArmorMm="5" xDisplay="465" widthDisplay="218" yDisplay="-408" heightDisplay="292" />
+    <AudioCurve forwardReferenceSpeed="24" reverseReferenceSpeed="2" reverseIdleGain="0.18" reverseLowBaseGain="0.045" reverseLowSpeedGain="0.1" reverseHighBaseGain="0.025" reverseHighRpmGain="0.06" reverseTrackBaseGain="0.035" reverseTrackSpeedGain="0.15" reverseLowPitchBase="0.72" reverseLowPitchRpm="0.18" reverseLowPitchSpeed="0.02" reverseTrackPitchBase="0.7" reverseTrackPitchSpeed="0.18" />
+    <DamageRules hulldamageperpenetration="170" hulldamageperstop="10" stoppedmoduledamage="0.05" coremoduledamage="0.7" corecrewdamage="0.95" fragmentmoduledamage="0.08" fragmentcrewdamage="0.2" kineticfragments="10" chemicalfragments="6" kineticconedegrees="22" chemicalconedegrees="12" jetreachdisplay="300" fragmentreachdisplay="320" crewvitality="100" />
+    <Stowage xDisplay="-570" yDisplay="-190" widthDisplay="110" heightDisplay="50" kineticFactor="1" heatFactor="1" toughnessKJ="25" />
+    <Stowage xDisplay="-460" yDisplay="-240" widthDisplay="124" heightDisplay="40" kineticFactor="1" heatFactor="1" toughnessKJ="25" />
+  </Vehicle>
+
+  <Surface id="vostok:deep-water" grip="0.12" rollingResistance="4.5" slip="0.85" dust="0" cohesion="0" />
+  <Vehicle id="vostok:mi8amtshvn" prefab="bovmi8amtshvn" geometry="mi8amtshvn" massKg="10120" widthDisplay="3942.3" lengthDisplay="3942.3" safeimpactspeed="2.5" impactjoulesperdamage="18" knockdownspeed="3" impactcooldown="0.8" crushforcethreshold="1800" crushnewtonsperdamagesecond="350" maximumimpactdamage="400" maximumcrushdamagepersecond="150" ambienttemperaturec="10" engineheatcapacity="250000" barrelheatcapacity="30000" engineheatwatts="529560" fireheatwatts="300000" enginecoolingwattsperkelvin="1080.7347" barrelcoolingwattsperkelvin="90" watercoolingmultiplier="6" shotheatfraction="0.025" exhaustxdisplay="193.8" exhaustydisplay="744.4" enginedamagexdisplay="30.1" enginedamageydisplay="715.7">
+    <FireControl weatherSensors="true" maximumRangeMetres="8000" underwaterRangeMetres="25" delaySeconds="0.25" cooldownSeconds="1" errorMetres="3" relativeError="0.0008" batteryJoules="20000" pulseJoules="150" rechargeWatts="400" heatPerPulseC="2" maximumTemperatureC="80" coolingWattsPerKelvin="12" heatCapacity="900" measurementLifetimeSeconds="8" manualStepMetres="50" />
+    <BodyFixture id="nose" role="hull" band="nose" xDisplay="-834.5" widthDisplay="708.4" yDisplay="390.9" heightDisplay="666.6" minimumDepthDisplay="-209.9" maximumDepthDisplay="210.0">
+      <Vertex xDisplay="-1160.9" yDisplay="234" />
+      <Vertex xDisplay="-935.1" yDisplay="105.8" />
+      <Vertex xDisplay="-725.5" yDisplay="57.6" />
+      <Vertex xDisplay="-493.9" yDisplay="163.1" />
+      <Vertex xDisplay="-480.4" yDisplay="639.6" />
+      <Vertex xDisplay="-500.2" yDisplay="724.2" />
+      <Vertex xDisplay="-943" yDisplay="563.8" />
+      <Vertex xDisplay="-1188.7" yDisplay="342.5" />
+      <Wreck>
+        <Vertex xDisplay="-480.3915" yDisplay="631.2139" />
+        <Vertex xDisplay="-500.2330" yDisplay="651.0554" />
+        <Vertex xDisplay="-880.1062" yDisplay="651.0554" />
+        <Vertex xDisplay="-1188.7000" yDisplay="342.4616" />
+        <Vertex xDisplay="-1188.7000" yDisplay="261.8113" />
+        <Vertex xDisplay="-984.4887" yDisplay="57.6000" />
+        <Vertex xDisplay="-597.3028" yDisplay="57.6000" />
+        <Vertex xDisplay="-480.3915" yDisplay="174.5113" />
+      </Wreck>
+    </BodyFixture>
+    <BodyFixture id="noseport" role="hull" band="nose" xDisplay="-736.5" widthDisplay="511.4" yDisplay="332.3" heightDisplay="448" minimumDepthDisplay="210.0" maximumDepthDisplay="389.7">
+      <Vertex xDisplay="-969.1" yDisplay="260.9" />
+      <Vertex xDisplay="-886" yDisplay="211.9" />
+      <Vertex xDisplay="-650.8" yDisplay="113.3" />
+      <Vertex xDisplay="-505.9" yDisplay="108.3" />
+      <Vertex xDisplay="-480.8" yDisplay="188.9" />
+      <Vertex xDisplay="-483.5" yDisplay="485.1" />
+      <Vertex xDisplay="-687.7" yDisplay="556.3" />
+      <Vertex xDisplay="-992.2" yDisplay="414.4" />
+      <Wreck>
+        <Vertex xDisplay="-480.8000" yDisplay="467.6403" />
+        <Vertex xDisplay="-552.1593" yDisplay="538.9996" />
+        <Vertex xDisplay="-867.2259" yDisplay="538.9996" />
+        <Vertex xDisplay="-992.2000" yDisplay="414.0255" />
+        <Vertex xDisplay="-992.2000" yDisplay="217.2238" />
+        <Vertex xDisplay="-883.2761" yDisplay="108.3000" />
+        <Vertex xDisplay="-505.9040" yDisplay="108.3000" />
+        <Vertex xDisplay="-480.8000" yDisplay="133.4040" />
+      </Wreck>
+    </BodyFixture>
+    <BodyFixture id="nosestarboard" role="hull" band="nose" xDisplay="-738" widthDisplay="514.6" yDisplay="346.5" heightDisplay="467.4" minimumDepthDisplay="-301.6" maximumDepthDisplay="-210.0">
+      <Vertex xDisplay="-995.3" yDisplay="347.7" />
+      <Vertex xDisplay="-927.6" yDisplay="138" />
+      <Vertex xDisplay="-896.1" yDisplay="114.2" />
+      <Vertex xDisplay="-644.1" yDisplay="112.8" />
+      <Vertex xDisplay="-480.8" yDisplay="188.9" />
+      <Vertex xDisplay="-484" yDisplay="580.2" />
+      <Vertex xDisplay="-666.8" yDisplay="575.6" />
+      <Vertex xDisplay="-992.2" yDisplay="414.4" />
+      <Wreck>
+        <Vertex xDisplay="-480.7000" yDisplay="553.5289" />
+        <Vertex xDisplay="-483.9806" yDisplay="556.8095" />
+        <Vertex xDisplay="-849.4160" yDisplay="556.8095" />
+        <Vertex xDisplay="-995.2667" yDisplay="410.9587" />
+        <Vertex xDisplay="-995.2667" yDisplay="199.3959" />
+        <Vertex xDisplay="-908.6708" yDisplay="112.8000" />
+        <Vertex xDisplay="-556.8817" yDisplay="112.8000" />
+        <Vertex xDisplay="-480.7000" yDisplay="188.9817" />
+      </Wreck>
+    </BodyFixture>
+    <BodyFixture id="centre" role="hull" band="centre" xDisplay="240.2" widthDisplay="1439.8" yDisplay="444.8" heightDisplay="772.8" minimumDepthDisplay="-320.0" maximumDepthDisplay="320.0">
+      <Vertex xDisplay="-479.7" yDisplay="203.9" />
+      <Vertex xDisplay="-393.3" yDisplay="87.8" />
+      <Vertex xDisplay="269.7" yDisplay="58.4" />
+      <Vertex xDisplay="766.1" yDisplay="90.4" />
+      <Vertex xDisplay="960" yDisplay="595.7" />
+      <Vertex xDisplay="798.8" yDisplay="708.6" />
+      <Vertex xDisplay="31.3" yDisplay="831.2" />
+      <Vertex xDisplay="-475.1" yDisplay="729.3" />
+      <Wreck>
+        <Vertex xDisplay="960.1000" yDisplay="618.3289" />
+        <Vertex xDisplay="872.7888" yDisplay="705.6401" />
+        <Vertex xDisplay="-423.3488" yDisplay="705.6401" />
+        <Vertex xDisplay="-479.7000" yDisplay="649.2889" />
+        <Vertex xDisplay="-479.7000" yDisplay="124.8026" />
+        <Vertex xDisplay="-413.2974" yDisplay="58.4000" />
+        <Vertex xDisplay="734.0756" yDisplay="58.4000" />
+        <Vertex xDisplay="960.1000" yDisplay="284.4244" />
+      </Wreck>
+    </BodyFixture>
+    <BodyFixture id="centreport" role="hull" band="centre" xDisplay="5.4" widthDisplay="698.2" yDisplay="198.3" heightDisplay="331.2" minimumDepthDisplay="320.0" maximumDepthDisplay="764.2">
+      <Vertex xDisplay="-343.7" yDisplay="347.1" />
+      <Vertex xDisplay="-331.3" yDisplay="216.7" />
+      <Vertex xDisplay="-257.5" yDisplay="174.8" />
+      <Vertex xDisplay="211" yDisplay="32.7" />
+      <Vertex xDisplay="354.4" yDisplay="173" />
+      <Vertex xDisplay="295.4" yDisplay="256.9" />
+      <Vertex xDisplay="-49.8" yDisplay="355.3" />
+      <Vertex xDisplay="-148.4" yDisplay="363.9" />
+      <Wreck>
+        <Vertex xDisplay="354.4140" yDisplay="222.6684" />
+        <Vertex xDisplay="213.1824" yDisplay="363.9000" />
+        <Vertex xDisplay="-326.8966" yDisplay="363.9000" />
+        <Vertex xDisplay="-343.7000" yDisplay="347.0966" />
+        <Vertex xDisplay="-343.7000" yDisplay="226.6554" />
+        <Vertex xDisplay="-149.7446" yDisplay="32.7000" />
+        <Vertex xDisplay="227.0932" yDisplay="32.7000" />
+        <Vertex xDisplay="354.4140" yDisplay="160.0208" />
+      </Wreck>
+    </BodyFixture>
+    <BodyFixture id="centrestarboard" role="hull" band="centre" xDisplay="5.4" widthDisplay="698.2" yDisplay="198.1" heightDisplay="332.2" minimumDepthDisplay="-765.8" maximumDepthDisplay="-320.4">
+      <Vertex xDisplay="-343.7" yDisplay="347.3" />
+      <Vertex xDisplay="-332.2" yDisplay="213.7" />
+      <Vertex xDisplay="-295.8" yDisplay="187.7" />
+      <Vertex xDisplay="208.8" yDisplay="32" />
+      <Vertex xDisplay="354.4" yDisplay="173" />
+      <Vertex xDisplay="331.5" yDisplay="242.6" />
+      <Vertex xDisplay="-49.8" yDisplay="355.5" />
+      <Vertex xDisplay="-148.4" yDisplay="364.1" />
+      <Wreck>
+        <Vertex xDisplay="354.4180" yDisplay="222.5946" />
+        <Vertex xDisplay="212.9163" yDisplay="364.0964" />
+        <Vertex xDisplay="-326.8668" yDisplay="364.0964" />
+        <Vertex xDisplay="-343.7000" yDisplay="347.2632" />
+        <Vertex xDisplay="-343.7000" yDisplay="224.7830" />
+        <Vertex xDisplay="-150.9170" yDisplay="32.0000" />
+        <Vertex xDisplay="225.7838" yDisplay="32.0000" />
+        <Vertex xDisplay="354.4180" yDisplay="160.6342" />
+      </Wreck>
+    </BodyFixture>
+    <BodyFixture id="tail" role="hull" band="tail" xDisplay="1850.7" widthDisplay="1769.4" yDisplay="515.9" heightDisplay="557.4" minimumDepthDisplay="-101.7" maximumDepthDisplay="109.7">
+      <Vertex xDisplay="1076.5" yDisplay="422.3" />
+      <Vertex xDisplay="1270.6" yDisplay="299.6" />
+      <Vertex xDisplay="2150.8" yDisplay="237.2" />
+      <Vertex xDisplay="2357.5" yDisplay="370.8" />
+      <Vertex xDisplay="2585.1" yDisplay="549.6" />
+      <Vertex xDisplay="2735.4" yDisplay="731.2" />
+      <Vertex xDisplay="2529.6" yDisplay="794.5" />
+      <Vertex xDisplay="966" yDisplay="625.5" />
+      <Wreck>
+        <Vertex xDisplay="2735.4000" yDisplay="752.1400" />
+        <Vertex xDisplay="2693.0686" yDisplay="794.4715" />
+        <Vertex xDisplay="1141.1071" yDisplay="794.4715" />
+        <Vertex xDisplay="966.0320" yDisplay="619.3963" />
+        <Vertex xDisplay="966.0320" yDisplay="532.6836" />
+        <Vertex xDisplay="1261.4996" yDisplay="237.2160" />
+        <Vertex xDisplay="2272.6503" yDisplay="237.2160" />
+        <Vertex xDisplay="2735.4000" yDisplay="699.9658" />
+      </Wreck>
+    </BodyFixture>
+    <BodyFixture id="tailport" role="hull" band="tail" xDisplay="2232.5" widthDisplay="665.2" yDisplay="637.3" heightDisplay="301.4" minimumDepthDisplay="110.9" maximumDepthDisplay="377.7">
+      <Vertex xDisplay="1939.7" yDisplay="486.6" />
+      <Vertex xDisplay="2001.1" yDisplay="492.7" />
+      <Vertex xDisplay="2049.7" yDisplay="501.2" />
+      <Vertex xDisplay="2553.9" yDisplay="745.8" />
+      <Vertex xDisplay="2565" yDisplay="773.4" />
+      <Vertex xDisplay="2535.1" yDisplay="787.9" />
+      <Vertex xDisplay="2528.7" yDisplay="785.9" />
+      <Vertex xDisplay="1899.9" yDisplay="491.2" />
+      <Wreck>
+        <Vertex xDisplay="2565.0999" yDisplay="773.2924" />
+        <Vertex xDisplay="2550.5412" yDisplay="787.8512" />
+        <Vertex xDisplay="2196.5345" yDisplay="787.8512" />
+        <Vertex xDisplay="1899.9029" yDisplay="491.2196" />
+        <Vertex xDisplay="1904.4907" yDisplay="486.6000" />
+        <Vertex xDisplay="2294.7394" yDisplay="486.6000" />
+        <Vertex xDisplay="2565.0999" yDisplay="756.9605" />
+      </Wreck>
+    </BodyFixture>
+    <BodyFixture id="tailstarboard" role="hull" band="tail" xDisplay="1974.8" widthDisplay="149.8" yDisplay="494.8" heightDisplay="16.4" minimumDepthDisplay="-377.6" maximumDepthDisplay="-122.3">
+      <Vertex xDisplay="1899.9" yDisplay="491.2" />
+      <Vertex xDisplay="1939.7" yDisplay="486.6" />
+      <Vertex xDisplay="1969.3" yDisplay="488.4" />
+      <Vertex xDisplay="2001.1" yDisplay="492.7" />
+      <Vertex xDisplay="2049.7" yDisplay="501.2" />
+      <Vertex xDisplay="2000.2" yDisplay="502.9" />
+      <Vertex xDisplay="1968.2" yDisplay="502.5" />
+      <Vertex xDisplay="1938.7" yDisplay="500.1" />
+      <Wreck>
+        <Vertex xDisplay="2049.7000" yDisplay="501.1710" />
+        <Vertex xDisplay="2048.0206" yDisplay="502.8504" />
+        <Vertex xDisplay="1911.5338" yDisplay="502.8504" />
+        <Vertex xDisplay="1899.9029" yDisplay="491.2196" />
+        <Vertex xDisplay="1904.4907" yDisplay="486.6000" />
+        <Vertex xDisplay="2035.1290" yDisplay="486.6000" />
+      </Wreck>
+    </BodyFixture>
+    <DamageZone module="Engine" xDisplay="-399" yDisplay="-832" widthDisplay="739" heightDisplay="232" priority="160" frontArmorMm="5" sideArmorMm="5" rearArmorMm="5" topArmorMm="5" />
+    <DamageZone module="SecondEngine" xDisplay="-400" yDisplay="-832" widthDisplay="740" heightDisplay="232" priority="160" frontArmorMm="5" sideArmorMm="5" rearArmorMm="5" topArmorMm="5" />
+    <DamageZone module="Transmission" xDisplay="-140" yDisplay="-832" widthDisplay="280" heightDisplay="164" priority="158" frontArmorMm="8" sideArmorMm="8" rearArmorMm="8" topArmorMm="8" />
+    <DamageZone module="FuelTank" xDisplay="-598" yDisplay="-300" widthDisplay="938" heightDisplay="140" priority="165" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="AmmunitionRack" xDisplay="-40" yDisplay="-380" widthDisplay="300" heightDisplay="140" priority="180" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="Electrical" xDisplay="557" yDisplay="-480" widthDisplay="243" heightDisplay="220" priority="150" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="Hydraulics" xDisplay="-156" yDisplay="-740" widthDisplay="316" heightDisplay="233" priority="155" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="Radio" xDisplay="543" yDisplay="-600" widthDisplay="257" heightDisplay="200" priority="145" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="WarningReceiver" xDisplay="-400" yDisplay="-700" widthDisplay="1000" heightDisplay="220" priority="140" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="2" />
+    <DamageZone module="UpperRotor" xDisplay="-2043" yDisplay="-921" widthDisplay="4058" heightDisplay="35" priority="245" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="LowerRotor" xDisplay="-2770" yDisplay="-1143" widthDisplay="462" heightDisplay="766" priority="245" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="Driver" xDisplay="785" yDisplay="-465" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Gunner" xDisplay="785" yDisplay="-465" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="675" yDisplay="-484" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="206" yDisplay="-417" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="115" yDisplay="-411" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="24" yDisplay="-406" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="-67" yDisplay="-400" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="-158" yDisplay="-395" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="-250" yDisplay="-390" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="-341" yDisplay="-384" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="-432" yDisplay="-379" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="368" yDisplay="-427" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="279" yDisplay="-421" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="190" yDisplay="-416" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="101" yDisplay="-411" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="12" yDisplay="-405" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="-77" yDisplay="-400" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="-166" yDisplay="-395" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="-255" yDisplay="-389" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="-344" yDisplay="-384" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="Troops" xDisplay="-433" yDisplay="-379" widthDisplay="121" heightDisplay="141" priority="175" frontArmorMm="8" sideArmorMm="6" rearArmorMm="4" topArmorMm="4" />
+    <DamageZone module="HullFront" xDisplay="480" yDisplay="-725" widthDisplay="725" heightDisplay="668" priority="1" frontArmorMm="3" sideArmorMm="3" rearArmorMm="2" topArmorMm="2" />
+    <DamageZone module="HullSide" xDisplay="-960" yDisplay="-832" widthDisplay="1440" heightDisplay="801" priority="1" frontArmorMm="3" sideArmorMm="3" rearArmorMm="2" topArmorMm="2" />
+    <DamageZone module="HullRear" xDisplay="-2736" yDisplay="-795" widthDisplay="1776" heightDisplay="558" priority="1" frontArmorMm="3" sideArmorMm="3" rearArmorMm="2" topArmorMm="2" />
+    <DamageZone module="GunBarrel" xDisplay="11" yDisplay="-348" widthDisplay="252" heightDisplay="114" priority="254" frontArmorMm="5" sideArmorMm="5" rearArmorMm="5" topArmorMm="5" />
+    <DamageZone module="Hatch" xDisplay="532" yDisplay="-438" widthDisplay="73" heightDisplay="72" priority="250" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="Hatch" xDisplay="531" yDisplay="-438" widthDisplay="73" heightDisplay="72" priority="250" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="Hatch" xDisplay="483" yDisplay="-495" widthDisplay="176" heightDisplay="307" priority="250" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="Hatch" xDisplay="403" yDisplay="-495" widthDisplay="256" heightDisplay="311" priority="250" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="Optics" xDisplay="1015" yDisplay="-259" widthDisplay="151" heightDisplay="43" priority="253" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="Stores" xDisplay="-92" yDisplay="-296" widthDisplay="316" heightDisplay="122" priority="230" frontArmorMm="2" sideArmorMm="2" rearArmorMm="2" topArmorMm="2" />
+    <DamageZone module="LandingGear" xDisplay="621" yDisplay="-180" widthDisplay="120" heightDisplay="240" priority="240" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="LandingGear" xDisplay="-288" yDisplay="-346" widthDisplay="175" heightDisplay="403" priority="240" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageZone module="LandingGear" xDisplay="-287" yDisplay="-346" widthDisplay="174" heightDisplay="403" priority="240" frontArmorMm="3" sideArmorMm="3" rearArmorMm="3" topArmorMm="3" />
+    <DamageRules hulldamageperpenetration="220" hulldamageperstop="6" stoppedmoduledamage="0.05" coremoduledamage="2" corecrewdamage="0.95" fragmentmoduledamage="0.2" fragmentcrewdamage="0.25" kineticfragments="8" chemicalfragments="6" kineticconedegrees="24" chemicalconedegrees="14" jetreachdisplay="260" fragmentreachdisplay="280" crewvitality="100" />
+  </Vehicle>
+
+</VehicleDefinitions>

@@ -1,0 +1,892 @@
+{
+  "source": "User supplied RCSM_Build_September_7_2026",
+  "scope": "Selections are bank-metadata matches and surrogates, not claims of subjective audition or of authenticity for the exact vehicle.",
+  "records": [
+    {
+      "output": "rifle_shot_1.ogg",
+      "note": "PKM single round (7.62x54R), exterior",
+      "filters": "highpass=f=45,atrim=0.0:0.55,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.3",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 463,
+          "name": "PKM_core_single_01",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "033fe6d67f4dafa17b8d55cb6827c597e291c376a35b822ce6874d41f265d264"
+    },
+    {
+      "output": "rifle_shot_2.ogg",
+      "note": "PKM single round (7.62x54R), exterior",
+      "filters": "highpass=f=45,atrim=0.0:0.55,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.3",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1730,
+          "name": "PKM_core_single_02",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "2f1f995ca7c698d39e4b6a7ff7caf96b3d9cda1918f7b40fa2cd44dc8522898b"
+    },
+    {
+      "output": "rifle_shot_3.ogg",
+      "note": "PKM single round (7.62x54R), exterior",
+      "filters": "highpass=f=45,atrim=0.0:0.55,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.3",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1397,
+          "name": "PKM_core_single_03",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "8ff6aa1d839a52adb464b3882935fc4b975362db568951b2ba6871342f06f509"
+    },
+    {
+      "output": "rifle_shot_4.ogg",
+      "note": "PKM single round (7.62x54R), exterior",
+      "filters": "highpass=f=45,atrim=0.0:0.55,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.3",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 770,
+          "name": "PKM_core_single_04",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "adb152e73cac25364ddcf29c866497318cc23bd071db22146248aed8f1bb32c6"
+    },
+    {
+      "output": "rifle_shot_int_1.ogg",
+      "note": "PKMT in-cabin round",
+      "filters": "highpass=f=60",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 953,
+          "name": "PKMT_InCabin_01",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "ebb2ce740f6325816fde9249fab865e24560079319160edabc23ed7400a757ed"
+    },
+    {
+      "output": "rifle_shot_int_2.ogg",
+      "note": "PKMT in-cabin round",
+      "filters": "highpass=f=60",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1241,
+          "name": "PKMT_InCabin_02",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "534ad723e232ba04f7dbd3636b84f2891da1116cf84ca28b52ce4ec8287bcb75"
+    },
+    {
+      "output": "rifle_shot_int_3.ogg",
+      "note": "PKMT in-cabin round",
+      "filters": "highpass=f=60",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 270,
+          "name": "PKMT_InCabin_03",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "e4e756fbccf60ec4e266afaf69b53fde22a289ac80b4d6d58c3f386369baf036"
+    },
+    {
+      "output": "rifle_nato_shot_1.ogg",
+      "note": "M1919 round as 7.62 NATO surrogate for M240, exterior",
+      "filters": "highpass=f=45,atrim=0.0:0.6,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.35,volume=3dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1442,
+          "name": "M1919_Shot_Body_FPP-001",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "6a85dc1a979c70ce51bd9f293833605e843fc7db26edb808d348d7131dec1d51"
+    },
+    {
+      "output": "rifle_nato_shot_2.ogg",
+      "note": "M1919 round as 7.62 NATO surrogate for M240, exterior",
+      "filters": "highpass=f=45,atrim=0.0:0.6,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.35,volume=3dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1650,
+          "name": "M1919_Shot_Body_FPP-002",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "92c638bc64b457fc6e1a57e062f212e49ce3f9a931edc1dac8947f3c96eec310"
+    },
+    {
+      "output": "rifle_nato_shot_3.ogg",
+      "note": "M1919 round as 7.62 NATO surrogate for M240, exterior",
+      "filters": "highpass=f=45,atrim=0.0:0.6,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.35,volume=3dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 320,
+          "name": "M1919_Shot_Body_FPP-003",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "c82b4a584bf09b8f29bc7bb81cc44951b110e94bb36e47d49c8381e282a14edb"
+    },
+    {
+      "output": "rifle_nato_shot_4.ogg",
+      "note": "M1919 round as 7.62 NATO surrogate for M240, exterior",
+      "filters": "highpass=f=45,atrim=0.0:0.6,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.35,volume=3dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 332,
+          "name": "M1919_Shot_Body_FPP-004",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "b304b510d98994d6f8cd758ffa0e7d671b63d389b2968e7f78dec4fff5a78855"
+    },
+    {
+      "output": "rifle_nato_shot_int_1.ogg",
+      "note": "LMG vehicle-interior round",
+      "filters": "highpass=f=60,volume=2dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 48,
+          "name": "Weapons_Shared_Noise_LMG_Vehicle_Interior_Close_Wave 1 0 0",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "d8f91461e8218f07adf2d7c149568b067cd59061b32a4b2116898731d8fdca6d"
+    },
+    {
+      "output": "rifle_nato_shot_int_2.ogg",
+      "note": "LMG vehicle-interior round",
+      "filters": "highpass=f=60,volume=2dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 627,
+          "name": "Weapons_Shared_Noise_LMG_Vehicle_Interior_Close_Wave 2 0 0",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "5e22b8f8624b4d3c7e0a150fdacf14238e3ae50ef15750ab6948faf48af59de5"
+    },
+    {
+      "output": "rifle_nato_shot_int_3.ogg",
+      "note": "LMG vehicle-interior round",
+      "filters": "highpass=f=60,volume=2dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 587,
+          "name": "Weapons_Shared_Noise_LMG_Vehicle_Interior_Close_Wave 4 0 0",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "d883ab98d9a714fd978db5a691ba553ccc01e2207238cc3b73f9a50cbb1a2eea"
+    },
+    {
+      "output": "rifle_nato_shot_int_4.ogg",
+      "note": "LMG vehicle-interior round",
+      "filters": "highpass=f=60,volume=2dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 571,
+          "name": "Weapons_Shared_Noise_LMG_Vehicle_Interior_Close_Wave 5 0 0",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "f078c846d49c0bb72df014f3cf87ab0b54936726f9806ee0252fa7cd44f5f8d3"
+    },
+    {
+      "output": "heavy_shot_1.ogg",
+      "note": "NSVT 12.7x108 round, exterior",
+      "filters": "highpass=f=40,atrim=0.0:0.8,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.4",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 146,
+          "name": "nsvt_close_shot_1",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "1fe2fa2bf90516462b55403080c9492ed1ccaed7462af106da65521dd78b8273"
+    },
+    {
+      "output": "heavy_shot_2.ogg",
+      "note": "NSVT 12.7x108 round, exterior",
+      "filters": "highpass=f=40,atrim=0.0:0.8,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.4",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 661,
+          "name": "nsvt_close_shot_2",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "ebf818e2c95cea11ff1d02f457c50ca0144d13393f190cefdf556c338e2a0ca4"
+    },
+    {
+      "output": "heavy_shot_3.ogg",
+      "note": "NSVT 12.7x108 round, exterior",
+      "filters": "highpass=f=40,atrim=0.0:0.8,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.4",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1449,
+          "name": "nsvt_close_shot_3",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "e43dcb66a240fab266ac9e83e4cc639b88d18ff9555fe576862ab15ffe7006ca"
+    },
+    {
+      "output": "heavy_shot_4.ogg",
+      "note": "NSVT 12.7x108 round, exterior",
+      "filters": "highpass=f=40,atrim=0.0:0.8,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.4",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1249,
+          "name": "nsvt_close_shot_4",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "b913f76a679ce747de19dfd4e159444b828e7c801ecccabb9ca8259734c7fb02"
+    },
+    {
+      "output": "heavy_shot_int_1.ogg",
+      "note": "NSVT round, derived interior perspective",
+      "filters": "highpass=f=45,lowpass=f=2600,atrim=0.0:0.55,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.3,volume=.9",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1329,
+          "name": "nsvt_close_shot_5",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "e68e97a97a8ff644efe1a1d8170554fb0c21e022d60ae81083f4c071cdd37841"
+    },
+    {
+      "output": "heavy_shot_int_2.ogg",
+      "note": "NSVT round, derived interior perspective",
+      "filters": "highpass=f=45,lowpass=f=2600,atrim=0.0:0.55,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.3,volume=.9",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1461,
+          "name": "nsvt_close_shot_6",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "b08b8f3b556703dd3da92dd81ce65f62f797d90c5262085b4660a1b97e6d7ac2"
+    },
+    {
+      "output": "heavy_shot_int_3.ogg",
+      "note": "NSVT round, derived interior perspective",
+      "filters": "highpass=f=45,lowpass=f=2600,atrim=0.0:0.55,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.3,volume=.9",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1449,
+          "name": "nsvt_close_shot_3",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "101e5f0e98362cbc8b612357abddbfc1f763d1853be2d866bde1912e5ea84ecd"
+    },
+    {
+      "output": "heavy_nato_shot_1.ogg",
+      "note": "M2 Browning .50 round, exterior",
+      "filters": "highpass=f=40,atrim=0.0:0.8,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.4",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 94,
+          "name": "M2_Browning_Body_Test_02-008",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "cdb51b963c09f58c55bdb5d61b8b5294e84408cc9ca3d157e41467715d46743f"
+    },
+    {
+      "output": "heavy_nato_shot_2.ogg",
+      "note": "M2 Browning .50 round, exterior",
+      "filters": "highpass=f=40,atrim=0.0:0.8,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.4",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 748,
+          "name": "M2_Browning_Body_Test_02-003",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "6dc90ee674eb9d443b096adac2d4801695e88d1b134b10d3b890b1e56a3f3f0f"
+    },
+    {
+      "output": "heavy_nato_shot_3.ogg",
+      "note": "M2 Browning .50 round, exterior",
+      "filters": "highpass=f=40,atrim=0.0:0.8,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.4",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1142,
+          "name": "M2_Browning_Body_Test_02-001",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "26d1232d53c8e7d0c160cbccd063f6b528dacf1036d17b484161e433e6e049bd"
+    },
+    {
+      "output": "heavy_nato_shot_4.ogg",
+      "note": "M2 Browning .50 round, exterior",
+      "filters": "highpass=f=40,atrim=0.0:0.8,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.4",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1252,
+          "name": "M2_Browning_Body_Test_02-004",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "f64a0900dbf33066b087784440ca72ff6b3e577c25c1a4ff22419a283ee89dab"
+    },
+    {
+      "output": "heavy_nato_shot_int_1.ogg",
+      "note": "M2 round, derived interior perspective",
+      "filters": "highpass=f=45,lowpass=f=2600,atrim=0.0:0.55,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.3,volume=.9",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 94,
+          "name": "M2_Browning_Body_Test_02-008",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "7495b7cd446bf1fe045bc8f6e862d7011cb733523598af71fc5d6b4123cb30b4"
+    },
+    {
+      "output": "heavy_nato_shot_int_2.ogg",
+      "note": "M2 round, derived interior perspective",
+      "filters": "highpass=f=45,lowpass=f=2600,atrim=0.0:0.55,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.3,volume=.9",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1401,
+          "name": "M2_Browning_Body_Test_02-002",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "9d64dc149cf13c94ec04a169d5fc05d30428ff0dc1363dcae14f3c464e82f8d5"
+    },
+    {
+      "output": "heavy_nato_shot_int_3.ogg",
+      "note": "M2 round, derived interior perspective",
+      "filters": "highpass=f=45,lowpass=f=2600,atrim=0.0:0.55,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.3,volume=.9",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1252,
+          "name": "M2_Browning_Body_Test_02-004",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "02b58fe9d82eaecfc9e7e822391aeee9c4f48d46877064a962dc5137be12deb4"
+    },
+    {
+      "output": "auto_shot_1.ogg",
+      "note": "2A72 30 mm round, exterior",
+      "filters": "highpass=f=30,atrim=0.0:1.1,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.7,volume=5dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1310,
+          "name": "2A72_fire_3p_initial_tail_01",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "42557401e3057cf05ddfdcfc6dea25d196ea55ab393a9d17acdd7e63b82b90ff"
+    },
+    {
+      "output": "auto_shot_2.ogg",
+      "note": "2A72 30 mm round, exterior",
+      "filters": "highpass=f=30,atrim=0.0:1.1,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.7,volume=5dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 139,
+          "name": "2A72_fire_3p_initial_tail_02",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "b76d1b86226f61b1e737a1952a408f5952051db66f094856656d4ddc7b7f5a3b"
+    },
+    {
+      "output": "auto_shot_3.ogg",
+      "note": "2A72 30 mm round, exterior",
+      "filters": "highpass=f=30,atrim=0.0:1.1,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.7,volume=5dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1099,
+          "name": "2A72_fire_3p_initial_tail_03",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "fbfbd9cd8662e29193c1ac240f0d551a3963fceaea376d351b171439cea9b1b7"
+    },
+    {
+      "output": "auto_shot_4.ogg",
+      "note": "2A72 30 mm round, exterior",
+      "filters": "highpass=f=30,atrim=0.0:1.1,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.7,volume=5dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 778,
+          "name": "2A72_fire_3p_initial_tail_04",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "694566386ea96086f817963c1ae2e3a8019b4c83414f020d14d542834f6dd55b"
+    },
+    {
+      "output": "auto_shot_int_1.ogg",
+      "note": "25 mm autocannon interior round as 30 mm surrogate",
+      "filters": "highpass=f=40",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1021,
+          "name": "bradley_interior_shot_1",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "55089f7abf9044dc4ca0a22ee804e33e0213b183b8674f52ca6a0b4216d72df1"
+    },
+    {
+      "output": "auto_shot_int_2.ogg",
+      "note": "25 mm autocannon interior round as 30 mm surrogate",
+      "filters": "highpass=f=40",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 1181,
+          "name": "bradley_interior_shot_2",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "8bd3a5042b7857ab11fb8b27ba57d67cbf570637ccc17433c4f37d48d143a396"
+    },
+    {
+      "output": "auto_shot_int_3.ogg",
+      "note": "25 mm autocannon interior round as 30 mm surrogate",
+      "filters": "highpass=f=40",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 731,
+          "name": "bradley_interior_shot_3",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "1cec00ff5715f7b64640b703b1a56996047bab69899adbe6d207367ad807af90"
+    },
+    {
+      "output": "auto_shot_int_4.ogg",
+      "note": "25 mm autocannon interior round as 30 mm surrogate",
+      "filters": "highpass=f=40",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_weapons",
+          "stream": 850,
+          "name": "bradley_interior_shot_6",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "491168ea9c55883db34cfb84fc3d12ce0d0b2726004f54b330f558545f6b27d6"
+    },
+    {
+      "output": "hit_metal_1.ogg",
+      "note": "bullet strike on armour, exterior",
+      "filters": "highpass=f=80,atrim=0.0:0.9,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.5",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 327,
+          "name": "bhit_rico_armor_50cal_01",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "2dcf9e8ec49c31b3d21a9853e02983a4c580e74d26a0b33aefcf36b4329c0fa6"
+    },
+    {
+      "output": "hit_metal_2.ogg",
+      "note": "bullet strike on armour, exterior",
+      "filters": "highpass=f=80,atrim=0.0:0.9,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.5",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 249,
+          "name": "bhit_rico_armor_50cal_03",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "7b94b9f9bdedef8a31ee482ca3bc6109c4928750044a4d24e388f17f3ba12842"
+    },
+    {
+      "output": "hit_metal_3.ogg",
+      "note": "bullet strike on armour, exterior",
+      "filters": "highpass=f=80,atrim=0.0:0.9,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.5",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 287,
+          "name": "bhit_rico_armor_50cal_05",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "b1ea775e54319ccdcc40290c8e4450e14a000fca6f7229f69afd0b35a49a792d"
+    },
+    {
+      "output": "hit_metal_4.ogg",
+      "note": "bullet strike on armour, exterior",
+      "filters": "highpass=f=80,atrim=0.0:0.9,asetpts=PTS-STARTPTS,afade=t=out:st=0.400:d=0.5",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 589,
+          "name": "bhit_rico_armor_50cal_07",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "c9d9d2951c7bf7bf04297dad0613432dcf6fd0ffd5346a6a51e8ec186d025398"
+    },
+    {
+      "output": "hit_metal_int_1.ogg",
+      "note": "bullet strike on armour, interior",
+      "filters": "highpass=f=80,volume=4dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 26,
+          "name": "bhit_rico_armor_50cal_inside_01",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "b70d1fc211ea37b8870272075f7a15ccf3feed3055a5557cc5bccd7059816425"
+    },
+    {
+      "output": "hit_metal_int_2.ogg",
+      "note": "bullet strike on armour, interior",
+      "filters": "highpass=f=80",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 165,
+          "name": "bhit_rico_armor_50cal_inside_04",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "afc557ca14a9d7fa7e4a4f12d38e9077f8f7b5f897bcf67a0f905ad2bf4152ef"
+    },
+    {
+      "output": "hit_metal_int_3.ogg",
+      "note": "bullet strike on armour, interior",
+      "filters": "highpass=f=80",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 456,
+          "name": "bhit_rico_armor_50cal_inside_02",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "0712054992829c302ff8449132cd6ad5c72622e422c75d711d238a405200a511"
+    },
+    {
+      "output": "hit_metal_int_4.ogg",
+      "note": "bullet strike on armour, interior",
+      "filters": "highpass=f=80",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 875,
+          "name": "bhit_rico_armor_50cal_inside_05",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "49fca73de8374137e298b79fabb8dac26be9ee019400cfdab4d3a0deeb8b23fb"
+    },
+    {
+      "output": "hit_earth_1.ogg",
+      "note": "debris of a bullet strike in earth",
+      "filters": "highpass=f=60,lowpass=f=5000,atrim=0.0:0.7,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.45,volume=3dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_object_crash",
+          "stream": 161,
+          "name": "dirt_debris_small-001",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "90f2e6392912f5250dcf3d7cc19c3f6c764d5f0b095af6368648c5fd2210fb0e"
+    },
+    {
+      "output": "hit_earth_2.ogg",
+      "note": "debris of a bullet strike in earth",
+      "filters": "highpass=f=60,lowpass=f=5000,atrim=0.0:0.7,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.45,volume=3dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_object_crash",
+          "stream": 139,
+          "name": "dirt_debris_small-002",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "50e76c8530df18f9c423765ed3b2d54e15c802f51fcc6ad16c2223cb676ce745"
+    },
+    {
+      "output": "hit_earth_3.ogg",
+      "note": "debris of a bullet strike in earth",
+      "filters": "highpass=f=60,lowpass=f=5000,atrim=0.0:0.7,asetpts=PTS-STARTPTS,afade=t=out:st=0.250:d=0.45,volume=3dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_object_crash",
+          "stream": 29,
+          "name": "dirt_debris_small-003",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "50d45791ddbdf42979fa450608949be4c2c5befa07dd20268078db8945cd498f"
+    },
+    {
+      "output": "hit_flesh_1.ogg",
+      "note": "soft impact surrogate; the bank has no bullet-into-body recording",
+      "filters": "highpass=f=70,lowpass=f=1500,atrim=0.0:0.35,asetpts=PTS-STARTPTS,afade=t=out:st=0.100:d=0.25,volume=1.4,volume=-9dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_object_crash",
+          "stream": 188,
+          "name": "sandbag_crash_1",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "139c7172cf64e60a67c2dcc0597fd0ba5be2f5f220ae6808a62adcc57101ec6a"
+    },
+    {
+      "output": "hit_flesh_2.ogg",
+      "note": "soft impact surrogate; the bank has no bullet-into-body recording",
+      "filters": "highpass=f=70,lowpass=f=1500,atrim=0.0:0.35,asetpts=PTS-STARTPTS,afade=t=out:st=0.100:d=0.25,volume=1.4,volume=-9dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_object_crash",
+          "stream": 92,
+          "name": "sandbag_crash_2",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "7c20fe5ce312415c64b48a109cf8285b30f6c18eb6d13c23b93ffeff95d998c1"
+    },
+    {
+      "output": "hit_flesh_3.ogg",
+      "note": "soft impact surrogate; the bank has no bullet-into-body recording",
+      "filters": "highpass=f=70,lowpass=f=1500,atrim=0.0:0.35,asetpts=PTS-STARTPTS,afade=t=out:st=0.100:d=0.25,volume=1.4,volume=-9dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_object_crash",
+          "stream": 93,
+          "name": "sandbag_crash_3",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "817090b59b552e67bfb1191e5c7f1e5d6840326462c4d68361c1420a9ab04461"
+    },
+    {
+      "output": "ricochet_1.ogg",
+      "note": "bullet ricochet whine",
+      "filters": "highpass=f=200,volume=16dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 16,
+          "name": "Ricochete-009",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "ef9c86cfb3890031b96343643aa057b1fd19434b24b9790e19d6f9ccd6c191f4"
+    },
+    {
+      "output": "ricochet_2.ogg",
+      "note": "bullet ricochet whine",
+      "filters": "highpass=f=200,volume=6dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 62,
+          "name": "Ricochete-047",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "5e263df1b8578b1f1186d4655ae2afc9f228e2d0075df811378d4bf0322b741e"
+    },
+    {
+      "output": "ricochet_3.ogg",
+      "note": "bullet ricochet whine",
+      "filters": "highpass=f=200,volume=14dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 139,
+          "name": "Ricochete-021",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "a5c823839352d181c858dcb55bf30e9a9ed252fff9441de2fff5749f0f273054"
+    },
+    {
+      "output": "ricochet_4.ogg",
+      "note": "bullet ricochet whine",
+      "filters": "highpass=f=200,volume=6dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 187,
+          "name": "Ricochete-033",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "afe510547b9a6a692e594320e2c3cce07b19c1ae148b5786ca832a55ca66d724"
+    },
+    {
+      "output": "crack_1.ogg",
+      "note": "supersonic pass-by",
+      "filters": "highpass=f=250,volume=8dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 971,
+          "name": "bullet_whiz-001",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "6e2532815a17c0d2c74afea795bf772eeda944e6b37477c2ff6c9eefbe790de9"
+    },
+    {
+      "output": "crack_2.ogg",
+      "note": "supersonic pass-by",
+      "filters": "highpass=f=250,volume=8dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 414,
+          "name": "bullet_whiz-002",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "64d2a21649ee76189857bca8a54019e71b54e65f4b6fb19c45b3666bb1e48518"
+    },
+    {
+      "output": "crack_3.ogg",
+      "note": "supersonic pass-by",
+      "filters": "highpass=f=250,volume=8dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 400,
+          "name": "bullet_whiz-003",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "c3fd54a4356aab5c3830dbdbac892bbc9f3e628f07d88ef38852b216bfc073a5"
+    },
+    {
+      "output": "crack_4.ogg",
+      "note": "supersonic pass-by",
+      "filters": "highpass=f=250,volume=8dB,alimiter=limit=0.95",
+      "loop": false,
+      "sources": [
+        {
+          "bank": "tanks_effects",
+          "stream": 122,
+          "name": "bullet_whiz-004",
+          "volume": 1.0
+        }
+      ],
+      "sha256": "76b16de4554e78a50017de732847027616739c49333a3fe490ed6263ffbb5e57"
+    }
+  ],
+  "distribution": "Local user build; source rights not established."
+}

@@ -1,0 +1,65 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Items>
+  <Item name="Карта доступа 1" identifier="vostok_card_1" aliases="scpitd_card_1" category="Misc" tags="smallitem,vostok_card,idcard,clearance1" scale="0.03125" impactsoundtag="impact_soft" health="30">
+    <InventoryIcon texture="%ModDir%/Content/Items/Cards/1_inv.png" sourcerect="0,0,256,256" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Cards/1.png" sourcerect="0,0,512,323" origin="0.5,0.5" depth="0.55" />
+    <Body width="512" height="323" density="10.05" />
+    <Holdable slots="Any,RightHand,LeftHand,Card" msg="ItemMsgPickUpSelect" pickingtime="0" holdpos="20,-8" handle1="0,0" holdangle="0" />
+    <IdCard />
+    <Deconstruct time="1" />
+  </Item>
+  <Item name="Карта доступа 2" identifier="vostok_card_2" aliases="scpitd_card_2" category="Misc" tags="smallitem,vostok_card,idcard,clearance2" scale="0.03125" impactsoundtag="impact_soft" health="30">
+    <InventoryIcon texture="%ModDir%/Content/Items/Cards/2_inv.png" sourcerect="0,0,256,256" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Cards/2.png" sourcerect="0,0,512,323" origin="0.5,0.5" depth="0.55" />
+    <Body width="512" height="323" density="10.05" />
+    <Holdable slots="Any,RightHand,LeftHand,Card" msg="ItemMsgPickUpSelect" pickingtime="0" holdpos="20,-8" handle1="0,0" holdangle="0" />
+    <IdCard />
+    <Deconstruct time="1" />
+  </Item>
+  <Item name="Карта доступа 3" identifier="vostok_card_3" aliases="scpitd_card_3" category="Misc" tags="smallitem,vostok_card,idcard,clearance3" scale="0.03125" impactsoundtag="impact_soft" health="30">
+    <InventoryIcon texture="%ModDir%/Content/Items/Cards/3_inv.png" sourcerect="0,0,256,256" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Cards/3.png" sourcerect="0,0,512,323" origin="0.5,0.5" depth="0.55" />
+    <Body width="512" height="323" density="10.05" />
+    <Holdable slots="Any,RightHand,LeftHand,Card" msg="ItemMsgPickUpSelect" pickingtime="0" holdpos="20,-8" handle1="0,0" holdangle="0" />
+    <IdCard />
+    <Deconstruct time="1" />
+  </Item>
+  <Item name="Карта доступа 4" identifier="vostok_card_4" aliases="scpitd_card_4" category="Misc" tags="smallitem,vostok_card,idcard,clearance4" scale="0.03125" impactsoundtag="impact_soft" health="30">
+    <InventoryIcon texture="%ModDir%/Content/Items/Cards/4_inv.png" sourcerect="0,0,256,256" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Cards/4.png" sourcerect="0,0,512,323" origin="0.5,0.5" depth="0.55" />
+    <Body width="512" height="323" density="10.05" />
+    <Holdable slots="Any,RightHand,LeftHand,Card" msg="ItemMsgPickUpSelect" pickingtime="0" holdpos="20,-8" handle1="0,0" holdangle="0" />
+    <IdCard />
+    <Deconstruct time="1" />
+  </Item>
+  <Item name="Карта доступа 5" identifier="vostok_card_5" aliases="scpitd_card_5" category="Misc" tags="smallitem,vostok_card,idcard,clearance5" scale="0.03125" impactsoundtag="impact_soft" health="30">
+    <InventoryIcon texture="%ModDir%/Content/Items/Cards/5_inv.png" sourcerect="0,0,256,256" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Cards/5.png" sourcerect="0,0,512,323" origin="0.5,0.5" depth="0.55" />
+    <Body width="512" height="323" density="10.05" />
+    <Holdable slots="Any,RightHand,LeftHand,Card" msg="ItemMsgPickUpSelect" pickingtime="0" holdpos="20,-8" handle1="0,0" holdangle="0" />
+    <IdCard />
+    <Deconstruct time="1" />
+  </Item>
+  <Item name="Карта Omni" identifier="vostok_card_omni" aliases="scpitd_card_omni" category="Misc" tags="smallitem,vostok_card,idcard,clearance6" scale="0.03125" impactsoundtag="impact_soft" health="30">
+    <InventoryIcon texture="%ModDir%/Content/Items/Cards/omni_inv.png" sourcerect="0,0,256,256" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Cards/omni.png" sourcerect="0,0,512,323" origin="0.5,0.5" depth="0.55" />
+    <Body width="512" height="323" density="10.05" />
+    <Holdable slots="Any,RightHand,LeftHand,Card" msg="ItemMsgPickUpSelect" pickingtime="0" holdpos="20,-8" handle1="0,0" holdangle="0" />
+    <IdCard />
+    <Deconstruct time="1" />
+  </Item>
+  <Item name="Mastercard" identifier="vostok_card_mastercard" aliases="scpitd_card_mastercard" category="Misc" tags="smallitem,vostok_card" scale="0.2" impactsoundtag="impact_soft" health="30">
+    <InventoryIcon texture="%ModDir%/Content/Items/Cards/mastercard_inv.png" sourcerect="0,0,64,64" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Cards/mastercard.png" sourcerect="0,0,128,88" origin="0.5,0.5" depth="0.55" />
+    <Body width="22" height="14" density="5" />
+    <Holdable slots="Any,RightHand,LeftHand" msg="ItemMsgPickUpSelect" pickingtime="0" holdpos="20,-8" handle1="0,0" holdangle="0" />
+    <Deconstruct time="1" />
+  </Item>
+  <Item name="Игральная карта" identifier="vostok_card_playing" aliases="scpitd_card_playing" category="Misc" tags="smallitem,vostok_card" scale="0.2" impactsoundtag="impact_soft" health="30">
+    <InventoryIcon texture="%ModDir%/Content/Items/Cards/playing_inv.png" sourcerect="0,0,64,64" origin="0.5,0.5" />
+    <Sprite texture="%ModDir%/Content/Items/Cards/playing.png" sourcerect="0,0,128,88" origin="0.5,0.5" depth="0.55" />
+    <Body width="22" height="14" density="5" />
+    <Holdable slots="Any,RightHand,LeftHand" msg="ItemMsgPickUpSelect" pickingtime="0" holdpos="20,-8" handle1="0,0" holdangle="0" />
+    <Deconstruct time="1" />
+  </Item>
+</Items>

@@ -1,0 +1,3205 @@
+[
+  {
+    "file": "Content/Items/Cards/mastercard.png",
+    "source": "https://github.com/Regalis11/scpcb/tree/master/GFX/items/mastercard.jpg",
+    "author": "Undertow Games / SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "crop": [
+      0,
+      18,
+      128,
+      106
+    ],
+    "sha256": "7c47e3a107e5459d68f1bdb07153f9cb2afae1ffe334829f8e3709430090d5b8"
+  },
+  {
+    "file": "Content/Items/Cards/mastercard_inv.png",
+    "source": "https://github.com/Regalis11/scpcb/tree/master/GFX/items/INVmastercard.jpg",
+    "author": "Undertow Games / SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "crop": "original icon; border-connected black removed",
+    "sha256": "fdefad55788af410faa0f2ec91c63753deac8f48572b32586611bcb32b966f26"
+  },
+  {
+    "file": "Content/Items/Cards/playing.png",
+    "source": "https://github.com/Regalis11/scpcb/tree/master/GFX/items/card.jpg",
+    "author": "Undertow Games / SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "crop": [
+      0,
+      18,
+      128,
+      106
+    ],
+    "sha256": "fe0453ee5e7cba49fc6f8d8532923699d56cca4ba44c01ae11a2c23b7beb16e2"
+  },
+  {
+    "file": "Content/Items/Cards/playing_inv.png",
+    "source": "https://github.com/Regalis11/scpcb/tree/master/GFX/items/INVcard.jpg",
+    "author": "Undertow Games / SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "crop": "original icon; border-connected black removed",
+    "sha256": "9cf1a25e8028a9842863340e19f3cb0f42cc3ec9a3caf91d31866006cd04c7fc"
+  },
+  {
+    "file": "Content/UI/hand.png",
+    "source": "https://github.com/Regalis11/scpcb/blob/master/GFX/handsymbol.png",
+    "author": "Undertow Games / SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "crop": [
+      4,
+      4,
+      60,
+      60,
+      "frame removed; largest bright source component extracted; RGB unchanged"
+    ],
+    "sha256": "e433d24df112893a57874f9c027fd0fe4bede46a366bf8883e61345ceb6f6308"
+  },
+  {
+    "file": "Content/UI/grasp.png",
+    "source": "https://github.com/Regalis11/scpcb/blob/master/GFX/handsymbol2.png",
+    "author": "Undertow Games / SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "crop": [
+      4,
+      4,
+      60,
+      60,
+      "frame removed; largest bright source component extracted; RGB unchanged"
+    ],
+    "sha256": "9eae0df3e3cb118ff46c58ddb29a56df7c56bccd04029c11de7b0a26888b3652"
+  },
+  {
+    "file": "Content/UI/arrow.png",
+    "source": "https://github.com/Regalis11/scpcb/blob/master/GFX/cursor.PNG",
+    "author": "Undertow Games / SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "crop": "existing mod cursor resized 12x21 to 18x32 for the native GUI scale factor",
+    "sha256": "27aa5337c72a4d1f280ee04bb71e1606615fc4a7b22dd2d146c39b46c1c15ed4"
+  },
+  {
+    "file": "Content/Items/Cards/1.png",
+    "source": "https://destroyanad.itch.io/destroys-3d-scp-keycards",
+    "author": "Destroyanad; SCP logo by Aelanna",
+    "license": "CC-BY-SA-4.0; SCP logo CC-BY-SA-3.0",
+    "original": "ScpKeycards/Textures/01 Texture.png",
+    "crop": "front crop 0,0,984,572; role caption replaced with existing clearance; Omni remains level 6; fitted to CR80 aspect and downsampled; inventory padding",
+    "sha256": "19406e5f973bbbb25405fefcf20a552c904d8acce6a826d539abc4f4a628fc00"
+  },
+  {
+    "file": "Content/Items/Cards/1_inv.png",
+    "source": "https://destroyanad.itch.io/destroys-3d-scp-keycards",
+    "author": "Destroyanad; SCP logo by Aelanna",
+    "license": "CC-BY-SA-4.0; SCP logo CC-BY-SA-3.0",
+    "original": "ScpKeycards/Textures/01 Texture.png",
+    "crop": "front crop 0,0,984,572; role caption replaced with existing clearance; Omni remains level 6; fitted to CR80 aspect and downsampled; inventory padding",
+    "sha256": "ac60aa71e72c566dcb3f0f69beb82e0f90e6fe80e2d38626f55dff2087917842"
+  },
+  {
+    "file": "Content/Items/Cards/2.png",
+    "source": "https://destroyanad.itch.io/destroys-3d-scp-keycards",
+    "author": "Destroyanad; SCP logo by Aelanna",
+    "license": "CC-BY-SA-4.0; SCP logo CC-BY-SA-3.0",
+    "original": "ScpKeycards/Textures/02 Texture.png",
+    "crop": "front crop 0,0,984,572; role caption replaced with existing clearance; Omni remains level 6; fitted to CR80 aspect and downsampled; inventory padding",
+    "sha256": "dcafbd86e357486c7a1e7fc4d6c6788adecd7b7ceec989efc38cb0425e8aeeec"
+  },
+  {
+    "file": "Content/Items/Cards/2_inv.png",
+    "source": "https://destroyanad.itch.io/destroys-3d-scp-keycards",
+    "author": "Destroyanad; SCP logo by Aelanna",
+    "license": "CC-BY-SA-4.0; SCP logo CC-BY-SA-3.0",
+    "original": "ScpKeycards/Textures/02 Texture.png",
+    "crop": "front crop 0,0,984,572; role caption replaced with existing clearance; Omni remains level 6; fitted to CR80 aspect and downsampled; inventory padding",
+    "sha256": "0808cefcecf531b2f71f6e6613ac21fa9fd2980913361db63fb7f703bc1a9194"
+  },
+  {
+    "file": "Content/Items/Cards/3.png",
+    "source": "https://destroyanad.itch.io/destroys-3d-scp-keycards",
+    "author": "Destroyanad; SCP logo by Aelanna",
+    "license": "CC-BY-SA-4.0; SCP logo CC-BY-SA-3.0",
+    "original": "ScpKeycards/Textures/03 Texture.png",
+    "crop": "front crop 0,0,984,572; role caption replaced with existing clearance; Omni remains level 6; fitted to CR80 aspect and downsampled; inventory padding",
+    "sha256": "cc8a851d23db300ea3e184a5bb23640662a63c0de8f6418b9d4ee663c1e7a166"
+  },
+  {
+    "file": "Content/Items/Cards/3_inv.png",
+    "source": "https://destroyanad.itch.io/destroys-3d-scp-keycards",
+    "author": "Destroyanad; SCP logo by Aelanna",
+    "license": "CC-BY-SA-4.0; SCP logo CC-BY-SA-3.0",
+    "original": "ScpKeycards/Textures/03 Texture.png",
+    "crop": "front crop 0,0,984,572; role caption replaced with existing clearance; Omni remains level 6; fitted to CR80 aspect and downsampled; inventory padding",
+    "sha256": "a234aa391dac2a9af419244956a977179a9d0723b172959ce3923e72c0410892"
+  },
+  {
+    "file": "Content/Items/Cards/4.png",
+    "source": "https://destroyanad.itch.io/destroys-3d-scp-keycards",
+    "author": "Destroyanad; SCP logo by Aelanna",
+    "license": "CC-BY-SA-4.0; SCP logo CC-BY-SA-3.0",
+    "original": "ScpKeycards/Textures/04 Texture.png",
+    "crop": "front crop 0,0,984,572; role caption replaced with existing clearance; Omni remains level 6; fitted to CR80 aspect and downsampled; inventory padding",
+    "sha256": "777d0efcff9bf5c913940e53287bb6d5870e1eecf571221dbe8612b12c8799c4"
+  },
+  {
+    "file": "Content/Items/Cards/4_inv.png",
+    "source": "https://destroyanad.itch.io/destroys-3d-scp-keycards",
+    "author": "Destroyanad; SCP logo by Aelanna",
+    "license": "CC-BY-SA-4.0; SCP logo CC-BY-SA-3.0",
+    "original": "ScpKeycards/Textures/04 Texture.png",
+    "crop": "front crop 0,0,984,572; role caption replaced with existing clearance; Omni remains level 6; fitted to CR80 aspect and downsampled; inventory padding",
+    "sha256": "c7720575ed01917512d3c2309dd8c8281769e405cc3193133bd9a85b96eb2598"
+  },
+  {
+    "file": "Content/Items/Cards/5.png",
+    "source": "https://destroyanad.itch.io/destroys-3d-scp-keycards",
+    "author": "Destroyanad; SCP logo by Aelanna",
+    "license": "CC-BY-SA-4.0; SCP logo CC-BY-SA-3.0",
+    "original": "ScpKeycards/Textures/05 Texture.png",
+    "crop": "front crop 0,0,984,572; role caption replaced with existing clearance; Omni remains level 6; fitted to CR80 aspect and downsampled; inventory padding",
+    "sha256": "ef2949747628921c1a330171e22cdf831226b3d848f304da1db53d93176cc4bd"
+  },
+  {
+    "file": "Content/Items/Cards/5_inv.png",
+    "source": "https://destroyanad.itch.io/destroys-3d-scp-keycards",
+    "author": "Destroyanad; SCP logo by Aelanna",
+    "license": "CC-BY-SA-4.0; SCP logo CC-BY-SA-3.0",
+    "original": "ScpKeycards/Textures/05 Texture.png",
+    "crop": "front crop 0,0,984,572; role caption replaced with existing clearance; Omni remains level 6; fitted to CR80 aspect and downsampled; inventory padding",
+    "sha256": "a60e14da9f095005dc35549112a9319a56e45de6f181b02b316c642f6f97dccd"
+  },
+  {
+    "file": "Content/Items/Cards/omni.png",
+    "source": "https://destroyanad.itch.io/destroys-3d-scp-keycards",
+    "author": "Destroyanad; SCP logo by Aelanna",
+    "license": "CC-BY-SA-4.0; SCP logo CC-BY-SA-3.0",
+    "original": "ScpKeycards/Textures/05 Texture.png",
+    "crop": "front crop 0,0,984,572; role caption replaced with existing clearance; Omni remains level 6; fitted to CR80 aspect and downsampled; inventory padding",
+    "sha256": "5e9092b9f73a72c15aa7d4dd5f06cc24c086c266145669a497b9c07f0a541fe8"
+  },
+  {
+    "file": "Content/Items/Cards/omni_inv.png",
+    "source": "https://destroyanad.itch.io/destroys-3d-scp-keycards",
+    "author": "Destroyanad; SCP logo by Aelanna",
+    "license": "CC-BY-SA-4.0; SCP logo CC-BY-SA-3.0",
+    "original": "ScpKeycards/Textures/05 Texture.png",
+    "crop": "front crop 0,0,984,572; role caption replaced with existing clearance; Omni remains level 6; fitted to CR80 aspect and downsampled; inventory padding",
+    "sha256": "643e9bea96c40e9082ef9e4ae7a998af908f158c3f99d407d28b480ed705a372"
+  },
+  {
+    "file": "Content/UI/Xp/computer16.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "16x16/devices/computer.png",
+    "crop": "unchanged native resolution",
+    "sha256": "f0a7ad3790b6b57d94f8a9f6f8f1d149d3ac6ba9e67e070afc4ac68c84319b8d"
+  },
+  {
+    "file": "Content/UI/Xp/computer32.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "32x32/devices/computer.png",
+    "crop": "unchanged native resolution",
+    "sha256": "357c0fdc7e46b0cea655d54317174cea753969919cf9279ef031a93e758f203e"
+  },
+  {
+    "file": "Content/UI/Xp/folder16.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "16x16/places/folder.png",
+    "crop": "unchanged native resolution",
+    "sha256": "3d700018660d31191f0c6cf010842d4e6b41ec3c259b884a4e31439c9c355320"
+  },
+  {
+    "file": "Content/UI/Xp/folder32.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "32x32/places/folder.png",
+    "crop": "unchanged native resolution",
+    "sha256": "a140d239439c433c5a841c78b612ab7e49d4d54e1e1879d73b1f5927fe02d6af"
+  },
+  {
+    "file": "Content/UI/Xp/text16.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "16x16/mimetypes/text-x-generic.png",
+    "crop": "unchanged native resolution",
+    "sha256": "536b9722b4ec716fa6d409d3e0d74ecf44877405d75181fda50a0ed7645f119d"
+  },
+  {
+    "file": "Content/UI/Xp/text32.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "32x32/mimetypes/text-x-generic.png",
+    "crop": "unchanged native resolution",
+    "sha256": "255a00b077ad727842fb6f3a212a4adab8ccb2384b6a6e1824c8f0d244cbe087"
+  },
+  {
+    "file": "Content/UI/Xp/dossier16.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "16x16/mimetypes/x-office-address-book.png",
+    "crop": "unchanged native resolution",
+    "sha256": "03867abe8929b7086ffce2c0ea78307c5c30511aa70ee9d9c549bc6e135fe27b"
+  },
+  {
+    "file": "Content/UI/Xp/dossier32.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "32x32/mimetypes/x-office-address-book.png",
+    "crop": "unchanged native resolution",
+    "sha256": "869cf2cc9d46c3ac07a90422563546d52bd22a3215b45a05b35e7a64dd9c6d87"
+  },
+  {
+    "file": "Content/UI/Xp/camera16.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "16x16/devices/camera-video.png",
+    "crop": "unchanged native resolution",
+    "sha256": "4522c7d88233ad97f8f484294655822020f57764a037e433b740b38da84fe883"
+  },
+  {
+    "file": "Content/UI/Xp/camera32.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "32x32/devices/camera-video.png",
+    "crop": "unchanged native resolution",
+    "sha256": "cf7e293b40f27c677cb5927ea2bcd830432b659aefda8444ad55af148147a06c"
+  },
+  {
+    "file": "Content/UI/Xp/printer16.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "16x16/devices/printer.png",
+    "crop": "unchanged native resolution",
+    "sha256": "5d321b4b36930e54cdbc7020173a3f34c8f9d552ca120631975dae0c5bb5fdf7"
+  },
+  {
+    "file": "Content/UI/Xp/printer32.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "32x32/devices/printer.png",
+    "crop": "unchanged native resolution",
+    "sha256": "fafbef3d0c290bad52fdb841af25fbb1290c9613f082da1325cf07c37fe2a907"
+  },
+  {
+    "file": "Content/UI/Xp/recycle16.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "16x16/places/user-trash.png",
+    "crop": "unchanged native resolution",
+    "sha256": "caecb476f14c17d428f106f044ee38177bb1417cc22a9220cc3daa12b9e829ff"
+  },
+  {
+    "file": "Content/UI/Xp/recycle32.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "32x32/places/user-trash.png",
+    "crop": "unchanged native resolution",
+    "sha256": "4ef6194f0ca9883b38945faf8e6bedb48f7b056e059fc1515d198fd7fcd0dba2"
+  },
+  {
+    "file": "Content/UI/Xp/folderopen16.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "16x16/status/folder-open.png",
+    "crop": "unchanged native resolution",
+    "sha256": "e0684a77869dbddaea4f23118582d5ce8770a483ed9a5abf900a180479f7ab63"
+  },
+  {
+    "file": "Content/UI/Xp/user32.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "32x32/apps/system-users.png",
+    "crop": "unchanged native resolution",
+    "sha256": "79afa8d9ce3ca8cb89b3dce0bb536fbad375a0cf46ef0f0eaa9a716bbe34b391"
+  },
+  {
+    "file": "Content/UI/Xp/start16.png",
+    "source": "https://tango.freedesktop.org/releases/tango-icon-theme-0.8.90.tar.gz",
+    "author": "Tango Desktop Project",
+    "license": "Public Domain",
+    "original": "16x16/places/start-here.png",
+    "crop": "unchanged native resolution",
+    "sha256": "65799299c3386639b844c8cf017b3aed1a37585b9e54c973aefdf8a72b69522c"
+  },
+  {
+    "file": "Content/Font/SourceCodePro-Semibold.otf",
+    "source": "https://github.com/adobe-fonts/source-code-pro",
+    "author": "Adobe",
+    "license": "OFL-1.1",
+    "original": "Barotrauma/Content/Fonts/SourceCodePro-Semibold.otf",
+    "crop": "unmodified native font file",
+    "sha256": "f7ed89f0f0cbb5c9ee5c51a0a53e4886c6a2b84944b2eca16e306a74b5eda4f2"
+  },
+  {
+    "file": "Content/Font/Exo2-Bold.ttf",
+    "source": "https://github.com/googlefonts/Exo-2.0",
+    "author": "Natanael Gama and Exo 2 Project Authors",
+    "license": "OFL-1.1",
+    "original": "Barotrauma/Content/Fonts/Exo2-Bold.ttf",
+    "crop": "unmodified native font file",
+    "sha256": "3a3f0cf74bbc82ee6466f736e20e9217564a16b828f5b7a838f98638a322e98a"
+  },
+  {
+    "file": "Content/Font/BigBlueTermPlus.ttf",
+    "source": "https://int10h.org/blog/2015/12/bigblue-terminal-oldschool-fixed-width-font/",
+    "author": "VileR",
+    "license": "CC-BY-SA-4.0",
+    "original": "BigBlue_Terminal_v1.0.zip/BigBlue_TerminalPlus.TTF",
+    "crop": "unmodified original, replaces undocumented Nerd Font modification",
+    "sha256": "a53c29978113d83c2f0169814a759c6ef14edf6a651f86bb6659229c629655e7"
+  },
+  {
+    "file": "Content/HUD/blinkicon.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/BlinkIcon.png",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "3f1b5693c2e18ee42744f5cead19b4eb43177a1c8d5145558b254b953a34868d"
+  },
+  {
+    "file": "Content/HUD/blinkmeter.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/BlinkMeter.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "4a9d6ca73553b303546fe7b577113922a960e93b27c2f5eaafb8040931cea182"
+  },
+  {
+    "file": "Content/HUD/handsymbol.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/handsymbol.png",
+    "crop": "unchanged; verified by exact RGBA pixels",
+    "sha256": "6d4b719dec7092ef43bb2ef1190fbb786c16da6a1819fcd2691a4c0a77681052"
+  },
+  {
+    "file": "Content/HUD/handsymbol2.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/handsymbol2.png",
+    "crop": "unchanged; verified by exact RGBA pixels",
+    "sha256": "51e9ff6e2a744ffd7b7b44838dd8568abac9f5b8298c9ddeb107fbccf3da71e1"
+  },
+  {
+    "file": "Content/HUD/sneakicon.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/sneakicon.png",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "d1fa5fd7e44311388c1566a00e3177caaab5750f14d15b660fe580e0caf4e1ac"
+  },
+  {
+    "file": "Content/HUD/sprinticon.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/sprinticon.png",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "85ee37144a3ea758bea9b6084eb484b39376cee991e198c3ae32653fed246d1e"
+  },
+  {
+    "file": "Content/HUD/staminameter.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/StaminaMeter.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "52ca4408049c5d51b146c638d24c45d667d8469b59db96af2326a1bff7b834db"
+  },
+  {
+    "file": "Content/SCP-CB/items/INV1025.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INV1025.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "eaa0b36218223bd4b1e60fbeb244700bab4006c547d42d364d2d9e8861ed59fd"
+  },
+  {
+    "file": "Content/SCP-CB/items/INV1123.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INV1123.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "e668e4e99b6f44443526a4071b7aef9783590cb74abcbecd13dac7a61ea56b19"
+  },
+  {
+    "file": "Content/SCP-CB/items/INV1162_1.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INV1162_1.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "aa0f626612d58d0ba7feea7eeb8164b56c9d59f635ba0b93703687e5c7b1e31c"
+  },
+  {
+    "file": "Content/SCP-CB/items/INV420.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INV420.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "58e074fffa4961aff4136ffd66e737e99a4dca92e75c9b46249cb0263044a54a"
+  },
+  {
+    "file": "Content/SCP-CB/items/INV513.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INV513.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "896cfcdfb9c052fef4fb42bb32eab3b53e18b1c2893336577da5bbc58eed0df6"
+  },
+  {
+    "file": "Content/SCP-CB/items/INV714.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INV714.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "b2968a64bed69b296c9358433a0f7eb6a9bd63825013a2f29d7aba2718fecfcd"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVbadge.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVbadge.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "99d687a204551d15e7a8142796b209df0ef74ceee277fc1d938ef134d9dc40f3"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVbn.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVbn.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "4399d1d3ca4ecfe5a12e1b57295fb32b90819be598b5f470f24a125195fa5f24"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVbottle.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVbottle.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "56b407be328a7fc40d5697b7a1b9bd0cd4586190ad7a86070f59b6581cde7e97"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVcard.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVcard.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "39d36d27a71a1939f6a752f026c1fce99e97f18b903b6c07d5b9f53d28f6eb34"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVclipboard.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVclipboard.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "5485e63ef25cd01b351bb56fc779cc420472cb84d1f47e7e277cfebc62ebdd8f"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVclipboard2.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVclipboard2.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "c722b3283cb5d3e7361c10e000abffc2fc150023027d442181738f73d5644621"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVcoin.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVcoin.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "63994060b38eb96dd1acb3a76fe07e38f256965cce71af4bc84cd6dac0ef28bd"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVcup.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVcup.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "009c686784cef2c5bc9fe1ae940a2b221962c2fb9a13bef2d6f27986ee7796c5"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVelectronics.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVelectronics.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "024561b4394aad941ff676abe9647dd11316f5c3256bcb5a63f67e88f7fb0eb0"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVeyedrops.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVeyedrops.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "79e30073fec063d120e5f47eef0f81e24309db11ad2cd491890dc88e7c8b1745"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVeyedropsred.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVeyedropsred.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "e0a0c01122955092fb411fc672f1f36d60d377b6e04d4237d38c87a1ef02ffd0"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVfirstaid.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVfirstaid.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "0f4988b7ab34a8941fd8e2e4ea8e84e28f180b3110e608ec361acdff8a3dfc00"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVfirstaid2.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVfirstaid2.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "a9c1bb1bdef518b7b3ffd32a077a234c25686072d1b6b6f9238bd4d51bf51adc"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVgasmask.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVgasmask.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "c2ef9ec8344d2596610f0bbcd2aa442c54e7626400ba15e72709ba22b24f8875"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVhand.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVhand.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "73b8fd7a3e23099df8fb6c8261a86e98685d647c591c62595244428c17389081"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVhand2.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVhand2.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "0b379d0c7234e06982509ecfb34982dee138009651ba0554a0186f68f5a8a798"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVhazmat.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVhazmat.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "04ac5ee0e4ef3121c5f0adbe8d5e8bf4ff2986abf68e11b76694b7991da4ce02"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVkey.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVkey.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "039ac17fdc80a4495530cfba5ca4c0794b0706903ad9dd2350f03d1232969524"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVkey1.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVkey1.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "73f24737705c7449c2d29e775573b347aec477e3564deefb01bd9f6be3e7f46e"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVkey2.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVkey2.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "918469366f8c675dc409303c841dda6999bb7693ec8df037e6ce1a738a3f41e5"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVkey3.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVkey3.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "6dd78b64a397830a06eb01b35b0ce5a869c3a711a0fe16e36e9a34ce15c423e7"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVkey4.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVkey4.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "095deffc7d0084d6b095bac53d04112e654cd4d766b2fab4e03219eb8a36f8ce"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVkey5.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVkey5.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "69baa4ed234061c6841a8b5049745caf1b0c52d343efb411d9a8be04d2f0d40f"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVkeyomni.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVkeyomni.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "66ba44249eb88f6cdc17b85b62222dc9d1946e18c3f8ec4b4b6e428b33814370"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVmastercard.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVmastercard.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "256a058ef09471692668de6390fcfbd7bb4b26e378e59b6c69cc4b844d6177fe"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVmetalpanel.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVmetalpanel.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "518a8d7cd62bad58a44ef6b36cca41a645f27d44e67050e1b3bfebc6250e7a08"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVnavigator.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVnavigator.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "0b153658d19fb94622ec6d94e6948b75f6af268781d453c23cadd757d8773970"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVnightvision.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVnightvision.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "9865fc7bdb44d7f4423ef34b666162e37c1cec54131d5f1b8ced0fd4f12bf8e2"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVnote.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVnote.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "4170e5094000c8b416199262bed3ed4ec23e07ababd95a86f3acb262fd62ae08"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVnote2.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVnote2.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "067be8628945385cd87b4b403ffb00e235ac3d3257f9b18a43b15f95d73de3d9"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVoldbadge.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVoldbadge.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "370dd30acad46d1a8b746dee1be8fce23c0526c8f7fe3d05f48a919376c2df23"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVorigami.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVorigami.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "350d7a8a4716fefe00906215cd78a94a77040f3c90b7f2758bd127ccbd58fc34"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVpaper.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVpaper.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "dcecb1811cc8bc6cf411703f511d3b9c5016c8b121475665aa0d12733930c5db"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVpaperstrips.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVpaperstrips.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "dd07f83bdda4f8a70bca01cf7cb77d5be94eae97d91a9767dc325faeb83767c8"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVpill.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVpill.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "c2896af6b3cb7dfa70075daa4e9f362a8965673080802ac454480bd392329af7"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVpillwhite.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVpillwhite.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "585f8e39239b3adeeec13d679cfd300b0a556133a675a46f0c25c7d6d68d5427"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVradio.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVradio.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "926c592fbe0d1bb1ac669e4356deb046dbbc8b68bfd4209a37af5bdc087c06ca"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVscp148.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVscp148.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "16973347f34d4f5b77d87ac503ef9fb7eb2fa38918b9c7ca690ce292c52c78fa"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVscp1499.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVscp1499.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "9af9aee71c2f50c1f9a60674a46b9aedefeaa189009dc9ac8199e4f60d874340"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVscp427.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVscp427.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "95fd437e31bb3797372d9df7a0812da012fdfdad08db57681e40777ff9ac786a"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVsupernightvision.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVsupernightvision.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "d49fafec8aaef9b523de8d897dd4b95ff4ec2f15f8e63467f2f413ff2e9548d7"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVticket.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVticket.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "e8a8a028320e02aeb9e54b4059b57450beaf361f9b41c58df20456f2d0b3d9c0"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVveryfinenightvision.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVveryfinenightvision.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "744143047855ec82d2a7e7992643e069f920fa238f40162d7ce17ba0fe0a637e"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVvest.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVvest.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "b15f1ad883a23e421161eb8ae2fbd55e8fbe9436f03b0478bb15d0ca632cca7e"
+  },
+  {
+    "file": "Content/SCP-CB/items/INVwallet.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/items/INVwallet.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "c3c859699130eba38ec3ba9ec1cb4d7062f8473570f709a1079f41f7d0d8e164"
+  },
+  {
+    "file": "Content/SCP-CB/menu/menublack.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/menu/menublack.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "50c2bdc1fa55429ee6f3d1b5fd3abda192053694d2df955a72d11a415a1b7b35"
+  },
+  {
+    "file": "Content/SCP-CB/menu/menuwhite.jpg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/menu/menuwhite.jpg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "253f0403e2344555880ff6ff9aba6c95b8748002c85c94ba0c79bee9f70427c9"
+  },
+  {
+    "file": "Content/Sound/Ambient/bed/fan.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Room ambience/Fan.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "1d07bce2f03514fe046b186cff874a5b7b06e179c5d372f7c0627f327a6f843a"
+  },
+  {
+    "file": "Content/Sound/Ambient/bed/fuelpump.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Room ambience/fuelpump.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "75707a5427cc0daec607f6764b9c4d20a0bb55e898d9c3ece1bd3991b9c620e9"
+  },
+  {
+    "file": "Content/Sound/Ambient/bed/lowdrone.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Room ambience/lowdrone.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "acaaf2eb920ba3c645dfbc32b9c8d124a8e93e840d5f6622d52f140239a6a47b"
+  },
+  {
+    "file": "Content/Sound/Ambient/bed/pulsing.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Room ambience/pulsing.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "f731bdc46e04125564859934bfb3abed2d4a21fa129bff4910fb66a7202cc628"
+  },
+  {
+    "file": "Content/Sound/Ambient/bed/rumble.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Room ambience/rumble.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "cd32e3e8779fa6b85bdf228e587e0cdeff98cdd9130abd777c21760329d5aaf6"
+  },
+  {
+    "file": "Content/Sound/Ambient/bed/servers1.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Room ambience/servers1.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "dabbb64b75d75df7c578dc82ee49c6c1c3b265d8ca134f19293b141baa63725e"
+  },
+  {
+    "file": "Content/Sound/Ambient/bed/ventilation.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Room ambience/ventilation.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "cef43644718317e179cb1bb54df3d706fc40fc52997567c33a06de476f56dcc7"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient1.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient1.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "b2fa2b0cc45299bd6884e572569f6953231db88e72ce9d2cdda6b30dbdbe8aea"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient10.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient10.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "923c177018306b284577c580252a48caf479742397d811881faa441e08af87b6"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient11.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient11.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "4c25baeb0af3e63b55e1363cc0bd7e6e2fb5b9df6684d18d99fabbe1e7109ae9"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient12.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient12.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "1b5f438d51796a45940b81977097b3563f043a12fff10e088df5d76fea43195a"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient13.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient13.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "ed0cb149eb088b4f956c24be67d92ec3c9d30e1d5e309bba7637c58073df7d56"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient14.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient14.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "dfdd766ea92f60fb56d7c089f295dcda8e7689102dbe67b0afd70ef3a0fb3ca2"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient15.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient15.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "fd0fff0b9c1130ac22a30f7c88de4d0b85181a68e8dab305bdf40c6a2a8b9170"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient2.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient2.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "bc35be962f07156cda37b54e9a81f411a9891927dc07cc96951ab1e0065e8d92"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient3.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient3.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "d173aece0d119a2f5b05663b3f1e0ad5e5e44b963352d00ef6af75fe15ee3a7f"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient4.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient4.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "1de120ca03d77240548ab6f976df7d3e67016aa5dc680ad890ef00d5d8004978"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient5.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient5.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "9c62d8894da05e647c2b427786ab3775c82aa10fa6467cad0c9c404d8d5abeab"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient6.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient6.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "be376bb584b03db98d29136517da7b374918a33d9cc41563bacdd5c2ca8c7241"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient7.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient7.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "5a37f35111492f8873e9133afa86a42731c660729e62101310b79c1f4651a60c"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient8.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient8.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "6e8864b1b1be4362d2c5bd3552de7bcb47ba2f815aa9211df52996190f2e1cb3"
+  },
+  {
+    "file": "Content/Sound/Ambient/general/ambient9.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/General/Ambient9.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "271008be6bca042ef77b14bcc69dec7d9d08c343bba7d87f292d9adfc6cc1651"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone1/ambient1.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone1/Ambient1.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "f81f24eafe0f52428a2ff1f18576c79b45f91783802d38bb071ccd93b8ed30c6"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone1/ambient10.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone1/Ambient10.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "24e81a08b56ebec5482587966defe1890bbccfb234dae78fbb2de47c7c5eef46"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone1/ambient11.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone1/Ambient11.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "33030fecd06ae630ea9172e95a40e7032f5ecea9391928eb1cbdf2222824c140"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone1/ambient2.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone1/Ambient2.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "4a0e975bcbd67b8d5980be7a8e2e6550c97e4a3d7a28f9642c251e70eacd721f"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone1/ambient3.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone1/Ambient3.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "b7b885645050252e6e2d55f3442bb71b133e890fcfb988afbd320c8f2bd42456"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone1/ambient4.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone1/Ambient4.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "4cb6fbcb0fa20ea86e543f4e122dbb22be99bd0d5708060eb4139c78afb66039"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone1/ambient5.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone1/Ambient5.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "6b039691f7f5150c303eda39ea6198b74bbb89126a5afa1416e6800dafd14b99"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone1/ambient6.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone1/Ambient6.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "9e3424237c272f203d00a46a1d7e0eb6ad1ce723c136b0483ab817cb80bd311d"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone1/ambient7.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone1/Ambient7.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "e6df3d8a70bb607aa9ab5d8360ad188e365fe887a824e53fd7581b5ad6451a10"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone1/ambient8.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone1/Ambient8.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "ba631009c2533b06b92db2f61a65367f52de8a975583ca7c932b054907ffa932"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone1/ambient9.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone1/Ambient9.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "ef0cba7cac7942d69d8cf4585e881fd389e79d47e82ec8ae1bc8725dfdc59667"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone2/ambient1.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone2/Ambient1.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "3eaed74d6f2c5411cdbdbbf125eedac8108a653f59d899af9168fa2444fe5353"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone2/ambient10.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone2/Ambient10.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "cf23f9820fa26b94be2ead3ace0eddb442ffabe1adc5d82e948d5841b118dac0"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone2/ambient11.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone2/Ambient11.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "5f84ff04c0deae45ef8c441fdb5f73a95cf7873255bd6f1ba482423208cc6ef9"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone2/ambient2.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone2/Ambient2.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "c94f24c74feab2921d2690eff77826db89b9140c70be62907b468f04432e74bb"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone2/ambient3.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone2/Ambient3.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "a4f3a393058657d2141645d8d95afe7915bc4905b787e1c60fc68f4a9599e6ab"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone2/ambient4.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone2/Ambient4.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "f305afb928cafdcb0b0dca148c5ef8d7cfe73433f2d477eaabbd4c4548175374"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone2/ambient5.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone2/Ambient5.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "51d47992f1e0d0e7ae96bde5ecdeba7f1cc797146d76a0fd46707eef7aaf5feb"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone2/ambient6.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone2/Ambient6.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "1159958b26f902364f014710fb301a54a6634624acf9dacf3c95ec6411fa27dc"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone2/ambient7.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone2/Ambient7.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "6054bc38c20d8f57e18606626f2b3872ef77edad64da706ed68eae466474324a"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone2/ambient8.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone2/Ambient8.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "527f4a03da663552ae07cc80e7b13dfd882bf106045f46aa4b5b239476981d4d"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone2/ambient9.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone2/Ambient9.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "ab3b60fc64be84f2629ab713e759bf62cf5125259499518d7614b3bfd7e9f790"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone3/ambient1.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone3/Ambient1.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "d0fed55107fbc0dbd2203aece4409c6018118fd557188906899a14250528b5ea"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone3/ambient10.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone3/Ambient10.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "5467f325e4632c62829c0186849353fddbc78e9d245ca08e26c4e91633c2cf01"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone3/ambient11.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone3/Ambient11.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "8b21a74b44f5253920bbee9d910fdcf81a3235578bf3693697ddcba987c36089"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone3/ambient12.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone3/Ambient12.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "6dde49be2c5ea6307ca207bfdc07769f3027aacd17f5e4f818dd7a8d972eb1d6"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone3/ambient2.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone3/Ambient2.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "e6831c98489f71ae668311deb56328ec11342a6dbae30ba748eb49d93ac33ec0"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone3/ambient3.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone3/Ambient3.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "7017992b85d506ef3320acc6d939bfb140aa806425c94d2feef76953f872931c"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone3/ambient4.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone3/Ambient4.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "fe8d9e1547c806682b0c0aafff91c7232a28687e926b5289a7c39ddf564f764d"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone3/ambient5.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone3/Ambient5.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "6a6d46d7228796b3188411b30acdb326359683f8e0861ac1bf562fce954af0ea"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone3/ambient6.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone3/Ambient6.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "99d16848f233a5f8e1412ad64e6132f94965e7fcb2378184f0bd474ba55db27c"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone3/ambient7.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone3/Ambient7.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "570c08658dd8e36961972e97f3971b7b4c7eb3afdba59c2745d267cf8570afe1"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone3/ambient8.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone3/Ambient8.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "86b5023c04520d0ebe60298747d03b90c738bdffa3a59f19fbef19bd0e549ecc"
+  },
+  {
+    "file": "Content/Sound/Ambient/zone3/ambient9.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Ambient/Zone3/Ambient9.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "7dd6e919ba73146d1580ba76439452c1869aeb1f6fb52ff1a35f29cfbf79dc00"
+  },
+  {
+    "file": "Content/Sound/breath0.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Character/D9341/breath0.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "e652154513e8442e75e79d52c4fd84c4b7b69a67aed0052a7f5b9b6decd02ce0"
+  },
+  {
+    "file": "Content/Sound/breath1.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Character/D9341/breath1.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "6854433a2cdc391d63a8f457162ff68513b92d44ef2e889beb91e0eb683865bc"
+  },
+  {
+    "file": "Content/Sound/breath2.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Character/D9341/breath2.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "bc4ca29ab1320052ab0661207706b82f0b951749d1b31e9e8b1ecc8da793d63a"
+  },
+  {
+    "file": "Content/Sound/breath3.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Character/D9341/breath3.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "6f665385254e36d36c725e1d49753338d50ee0c3c966f4a02641e0994b37c6e5"
+  },
+  {
+    "file": "Content/Sound/Footsteps/run1.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Run1.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "fbdf7b738a8e05ddcbd3cf253d1bbae3b3b2d535c8689bba3ebc9901d4874117"
+  },
+  {
+    "file": "Content/Sound/Footsteps/run2.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Run2.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "15cf2c9fa337cad5e0b7ef40f340d65fef411c8d439b36c31be985fda0a9d083"
+  },
+  {
+    "file": "Content/Sound/Footsteps/run3.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Run3.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "be2284b915873c4152b9a168207422339d9fca6ea7184c0e8a0e64e09eda3558"
+  },
+  {
+    "file": "Content/Sound/Footsteps/run4.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Run4.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "357e2af78d1f0bea06512af471c5cd991d8d76b68cb8e54368f5837f1ae2575d"
+  },
+  {
+    "file": "Content/Sound/Footsteps/run5.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Run5.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "e66526b973389d041854a2941b5b014d6e41f5ded958f9d0e093db8e7f4a467d"
+  },
+  {
+    "file": "Content/Sound/Footsteps/run6.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Run6.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "bb910eeca09f04a48af5524ab54806e4d40dfb1cf9f12f51721e882872a0ac21"
+  },
+  {
+    "file": "Content/Sound/Footsteps/run7.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Run7.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "e2d530ac013c0ea5c34e30df8d6ed29c317c53f5fef7b5bcaa9a6941539f643f"
+  },
+  {
+    "file": "Content/Sound/Footsteps/run8.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Run8.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "a94c846402fa320e452ca1e6cf93a63d7f19ec9f9b7f13882b753d1e9cf7bb84"
+  },
+  {
+    "file": "Content/Sound/Footsteps/runmetal1.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/RunMetal1.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "a3384c4912756c5764a70d4581fdfb2c86e90a13333c29a1eff566938dc71cdf"
+  },
+  {
+    "file": "Content/Sound/Footsteps/runmetal2.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/RunMetal2.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "a96edb3d0ca60f361d48d0a344b01dce7a8bf000fbcfb87be111245e2dce7f0a"
+  },
+  {
+    "file": "Content/Sound/Footsteps/runmetal3.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/RunMetal3.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "b4886d4c32adb482a9966ed0d397f3a3a9602090a0672cf7db9e6bd8214adf3b"
+  },
+  {
+    "file": "Content/Sound/Footsteps/runmetal4.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/RunMetal4.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "f98828be1cb2649bc2bf51cbb04ce50110677c9357826b112ec6d9815e086ce8"
+  },
+  {
+    "file": "Content/Sound/Footsteps/runmetal5.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/RunMetal5.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "b83ec2232b3f90e56d10aa6640b15851ba29e74379a722f94ea932e6a194f187"
+  },
+  {
+    "file": "Content/Sound/Footsteps/runmetal6.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/RunMetal6.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "03c6bd7204391c584e9e6aa4c13476a1af30eaf78f663b53de7891c8117e4d26"
+  },
+  {
+    "file": "Content/Sound/Footsteps/runmetal7.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/RunMetal7.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "39e0f373363542a8d192c2490058ec7369fcc4b437a7c0007088aa2ca0b7ef03"
+  },
+  {
+    "file": "Content/Sound/Footsteps/runmetal8.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/RunMetal8.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "17c76a7adcdd05c421eaa71028ae14334ec44bc082cda6d610dacc44e819d16e"
+  },
+  {
+    "file": "Content/Sound/Footsteps/step1.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Step1.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "dd8481aa2fbdc1b4ba1578c9f40dc1516130e26d175e7eea8b5a54c8bee79b60"
+  },
+  {
+    "file": "Content/Sound/Footsteps/step2.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Step2.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "3bdefa5b64ad93fec97e197b0d64c500246562bc132c76b5a352b3911f73198e"
+  },
+  {
+    "file": "Content/Sound/Footsteps/step3.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Step3.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "3963ce3d82704f88d0f6859b6ef619359143fa64ec8bd75621440a8bfb702094"
+  },
+  {
+    "file": "Content/Sound/Footsteps/step4.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Step4.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "113455e48f0788c8252213d1852b76e155f424294565c001092c38e421fa5098"
+  },
+  {
+    "file": "Content/Sound/Footsteps/step5.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Step5.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "a4749888e136c99d2cb6ce409576296e88115572cdbae0b30583b80fa2ccd729"
+  },
+  {
+    "file": "Content/Sound/Footsteps/step6.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Step6.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "944155b78b168cecc3a691ab768112a14c9a8637752aa801cfd315c73cf07855"
+  },
+  {
+    "file": "Content/Sound/Footsteps/step7.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Step7.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "ba5d72178d7eac588f67ce3f3547efea9a99c1fa295a7a63c7fc29ba3f55f2cb"
+  },
+  {
+    "file": "Content/Sound/Footsteps/step8.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/Step8.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "30696f06ad67f828f74e8b8bed27550d969d9025ace6b3e0b1ecaa64beb6fde8"
+  },
+  {
+    "file": "Content/Sound/Footsteps/stepmetal1.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/StepMetal1.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "13825e54835916050243e5beda4cf239862b94bec02a7295a77d9c762cecf21e"
+  },
+  {
+    "file": "Content/Sound/Footsteps/stepmetal2.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/StepMetal2.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "eabfbfaf4119b040c09b14ec21b3aadb628393099f7d61f79354a12a1f0c962e"
+  },
+  {
+    "file": "Content/Sound/Footsteps/stepmetal3.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/StepMetal3.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "b5878068175fbe1327aac13759c428bf507522b769ddadcd2bc53665ab3f9add"
+  },
+  {
+    "file": "Content/Sound/Footsteps/stepmetal4.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/StepMetal4.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "d09e170d89df16d5cf1730b0157077bd7f663817205d41b9eb0f356efe5381cf"
+  },
+  {
+    "file": "Content/Sound/Footsteps/stepmetal5.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/StepMetal5.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "84a98a5e1d1e2f1b8a4ccc9edb54e17c037416226597ce4ac50dcf45649ba38e"
+  },
+  {
+    "file": "Content/Sound/Footsteps/stepmetal6.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/StepMetal6.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "fd61aab99896b7c24ad7bd85f9c947258ae7c5377b9028d313a62903cbb0ed39"
+  },
+  {
+    "file": "Content/Sound/Footsteps/stepmetal7.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/StepMetal7.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "c71887ce794b22c4039607668a4b9eba9de0e57fec38bc1c905e6fd262263e4d"
+  },
+  {
+    "file": "Content/Sound/Footsteps/stepmetal8.ogg",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "SFX/Step/StepMetal8.ogg",
+    "crop": "unchanged; verified by SHA-256",
+    "sha256": "6b31692294b1f212a3a82d7afc8bc8ccd312d6051615dc5d274908e2b1838c2c"
+  },
+  {
+    "file": "Content/UI/Xp/checkmark-disabled.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/checkmark-disabled.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "eec947ed46f09a9152c7c1552b32af9612739a552e3d42de3950895d965bc3d9"
+  },
+  {
+    "file": "Content/UI/Xp/checkmark.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/checkmark.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "489d0ca2a1105b3cd45008de027f8342d4f189e85635f28faaad851e321add75"
+  },
+  {
+    "file": "Content/UI/Xp/close-active.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/close-active.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "d9b80b1a0cd3a76e6448a6469e8dc4228f0c3f08b5462d9c6311ae21160cc2f6"
+  },
+  {
+    "file": "Content/UI/Xp/close-hover.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/close-hover.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "318f4a6d8cd5271b609c6d2987a7fa5f2c40f06132db9a572abde8315ffeccb2"
+  },
+  {
+    "file": "Content/UI/Xp/close.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/close.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "5539bea22a86beac8201500d5766e94a34d0d3942e8a95a3d7b66979f1c8067f"
+  },
+  {
+    "file": "Content/UI/Xp/dropdown-active.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/dropdown-active.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "2a1dfae97e354d5cdac20ded23e23452a91dfdd18bdf63114d0abf8dfd18a512"
+  },
+  {
+    "file": "Content/UI/Xp/dropdown-hover.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/dropdown-hover.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "e571243f6eca26fb4f45b79ba4d34ecdd01bb65404c27359000ca3b67274c316"
+  },
+  {
+    "file": "Content/UI/Xp/dropdown.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/dropdown.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "08e04eabaf1f3acfe9728fd0660e5ce4d5ac20e2aa7f48af46bfc993f70dee31"
+  },
+  {
+    "file": "Content/UI/Xp/help-active.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/help-active.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "e02dcc4ae24bd96eddea3d7468e4e9213e4ea2cc3a9fad683682003c9a8113b7"
+  },
+  {
+    "file": "Content/UI/Xp/help-hover.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/help-hover.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "9bcefa94acfff811f3d58d877b9021f03c05b83278c938788bbee62a1d2b20b8"
+  },
+  {
+    "file": "Content/UI/Xp/help.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/help.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "bc4f7dace5be4c86aa155e617afb422ea34dbe5f7aadaf25ba283052f7902f80"
+  },
+  {
+    "file": "Content/UI/Xp/indicator-horizontal.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/indicator-horizontal.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "b531a56f9ac3f4acf41d8a3b77ba0bdd1465b18e792cbb4aca4b5cd2f61bc332"
+  },
+  {
+    "file": "Content/UI/Xp/indicator-rectangle-horizontal.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/indicator-rectangle-horizontal.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "b4658c4a5dedec486698a745060b1bb0fcd759a4355cef51d8356d1f39af03b2"
+  },
+  {
+    "file": "Content/UI/Xp/maximize-active.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/maximize-active.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "6799d2fa46b76956d0aafcf102f2bcedc2ed51098343d63d756d5daf07fcca4f"
+  },
+  {
+    "file": "Content/UI/Xp/maximize-hover.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/maximize-hover.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "f88e8f6f946aad79a9355c37ade8b995794614ec4e65a4db1fdd52c01e9f4170"
+  },
+  {
+    "file": "Content/UI/Xp/maximize.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/maximize.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "0b264a1562ea16eb5f622ccfc89f207c9a556bb12f7f437aac1fc6b6be478ea8"
+  },
+  {
+    "file": "Content/UI/Xp/minimize-active.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/minimize-active.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "695e3d59b2631e16fd990d2fdd5c0641288c0e0ecf358858985ef02eae1d3a19"
+  },
+  {
+    "file": "Content/UI/Xp/minimize-hover.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/minimize-hover.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "bd883ab9f9b8a3edda8590a5829bcf4f10dc8f2e6d06e9d35746d8feaaee38f9"
+  },
+  {
+    "file": "Content/UI/Xp/minimize.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/minimize.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "2082492497ac4ad1a798e050eec5f15b96806d77b5cad2962694f13eb67a200f"
+  },
+  {
+    "file": "Content/UI/Xp/radio-dot-disabled.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/radio-dot-disabled.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "f5c65c894d75004ef9195e4452cec6c488ceb2ff9c18806245d4910751bd352c"
+  },
+  {
+    "file": "Content/UI/Xp/radio-dot.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/radio-dot.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "5b578115339037855a0ae4140fc3e6fda8f496dba1605b954e777ca2914c30a0"
+  },
+  {
+    "file": "Content/UI/Xp/restore-active.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/restore-active.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "3da7d54a16d8b021ef9c6d3798dee7fda7f0a76dbe8cc2ca8e21dc30ad506590"
+  },
+  {
+    "file": "Content/UI/Xp/restore-hover.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/restore-hover.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "c95ee756b8aba076c505239e8afe703838f52a1eb41991e6a54ea23aac3a29ac"
+  },
+  {
+    "file": "Content/UI/Xp/restore.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/restore.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "5407291501fe8b5f29e85e55ecf43fa90343191d2c6d57612a90e5513c20eebf"
+  },
+  {
+    "file": "Content/UI/Xp/scroll-arrow-down.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/scroll-arrow-down.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "49dde638e406d062596d4bd06b392616f6fae715dd9a246c1a8577a9dce2e779"
+  },
+  {
+    "file": "Content/UI/Xp/scroll-arrow-left.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/scroll-arrow-left.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "e550cafb9303ad3df40e36430093a11cf0f6b29e2c0b2f4215595aaeab0f7967"
+  },
+  {
+    "file": "Content/UI/Xp/scroll-arrow-right.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/scroll-arrow-right.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "6a202433e9bf9fed581861a7cf4f2d92425216776785095d2193c39a2e16583e"
+  },
+  {
+    "file": "Content/UI/Xp/scroll-arrow-up.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/scroll-arrow-up.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "7ec84af2a4a87792d8aa6bd3f1509ce7f931b6ec6364126e6549ea1d29917dbe"
+  },
+  {
+    "file": "Content/UI/Xp/scroll-background-horizontal.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/scroll-background-horizontal.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "3a31993795f4a9beb25ec594fd20ae1ba2a2dcfa74074a954ce52c4bcb6243b4"
+  },
+  {
+    "file": "Content/UI/Xp/scroll-background.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/scroll-background.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "9e4df3c4fc130e37d169feddfee52fd1453d429915f7bb07f91da31da173de9b"
+  },
+  {
+    "file": "Content/UI/Xp/scroll-thumb-horizontal.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/scroll-thumb-horizontal.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "b6ae6a12eb187fa6a076fdb23edb67c07c5dce893ec2e24db8c99b5f75e3b56c"
+  },
+  {
+    "file": "Content/UI/Xp/scroll-thumb.png",
+    "source": "https://github.com/botoxparty/XP.css",
+    "author": "Adam Hammad and Jordan Scales",
+    "license": "MIT",
+    "original": "themes/XP/icon/scroll-thumb.svg",
+    "crop": "native-size rasterization of the supplied SVG; no new artwork",
+    "sha256": "853ada2feb3b6f75f1351caa119ff418d4aa62282528f02be89624c389ecc565"
+  },
+  {
+    "file": "Content/UI/Durak/back.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "d288f5d645126f031b76a49d2f48eb102bddc576737b3b93259ca247f49e08c7"
+  },
+  {
+    "file": "Content/UI/Durak/card_00.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "5f79359b1624f927587ecf3b752aab05565fe530baa5c9595688a5d89be8bf9a"
+  },
+  {
+    "file": "Content/UI/Durak/card_01.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "623fb0e2995e5cb82767d990a78458e2d76942370847c0c7f0a3077a42567e41"
+  },
+  {
+    "file": "Content/UI/Durak/card_02.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "b471d2649b78e5a93b03f3df487cebeaa5f50edd4428fb0ea11def402f1118ad"
+  },
+  {
+    "file": "Content/UI/Durak/card_03.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "bc37b1719d6b1fa32ab2daaf7bbe658ef1b9a7cb08dc0fd5ec0418643c61e576"
+  },
+  {
+    "file": "Content/UI/Durak/card_04.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "4dbfc03becb9f66d593530e1e5b4eb9cacd50b9c79bfe6ab3c05a1d2d7e741f6"
+  },
+  {
+    "file": "Content/UI/Durak/card_05.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "667014180247a5605caa3ef8e9fc34c54d4f7016b36f66e4f945f414b80d2f3a"
+  },
+  {
+    "file": "Content/UI/Durak/card_06.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "9a70c7ef7d563823c697ba077088761a160c4079d540cf8d8775c70fb1ff4a56"
+  },
+  {
+    "file": "Content/UI/Durak/card_07.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "7acd46b56b92b439f57dc846a6b13745bb708583090d9c01fab97f2d02a4bb0a"
+  },
+  {
+    "file": "Content/UI/Durak/card_08.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "8f3fe6f14a9630fda2c78595707afbf69e5daae865e17f3f62e6daf2b61eb763"
+  },
+  {
+    "file": "Content/UI/Durak/card_09.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "8ddcb5d92fdd66863c22ae6b3c2bc51d470bcc003596d71699b3a13b120f6404"
+  },
+  {
+    "file": "Content/UI/Durak/card_10.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "03a23769c9f88b1c8576e55a5eb5d14735a100caa23ec40da8f678b08e7911df"
+  },
+  {
+    "file": "Content/UI/Durak/card_11.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "90d4a564a5dd7cceaef8ef6476f6afbe6781df00eeffc085af7491f407864c07"
+  },
+  {
+    "file": "Content/UI/Durak/card_12.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "49622cc55e2038b63347cd75518229a7d3bc208abb11781a5fc02847583bacbd"
+  },
+  {
+    "file": "Content/UI/Durak/card_13.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "84e3ae7c8340f46db8e806883ee0a3ee4f81a9be10ec4ede0d5e44aaa548dc6b"
+  },
+  {
+    "file": "Content/UI/Durak/card_14.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "de81ba260360280f0a68ab880f31da90d36dd356649c7ae41ae8fae768bfcef2"
+  },
+  {
+    "file": "Content/UI/Durak/card_15.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "ec9c0bd246994ed753eab50958913468ea6b44de6d4729adedcc6d6a0a039f5f"
+  },
+  {
+    "file": "Content/UI/Durak/card_16.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "29d249ca192a628d0dc3d1355576f9a94e86b0f6f05be9b07e00657fed3ec9a8"
+  },
+  {
+    "file": "Content/UI/Durak/card_17.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "d66ddd937c680e5a6374f2863eb9cd8bc6312079b6739eb29539d493c675e3a7"
+  },
+  {
+    "file": "Content/UI/Durak/card_18.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "1e339596885621eaf94cdaf3c28e47d0ceb25c0cb26243c4ba951d71abe7e59f"
+  },
+  {
+    "file": "Content/UI/Durak/card_19.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "fb6d544298f0c7dbfbf832b2e5682a6300e1f68dde26a3d81bce050b97d22d97"
+  },
+  {
+    "file": "Content/UI/Durak/card_20.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "9369d9a5352ff2829672c4b21e0b1d0babd2f7140dca059eea461404f1843f33"
+  },
+  {
+    "file": "Content/UI/Durak/card_21.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "7e246302e285ceced3885d2707c7b44044a152c73b650603cfc4dc2a4e74d3f8"
+  },
+  {
+    "file": "Content/UI/Durak/card_22.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "b91d2e6313949f501532848422becedfd5a04b392ccb98248b4ae62f1df361bf"
+  },
+  {
+    "file": "Content/UI/Durak/card_23.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "466906027c3b7c5ee7bed044f40194f12184a32434ae935e41b035fa58b8f4c0"
+  },
+  {
+    "file": "Content/UI/Durak/card_24.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "faf45a0fe7e6a135bdd5f59535cb1030870c7cf21ab08eb97ab21276d7757b58"
+  },
+  {
+    "file": "Content/UI/Durak/card_25.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "fb5c74e6d6d02ac19156e18df3ae7005c025f88080a61d28439378710b7d7fda"
+  },
+  {
+    "file": "Content/UI/Durak/card_26.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "bc8cf58f9be18e360453588a2e0892297bbffbb0b12585eac95ad6a845831b55"
+  },
+  {
+    "file": "Content/UI/Durak/card_27.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "fce15db740b32cd029dcba7701ac45d3c79a6e4debf34ceaf6b31d2826ca4d32"
+  },
+  {
+    "file": "Content/UI/Durak/card_28.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "8f12b734b9a066f3f3e4d94341caa3926fab3c89aae25ff23f601bc2acaf17a2"
+  },
+  {
+    "file": "Content/UI/Durak/card_29.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "000a7faa1e03ac8b3208c8a578fc071b5df82d1bef2eca7d8bf8b66802b4952b"
+  },
+  {
+    "file": "Content/UI/Durak/card_30.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "7e41410db939a3c501e04d2bf81ae2d1b7dd3e159214818dff9240af1faae3dd"
+  },
+  {
+    "file": "Content/UI/Durak/card_31.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "8b4b20ba01010013bb122a604ebb75999ce09c08c1774aa93f89337d39604066"
+  },
+  {
+    "file": "Content/UI/Durak/card_32.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "8702a4bef9367d33462ad9c885ecd8d3dd6db9b4591cc2c5d6325abf68741ffe"
+  },
+  {
+    "file": "Content/UI/Durak/card_33.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "0d926e3ddd200e8180c92d236334691346523ad6144a6163ce242d632bca4793"
+  },
+  {
+    "file": "Content/UI/Durak/card_34.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "f55ce17483207aaf52c4987644e1e208174adc1a0b20457af6c518f92255af0a"
+  },
+  {
+    "file": "Content/UI/Durak/card_35.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom; based on Adolf Charlemagne public-domain Satin Deck",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "exact card crops; see sources.json",
+    "sha256": "0c596cbaaaade6351b8a8501eb65ec79a863f1b1a41b12ce4a03fb2cb81423d7"
+  },
+  {
+    "file": "Content/UI/Xp/durak16.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "composition of two existing card crops, native icon dimensions",
+    "sha256": "254479971826dfba7ceef55056e45f755f5be6cf733f464b9882694b10cc9f4e"
+  },
+  {
+    "file": "Content/UI/Xp/durak32.png",
+    "source": "https://opengameart.org/content/pc-style-playing-cards",
+    "author": "devurandom",
+    "license": "CC0-1.0",
+    "original": "95ishdeck.gif",
+    "crop": "composition of two existing card crops, native icon dimensions",
+    "sha256": "f48fe62e3d089c2a7cc8736b3dcd547b23d0a37147cf21d29e31f5de1ea5bc1f"
+  },
+  {
+    "file": "Content/Font/Caveat.ttf",
+    "source": "https://github.com/googlefonts/caveat",
+    "author": "Caveat Project Authors",
+    "license": "OFL-1.1",
+    "original": "Caveat.ttf",
+    "crop": "unchanged; full license Caveat-OFL.txt",
+    "sha256": "0bdb6b660482d31531b3945849fba5916b3ef8695da7024a9e6b9ee3c4157988"
+  },
+  {
+    "file": "Content/UI/menuedge.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/menu/menuwhite.jpg; GFX/menu/menublack.jpg",
+    "crop": "UI frame tiling and state fills; existing make_ui_assets.py/scpcb_frame.py recipe",
+    "sha256": "474a1aa7d870db4a59fe12265b6c6f2a93680060d3889728d8a1f7e57e1d4d59"
+  },
+  {
+    "file": "Content/UI/menufill.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/menu/menuwhite.jpg; GFX/menu/menublack.jpg",
+    "crop": "UI frame tiling and state fills; existing make_ui_assets.py/scpcb_frame.py recipe",
+    "sha256": "bcaaa04c32f38c12566b20ee56f3e5579f7ab8c41ab9478615d15f1d44078e7b"
+  },
+  {
+    "file": "Content/UI/menufillhover.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/menu/menuwhite.jpg; GFX/menu/menublack.jpg",
+    "crop": "UI frame tiling and state fills; existing make_ui_assets.py/scpcb_frame.py recipe",
+    "sha256": "72238cb0c4b57143555371d7626905a31ec3dfb5d3bf078cb021bbc84108de4f"
+  },
+  {
+    "file": "Content/UI/menuframe.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/menu/menuwhite.jpg; GFX/menu/menublack.jpg",
+    "crop": "UI frame tiling and state fills; existing make_ui_assets.py/scpcb_frame.py recipe",
+    "sha256": "25d2ef0a9859fa162dc9a0654999b5147c9593df9f70283e7dcb2d02b4ada2af"
+  },
+  {
+    "file": "Content/UI/menuhover.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/menu/menuwhite.jpg; GFX/menu/menublack.jpg",
+    "crop": "UI frame tiling and state fills; existing make_ui_assets.py/scpcb_frame.py recipe",
+    "sha256": "ecc0ccfa226c290d546361b069a1f23208c6f8bfcca1b6a8f530d13646d73996"
+  },
+  {
+    "file": "Content/UI/menutick.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/menu/menuwhite.jpg; GFX/menu/menublack.jpg",
+    "crop": "UI frame tiling and state fills; existing make_ui_assets.py/scpcb_frame.py recipe",
+    "sha256": "431cd6d39461f4f6a6367b86132aaf374bb00595a19fc159cedf04fe6f174437"
+  },
+  {
+    "file": "Content/UI/menutickhover.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/menu/menuwhite.jpg; GFX/menu/menublack.jpg",
+    "crop": "UI frame tiling and state fills; existing make_ui_assets.py/scpcb_frame.py recipe",
+    "sha256": "bf725a4080257effcc1b425b6fcfcaf8830f82d568caf099548815a118e78a9a"
+  },
+  {
+    "file": "Content/UI/menutickon.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/menu/menuwhite.jpg; GFX/menu/menublack.jpg",
+    "crop": "UI frame tiling and state fills; existing make_ui_assets.py/scpcb_frame.py recipe",
+    "sha256": "66b63826bcead594f2f027d53c51e5b976386a9058382661d66dac3ab397f5e4"
+  },
+  {
+    "file": "Content/UI/menutickonhover.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/menu/menuwhite.jpg; GFX/menu/menublack.jpg",
+    "crop": "UI frame tiling and state fills; existing make_ui_assets.py/scpcb_frame.py recipe",
+    "sha256": "6f93deca62f4ec882c5318e61012ee7b3d13db8ad926440c6e81030419353a1c"
+  },
+  {
+    "file": "Content/HUD/inventoryslot.png",
+    "source": "https://github.com/Regalis11/scpcb",
+    "author": "Regalis and SCP: Containment Breach contributors",
+    "license": "CC-BY-SA-3.0",
+    "original": "GFX/menu/menuwhite.jpg; GFX/menu/menublack.jpg",
+    "crop": "UI frame tiling and brightness adjustment; existing make_slot_sprite.py recipe",
+    "sha256": "e87536d1311fda757a712412e540ac0e9e6bc60c5e647cc9e3cb434f4e758400"
+  },
+  {
+    "file": "Content/UI/nullvignette.png",
+    "source": "SCPITD UI primitives",
+    "author": "SCPITD contributors",
+    "license": "Public Domain",
+    "original": "technical uniform or transparent fill",
+    "crop": "UI primitive, no artistic texture",
+    "sha256": "5235aa3c66316ba859010f7a49807f5194f4c19da91252377b998ed5ade91337"
+  },
+  {
+    "file": "Content/Sound/type_click.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/pp_type.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "a47de7fce3d7c1500171fed71158bc4baa4d0c3ab0b8e499b48b60bb64273436",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/UI/background.png",
+    "source": "SCPITD baseline 00fe595",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Content/UI/background.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "346a64eaef45e5258ea5260482dfa0d53e9cba27e124e0842b0625e9a2868885",
+    "permission": "In reply to the explicit authorship and redistribution question for these five images, the project owner confirmed in the audit conversation on 2026-10-16: Это фулл мои файлы."
+  },
+  {
+    "file": "Content/UI/board.png",
+    "source": "SCPITD baseline 00fe595",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Content/UI/board.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "8337689af23b7a6c8877ad5a51948d0cec415c471def0ec668ec3623ac851a18",
+    "permission": "In reply to the explicit authorship and redistribution question for these five images, the project owner confirmed in the audit conversation on 2026-10-16: Это фулл мои файлы."
+  },
+  {
+    "file": "Content/UI/discord.png",
+    "source": "SCPITD baseline 00fe595",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Content/UI/discord.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "22fbf132ce487d04da83eb06882561f89e166473c74de1fc358c8245958ffcc5",
+    "permission": "In reply to the explicit authorship and redistribution question for these five images, the project owner confirmed in the audit conversation on 2026-10-16: Это фулл мои файлы."
+  },
+  {
+    "file": "Content/UI/logo.png",
+    "source": "SCPITD baseline 00fe595",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Content/UI/logo.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "8dc48467dd55e4d0cb30ccdce7c256f9e1196c1b0619d1529864eca5c7108ae8",
+    "permission": "In reply to the explicit authorship and redistribution question for these five images, the project owner confirmed in the audit conversation on 2026-10-16: Это фулл мои файлы."
+  },
+  {
+    "file": "Content/Sound/Emotes/applause.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "RPWheel/Sounds/emotes/clap.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "c619db42aae6baa018fa96fae9f813e50cbc8e5936e08db615a011ee3a216341",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/clap.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/Interactions/Clap.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "6c9dad22621d2e080f6abcdf8330e3d795ba91d2ade35aac77566cddb15a8a08",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/cough.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "RPWheel/Sounds/emotes/cough.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "3d9f9d3913f42fbfd43da52598a1283e51379e8800eaf040bb8ce4549d9fe44f",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/cry.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "RPWheel/Sounds/emotes/cry.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "58be794fba8942ac6eec33a4ba4687d589c8e676db8cb2b8cd8437c0fe42e858",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/gasp.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "RPWheel/Sounds/emotes/deathgasp.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "7a79e9d566792f7423f5c8aedcd7f5c220bdc8078d4819a0d56adbc82cc5feaa",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/knock1.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/Interactions/Knock.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "4b1bbcabf2079908d21611d9037b878582eb42381e1da32640d9e634f4164712",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/knock2.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/Interactions/Knock1.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "d4ad6ddf7e7833d884c64f88c709c05bf237034316a9845f5b1910fcbd973e18",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/knock3.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/Interactions/Knock2.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "c3898fd4932fb2f66e40f28af38a85b027f45f6c7fcebb9191a7f9b21b8ee2d1",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/laugh.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "RPWheel/Sounds/laugh.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "ae2065cc7217d277ca4b7f707ae818aa152bb64ac7513d27f0c8091f9beab440",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/salute.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "RPWheel/Sounds/emotes/salute.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "5ea4ec24ca70d761890f899caaa991a545f576ac800073d091034fbc1b871ed4",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/scream_f1.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/Interactions/WomanAgony2.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "185f2bfe29a58ad969a34ace3bdbf12629ee588bb574879d2b05cb1cbb75089d",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/scream_f2.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/Interactions/WomanAgony3.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "1e8efbfd9b1b47a00d881168e4fd3b7d080aaa1f4b6e38cefc70c914d6b4a599",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/scream_m.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "RPWheel/Sounds/emotes/scream.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "407bb08b94c5da5f2142b4c645d32aed00abdddcceb40af29f1eab5c07fe4cef",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/sigh.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "RPWheel/Sounds/emotes/sigh.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "6f2f8b75b2fb1b3bfd72a05e431a01261cdd28e31a60c63f2e6c226938348e59",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/snap1.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "RPWheel/Sounds/emotes/snap.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "607c88a3b8833768cb7ba7211a83764526ad3febb1f33f61b5716f31bdb7dd51",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/snap2.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/Interactions/FingerClap.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "cba2e907301bd8cc2be2e62cf2a9e795a110929020ab4435c0576d9947df23af",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/spit1.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/Interactions/Spit.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "2d42452bc4bfd618fca3420f0d74daa4818010bd8ce30d1ec9e9a73ac3b57660",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/spit2.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/Interactions/Spit1.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "4a573c83ffa90238619bf6775397b8666aa9bb40d19d5acc259b6b12f8a0a621",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/spit3.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/Interactions/Spit2.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "770a94a77fb5a5bea25fa65e272c61b09c3d4f799e7f4ecc797af78cced2bed7",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/thump.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "RPWheel/Sounds/emotes/thump.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "a8bc767c0b90e49e7545fe989c88ef196328f15687712f1443da0c3e6475a67b",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/vomit1.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/Interactions/Vomit1.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "1d7b88f344d9bdd214a87af2bc5026cef2709939b5644664f91153d022aeb5c8",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/vomit2.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/Interactions/Vomit2.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "dd27a2768294048530fb7065f7b955f743708bc74a1b7953e5aea362b295d07f",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/vomit3.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/Interactions/Vomit3.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "d613c7a2ec581590980faf1c79f9251426b61219e594e477cf6f52255b415994",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/whistle.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "RPWheel/Sounds/emotes/whistle.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "6cb7c9f4bed3574a793ffaebf2e3df1dba89427ec83cd953a6172550eb8b3494",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Sound/Emotes/yawn.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "RPWheel/Sounds/emotes/yawn.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "7651c5eb0c40253a309ff477c1bd3131402d4e8f9134df433bf1755879542bda",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Items/Paper/automatic_stamp.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/automatic_stamp.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "649794efa7df42678c5535d2a7c09ad9a0fb8721b11ec22531b042c6e5c9c1d0",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Items/Paper/coalitiondoc.png",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Items/Documents/coalitiondoc.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "eb29f88a7a2d89b52714b269d8f27407585f7b091deec97a8f550efd915f17f9",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Items/Paper/coalitiondoc_bg.png",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Items/Documents/coalitiondoc_bg.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "48d76771b8e839b60f228ebdf00a26e1c15e3510c8252ffd63d0651fafeb9f1c",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Items/Paper/coalitiondoc_inv.png",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Items/Documents/coalitiondoc_inv.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "0193b3b3b3d7e4ec1b88603ace1def0254defb50fd238a9afe84ba575337b512",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Items/Paper/paper_stamp-deny.png",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Items/Stamp/paper_stamp-deny.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "c88f6a6dc224b5a163af57df59a80842bf2eb07f9e3f969d55f552191f1e643a",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Items/Paper/paper_stamp-ok.png",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Items/Stamp/paper_stamp-ok.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "10cf548b23243581a1d1a0967ed6f74d127c2519caf89a29105906993c8a4b31",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Items/Paper/stamp_deny.png",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Items/Stamp/stamp_deny.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "8fdac5b476584226a6970773d4965fcd2db2484cb9c6e74c4f48155841cac6dd",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Items/Paper/stamp_deny_icon.png",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Items/Stamp/stamp_deny_icon.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "7b38f71dcad8a04dafe3f7f7115f27ef8b46c680e0962861745310e357c2d1fb",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Items/Paper/stamp_ok.png",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Items/Stamp/stamp_ok.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "b18556e4da4b5b9bb31f5d41f372cb975df7401f78f7861d46ea47b88949fe34",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Items/Paper/stamp_ok_icon.png",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Items/Stamp/stamp_ok_icon.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "6a80473ec708260da9a4ffbfb2a98c2b11d25dccc9f111cf19634bb8fa35d5b3",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/Items/Paper/thick_stamp_sub.ogg",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Sounds/thick_stamp_sub.ogg",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "dc374cb9015942499674b6e05e30c47bb7241b6dd727a65414021ef20b5a8d51",
+    "permission": "Project owner confirmed authorship and redistribution permission in the audit conversation on 2026-10-16: Это мои материалы, распространение разрешено"
+  },
+  {
+    "file": "Content/HUD/Rp/WhiteFlag.png",
+    "source": "LocalMods/Primary package",
+    "author": "SCPITD project owner",
+    "license": "Permission from rights holder",
+    "original": "Items/PDA/InteractionSprites/WhiteFlag.png",
+    "crop": "existing project material; redistribution authorized by its owner",
+    "sha256": "f1be197f40fbce9d417efcb5952fadc50a281699465399acbf653ef0c3323ee9",
+    "permission": "In reply to the explicit authorship and redistribution question for these five images, the project owner confirmed in the audit conversation on 2026-10-16: Это фулл мои файлы."
+  },
+  {
+    "file": "Content/Font/DepartureMono.otf",
+    "source": "SCPITD baseline 00fe595; restored from Git ffb8fc2^ at user request",
+    "author": "not established",
+    "license": "UNVERIFIED",
+    "original": "Content/Font/DepartureMono.otf",
+    "crop": "original project bytes restored without modification; font name table identifies VCR RUS, not the separate Departure Mono project",
+    "sha256": "7902df850e7faa4b680ab773694dd90d3adacfc20c01e86d76be10e70a9980b0"
+  },
+  {
+    "file": "Content/Items/Chess/board.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "existing FIDE 2021 model; orthographic elevation 18 degrees; original authored wood materials; transparent bounds crop",
+    "sha256": "94eef4530d00c717d26ae504b58a9b37d9156ddeec88dd651509a7c53e264344"
+  },
+  {
+    "file": "Content/UI/Chess/board.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "orthographic top view of the same board; crop to the 8x8 playing plane; no figures baked into the board",
+    "sha256": "71e31bd3567356fd16c0ed37320e33996b4ac58add2fcf61073e2a024db829e5"
+  },
+  {
+    "file": "Content/Items/Chess/b_rook.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same 18 degree camera and pixels per board width for every piece; common projected foot anchor stored in prefab",
+    "sha256": "4bc562eb0ecf812eb86254296bb4e66a0456c4aa83b9bddfbdd3207dcd5e170c"
+  },
+  {
+    "file": "Content/UI/Chess/b_rook.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same source pieces; common square crop preserves relative heights and bases; side silhouettes in enlarged grid",
+    "sha256": "c2376e3000517b1f8063569ac71d1f96b1bf3840a69870b9ac9fb8b47b8b0050"
+  },
+  {
+    "file": "Content/Items/Chess/w_rook.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same 18 degree camera and pixels per board width for every piece; common projected foot anchor stored in prefab",
+    "sha256": "b6d3fa34d13e5a6d1a460fbc3fcda504cbe0b91b3e9bd469ae08a81c42e5c44c"
+  },
+  {
+    "file": "Content/UI/Chess/w_rook.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same source pieces; common square crop preserves relative heights and bases; side silhouettes in enlarged grid",
+    "sha256": "aa6f3b525615999f09ee36a1a837a4851655933e0d85ec3685956aec735c8e55"
+  },
+  {
+    "file": "Content/Items/Chess/b_queen.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same 18 degree camera and pixels per board width for every piece; common projected foot anchor stored in prefab",
+    "sha256": "032d1e1cd4529d0395ab2ac3fada6931633ce3b6904c193a2577d11b42191d44"
+  },
+  {
+    "file": "Content/UI/Chess/b_queen.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same source pieces; common square crop preserves relative heights and bases; side silhouettes in enlarged grid",
+    "sha256": "c0b657910c1a0b30637e58916d96e553446960cf4cbce3af1db35277f6292963"
+  },
+  {
+    "file": "Content/Items/Chess/w_queen.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same 18 degree camera and pixels per board width for every piece; common projected foot anchor stored in prefab",
+    "sha256": "7cc4609eaf3a853f2cbff268cc7dac9567faa1b1b6d9488e77f2eb5bf7cf63db"
+  },
+  {
+    "file": "Content/UI/Chess/w_queen.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same source pieces; common square crop preserves relative heights and bases; side silhouettes in enlarged grid",
+    "sha256": "23eff292147ed79b6934ffbcd2e464b3ad738db17492ce39d7457095dbd6bfb0"
+  },
+  {
+    "file": "Content/Items/Chess/b_pawn.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same 18 degree camera and pixels per board width for every piece; common projected foot anchor stored in prefab",
+    "sha256": "bf71160408cd19666203983a0664090f903a9e87a4d6f99f231822f1a6bec673"
+  },
+  {
+    "file": "Content/UI/Chess/b_pawn.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same source pieces; common square crop preserves relative heights and bases; side silhouettes in enlarged grid",
+    "sha256": "ed97d1332ba18a439a18fff08d52539894f45abf8e859d7160f8a47b05c012df"
+  },
+  {
+    "file": "Content/Items/Chess/w_pawn.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same 18 degree camera and pixels per board width for every piece; common projected foot anchor stored in prefab",
+    "sha256": "eeec63082f0d4032ec5823c545e1b8107a920f5348a3cd39d7fa106f5e1228b7"
+  },
+  {
+    "file": "Content/UI/Chess/w_pawn.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same source pieces; common square crop preserves relative heights and bases; side silhouettes in enlarged grid",
+    "sha256": "258f9d72c165f2b5219f28435228bee4cc08b1834feecc6fa564acb7c7d0bc29"
+  },
+  {
+    "file": "Content/Items/Chess/b_knight.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same 18 degree camera and pixels per board width for every piece; common projected foot anchor stored in prefab",
+    "sha256": "44a8cf2af943ec3f23338fc41db51838a00e0f7aca39f6a48c4c7e5dcb3685b0"
+  },
+  {
+    "file": "Content/UI/Chess/b_knight.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same source pieces; common square crop preserves relative heights and bases; side silhouettes in enlarged grid",
+    "sha256": "a95e2d50dd483bbbca95e603c8eaa2693c67bc724c375f09aa7012ee890184b2"
+  },
+  {
+    "file": "Content/Items/Chess/w_knight.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same 18 degree camera and pixels per board width for every piece; common projected foot anchor stored in prefab",
+    "sha256": "1ebbaa320622ed8c3680089cd29332c3be41a506f5f5b35fed2668d6e15b0e8d"
+  },
+  {
+    "file": "Content/UI/Chess/w_knight.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same source pieces; common square crop preserves relative heights and bases; side silhouettes in enlarged grid",
+    "sha256": "340a86350af79f0c57e8db7334880b84ddcf3ef1acbb1924730cf1129cfd8e67"
+  },
+  {
+    "file": "Content/Items/Chess/b_king.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same 18 degree camera and pixels per board width for every piece; common projected foot anchor stored in prefab",
+    "sha256": "331a1a8d643c8e81a8b7871d3f164fa17752bd891e467ce2ad6cc332d7dd9deb"
+  },
+  {
+    "file": "Content/UI/Chess/b_king.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same source pieces; common square crop preserves relative heights and bases; side silhouettes in enlarged grid",
+    "sha256": "cc755839b6e0a6f116e0840b77a65c913f38355de279dbe7e0bcc7de617e852b"
+  },
+  {
+    "file": "Content/Items/Chess/w_king.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same 18 degree camera and pixels per board width for every piece; common projected foot anchor stored in prefab",
+    "sha256": "32035a71a831c6f3f19e7974ead0b353bdd9f21d2083ae3267d503d5df5894e0"
+  },
+  {
+    "file": "Content/UI/Chess/w_king.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same source pieces; common square crop preserves relative heights and bases; side silhouettes in enlarged grid",
+    "sha256": "6793cdae3d3d680901b1fbca5d4da1b6490dc8ecea49ed414dce26b7573b48ab"
+  },
+  {
+    "file": "Content/Items/Chess/b_bishop.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same 18 degree camera and pixels per board width for every piece; common projected foot anchor stored in prefab",
+    "sha256": "56a2df1eed8485ea7f15df1b44804bf0f25201632b6a5adbc5401d0708c3a49c"
+  },
+  {
+    "file": "Content/UI/Chess/b_bishop.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same source pieces; common square crop preserves relative heights and bases; side silhouettes in enlarged grid",
+    "sha256": "563180a6fb2ba9948179195a418ecdefd48fb37438055006d834c94658383832"
+  },
+  {
+    "file": "Content/Items/Chess/w_bishop.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same 18 degree camera and pixels per board width for every piece; common projected foot anchor stored in prefab",
+    "sha256": "f90164e37e23961cd3f01b9f170f24cde07c4f401ecdbebb81a6fd00e7853cc5"
+  },
+  {
+    "file": "Content/UI/Chess/w_bishop.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same source pieces; common square crop preserves relative heights and bases; side silhouettes in enlarged grid",
+    "sha256": "3f1c5e1ee68faf2dc0914def8cdc3e3d0bdafd55fc6a5502e2b925be19082268"
+  },
+  {
+    "file": "Content/UI/Xp/chess16.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "downsample of the same source knight",
+    "sha256": "542e79e95b6ed6a272402228e0aa13ee94ff1469b067d6e31b3f579181bd3708"
+  },
+  {
+    "file": "Content/UI/Xp/chess32.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/77eb6dd1-11fd-47fc-8e57-f8c25f14a383/",
+    "author": "Theo Müller",
+    "license": "BlenderKit Royalty Free",
+    "crop": "downsample of the same source knight",
+    "sha256": "6ca549349b2b83edd049e215f165b78e349eb43b90b63e128a7ea74a3b9e5730"
+  },
+  {
+    "file": "Content/Items/Printer/printer.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/123b4806-091c-4a43-a248-3348a2d4f89c/",
+    "author": "Lowpolylines Parussa",
+    "license": "BlenderKit Royalty Free",
+    "crop": "existing Brother model and packed authored plastics; frontal orthographic 8 degree elevation; transparent crop",
+    "sha256": "542cbc606adb747097bf2b1a465b85dbabb6d52471cbc3fc004217c630e7e11b"
+  },
+  {
+    "file": "Content/Items/Printer/printer_icon.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/123b4806-091c-4a43-a248-3348a2d4f89c/",
+    "author": "Lowpolylines Parussa",
+    "license": "BlenderKit Royalty Free",
+    "crop": "same render downsampled",
+    "sha256": "f2aa38d230436ea7f13505207abdd24618e7807f6e9041ffbcb2f52afd38fc0a"
+  },
+  {
+    "file": "Content/Items/Pool/world.png",
+    "source": "https://opengameart.org/content/pool-table-3d-model ; https://www.blenderkit.com/asset-gallery-detail/84a78996-6ed0-4833-a110-b00c36c348a8/",
+    "author": "BrightRetro; Dovydas Alytas",
+    "license": "CC-BY-3.0; BlenderKit Royalty Free",
+    "crop": "exact original cushions, pockets and playing surface; existing donor lower furniture and materials; orthographic 18 degrees; no external ground shadow",
+    "sha256": "7f41cdfafa987e87e0d896ce44fd7377a96827aa01593a1c5b1f36ead2534b0b"
+  },
+  {
+    "file": "Content/Items/Pool/table.png",
+    "source": "https://opengameart.org/content/pool-table-3d-model ; https://www.blenderkit.com/asset-gallery-detail/84a78996-6ed0-4833-a110-b00c36c348a8/",
+    "author": "BrightRetro; Dovydas Alytas",
+    "license": "CC-BY-3.0; BlenderKit Royalty Free",
+    "crop": "top orthographic view of the same unchanged playing surface and donor materials",
+    "sha256": "254bf1c043d582a03902354fff61008be96d8db33dc10d17092bd4d88eafc1cf"
+  },
+  {
+    "file": "Content/Items/Pool/cue.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/30733947-e60f-48f7-b483-941aa4f94843/",
+    "author": "Pushover ",
+    "license": "BlenderKit Royalty Free",
+    "crop": "existing tapered maple cue, ferrule, leather, grip and butt; orthographic render with mesh-derived endpoints",
+    "sha256": "56cf5bfa02f3d69e6ed66a575f6cb5ae422fa9b3bffdd7efa5402d1598fb0faf"
+  },
+  {
+    "file": "Content/Items/Pool/balls.png",
+    "source": "https://www.blenderkit.com/asset-gallery-detail/8e9afce8-6719-4434-b43f-4790f5c8764c/",
+    "author": "Kin Chen",
+    "license": "BlenderKit Royalty Free",
+    "crop": "sixteen existing numbered balls, identical camera and soft area illumination; 128px cells with 2px gutters",
+    "sha256": "3cabda29c6215feef1ebb37b7150cd35ec2fad2bf9af32866ee191801016a0e1"
+  },
+  {
+    "file": "Content/Items/Bath/bath.png",
+    "source": "Workshop 3652179166 (ЭИК Донжон / ERC Donjon): Fabricators/fabricators.png (бочка 808,685,173,244) + Fabricators/furnace.png (печь 0,0,311,275, ширина 158 px)",
+    "author": "ЭИК Донжон (ERC Donjon) authors",
+    "license": "unverified: check the EIK workshop license before publishing",
+    "crop": "Композиция: бочка слева (173x244), печь справа",
+    "sha256": "b23f043d23b40d7d78a69eb57c2738bb7eabd6402428d7c2e4061dc0f6e1fe5e"
+  },
+  {
+    "file": "Content/Items/Bath/bath_plug.png",
+    "source": "Workshop 3652179166 (ЭИК Донжон / ERC Donjon): Tools/tools.png",
+    "author": "ЭИК Донжон (ERC Donjon) authors",
+    "license": "unverified: check the EIK workshop license before publishing",
+    "crop": [
+      392,
+      20,
+      56,
+      56
+    ],
+    "sha256": "eae1f6480165249b68168ff44a6af3ad41557d99118a0ba234edd70e133e3cad"
+  }
+]

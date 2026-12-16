@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<infotexts language="English" nowhitespace="false" translatedname="English">
+  <sp.scpcinescene.scenename.name>Scene Name</sp.scpcinescene.scenename.name>
+  <sp.scpcinescene.trigger.name>Trigger</sp.scpcinescene.trigger.name>
+  <sp.scpcinescene.triggersignal.name>Trigger Signal</sp.scpcinescene.triggersignal.name>
+  <sp.scpcinescene.maxseconds.name>Max Seconds</sp.scpcinescene.maxseconds.name>
+  <sp.scpcinescene.boardpassengers.name>Board Passengers</sp.scpcinescene.boardpassengers.name>
+  <sp.scpcinescene.passengerseats.name>Passenger Seats</sp.scpcinescene.passengerseats.name>
+  <sp.scpcinescene.previewcrewmasskg.name>Preview Crew Mass Kg</sp.scpcinescene.previewcrewmasskg.name>
+  <sp.scpcineshot.shotname.name>Shot Name</sp.scpcineshot.shotname.name>
+  <sp.scpcineshot.minseconds.name>Min Seconds</sp.scpcineshot.minseconds.name>
+  <sp.scpcineshot.maxseconds.name>Max Seconds</sp.scpcineshot.maxseconds.name>
+  <sp.scpcineshot.advance.name>Advance</sp.scpcineshot.advance.name>
+  <sp.scpcineshot.advancevalue.name>Advance Value</sp.scpcineshot.advancevalue.name>
+  <sp.scpcineshot.nextshot.name>Next Shot</sp.scpcineshot.nextshot.name>
+  <sp.scpcineshot.branch.name>Branch</sp.scpcineshot.branch.name>
+  <sp.scpcineshot.branchvalue.name>Branch Value</sp.scpcineshot.branchvalue.name>
+  <sp.scpcineshot.branchshot.name>Branch Shot</sp.scpcineshot.branchshot.name>
+  <sp.scpcineshot.timeoutshot.name>Timeout Shot</sp.scpcineshot.timeoutshot.name>
+  <sp.scpcinecamera.camerakind.name>Camera Kind</sp.scpcinecamera.camerakind.name>
+  <sp.scpcinecamera.startat.name>Start At</sp.scpcinecamera.startat.name>
+  <sp.scpcinecamera.duration.name>Duration</sp.scpcinecamera.duration.name>
+  <sp.scpcinecamera.zoom.name>Zoom</sp.scpcinecamera.zoom.name>
+  <sp.scpcinecamera.blend.name>Blend</sp.scpcinecamera.blend.name>
+  <sp.scpcinecamera.cut.name>Cut</sp.scpcinecamera.cut.name>
+  <sp.scpcinecamera.matchvelocity.name>Match Velocity</sp.scpcinecamera.matchvelocity.name>
+  <sp.scpcinecamera.impulse.name>Impulse</sp.scpcinecamera.impulse.name>
+  <sp.scpcinecamera.shake.name>Shake</sp.scpcinecamera.shake.name>
+  <sp.scpcinecamera.framex.name>Frame X</sp.scpcinecamera.framex.name>
+  <sp.scpcinecamera.framey.name>Frame Y</sp.scpcinecamera.framey.name>
+  <sp.scpcinecamera.lookahead.name>Look Ahead</sp.scpcinecamera.lookahead.name>
+  <sp.scpcinewaypoint.pointname.name>Point Name</sp.scpcinewaypoint.pointname.name>
+  <sp.scpcinewaypoint.mode.name>Mode</sp.scpcinewaypoint.mode.name>
+  <sp.scpcinewaypoint.speed.name>Speed</sp.scpcinewaypoint.speed.name>
+  <sp.scpcinewaypoint.passspeed.name>Pass Speed</sp.scpcinewaypoint.passspeed.name>
+  <sp.scpcinewaypoint.acceleration.name>Acceleration</sp.scpcinewaypoint.acceleration.name>
+  <sp.scpcinewaypoint.jerk.name>Jerk</sp.scpcinewaypoint.jerk.name>
+  <sp.scpcinewaypoint.radius.name>Radius</sp.scpcinewaypoint.radius.name>
+  <sp.scpcinewaypoint.hold.name>Hold</sp.scpcinewaypoint.hold.name>
+  <sp.scpcinewaypoint.heading.name>Heading</sp.scpcinewaypoint.heading.name>
+  <sp.scpcinewaypoint.landingrate.name>Landing Rate</sp.scpcinewaypoint.landingrate.name>
+  <sp.scpcinewaypoint.settleseconds.name>Settle Seconds</sp.scpcinewaypoint.settleseconds.name>
+  <sp.scpcinewaypoint.maxslopedegrees.name>Max Slope Degrees</sp.scpcinewaypoint.maxslopedegrees.name>
+  <sp.scpcinewaypoint.clearance.name>Clearance</sp.scpcinewaypoint.clearance.name>
+  <sp.scpcineactor.action.name>Action</sp.scpcineactor.action.name>
+  <sp.scpcineactor.who.name>Who</sp.scpcineactor.who.name>
+  <sp.scpcineactor.seat.name>Seat</sp.scpcineactor.seat.name>
+  <sp.scpcineactor.startat.name>Start At</sp.scpcineactor.startat.name>
+  <sp.scpcineactor.interval.name>Interval</sp.scpcineactor.interval.name>
+  <sp.scpcineactor.speed.name>Speed</sp.scpcineactor.speed.name>
+  <sp.scpcineactor.radius.name>Radius</sp.scpcineactor.radius.name>
+  <sp.scpcineactor.timeout.name>Timeout</sp.scpcineactor.timeout.name>
+  <sp.scpcineactor.spacing.name>Spacing</sp.scpcineactor.spacing.name>
+  <sp.scpcineactor.pose.name>Pose</sp.scpcineactor.pose.name>
+  <sp.scpcineeffect.effect.name>Effect</sp.scpcineeffect.effect.name>
+  <sp.scpcineeffect.resource.name>Resource</sp.scpcineeffect.resource.name>
+  <sp.scpcineeffect.startat.name>Start At</sp.scpcineeffect.startat.name>
+  <sp.scpcineeffect.duration.name>Duration</sp.scpcineeffect.duration.name>
+  <sp.scpcineeffect.intensity.name>Intensity</sp.scpcineeffect.intensity.name>
+  <sp.scpcineeffect.range.name>Range</sp.scpcineeffect.range.name>
+  <sp.scpcineeffect.direction.name>Direction</sp.scpcineeffect.direction.name>
+  <sp.scpcineeffect.speed.name>Speed</sp.scpcineeffect.speed.name>
+  <sp.scpcineeffect.loop.name>Loop</sp.scpcineeffect.loop.name>
+  <sp.scpcineeffect.enabled.name>Enabled</sp.scpcineeffect.enabled.name>
+  <sp.scpcineeffect.signal.name>Signal</sp.scpcineeffect.signal.name>
+  <sp.scpcineeffect.text.name>Text</sp.scpcineeffect.text.name>
+  <sp.scpcineeffect.removalwaypoint.name>Removal Waypoint</sp.scpcineeffect.removalwaypoint.name>
+  <sp.scpcineeffect.fade.name>Fade</sp.scpcineeffect.fade.name>
+  <sp.scpcineeffect.place.name>Place</sp.scpcineeffect.place.name>
+  <entityname.vostok_cine_scene>Cinematic: scene</entityname.vostok_cine_scene>
+  <entitydescription.vostok_cine_scene>Scene root. Link (hold Space and click) to the first shot and the helicopter.</entitydescription.vostok_cine_scene>
+  <entityname.vostok_cine_shot>Cinematic: shot</entityname.vostok_cine_shot>
+  <entitydescription.vostok_cine_shot>Scene stage. Chain shots by linking them; link cameras, the first route point, crew actions and effects to a shot.</entitydescription.vostok_cine_shot>
+  <entityname.vostok_cine_camera>Cinematic: camera</entityname.vostok_cine_camera>
+  <entitydescription.vostok_cine_camera>Camera angle centred on the marker. Dolly: link to a second camera. Follow: link to the helicopter.</entitydescription.vostok_cine_camera>
+  <entityname.vostok_cine_waypoint>Cinematic: waypoint</entityname.vostok_cine_waypoint>
+  <entitydescription.vostok_cine_waypoint>Helicopter route point. Chain points; link the first one to a shot and the helicopter.</entitydescription.vostok_cine_waypoint>
+  <entityname.vostok_cine_actor>Cinematic: crew</entityname.vostok_cine_actor>
+  <entitydescription.vostok_cine_actor>Crew action: disembark, walk to the marker, face, pose, board.</entitydescription.vostok_cine_actor>
+  <entityname.vostok_cine_effect>Cinematic: effect</entityname.vostok_cine_effect>
+  <entitydescription.vostok_cine_effect>Sound, particles, rotor wash, light, signal, engines, letterbox bars, fade or title.</entitydescription.vostok_cine_effect>
+</infotexts>
