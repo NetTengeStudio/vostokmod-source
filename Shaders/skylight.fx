@@ -69,19 +69,29 @@ float4 IntegratePS(Varying i) : COLOR0 {
     float q = dot(tex2D(Image, i.uv), .0625);
     return float4(q, q, 0, .25);
 }
+float FluxStep(float4 centre, float4 west, float4 east, float4 south, float4 north) {
+    float2 sum = west.ga + east.ga + south.ga + north.ga;
+    float incoming = .25 * Cell.w * (sum.x + .36 * (4 - sum.y) * centre.g);
+    return max(centre.r, incoming) * centre.a;
+}
+
 float4 ScatterPS(Varying i) : COLOR0 {
     float2 dx = float2(Cell.x, 0), dy = float2(0, Cell.y);
     float4 c = tex2D(Image, i.uv);
     float4 r = tex2D(Image, i.uv + dx), l = tex2D(Image, i.uv - dx);
     float4 d = tex2D(Image, i.uv + dy), u = tex2D(Image, i.uv - dy);
-    // Jacobi transport on the *open* 4-neighbour graph. R is immutable
-    // incident sky; G stores the current field. A blocked face returns
-    // a fraction of its own cell's energy, never its far neighbour's.
-    // The total outgoing weight is <= Cell.w, including at a corner.
-    float blocked = 4 - (r.a + l.a + d.a + u.a);
-    float flux = r.g + l.g + d.g + u.g;
-    float incoming = .25 * Cell.w * (flux + .36 * blocked * c.g) * c.a;
-    return float4(c.r, max(c.r * c.a, incoming), incoming, c.a);
+    float4 ru = tex2D(Image,i.uv + dx - dy), rd = tex2D(Image,i.uv + dx + dy);
+    float4 lu = tex2D(Image,i.uv - dx - dy), ld = tex2D(Image,i.uv - dx + dy);
+    float mid = FluxStep(c,r,l,d,u);
+    float4 next;
+    next.x = FluxStep(r,c,tex2D(Image,i.uv + 2*dx),rd,ru);
+    next.y = FluxStep(d,c,tex2D(Image,i.uv + 2*dy),rd,ld);
+    next.z = FluxStep(l,c,tex2D(Image,i.uv - 2*dx),ld,lu);
+    next.w = FluxStep(u,c,tex2D(Image,i.uv - 2*dy),ru,lu);
+    next = lerp(mid,next,step(Cell.xyxy,float4(1-i.uv,i.uv)));
+    float blocked = 4 - (r.a+l.a+d.a+u.a);
+    float incoming = .25 * Cell.w * (dot(next,1) + .36 * blocked * mid) * c.a;
+    return float4(c.r,max(c.r*c.a,incoming),incoming,c.a);
 }
 float4 VisibilityPS(Varying i) : COLOR0 {
     float2 uv = i.uv * Window.xy + Window.zw + i.uv.yx * CrossTerms;

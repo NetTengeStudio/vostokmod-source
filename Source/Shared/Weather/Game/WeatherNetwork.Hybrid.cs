@@ -203,8 +203,8 @@ internal static partial class WeatherNetwork
             }
         }
 
-        byte[] completed=journal.Finish();
-        if(completed!=null)
+        var completed=journal.FinishView();
+        if(!completed.IsEmpty)
         {
             var version=audit.Publish(journal.Tick,completed);
             if(initial!=null)

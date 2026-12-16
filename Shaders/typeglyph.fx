@@ -8,7 +8,7 @@
 #endif
 
 #ifndef TYPE_SAMPLES
-#error TYPE_SAMPLES must be supplied by the shader builder
+#define TYPE_SAMPLES 16
 #endif
 
 struct VertexInput {
@@ -61,7 +61,7 @@ float Coverage(float2 uv, float4 bounds) {
     float mask = saturate(low.x) * saturate(low.y) * saturate(high.x) * saturate(high.y);
     float2 halfTexel = 0.5 / xAtlasSize;
     float2 safeUv = clamp(uv, bounds.xy + halfTexel, bounds.zw - halfTexel);
-    return tex2D(GlyphSampler, safeUv).a * mask;
+    return tex2Dlod(GlyphSampler, float4(safeUv, 0, 0)).a * mask;
 }
 
 float4 GlyphPS(VertexOutput input) : COLOR0 {
@@ -75,7 +75,7 @@ float4 GlyphPS(VertexOutput input) : COLOR0 {
         }
     } else {
         coverage = 0.0;
-        [unroll]
+        [loop]
         for (int sampleIndex = 0; sampleIndex < TYPE_SAMPLES; sampleIndex++) {
             float phase = input.Motion.z - input.Motion.w + input.Motion.w * ((sampleIndex + 0.5) / TYPE_SAMPLES);
             float opacity = Ease(phase);

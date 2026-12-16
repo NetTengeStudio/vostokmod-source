@@ -24,6 +24,7 @@ float4 WeatherPhase;
 float2 WeatherCycle;
 float MaterialPass;
 float4 ParticleTint;
+float4 DebrisPhase;
 texture Texture;
 texture GustTexture;
 texture FlakeAtlas;
@@ -99,6 +100,8 @@ Projected FlakeVS(Grain input) {
     float2 corner = float2(frac(.5 * id.x) * 2, floor(.5 * id.x));
     float4 layers = 1 - step(.5, abs(id.z - float4(0, 1, 2, 3)));
     float wake = step(3.5, id.z);
+    float debris = step(4.5,id.z);
+    float dust = step(5.5,id.z);
     float pixel = WindSettings.w;
     float diameter = clamp(input.Diameter,
         pixel * (dot(layers, MinimumPixels) + 1.65 * wake),
@@ -108,7 +111,10 @@ Projected FlakeVS(Grain input) {
 
     // Reconstruct a velocity-aligned footprint. A long exposure covers
     // more area but does not acquire a proportionally brighter albedo.
-    float2 shutter = input.Motion.zw;
+    float2 origin = input.Motion.xy + input.Motion.zw * (debris * DebrisPhase.x);
+    float curved = debris * step(1e-10,dot(input.Motion.zw,input.Motion.zw));
+    origin.y += curved * DebrisPhase.y * lerp(1,DebrisPhase.w,dust);
+    float2 shutter = input.Motion.zw * lerp(1,DebrisPhase.z,debris);
     float speed = length(shutter);
     float2 axis = speed > .00001 ? shutter / max(.00001, speed) : float2(1, 0);
     float aspect = FlakeProfile.y + 1.65 * smoothstep(.015, .18, speed)
@@ -116,7 +122,7 @@ Projected FlakeVS(Grain input) {
     float stretch = min(speed, diameter * aspect);
     float ratio = diameter / max(.000001, diameter + stretch);
     float2 s = (corner - .5) * FlakeProfile.x;
-    float2 position = input.Motion.xy + s.x * (diameter + stretch) * axis
+    float2 position = origin + s.x * (diameter + stretch) * axis
         + s.y * diameter * (.77 + .23 * ratio) * float2(-axis.y, axis.x);
     output.Position = mul(float4(position, 0, 1), MatrixTransform);
     output.Field = float4(position, output.Position.xy * float2(.5, -.5) + .5);
@@ -124,6 +130,7 @@ Projected FlakeVS(Grain input) {
     output.Uv = (tile * 64 + .5 + corner * 63) * float2(1.0 / 256, 1.0 / 128);
     float3 albedo = lerp(float3(.995, .998, 1), ParticleTint.rgb, .16 + .28 * layers.y + .28 * wake);
     albedo *= 1 - .06 * layers.y - .04 * layers.z - .05 * wake;
+    albedo *= 1 - (debris-dust)*float3(.133,.096,.045);
     output.Color = float4(albedo, input.Sample.a * opacity * sqrt(ratio));
     return output;
 }
@@ -208,8 +215,14 @@ float4 PS(Output input) : COLOR0 {
     float3 albedo = lerp(cloud, ParticleTint.rgb, .36 * ground / max(.0001, column + ground));
     float peak = max(local.r, max(local.g, local.b));
     float3 hue = local.rgb / max(.0001, peak);
-    float direct = local.a / (1 + local.a);
-    float scatter = saturate((.27 * peak / (1 + peak) + .56 * direct) * SnowSettings.w);
+    float2 alongView = LightScreen.xy * (input.Uv - .5) * (.135 / max(.1,distance));
+    float outward = min(65504,tex2Dlod(AirSampler,float4(screenUV+alongView,0,0)).a);
+    float inward = min(65504,tex2Dlod(AirSampler,float4(screenUV-alongView,0,0)).a);
+    float forward = clamp(4*(outward-inward) / (.01 + outward + inward),-.85,.85);
+    float lobe = .7696 * pow(1.2304 - .96*forward, -1.5);
+    float beam = local.a * (.56 + .44*lobe);
+    float direct = beam / (1 + beam);
+    float scatter = saturate((.29 * peak / (1 + peak) + .65 * direct) * SnowSettings.w);
     float3 field = incident.rgb * LightScreen.z;
     float3 radiance = lerp(field, hue * max(field.r, max(field.g, field.b)), scatter);
 

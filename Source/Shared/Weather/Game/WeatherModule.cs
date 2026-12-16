@@ -16,9 +16,8 @@ namespace Vostok.Weather {
     public sealed class WeatherModule : IModule, IRoundEnd {
         public void Attach(Harmony harmony) {
             WeatherService.Load();
-            // Two-level passable snow collision (H_bearing ChainShape) + safe deep-snow speed scaling
             harmony.Patch(AccessTools.Method(typeof(Character), nameof(Character.ApplyMovementLimits), new[] { typeof(Microsoft.Xna.Framework.Vector2), typeof(float) }),
-                postfix: ModuleHost.Bind(typeof(Snow.SnowContacts), nameof(Snow.SnowContacts.ScaleMovementInDeepSnow)));
+                postfix: ModuleHost.Bind(typeof(Snow.SnowContacts), nameof(Snow.SnowContacts.ResolveGait)));
             harmony.Patch(AccessTools.Method(typeof(Ragdoll), "ApplyImpact"), prefix: ModuleHost.Bind(typeof(SnowImpact), nameof(SnowImpact.Apply)));
             harmony.Patch(AccessTools.Method(typeof(Submarine), nameof(Submarine.CheckVisibility)), prefix: ModuleHost.Bind(typeof(SnowVisibility), nameof(SnowVisibility.Filter)));
             harmony.Patch(AccessTools.Method(typeof(World), nameof(World.Step), new[] { typeof(float) }),
@@ -50,6 +49,10 @@ namespace Vostok.Weather {
         }
         private static void ResolveContacts(World __instance, float __0, bool __runOriginal) {
             if (!ReferenceEquals(__instance, GameMain.World)) return;
+#if CLIENT
+            if (__runOriginal && __0 > 0 && !SnowRuntime.Ready && SnowRuntime.RenderReady)
+                Snow.SnowContacts.StepAll(SnowRuntime.Field, __0);
+#endif
             if (__runOriginal) WeatherService.ResolveContacts(__0);
             if (SnowLiveTrace.SampleStep)
                 SnowLiveTrace.Write("World.Step.after", $"original={__runOriginal} loadedBodies={Snow.SnowContacts.NativeLoadedBodies} supportBuilds={Snow.SnowContacts.SupportBuilds} revision={SnowRuntime.Field?.Revision}");

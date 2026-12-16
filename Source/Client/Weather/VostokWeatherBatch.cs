@@ -59,7 +59,7 @@ internal sealed class VostokWeatherBatch : IDisposable
 
     // Alpha blending requires far/open/mist/wheel/near order. Counting
     // scatter is stable, allocation-free and linear regardless of population.
-    private static int Depth(byte layer) => layer switch { 1 => 0, 0 => 1, 2 => 2, 4 => 3, _ => 4 };
+    private static int Depth(byte layer) => layer switch { 1 => 0, 0 => 1, 2 => 2, 4 => 3, 5 or 6 => 4, _ => 5 };
 
     internal void Upload(ReadOnlySpan<SnowParticle> particles)
     {
@@ -71,7 +71,7 @@ internal sealed class VostokWeatherBatch : IDisposable
             elements.SetData(indices);
             dirty = false;
         }
-        Span<int> offsets = stackalloc int[5];
+        Span<int> offsets = stackalloc int[6];
         offsets.Clear();
         foreach (ref readonly SnowParticle p in particles) offsets[Depth(p.Layer)]++;
         int next = 0;

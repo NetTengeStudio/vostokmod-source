@@ -12,6 +12,9 @@ public sealed class SkyLightRenderer : IDisposable
 {
     private const int Columns = 1536, Rows = 960;
     private readonly GraphicsDevice device;
+    private readonly RasterizerState clipField = new() { CullMode = CullMode.None, ScissorTestEnable = true };
+    private Rectangle activeField;
+    private const int DiffusionSteps = 12;
     private readonly Effect effect;
     private readonly SkyShadowMesh mesh;
     internal readonly StationLights Lights;
@@ -112,6 +115,13 @@ public sealed class SkyLightRenderer : IDisposable
         device.BlendState = blend;
     }
 
+    private void FieldTarget(RenderTarget2D target, BlendState blend)
+    {
+        Target(target,blend);
+        device.RasterizerState = clipField;
+        device.ScissorRectangle = activeField;
+    }
+
     private void Pass(string name)
     {
         effect.CurrentTechnique = effect.Techniques[name];
@@ -141,17 +151,15 @@ public sealed class SkyLightRenderer : IDisposable
             field.Y, field.Y + field.W, 0, -1);
         effect.Parameters["MatrixTransform"].SetValue(ortho);
         effect.Parameters["Cell"].SetValue(new Vector4(1f / Columns, 1f / Rows, pitch, MathF.Exp(-pitch / 1.5f)));
-        Target(diffuse, BlendState.Opaque);
-        device.Clear(Color.Transparent);
         const int groups = 4;
         for (int g = 0; g < groups; g++) {
-            Target(directions, BlendState.Opaque);
+            FieldTarget(directions, BlendState.Opaque);
             device.Clear(Color.White);
             for (int j = 0; j < 4; j++) {
                 float a = ((g + j * groups + .5f) / (groups * 4) - .5f) * MathF.PI;
                 Cast(j, new Vector2(MathF.Sin(a), MathF.Cos(a)));
             }
-            Target(diffuse, sum);
+            FieldTarget(diffuse, g == 0 ? BlendState.Opaque : sum);
             Full("Integrate", directions);
         }
         // RG = ballistic and scattered sky. Alpha is the open-cell flag.
@@ -161,8 +169,8 @@ public sealed class SkyLightRenderer : IDisposable
         Pass("Barrier");
         mesh.DrawWallCaps();
         // Four-connected transport cannot step diagonally through a corner.
-        for (int step = 0; step < 12; step++) {
-            Target(scratch, BlendState.Opaque);
+        for (int step = 0; step < DiffusionSteps; step += 2) {
+            FieldTarget(scratch, BlendState.Opaque);
             Full("Scatter", diffuse);
             (scratch, diffuse) = (diffuse, scratch);
         }
@@ -213,12 +221,12 @@ public sealed class SkyLightRenderer : IDisposable
         float w = Columns * pitch, h = Rows * pitch;
         bool dirty = !ReferenceEquals(grid, bound) || revision != grid.LightGeometry.Revision;
         if (dirty) mesh.Upload(grid);
-        if (field.Z != w || field.W != h || MathF.Abs(cx - field.X - .5f * w) + .5f * dx + 3 > .5f * w ||
-            MathF.Abs(cy - field.Y - .5f * h) + .5f * dy + 3 > .5f * h) {
-            field = new Vector4(MathF.Round((cx - .5f * w) / pitch) * pitch,
-                MathF.Round((cy - .5f * h) / pitch) * pitch, w, h);
-            dirty = true;
-        }
+        float border = (DiffusionSteps + 4)*pitch;
+        float reachX = MathF.Abs(cx - field.X - .5f*w) + .5f*dx;
+        float reachY = MathF.Abs(cy - field.Y - .5f*h) + .5f*dy;
+        dirty |= field.Z != w || field.W != h ||
+            reachX + (activeField.Width == Columns ? 3f : border) > .5f*activeField.Width*pitch ||
+            reachY + (activeField.Height == Rows ? 3f : border) > .5f*activeField.Height*pitch;
         dirty |= Ensure(ref diffuse, Columns, Rows, SurfaceFormat.HalfVector4);
         dirty |= Ensure(ref scratch, Columns, Rows, SurfaceFormat.HalfVector4);
         dirty |= Ensure(ref directions, Columns, Rows);
@@ -227,7 +235,15 @@ public sealed class SkyLightRenderer : IDisposable
         Ensure(ref material, width, height);
         Ensure(ref lampPower, width, height, SurfaceFormat.HalfVector4);
         effect.Parameters["Reach"].SetValue(mesh.Reach + w + h);
-        if (dirty) Hemisphere(pitch);
+        if (dirty)
+        {
+            field = new Vector4(MathF.Round((cx - .5f*w) / pitch) * pitch,
+                MathF.Round((cy - .5f*h) / pitch) * pitch,w,h);
+            int halfX = Math.Min(Columns/2,32*(int)MathF.Ceiling((.5f*dx/pitch+80)/32));
+            int halfY = Math.Min(Rows/2,32*(int)MathF.Ceiling((.5f*dy/pitch+80)/32));
+            activeField = new Rectangle(Columns/2-halfX,Rows/2-halfY,2*halfX,2*halfY);
+            Hemisphere(pitch);
+        }
         bound = grid;
         revision = grid.LightGeometry.Revision;
         effect.Parameters["Window"].SetValue(DiffuseWindow);
@@ -371,6 +387,6 @@ public sealed class SkyLightRenderer : IDisposable
         diffuse?.Dispose(); scratch?.Dispose(); directions?.Dispose(); discOrResolve?.Dispose();
         material?.Dispose(); illumination?.Dispose(); lampPower?.Dispose();
         foreach (var state in channel) state?.Dispose();
-        multiply.Dispose(); sum.Dispose(); under.Dispose(); barrier.Dispose();
+        multiply.Dispose(); sum.Dispose(); under.Dispose(); barrier.Dispose(); clipField.Dispose();
     }
 }

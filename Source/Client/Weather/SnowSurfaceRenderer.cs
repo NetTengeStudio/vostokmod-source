@@ -68,7 +68,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
     private readonly SnowChainMesh chainMesh;
     private Effect snowEffect;
     private EffectTechnique rotorTech, chainCoverTech, airPowderTech, airClodsTech;
-    private EffectParameter matrixParam, sunParam, skyParam, cameraParam, pixelParam, maskParam, passLayerParam, snowQualityParam;
+    private EffectParameter matrixParam, sunParam, skyParam, pixelParam, maskParam, passLayerParam, snowQualityParam;
     private EffectParameter moonParam, visibilityParam, lightWindowParam;
     private EffectParameter frontSkirtParam, albedoParam, atlasInfoParam, profileParam, lightMapParamsParam, emitterTexParam;
 
@@ -87,7 +87,6 @@ internal sealed class SnowSurfaceRenderer : IDisposable
     private Vector2 lastSunDir = new(0.45f, 0.88f);
     private float lastDirectSun = 0.6f;
     private Vector3 lastSkyTint = new(0.75f, 0.84f, 0.94f);
-    private Vector2 lastCameraWorld;
     private RenderTarget2D filteredBloom;
     private SpriteBatch copyScene;
 
@@ -115,7 +114,6 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             visibilityParam = Param("SkyVisibilityTex");
             lightWindowParam = Param("SnowLightWindow");
             skyParam = Param("Sky");
-            cameraParam = snowEffect.Parameters["CameraWorld"];
             pixelParam = snowEffect.Parameters["PixelMetres"];
             maskParam = Param("MaterialPass");
             passLayerParam = snowEffect.Parameters["PassLayer"];
@@ -126,6 +124,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             profileParam = Param("SnowProfile");
             lightMapParamsParam = Param("LightMapParams");
             emitterTexParam = Param("LightMapTex");
+            rotorBuffer = new DynamicVertexBuffer(device, typeof(RotorVertex), rotorVertices.Length, BufferUsage.WriteOnly);
             EnsureVertexBuffer(ref powderBuffer, PowderCapacity);
             EnsureVertexBuffer(ref clodBuffer, ClodCapacity);
             LoadAlbedo();
@@ -170,7 +169,6 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             EffectParameter nVisibility = stagedEffect.Parameters["SkyVisibilityTex"] ?? throw new InvalidOperationException("Missing SkyVisibilityTex");
             EffectParameter nWindow = stagedEffect.Parameters["SnowLightWindow"] ?? throw new InvalidOperationException("Missing SnowLightWindow");
             EffectParameter nSky = stagedEffect.Parameters["Sky"] ?? throw new InvalidOperationException("Missing Sky");
-            EffectParameter nCam = stagedEffect.Parameters["CameraWorld"];
             EffectParameter nPix = stagedEffect.Parameters["PixelMetres"];
             EffectParameter nMask = stagedEffect.Parameters["MaterialPass"] ?? throw new InvalidOperationException("Missing MaterialPass");
             EffectParameter nPass = stagedEffect.Parameters["PassLayer"];
@@ -198,7 +196,6 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             visibilityParam = nVisibility;
             lightWindowParam = nWindow;
             skyParam = nSky;
-            cameraParam = nCam;
             pixelParam = nPix;
             maskParam = nMask;
             passLayerParam = nPass;
@@ -397,14 +394,12 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         lastSunDir = sunDirection;
         lastDirectSun = directSun;
         lastSkyTint = skyTint;
-        lastCameraWorld = new Vector2((view.Left + view.Right) * 0.5f, (view.Bottom + view.Top) * 0.5f);
         float pixelMetres = 1f / MathF.Max(1f, pixelsPerMetre);
 
         Viewport vp = device.Viewport;
         matrixParam.SetValue(Matrix.CreateScale(units, units, 1f) * transform *
             Matrix.CreateOrthographicOffCenter(0, vp.Width, vp.Height, 0, 0, 1));
         skyParam.SetValue(new Vector4(skyTint, 1f));
-        cameraParam?.SetValue(new Vector3(lastCameraWorld.X, lastCameraWorld.Y, 1f));
         pixelParam?.SetValue(pixelMetres);
         maskParam.SetValue(mask ? 1f : 0f);
         passLayerParam?.SetValue(passLayer);
@@ -495,7 +490,8 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         emitterTexParam.SetValue(lit ? renderer.LocalTarget : albedo);
         visibilityParam.SetValue(lit ? renderer.IlluminationTarget : albedo);
         skyParam.SetValue(new Vector4(lastSkyTint, 1f));
-        cameraParam?.SetValue(new Vector3(lastCameraWorld.X, lastCameraWorld.Y, 1f));
+        lightMapParamsParam.SetValue(new Vector4(transform.M11 * units / vp.Width, transform.M12 * units / vp.Height,
+            -transform.M21 * units / vp.Width, -transform.M22 * units / vp.Height));
         pixelParam?.SetValue(pixelSize);
         maskParam.SetValue(mask ? 1f : 0f);
         albedoParam.SetValue(albedo);
@@ -642,11 +638,6 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             float rad = p.Kind == SnowParticles.Kind.Mist
                 ? Math.Clamp(p.Radius, pixelSize * 1.6f, MathF.Max(pixelSize * 2.4f, 0.085f))
                 : Math.Clamp(p.Radius, pixelSize * 1.30f, MathF.Max(pixelSize * 1.8f, MathF.Min(0.024f, pixelSize * 2.8f)));
-            if (p.Kind is SnowParticles.Kind.BootGrain or SnowParticles.Kind.BootDust)
-            {
-                float fraction = Math.Clamp((p.Radius - .011f) / .012f, 0f, 1f);
-                rad = pixelSize * (p.Kind == SnowParticles.Kind.BootDust ? 1.1f : 1f + fraction);
-            }
             float len = Math.Clamp(p.Length, rad, rad * 1.85f);
             if (p.Position.X + len * 1.5f < view.Left || p.Position.X - len * 1.5f > view.Right ||
                 p.Position.Y + len * 1.5f < view.Bottom || p.Position.Y - len * 1.5f > view.Top)
@@ -654,7 +645,6 @@ internal sealed class SnowSurfaceRenderer : IDisposable
 
 #if SNOW_RD
             Diagnostics.InEngineDiagHost.SnowSeries.Point(p.ArchKey != 0 ? 3 :
-                p.Kind is SnowParticles.Kind.BootGrain or SnowParticles.Kind.BootDust ? 4 :
                 p.Kind == SnowParticles.Kind.Clod ? 5 : 6, p.Position);
 #endif
             if (p.Kind == SnowParticles.Kind.Clod)

@@ -7,7 +7,7 @@ using Vostok.Rendering;
 namespace Vostok.Weather {
     public sealed class WeatherPainter : IDisposable {
         private const int FullSkyWidth = 1920, FullSkyHeight = 1080;
-        private const int BatchCapacity = WeatherParticles.DrawBudget + VostokWeatherWake.Capacity;
+        private const int BatchCapacity = WeatherParticles.DrawBudget + VostokWeatherWake.Capacity + VostokFootDebris.Capacity;
         private const int MaskSide = WeatherViewField.MaximumSide, GustSide = WeatherViewField.MaximumGustSide;
         private static readonly Vector3 FogAlbedo = new Vector3(.86f, .9f, .96f);
         private readonly GraphicsDevice device;
@@ -49,7 +49,7 @@ namespace Vostok.Weather {
         private readonly Effect fog, skyShader;
         private readonly EffectTechnique weatherTech, flakeTech;
         private readonly EffectParameter transform, fogColor, fogSettings, windSettings, cameraSettings, snowSettings, crystals, weatherPhase, weatherCycle, cameraBasis, maskBounds, fogTexture, gustTexture, gustBounds, materialPass, particleTint, flakeAtlasParam, sceneLighting, lightScreen, airSource;
-        private readonly EffectParameter tileTexture, zoneWindow, activeArea, flakeProfile, minimumPixels;
+        private readonly EffectParameter tileTexture, zoneWindow, activeArea, flakeProfile, minimumPixels, debrisPhase;
         private readonly EffectParameter skyTransform, sunMoon, rayleigh, mie, observer, conditions, motion, skyCrystals, emission, ambient, sunlight, skyView, ozone, skyHaze;
         private readonly float altitudeKm, latitude;
         private readonly int baseMaskWidth;
@@ -104,6 +104,7 @@ namespace Vostok.Weather {
                 materialPass = Param(fog, "MaterialPass"); particleTint = Param(fog, "ParticleTint"); flakeAtlasParam = Param(fog, "FlakeAtlas");
                 tileTexture = Param(fog, "WindTile"); zoneWindow = Param(fog, "ZoneWindow");
                 activeArea = Param(fog, "FieldExtent"); flakeProfile = Param(fog, "FlakeProfile");
+                debrisPhase = Param(fog, "DebrisPhase");
                 minimumPixels = Param(fog, "MinimumPixels");
                 flakeProfile.SetValue(new Vector4(SnowFlake.PixelCoverage, SnowFlake.MaximumAspect, .5f / MaskSide, .5f / GustSide));
                 minimumPixels.SetValue(new Vector4(SnowFlake.MinimumPixels(0), SnowFlake.MinimumPixels(1),
@@ -401,6 +402,16 @@ namespace Vostok.Weather {
                         Diagnostics.InEngineDiagHost.SnowSeries.Point(3, flakeBuffer[flakes + i].Position);
 #endif
                     flakes += wake;
+                    float tick = contacts.Debris.Interval;
+                    float fraction = contacts.RenderFraction;
+                    int grains = contacts.Debris.Collect(bounds, snow, fraction, flakeBuffer.AsSpan(flakes));
+                    debrisPhase.SetValue(new Vector4(fraction, .5f * Snow.SnowMaterial.Gravity * tick * tick * fraction * (1-fraction),
+                        SnowVolume.Shutter / MathF.Max(.001f,tick), .48f));
+#if SNOW_RD
+                    if (!mask) for (int i = 0; i < grains; i++)
+                        Diagnostics.InEngineDiagHost.SnowSeries.Point(4, flakeBuffer[flakes + i].Position);
+#endif
+                    flakes += grains;
                 }
                 weatherBatch.Upload(flakeBuffer.AsSpan(0, flakes));
                 preparedFlakes = true;

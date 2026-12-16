@@ -1,0 +1,448 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Barotrauma;
+using FarseerPhysics;
+using FarseerPhysics.Dynamics;
+using Microsoft.Xna.Framework;
+using Vostok.Core;
+
+namespace Vostok.Weather.Snow;
+
+internal static partial class SnowContacts
+{
+    internal enum BootPhase : byte { Airborne, Touchdown, Planted, LiftOff }
+
+    internal struct BootSupport
+    {
+        internal BootPhase Phase;
+        internal float SlipDisplacement;
+        internal int Contacts, Prints;
+        private float separation;
+        internal readonly string Name => Phase switch
+        {
+            BootPhase.Touchdown => "Touchdown",
+            BootPhase.Planted => "Planted",
+            BootPhase.LiftOff => "LiftOff",
+            _ => "Airborne"
+        };
+
+        internal bool Sample(bool loaded, float clearance, float slip, float dt)
+        {
+            if (!loaded)
+            {
+                separation += dt;
+                if (clearance > .06f || separation >= .065f)
+                {
+                    SlipDisplacement = 0;
+                    Phase = BootPhase.Airborne;
+                }
+                else if (Phase != BootPhase.Airborne) Phase = BootPhase.LiftOff;
+                return false;
+            }
+            separation = 0;
+            bool plant = Phase == BootPhase.Airborne;
+            if (plant) Contacts++;
+            Phase = plant ? BootPhase.Touchdown : BootPhase.Planted;
+            if (SlipDisplacement * slip < 0) SlipDisplacement = 0;
+            SlipDisplacement = Math.Clamp(SlipDisplacement + slip * dt, -.32f, .32f);
+            return plant;
+        }
+    }
+
+    private struct FootTrack
+    {
+        internal bool Valid, OnGround;
+        internal BootSupport Support;
+        internal float NormalForce, ShearForce, StanceWeight, Sinkage, GroundY, BearingY, HBack, HTread, HFront;
+        internal Vec2 Sole, Heel, Toe, LastVelocity;
+        internal SnowFooting Footing;
+    }
+
+    internal struct LandingPulse
+    {
+        private float peak, free, impulseSpeed, remaining;
+        private bool touching;
+
+        internal void Approach(float descent)
+        {
+            if (!touching) peak = MathF.Max(peak, descent);
+        }
+
+        internal float Sample(bool supported, float descent, float dt, out bool landed)
+        {
+            landed = false;
+            if (!supported)
+            {
+                free += dt;
+                if (free >= .05f) touching = false;
+                Approach(descent);
+                remaining = 0;
+                return 0;
+            }
+            if (!touching)
+            {
+                impulseSpeed = MathF.Max(peak, descent);
+                landed = impulseSpeed >= .5f;
+                remaining = landed ? SnowLocomotion.ArrestTime : 0;
+            }
+            touching = true;
+            free = peak = 0;
+            float fraction = MathF.Min(remaining, dt) / dt;
+            remaining = MathF.Max(0, remaining - dt);
+            return impulseSpeed * fraction;
+        }
+    }
+
+    private struct CharacterState
+    {
+        internal FootTrack Left, Right;
+        internal LandingPulse Landing;
+        internal float AvgSinkage, Mass, BodyTravel;
+    }
+
+    private struct LimbPatch
+    {
+        internal int Limb, Node;
+        internal Vec2 Sole, Heel, Toe, Velocity;
+        internal float Length, Width, Area, NormalSpeed, Slip, Clearance, Immersion, Weight, Impulse;
+        internal bool Boot;
+    }
+
+    private static readonly uint[] carried = new uint[ushort.MaxValue + 1];
+    private static uint inventoryVisit;
+
+    internal static void WarmUp()
+    {
+        if (boundWorld == null) ClearCharacters();
+    }
+
+    private static float Payload(Inventory inventory, uint visit)
+    {
+        if (inventory == null) return 0;
+        float mass = 0;
+        for (int slot = 0; slot < inventory.Capacity; ++slot)
+        {
+            if (inventory.GetItemsAt(slot) is not IReadOnlyList<Item> stack) continue;
+            for (int k = 0; k < stack.Count; ++k)
+            {
+                Item item = stack[k];
+                if (item == null || item.Removed || carried[item.ID] == visit) continue;
+                carried[item.ID] = visit;
+                if (item.body?.Mass is > 0 and var kg && float.IsFinite(kg)) mass += kg;
+                var nested = item.OwnInventories;
+                for (int j = 0; j < nested.Length; ++j) mass += Payload(nested[j], visit);
+            }
+        }
+        return mass;
+    }
+
+    internal static float LoadedMass(Character c)
+    {
+        if (++inventoryVisit == 0) { Array.Clear(carried); ++inventoryVisit; }
+        return c.Mass + Payload(c.Inventory, inventoryVisit);
+    }
+
+    private static bool Driven(Character c) => WeatherService.Authority
+#if CLIENT
+        || ReferenceEquals(c, Character.Controlled)
+#endif
+        ;
+
+    private static bool Prone(Character c, AnimController anim)
+    {
+        if (c.IsKnockedDownOrRagdolled || c.IsRagdolled || !c.CanMove || c.IsDead) return true;
+        var torso = anim.GetLimb(LimbType.Torso);
+        return torso?.body?.FarseerBody is { Enabled: true } body && MathF.Abs(MathF.Sin(body.Rotation)) > .85f;
+    }
+
+    internal static void ResolveGait(Character __instance, ref Vector2 __result)
+    {
+        Character c = __instance;
+        if (c == null || c.Removed || !c.IsHumanoid || !WeatherService.Active || !SnowRuntime.Ready ||
+            !Driven(c) || MathF.Abs(__result.X) < .02f) return;
+        var anim = c.AnimController;
+        if (ExemptCharacter(c, anim) || !anim.OnGround || anim.Stairs != null || Prone(c, anim)) return;
+        var field = SnowRuntime.Field;
+        bool predicted = !WeatherService.Authority;
+        Vec2 local = WeatherMap.Local(WeatherService.FootPoint(c));
+        float width = .11f, mass;
+        ref var state = ref CollectionsMarshal.GetValueRefOrNullRef(characters, c);
+        if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref state) && state.Mass > 0)
+        {
+            mass = state.Mass;
+            ref var foot = ref (state.Left.NormalForce >= state.Right.NormalForce ? ref state.Left : ref state.Right);
+            if (foot.Valid && foot.NormalForce > 0 && (local - foot.Sole).LengthSquared() < .64f)
+            {
+                local = foot.Sole;
+                width = Math.Clamp(.44f * (foot.Toe - foot.Heel).Length(), .08f, .145f);
+            }
+        }
+        else mass = LoadedMass(c);
+        if (!(mass > 0 && float.IsFinite(mass))) return;
+        int i = field.ContactColumn(local, .24f, predicted);
+        if (i < 0) return;
+        var snow = field.Strata(i, predicted);
+        bool crouching = anim is HumanoidAnimController { Crouching: true };
+        float here = SnowLocomotion.Mobility(in snow, field.VisualTread(i), width, mass, __result.X, crouching);
+        ref readonly var n = ref field.Topology.Nodes[i];
+        ref readonly var ch = ref field.Topology.Chains[n.ChainId];
+        float step = MathF.CopySign(2.2f * width, __result.X);
+        int next = ch.NodeStart + field.Topology.BinarySearchChainX(in ch, local.X + step);
+        if (next != i && field.Supported(next))
+        {
+            var ahead = field.Strata(next, predicted);
+            float meet = SnowLocomotion.Mobility(in ahead, field.VisualTread(next), width, mass, __result.X, crouching);
+            here += (meet - here) * .38f;
+        }
+        __result.X *= here;
+    }
+
+    private static Vector2 RelativeFrame(Character c) => (c.Submarine?.Velocity ?? Vector2.Zero) - WeatherMap.FrameVelocity;
+
+    private static float LimbWidth(LimbType type, float length) => type switch
+    {
+        LimbType.Head => .19f,
+        LimbType.Torso => .34f,
+        LimbType.Waist => .30f,
+        LimbType.LeftThigh or LimbType.RightThigh => .16f,
+        LimbType.LeftLeg or LimbType.RightLeg => .12f,
+        LimbType.LeftArm or LimbType.RightArm => .11f,
+        LimbType.LeftForearm or LimbType.RightForearm or LimbType.LeftHand or LimbType.RightHand => .085f,
+        LimbType.LeftFoot or LimbType.RightFoot => Math.Clamp(.44f * length, .08f, .145f),
+        _ => 0
+    };
+
+    private static bool Probe(SnowField field, Limb limb, Vector2 offset, Vector2 frameVelocity,
+        float upm, bool predicted, bool prone, out LimbPatch patch)
+    {
+        patch = default;
+        if (limb == null || limb.Removed || limb.IsSevered || limb.body?.FarseerBody is not { Enabled: true } body) return false;
+        bool boot = limb.type is LimbType.LeftFoot or LimbType.RightFoot;
+        if (!prone && !boot && limb.type is not (LimbType.LeftLeg or LimbType.RightLeg or LimbType.LeftThigh or LimbType.RightThigh))
+            return false;
+        if (!ReadBodySole(body, offset, upm, out Vec2 sole, out Vec2 heel, out Vec2 toe, out float span, boot)) return false;
+        float width = LimbWidth(limb.type, span);
+        if (!(width > 0)) return false;
+        int id = field.ContactColumn(sole, .16f, predicted);
+        Vector2 contact = ConvertUnits.ToSimUnits(new Vector2(sole.X, sole.Y) * upm - offset);
+        float scale = ConvertUnits.ToDisplayUnits(1f) / upm;
+        Vector2 v = (body.GetLinearVelocityFromWorldPoint(contact) + frameVelocity) * scale;
+        if (!float.IsFinite(v.X + v.Y)) return false;
+        patch = new LimbPatch
+        {
+            Sole = sole, Heel = heel, Toe = toe, Length = span, Width = width, Boot = boot, Node = id,
+            Clearance = float.PositiveInfinity, Velocity = new Vec2(v.X, v.Y), NormalSpeed = v.Y, Slip = v.X
+        };
+        if (id < 0) return boot;
+        ref readonly var node = ref field.Topology.Nodes[id];
+        float bottom = (sole.Y - node.GroundAt(sole.X)) * node.NormalY;
+        float tread = predicted ? field.VisualTread(id) : field.HTread[id];
+        patch.NormalSpeed = node.NormalX * v.X + node.NormalY * v.Y;
+        patch.Slip = node.NormalY * v.X - node.NormalX * v.Y;
+        patch.Clearance = bottom - tread;
+        patch.Immersion = Math.Clamp(tread - bottom, 0, tread);
+        patch.Area = width * span * node.InvNormalY * (boot ? .88f : .7853982f);
+        if (contactForces.TryGetValue(body, out NativeImpulse hit)) patch.Impulse = hit.Normal;
+        return true;
+    }
+
+    private static void ResistMotion(SnowField field, Character c, Vector2 offset, float upm, float dt, bool predicted)
+    {
+        AnimController anim = c.AnimController;
+        Limb[] limbs = anim.Limbs;
+        if (limbs == null || anim.SimplePhysicsEnabled || !(dt > 0)) return;
+        bool prone = Prone(c, anim);
+        Vector2 frame = RelativeFrame(c);
+        float scale = ConvertUnits.ToDisplayUnits(1f) / upm;
+        ref var state = ref CollectionsMarshal.GetValueRefOrAddDefault(characters, c, out _);
+        if (anim.Collider?.FarseerBody is { Enabled: true } collider)
+            state.Landing.Approach(-(collider.LinearVelocity.Y + frame.Y) * scale);
+        for (int k = 0; k < limbs.Length; ++k)
+        {
+            Limb limb = limbs[k];
+            if (!Probe(field, limb, offset, frame, upm, predicted, prone, out var patch) || patch.Node < 0) continue;
+            Body body = limb.body.FarseerBody;
+            if (body.BodyType != BodyType.Dynamic || !body.Awake || !(body.Mass > 0)) continue;
+            if (prone && limb.type is LimbType.Waist or LimbType.Torso)
+                state.Landing.Approach(-patch.NormalSpeed);
+            float z = patch.Immersion;
+            ref readonly var n = ref field.Topology.Nodes[patch.Node];
+            Vector2 normal = new(n.NormalX, n.NormalY), tangent = new(n.NormalY, -n.NormalX);
+            Vector2 velocity = (body.LinearVelocity + frame) * scale;
+            float slip = Vector2.Dot(tangent, velocity), lift = Vector2.Dot(normal, velocity);
+            var snow = field.Strata(patch.Node, predicted);
+            float drag = snow.Plowing(patch.Width, z, slip);
+            if (patch.Boot && !prone && patch.Clearance < .04f)
+            {
+                ref var track = ref (limb.type == LimbType.LeftFoot ? ref state.Left : ref state.Right);
+                if (track.LastVelocity.X * slip >= 0) drag += MathF.Abs(track.ShearForce);
+            }
+            float jt = SnowLocomotion.Resist(body.Mass, slip, drag, dt);
+            float jn = lift > 0 ? SnowLocomotion.Resist(body.Mass, lift, snow.Extraction(patch.Length, patch.Width, z), dt) : 0;
+            if (jt != 0 || jn != 0) body.ApplyLinearImpulse((jt * tangent + jn * normal) / scale);
+        }
+    }
+
+    private static void StepCharacter(SnowField field, Character c, ref CharacterState st, float dt, float upm, bool localOnly)
+    {
+        AnimController anim = c.AnimController;
+        Limb[] limbs = anim.Limbs;
+        if (limbs == null || anim.SimplePhysicsEnabled || anim.Stairs != null) { st = default; return; }
+        bool prone = Prone(c, anim), driven = Driven(c) && SnowRuntime.Ready;
+        bool crouched = anim is HumanoidAnimController { Crouching: true };
+        Vector2 offset = (c.Submarine?.Position ?? Vector2.Zero) - WeatherMap.Frame;
+        Vector2 frame = RelativeFrame(c);
+        float scale = ConvertUnits.ToDisplayUnits(1f) / upm;
+        float speed = (anim.Collider?.LinearVelocity.X + frame.X ?? 0) * scale;
+        float down = MathF.Max(0, -(anim.Collider?.LinearVelocity.Y + frame.Y ?? 0) * scale);
+        st.Mass = LoadedMass(c);
+        if (!(st.Mass > 0 && float.IsFinite(st.Mass + speed + down))) { st = default; return; }
+        float native = 0;
+        if (anim.Collider?.FarseerBody is { Enabled: true } collider && contactForces.TryGetValue(collider, out var support))
+            native = support.Normal * scale / MathF.Max(.1f, collider.Mass);
+        Span<LimbPatch> patches = stackalloc LimbPatch[32];
+        int count = 0, main = -1;
+        float area = 0, impulse = 0;
+        bool left = false, right = false;
+        for (int k = 0; k < limbs.Length && count < patches.Length; ++k)
+        {
+            Limb limb = limbs[k];
+            if (!Probe(field, limb, offset, frame, upm, localOnly, prone, out var p)) continue;
+            p.Limb = k;
+            if (limb.type == LimbType.LeftFoot) left = true;
+            if (limb.type == LimbType.RightFoot) right = true;
+            bool bearing = prone || p.Impulse > 0 || (anim.OnGround || native > 0) && (p.Boot || crouched);
+            if (p.Node >= 0 && bearing)
+            {
+                float reach = p.Boot && !prone ? .071f : .025f;
+                float contact = 1 - SmoothStep(.005f, reach, p.Clearance);
+                float load = 1 - SmoothStep(.12f, .57f, p.NormalSpeed);
+                if (p.Impulse > 0) load = 1;
+                p.Weight = contact * load;
+                if (!prone && p.Boot && MathF.Abs(speed) > .3f)
+                    p.Weight *= 1 - .78f * SmoothStep(.55f, 2.4f, MathF.Abs(p.Slip));
+                if (p.Weight < .03f) p.Weight = 0;
+                area += p.Weight * p.Area;
+                impulse += p.Impulse * scale;
+                if (p.Weight > 0 && (main < 0 || p.Weight * p.Area > patches[main].Weight * patches[main].Area))
+                    main = count;
+            }
+            patches[count++] = p;
+        }
+        if (!left) st.Left = default;
+        if (!right) st.Right = default;
+        float hitSpeed = MathF.Max(native, impulse / st.Mass) - SnowMaterial.Gravity * dt;
+        float landing = st.Landing.Sample(area > 0, MathF.Max(hitSpeed, down), dt, out bool arrived);
+        float immersion = 0;
+        for (int k = 0; k < count; ++k)
+        {
+            ref readonly var p = ref patches[k];
+            Limb limb = limbs[p.Limb];
+            float normalY = p.Node >= 0 ? field.Topology.Nodes[p.Node].NormalY : 1;
+            float pressure = area > 0 ? SnowLocomotion.Load(st.Mass, normalY, landing, 1) * p.Weight / area : 0;
+            if (p.Boot && !prone)
+            {
+                ref var foot = ref (limb.type == LimbType.LeftFoot ? ref st.Left : ref st.Right);
+                Boot(field, c, limb, ref foot, in p, pressure, speed, landing, arrived, dt, localOnly, driven);
+            }
+            else if (pressure > 0)
+            {
+                float basePressure = st.Mass * SnowMaterial.Gravity * normalY * p.Weight / area;
+                float pulse = MathF.Max(0, pressure - basePressure) * SnowLocomotion.ArrestTime;
+                if (driven) field.StampProne(p.Sole, p.Length * .5f, basePressure, pulse, p.Slip, dt, localOnly, false);
+#if CLIENT
+                if (k == main && prone)
+                {
+                    st.BodyTravel += MathF.Abs(p.Slip) * dt;
+                    if (arrived || st.BodyTravel >= .24f)
+                    {
+                        EmitStep(field, in p, pressure * p.Area, landing, 1, dt, localOnly);
+                        st.BodyTravel = 0;
+                    }
+                }
+#endif
+            }
+            if (p.Weight > 0) immersion = MathF.Max(immersion, p.Immersion);
+        }
+        if (prone) st.Left = st.Right = default;
+        else st.BodyTravel = 0;
+        st.AvgSinkage += (immersion - st.AvgSinkage) * (1 - MathF.Exp(-dt * 14));
+    }
+
+    private static void Boot(SnowField field, Character c, Limb limb, ref FootTrack track, in LimbPatch patch,
+        float pressure, float speed, float landing, bool arrived, float dt, bool predicted, bool driven)
+    {
+        bool loaded = pressure > 0;
+        BootSupport gait = track.Support;
+        bool touchdown = gait.Sample(loaded, patch.Clearance, patch.Slip, dt);
+        float down = MathF.Max(landing, -patch.NormalSpeed);
+        float depth = 0, tread = 0, front = 0, ground = 0, bearing = 0, sink = 0, shear = 0;
+        SnowFooting footing = default;
+        bool inBand = false;
+        int i = patch.Node;
+        if (i >= 0)
+        {
+            ref readonly var n = ref field.Topology.Nodes[i];
+            var snow = field.Strata(i, predicted);
+            float distance = MathF.Abs(gait.SlipDisplacement);
+            shear = -MathF.Sign(patch.Slip) * snow.Shear(pressure, distance) * patch.Area;
+            if (loaded && driven)
+            {
+                float duration = distance / MathF.Max(.001f, MathF.Abs(patch.Slip));
+                float drop = field.StampFootContinuous(patch.Sole, patch.Sole, patch.Heel, patch.Toe,
+                    pressure / SnowLocomotion.ReferencePressure, down, patch.Slip, dt, predicted, 0, duration);
+                if (drop > 0 && !predicted) Intro.IntroDirectorServer.RecordTread(c, drop);
+            }
+            else if (!loaded && driven && track.Valid && patch.Immersion > .01f && c.AnimController.OnGround)
+            {
+                SnowPayload released = default;
+                field.SweepFootCarry(track.Sole, patch.Sole, patch.Velocity, dt, ref released, predicted);
+            }
+            depth = field.VisualBack(i) * n.InvNormalY;
+            tread = field.VisualTread(i) * n.InvNormalY;
+            front = field.FrontDepth(i);
+            ground = n.GroundAt(patch.Sole.X);
+            bearing = ground + field.BearingDepth(i);
+            sink = Math.Clamp(ground + depth - patch.Sole.Y, 0, depth);
+            inBand = patch.Sole.Y <= ground + depth + .045f;
+            footing = new SnowFooting(depth, snow.Packing, snow.Powder * n.InvNormalY, sink);
+            if (touchdown && depth >= SnowContactModel.DustingDepth)
+            {
+                gait.Prints++;
+#if CLIENT
+                if (arrived || MathF.Abs(speed) > .12f || down > .3f)
+                    EmitStep(field, in patch, pressure * patch.Area, down, 0, dt, predicted);
+#endif
+            }
+        }
+        track = new FootTrack
+        {
+            Valid = true, Support = gait, OnGround = c.AnimController.OnGround, NormalForce = pressure * patch.Area,
+            ShearForce = shear, StanceWeight = patch.Weight, Sinkage = sink, GroundY = ground, BearingY = bearing,
+            HBack = depth, HTread = tread, HFront = front, Sole = patch.Sole, Heel = patch.Heel, Toe = patch.Toe,
+            LastVelocity = patch.Velocity, Footing = footing
+        };
+#if CLIENT
+        FootAudioObserver?.Invoke(c, limb, patch.Sole, patch.Weight, depth, footing.Compaction, sink, speed, down, inBand, arrived);
+#endif
+    }
+
+#if CLIENT
+    private static void EmitStep(SnowField field, in LimbPatch p, float force, float down, byte kind, float dt, bool predicted)
+    {
+        if (!SnowTuning.EnableContactParticles || p.Node < 0) return;
+        ref readonly var n = ref field.Topology.Nodes[p.Node];
+        float x = kind == 1 ? p.Sole.X : p.Slip < 0 ? p.Heel.X : p.Toe.X;
+        int edge = field.ContactColumn(new Vec2(x, p.Sole.Y), .10f, predicted);
+        if (edge < 0 || field.Topology.Nodes[edge].ChainId != n.ChainId) { edge = p.Node; x = p.Sole.X; }
+        var snow = field.Strata(edge, predicted);
+        float impulse = force * dt;
+        float strength = (1 - MathF.Exp(-(.025f * impulse + .16f * MathF.Abs(p.Slip) + .27f * down))) *
+            (1 - .72f * snow.Packing) * MathF.Min(1, field.VisualBack(edge) / .04f);
+        Vec2 point = new(x, field.TopAt(edge, x, true));
+        SnowFootVisuals.Emit(new SnowFootVisualEvent(point, new Vec2(n.NormalX, n.NormalY),
+            p.Slip, strength, snow.Bond, snow.Packing, impulse, kind));
+    }
+#endif
+}

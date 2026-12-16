@@ -83,9 +83,8 @@ float fbm(float2 p) {
 }
 float2 Sphere(float3 o, float3 d, float r) {
     float b = dot(o, d), c = dot(o, o) - r * r, h = b * b - c;
-    if (h < 0) return float2(-1, -1);
-    h = sqrt(h);
-    return float2(-b - h, -b + h);
+    float radius = sqrt(max(0,h));
+    return lerp(float2(-1,-1),float2(-b-radius,-b+radius),step(0,h));
 }
 
 float3 OpticalDepth(float3 p, float ds) {

@@ -85,8 +85,8 @@ internal sealed class SnowJournal : IDisposable
     internal const int Interval=12;
     internal const float Dt=1f/60f;
     private readonly SnowField field;
-    private readonly WireWriter exact=new(2048);
-    internal readonly List<SnowImpulse> Hot=new();
+    private readonly WireWriter exact=new(65536);
+    internal readonly List<SnowImpulse> Hot=new(256);
     private int depth;
     private byte phase;
     private float pendingDepth;
@@ -106,6 +106,8 @@ internal sealed class SnowJournal : IDisposable
     internal SnowJournal(SnowField f)
     {
         field=f;
+        exact.U64(0);
+        exact.U16(0);
         syncedPenetration=-1f;
         f.Journal=this;
         f.Flights.Journal=this;
@@ -215,15 +217,23 @@ internal sealed class SnowJournal : IDisposable
         phase=1;
     }
     internal void Gravity() => phase=2;
-    internal byte[] Finish()
+    internal ReadOnlySpan<byte> FinishView()
     {
         Hot.Clear();
         phase=0;
-        if(++Tick%Interval!=0) return null;
-        var w=new WireWriter(10+exact.Length);
-        w.U64(BitConverter.DoubleToUInt64Bits(origin)); w.U16(frozen); w.Raw(exact.Span);
-        exact.Clear(); frozen=0;
-        return w.Span.ToArray();
+        if(++Tick%Interval!=0) return default;
+        exact.PatchU64(0,BitConverter.DoubleToUInt64Bits(origin));
+        exact.PatchU16(8,frozen);
+        var packet=exact.Span;
+        exact.Truncate(10);
+        frozen=0;
+        return packet;
+    }
+
+    internal byte[] Finish()
+    {
+        var packet=FinishView();
+        return packet.IsEmpty ? null : packet.ToArray();
     }
 
     // Tick-indexed, seed-driven evaluation. Quantize atmospheric inputs only.

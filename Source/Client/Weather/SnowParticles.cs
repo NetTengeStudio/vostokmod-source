@@ -18,7 +18,7 @@ namespace Vostok.Weather;
 /// </summary>
 internal sealed class SnowParticles
 {
-    internal enum Kind : byte { Clod = 0, Spray = 1, Sparkle = 2, Mist = 3, BootGrain = 4, BootDust = 5 }
+    internal enum Kind : byte { Clod = 0, Spray = 1, Sparkle = 2, Mist = 3 }
 
     internal struct Item
     {
@@ -46,6 +46,7 @@ internal sealed class SnowParticles
 
     internal const int Capacity = 2048;
     internal readonly VostokWeatherWake Wake = new();
+    internal readonly VostokFootDebris Debris = new();
 
     private readonly Item[] items = new Item[Capacity];
     private readonly int[] activeSlots = new int[Capacity];
@@ -106,6 +107,7 @@ internal sealed class SnowParticles
         Array.Fill(slotPos, -1);
         arches.Clear();
         Wake.Clear();
+        Debris.Clear();
         Revision++;
     }
 
@@ -167,61 +169,7 @@ internal sealed class SnowParticles
         Revision++;
     }
 
-    // -------------------------------------------------------------------------
-    // Physically Driven Contact Emitters (Footsteps, Landings, Shovel, Wheels, Rotor)
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Consumes unified SnowField depression & crust-fracture events (local prediction, authoritative sim,
-    /// or remote MP 7-byte block deltas) to emit immediate wind-swept powder wisps, directional frost spray,
-    /// and crisp angular crust shards when sintered surface crust breaks.
-    /// </summary>
-    // A boot compresses the snow around one edge. The initial impulse is
-    // relative to the boot, wind enters through drag only after separation.
-    internal int BootParticles
-    {
-        get
-        {
-            int n = 0;
-            foreach (int i in Active) if (items[i].Kind is Kind.BootDust or Kind.BootGrain) n++;
-            return n;
-        }
-    }
-
-    internal void EmitBootBurst(in SnowDepressionEvent hit)
-    {
-        Vec2 n = hit.Normal.LengthSquared() > .001f ? Vec2.Normalize(hit.Normal) : Vec2.UnitY;
-        Vec2 tangent = new(n.Y, -n.X);
-        float speed = Math.Clamp(MathF.Abs(hit.VelocityX) / 4.2f, 0, 1);
-        bool landing = hit.Kind == 1;
-        float drive = Math.Clamp(.52f * speed + hit.DeltaDepth * 6f + (landing ? .42f : 0), 0, 1);
-        float hard = Math.Clamp(MathF.Max(hit.Compaction, hit.CrustBroken), 0, 1);
-        float run = Math.Clamp((MathF.Abs(hit.VelocityX) - 1.1f) / 2.7f, 0, 1);
-        int pieces = landing ? 16 + (int)(drive * 6) : 4 + (int)(run * 9);
-        int dust = (int)MathF.Round((1f - hard) * .40f * pieces);
-        int grains = pieces - dust;
-        float aft = hit.VelocityX > 0 ? -1 : 1;
-        for (int k = 0; k < grains + dust; k++)
-        {
-            bool fine = k >= grains;
-            float side = landing ? ((k & 1) == 0 ? 1 : -1) : aft * (NextUnit() < .18f ? -.45f : 1f);
-            float size = NextUnit();
-            float lift = (.49f + 1.33f * drive) * (.66f + NextUnit() * .66f);
-            float slip = (.28f + drive * 1.18f) * (.45f + NextUnit() * .73f);
-            float r = fine ? .006f + size * .006f : .011f + size * .012f;
-            Spawn(new Item
-            {
-                Kind = fine ? Kind.BootDust : Kind.BootGrain,
-                Position = hit.Position + tangent * (.014f * NextSigned()) + n * .008f,
-                Velocity = n * lift + tangent * (side * slip),
-                Radius = r, Length = 1.15f * r, Angle = NextUnit() * MathF.Tau, Spin = NextSigned() * 11f,
-                Drag = fine ? 5.2f : 1.35f - .55f * hard, GravityScale = fine ? .68f : 1f,
-                Lifetime = (fine ? .17f : .26f) + .21f * drive + NextUnit() * .065f,
-                Opacity = fine ? .20f + .15f * size : .72f + .21f * size,
-                Solidity = fine ? .12f : .42f + .36f * hard, Stain = hit.Stain, Seed = NextUnit() * 97f
-            });
-        }
-    }
+    internal int BootParticles => Debris.Count;
 
     internal void ConsumeFieldDepressions(SnowField field, in WeatherState state)
     {
@@ -238,16 +186,7 @@ internal sealed class SnowParticles
         for (int i = 0; i < events.Length; i++)
         {
             ref readonly SnowDepressionEvent ev = ref events[i];
-            if (ev.DeltaDepth < (ev.Kind == 1 ? 0.001f : 0.008f) && ev.CrustBroken < 0.14f) continue;
-
-            // The local gait (also evaluated for nearby replicated limbs) owns
-            // the burst. A terrain block acknowledgement is not another foot.
-            if (ev.Kind == 0 && ev.VelocityX == 0) continue;
-            if (ev.Kind is 0 or 1 or 6)
-            {
-                EmitBootBurst(in ev);
-                continue;
-            }
+            if (ev.Kind is not (2 or 3 or 4 or 5) || (ev.DeltaDepth < .008f && ev.CrustBroken < .14f)) continue;
             float absVx = MathF.Abs(ev.VelocityX);
             if ((ev.Kind == 2 || ev.Kind == 3) && absVx < 0.20f && ev.DeltaDepth < 0.025f) continue;
 
@@ -278,12 +217,6 @@ internal sealed class SnowParticles
                     mistAlphaScale = 1.05f;
                     mistRadiusScale = 1.25f;
                     break;
-                case 7: // A torso impact displaces powder to both sides.
-                    mistCount = 4;
-                    sprayCount = 4;
-                    spreadX = 1.45f;
-                    liftBase = .61f;
-                    break;
                 case 4: // Crate / body
                 case 5: // Shovel carve
                     mistCount = Math.Clamp((int)MathF.Round((2.0f + 1.8f * loose) * intensity), 2, 5);
@@ -301,7 +234,7 @@ internal sealed class SnowParticles
             for (int k = 0; k < mistCount; k++)
             {
                 float u = NextUnit();
-                float dir = ev.Kind == 7 ? ((k & 1) == 0 ? -1f : 1f) : absVx > 0.30f
+                float dir = absVx > 0.30f
                     ? (NextUnit() < 0.76f ? -MathF.Sign(ev.VelocityX) : MathF.Sign(ev.VelocityX))
                     : (NextUnit() < 0.5f ? -1f : 1f);
                 float r = (0.032f + 0.030f * u * MathF.Min(1.35f, intensity)) * mistRadiusScale;
@@ -333,7 +266,7 @@ internal sealed class SnowParticles
             {
                 float u = NextUnit();
                 float r = 0.012f + 0.012f * u;
-                float side = ev.Kind == 7 ? ((k & 1) == 0 ? -1f : 1f) : MathF.Sign(NextSigned());
+                float side = MathF.Sign(NextSigned());
                 Vec2 pos = ev.Position + tangent * (side * (0.01f + 0.06f * u)) + normal * (0.018f + 0.042f * NextUnit());
                 Vec2 vel = windCarry * 0.85f
                     + tangent * (side * (0.28f + spreadX * (0.35f + 0.65f * u)))
@@ -389,7 +322,7 @@ internal sealed class SnowParticles
             }
 
             // Crisp cold Antarctic ice-crystal sparkle glints only on strong crust shatter (never on calm walking)
-            if (crust > 0.28f && ev.Kind != 0 && state.Temperature < -8f)
+            if (crust > 0.28f && state.Temperature < -8f)
             {
                 int glints = Math.Clamp((int)MathF.Round((1.5f + 2.5f * crust) * intensity), 1, 4);
                 for (int k = 0; k < glints; k++)
@@ -922,6 +855,7 @@ internal sealed class SnowParticles
         float step = lastStep = MathF.Min(dt, .05f);
         Clock += step;
         Wake.Step(step, weather, snow, flow);
+        Debris.Step(step, weather, snow, flow);
         if (Count == 0)
         {
             if (snow != null) ConsumeFieldDepressions(snow, in weather);
@@ -952,12 +886,6 @@ internal sealed class SnowParticles
                 MathF.Abs(p.Position.Y - flowCentre.Y) < WeatherAirflow.Height * WeatherAirflow.Cell * .49f)
                 airVel = flow.Sample(p.Position);
             else if (snow?.ExternalWind != null) airVel += snow.ExternalWind(p.Position);
-
-            if (p.Kind is Kind.BootGrain or Kind.BootDust)
-            {
-                // In the near-surface boundary layer the free stream is shielded.
-                airVel *= .11f + .18f * Math.Clamp(p.Age * 5f, 0, 1);
-            }
 
             // Exponential aerodynamic drag toward local wind + gravity settling
             float decay = MathF.Exp(-p.Drag * step);

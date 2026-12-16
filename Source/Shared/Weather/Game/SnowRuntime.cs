@@ -62,6 +62,7 @@ internal static class SnowRuntime
 
     internal static bool Bind(WeatherConfig config, WeatherGrid grid, Vec2 fixedMovement)
     {
+        SnowContacts.WarmUp();
         SnowTopology prevTopo = Topology;
         SnowField prevField = Field;
 
@@ -95,7 +96,7 @@ internal static class SnowRuntime
             }
             else
             {
-                if (!sameLayout) SnowContacts.ReleaseSupport();
+                if (!sameLayout) { SnowContacts.ReleaseSupport(); SnowContacts.ClearCharacters(); }
                 nextField.TransferFrom(prevField, fixedMovement);
             }
         }
@@ -169,6 +170,7 @@ internal static class SnowRuntime
     internal static void SetDepthPreset(float depth)
     {
         if (Field == null) return;
+        SnowContacts.ClearCharacters();
         Field.SeedEquilibrium(depth, WeatherService.Current.Wind.X, WeatherService.Config?.InitialDensity ?? 155f);
     }
 
@@ -198,13 +200,16 @@ internal static class SnowRuntime
     {
         if (Field == null) return SnowFooting.Bare;
         float reach = Math.Clamp(below, 0.14f, 0.55f);
-        if (!Field.SampleUnderfoot(point, reach, out float fDepth, out float tread, out float comp, out float gy, out _))
+        if (!Field.SampleUnderfoot(point, reach, out float fDepth, out float tread, out _, out float gy, out _))
             return SnowFooting.Bare;
         if (fDepth < SnowContactModel.DustingDepth) return SnowFooting.Bare;
         float top = gy + fDepth;
         if (point.Y > top + 0.025f && !Field.Grid.Geometry.SnowSegmentClear(point + new Vec2(0f, 0.02f), new Vec2(point.X, top + 0.01f)))
             return SnowFooting.Bare;
         float sink = MathF.Max(MathF.Max(0f, fDepth - tread), SnowContacts.SinkageAt(character, point));
-        return new SnowFooting(fDepth, comp, fDepth * (1f - comp), sink);
+        int i = Field.ContactColumn(point, reach, !WeatherService.Authority);
+        if (i < 0) return SnowFooting.Bare;
+        var snow = Field.Strata(i, !WeatherService.Authority);
+        return new SnowFooting(fDepth, snow.Packing, snow.Powder * Field.Topology.Nodes[i].InvNormalY, sink);
     }
 }

@@ -95,12 +95,4 @@ public sealed partial class SnowField
             for (int k = lo + ((lo ^ parity) & 1); k < hi; k += 2)
                 YieldSection(ch.NodeStart + k, body: true);
     }
-
-    private static float SweepStrain(float x,float travel,float width,float depth,float loose)
-    {
-        // Integral of a moving pressure pulse. Its hazard is per metre, not per
-        // frame. The remaining distance to the sole is the elastic reservoir.
-        float q=travel/width * x * depth * loose;
-        return 1f-MathF.Exp(-5.4f*q);
-    }
 }

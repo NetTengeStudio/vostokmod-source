@@ -19,6 +19,7 @@ namespace Vostok.Weather {
         private static float translationClearance;
         private static bool TracksStation => translationClearance > 0 || SnowRuntime.Topology?.StationOnly == true;
         internal static Vector2 Frame { get; private set; }
+        internal static Vector2 FrameVelocity => TracksStation && Submarine.MainSub is { } station ? station.Velocity : Vector2.Zero;
         internal static Vec2 FrameMetres => new Vec2(Frame.X, Frame.Y) / WeatherService.UnitsPerMetre;
         internal static Vec2 Local(Vector2 world) => new Vec2(world.X - Frame.X, world.Y - Frame.Y) / WeatherService.UnitsPerMetre;
         internal static Vector2 World(Vec2 point) => new Vector2(point.X, point.Y) * WeatherService.UnitsPerMetre + Frame;
