@@ -53,8 +53,12 @@ internal sealed class SnowParticles
     private readonly Dictionary<uint, WheelArch> arches = new(MaxArches);
     private int cursor;
     private int rotorCount;
-    private float eaveEmitClock;
+    private float saltationResidue, eaveResidue;
+    private int eaveChainCursor;
     private readonly int[] eaveChainBuf = new int[128];
+    private readonly Vec2[] recentLandingPos = new Vec2[16];
+    private readonly float[] recentLandingTime = new float[16];
+    private int recentLandingCursor;
     private uint rng = 0x51A7F3C9u;
 
     internal int Count { get; private set; }
@@ -64,7 +68,11 @@ internal sealed class SnowParticles
     internal uint Revision { get; private set; }
     internal ReadOnlySpan<int> Active => activeSlots.AsSpan(0, Count);
 
-    internal SnowParticles() => Array.Fill(slotPos, -1);
+    internal SnowParticles()
+    {
+        Array.Fill(slotPos, -1);
+        Array.Fill(recentLandingTime, -10f);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal ref readonly Item At(int slot) => ref items[slot];
@@ -74,6 +82,9 @@ internal sealed class SnowParticles
         Count = 0;
         rotorCount = 0;
         Clock = 0f;
+        saltationResidue = eaveResidue = 0f;
+        eaveChainCursor = 0;
+        Array.Fill(recentLandingTime, -10f);
         Array.Fill(slotPos, -1);
         arches.Clear();
         Revision++;
@@ -389,7 +400,8 @@ internal sealed class SnowParticles
     }
 
     /// <summary>
-    /// Stochastically sheds tiny wind-blown snow flakes from SnowTopology FreeEave roof corners during wind gusts.
+    /// Continuous 60 FPS fractional-accumulator emitter for wind saltation grains and FreeEave roof shedding.
+    /// Separate per-frame budgets & round-robin chain iteration guarantee zero timer bursts and zero roof starvation.
     /// </summary>
     internal void EmitRoofEaveFlakes(SnowTopology topo, SnowField field, in WeatherState state, in WeatherRect view, float dt)
     {
@@ -398,49 +410,68 @@ internal sealed class SnowParticles
         float windSpeed = MathF.Abs(windX);
         if (windSpeed < 3.5f) return;
 
-        eaveEmitClock += dt;
-        float interval = Math.Clamp(0.16f - (windSpeed - 3.5f) * 0.008f, 0.055f, 0.16f);
-        if (eaveEmitClock < interval) return;
-        eaveEmitClock = 0f;
-
         int hitCount = topo.QueryChainsX(view.Left - 1.5f, view.Right + 1.5f, eaveChainBuf);
         if (hitCount <= 0) return;
 
-        int spawned = 0;
         float windStrength = Math.Clamp((windSpeed - 3.5f) / 14f, 0.15f, 1.0f);
-        for (int h = 0; h < hitCount && spawned < 6; h++)
+        float viewSpan = Math.Clamp(view.Right - view.Left, 4f, 48f);
+
+        // 1. Continuous 60 FPS surface saltation grains (separate budget from roof eaves)
+        int saltBudget = 0;
+        if (windSpeed > 7f && state.Drifting > .02f)
         {
-            ref readonly SnowChain ch = ref topo.Chains[eaveChainBuf[h]];
+            float saltRate = viewSpan * windStrength * MathF.Sqrt(state.Drifting) * 14f;
+            saltationResidue = MathF.Min(12f, saltationResidue + dt * saltRate);
+            saltBudget = Math.Min(8, (int)saltationResidue);
+            saltationResidue -= saltBudget;
+        }
+
+        // 2. Continuous 60 FPS FreeEave roof corner shedding (never starved by saltation)
+        float eaveRate = (6f + 22f * windStrength) * (0.55f + 0.45f * Math.Clamp(state.Drifting + state.Snowfall, 0f, 1f));
+        eaveResidue = MathF.Min(8f, eaveResidue + dt * eaveRate);
+        int eaveBudget = Math.Min(4, (int)eaveResidue);
+        eaveResidue -= eaveBudget;
+
+        if (saltBudget == 0 && eaveBudget == 0) return;
+
+        int startIdx = eaveChainCursor % hitCount;
+        eaveChainCursor = (eaveChainCursor + 1) & 0x7FFFFFFF;
+        int saltSpawned = 0, eaveSpawned = 0;
+
+        for (int step = 0; step < hitCount && (saltSpawned < saltBudget || eaveSpawned < eaveBudget); step++)
+        {
+            ref readonly SnowChain ch = ref topo.Chains[eaveChainBuf[(startIdx + step) % hitCount]];
             if (ch.NodeCount < 3 || ch.Bounds.Top < view.Bottom || ch.Bounds.Bottom > view.Top) continue;
 
-            // Saltating grains sample the actual exposed surface. Haze is
-            // integrated separately by Weather, with no elongated sprite trails.
-            if (windSpeed > 7f && state.Drifting > .02f)
+            if (saltSpawned < saltBudget)
             {
                 float x0 = MathF.Max(view.Left, ch.Bounds.Left);
                 float x1 = MathF.Min(view.Right, ch.Bounds.Right);
-                int samples = Math.Clamp((int)((x1 - x0) * windStrength * 2.8f), 0, 20);
-                for (int j = 0; j < samples && spawned < 20; j++)
+                if (x1 > x0 + 0.12f)
                 {
-                    float x = x0 + (x1 - x0) * (j + NextUnit()) / samples;
-                    int i = ch.NodeStart + topo.BinarySearchChainX(in ch, x);
-                    ref readonly var node = ref topo.Nodes[i];
-                    if (node.IsIndoorReceiver || !field.Supported(i) || field.HBack[i] < .04f ||
-                        node.WindExposure < .1f || NextUnit() > MathF.Sqrt(state.Drifting)) continue;
-                    float size = .004f + .005f * NextUnit();
-                    Spawn(new Item {
-                        Position = new Vec2(x, field.TopAt(i, x, true) + .018f + .065f * NextUnit()),
-                        Velocity = new Vec2(windX * (.26f + .18f * NextUnit()), .12f + .22f * NextUnit()),
-                        Radius = size, Length = size, Lifetime = .18f + .22f * NextUnit(),
-                        Opacity = .15f + .16f * NextUnit(), GravityScale = .24f, Drag = 1.1f,
-                        Seed = NextUnit() * 97f, Kind = Kind.Spray, Solidity = .33f
-                    });
-                    spawned++;
+                    int attempts = Math.Min(saltBudget - saltSpawned, Math.Max(1, (int)((x1 - x0) * 0.45f)));
+                    for (int j = 0; j < attempts && saltSpawned < saltBudget; j++)
+                    {
+                        float x = x0 + (x1 - x0) * NextUnit();
+                        int i = ch.NodeStart + topo.BinarySearchChainX(in ch, x);
+                        ref readonly var node = ref topo.Nodes[i];
+                        if (node.IsIndoorReceiver || !field.Supported(i) || field.HBack[i] < .04f ||
+                            node.WindExposure < .1f) continue;
+                        float size = .004f + .005f * NextUnit();
+                        Spawn(new Item
+                        {
+                            Position = new Vec2(x, field.TopAt(i, x, true) + .018f + .065f * NextUnit()),
+                            Velocity = new Vec2(windX * (.26f + .18f * NextUnit()), .12f + .22f * NextUnit()),
+                            Radius = size, Length = size, Lifetime = .18f + .22f * NextUnit(),
+                            Opacity = .15f + .16f * NextUnit(), GravityScale = .24f, Drag = 1.1f,
+                            Seed = NextUnit() * 97f, Kind = Kind.Spray, Solidity = .33f
+                        });
+                        saltSpawned++;
+                    }
                 }
             }
 
-            // Left FreeEave sheds primarily when wind blows left (or strong gusts)
-            if (ch.LeftEnd == SnowEndKind.FreeEave && (windX < -3.0f || windSpeed > 9.0f) && NextUnit() < 0.22f * windStrength)
+            if (eaveSpawned < eaveBudget && ch.LeftEnd == SnowEndKind.FreeEave && (windX < -3.0f || windSpeed > 9.0f))
             {
                 int idx = ch.NodeStart;
                 float depth = field.HBack[idx];
@@ -450,13 +481,12 @@ internal sealed class SnowParticles
                     if (view.Contains(nd.X, nd.GroundY))
                     {
                         SpawnEaveFlake(new Vec2(nd.X - 0.03f, nd.GroundY + depth * 0.55f), state.Wind, field.Stain[idx]);
-                        spawned++;
+                        eaveSpawned++;
                     }
                 }
             }
 
-            // Right FreeEave sheds primarily when wind blows right (or strong gusts)
-            if (ch.RightEnd == SnowEndKind.FreeEave && (windX > 3.0f || windSpeed > 9.0f) && NextUnit() < 0.22f * windStrength)
+            if (eaveSpawned < eaveBudget && ch.RightEnd == SnowEndKind.FreeEave && (windX > 3.0f || windSpeed > 9.0f))
             {
                 int idx = ch.NodeStart + ch.NodeCount - 1;
                 float depth = field.HBack[idx];
@@ -466,11 +496,109 @@ internal sealed class SnowParticles
                     if (view.Contains(nd.X, nd.GroundY))
                     {
                         SpawnEaveFlake(new Vec2(nd.X + 0.03f, nd.GroundY + depth * 0.55f), state.Wind, field.Stain[idx]);
-                        spawned++;
+                        eaveSpawned++;
                     }
                 }
             }
         }
+    }
+
+    internal void EmitShovelSlice(Vec2 pos, Vec2 dir, float intensity, float compaction, float crust, float stain, bool entryBurst)
+    {
+        if (!SnowTuning.EnableContactParticles) return;
+        float clampedI = Math.Clamp(intensity, 0.25f, 1.3f);
+        float loose = 1f - Math.Clamp(compaction, 0f, 1f);
+        Vec2 n = dir.LengthSquared() > 1e-4f ? Vec2.Normalize(dir) : Vec2.UnitY;
+        Vec2 t = new(n.Y, -n.X);
+
+        int sprays = entryBurst ? 4 : 2;
+        for (int k = 0; k < sprays; k++)
+        {
+            float u = NextUnit();
+            float r = 0.007f + 0.008f * u;
+            Spawn(new Item
+            {
+                Position = pos + t * (NextSigned() * 0.08f) + new Vec2(0f, 0.02f + 0.04f * NextUnit()),
+                Velocity = n * (0.45f + 0.85f * clampedI * (0.5f + 0.5f * NextUnit())) + t * (NextSigned() * (0.35f + 0.45f * clampedI)),
+                Radius = r, Length = r * (1.25f + 0.45f * u),
+                Angle = NextUnit() * MathF.Tau, Spin = NextSigned() * 9f,
+                Lifetime = 0.22f + 0.20f * NextUnit(),
+                Opacity = 0.54f + 0.30f * u,
+                Solidity = 0.38f + 0.28f * compaction,
+                Drag = 2.1f, GravityScale = 0.80f,
+                Stain = stain, Seed = NextUnit() * 97f, Kind = Kind.Spray
+            });
+        }
+
+        if (entryBurst || NextUnit() < 0.65f * (0.4f + 0.6f * loose))
+        {
+            float u = NextUnit();
+            float r = 0.024f + 0.024f * u * clampedI;
+            Spawn(new Item
+            {
+                Position = pos + t * (NextSigned() * 0.09f) + new Vec2(0f, 0.025f + 0.035f * NextUnit()),
+                Velocity = n * (0.28f + 0.42f * clampedI * NextUnit()) + t * (NextSigned() * 0.40f),
+                Radius = r, Length = r * 1.35f,
+                Angle = NextUnit() * MathF.Tau, Spin = NextSigned() * 2.2f,
+                Lifetime = 0.22f + 0.18f * NextUnit(),
+                Opacity = Math.Clamp((0.18f + 0.14f * loose) * clampedI, 0.12f, 0.36f),
+                Solidity = 0.08f, Drag = 4.0f, GravityScale = 0.10f,
+                Stain = stain, Seed = NextUnit() * 97f, Kind = Kind.Mist
+            });
+        }
+
+        if (crust > 0.18f || (entryBurst && compaction > 0.35f))
+        {
+            float r = 0.008f + 0.008f * NextUnit();
+            Spawn(new Item
+            {
+                Position = pos + t * (NextSigned() * 0.06f) + new Vec2(0f, 0.025f),
+                Velocity = n * (0.55f + 0.65f * NextUnit()) + t * (NextSigned() * 0.55f),
+                Radius = r, Length = r * 1.25f,
+                Angle = NextUnit() * MathF.Tau, Spin = NextSigned() * 11f,
+                Lifetime = 0.28f + 0.24f * NextUnit(),
+                Opacity = 0.82f, Solidity = 0.78f,
+                Drag = 0.85f, GravityScale = 1.0f,
+                Stain = stain, Seed = NextUnit() * 97f, Kind = Kind.Clod
+            });
+        }
+    }
+
+    internal void EmitShovelThrowPuff(Vec2 pos, Vec2 dir, float load, float compaction, float stain)
+    {
+        if (!SnowTuning.EnableContactParticles) return;
+        Vec2 n = dir.LengthSquared() > 1e-4f ? Vec2.Normalize(dir) : new Vec2(1f, 0.4f);
+        Vec2 t = new(-n.Y, n.X);
+        float scale = Math.Clamp(0.45f + load * 0.85f, 0.45f, 1.3f);
+        for (int k = 0; k < 2; k++)
+        {
+            float u = NextUnit();
+            float r = 0.007f + 0.007f * u;
+            Spawn(new Item
+            {
+                Position = pos + t * (NextSigned() * 0.07f),
+                Velocity = n * (1.2f + 1.4f * scale * (0.6f + 0.4f * NextUnit())) + t * (NextSigned() * 0.55f),
+                Radius = r, Length = r * 1.4f,
+                Angle = NextUnit() * MathF.Tau, Spin = NextSigned() * 10f,
+                Lifetime = 0.24f + 0.22f * NextUnit(),
+                Opacity = 0.48f + 0.28f * u,
+                Solidity = 0.35f + 0.3f * compaction,
+                Drag = 2.4f, GravityScale = 0.78f,
+                Stain = stain, Seed = NextUnit() * 97f, Kind = Kind.Spray
+            });
+        }
+        float rm = 0.026f + 0.022f * NextUnit();
+        Spawn(new Item
+        {
+            Position = pos + t * (NextSigned() * 0.06f),
+            Velocity = n * (0.85f + 0.65f * NextUnit()) + t * (NextSigned() * 0.35f),
+            Radius = rm, Length = rm * 1.45f,
+            Angle = NextUnit() * MathF.Tau, Spin = NextSigned() * 2.4f,
+            Lifetime = 0.22f + 0.16f * NextUnit(),
+            Opacity = 0.18f + 0.10f * scale,
+            Solidity = 0.08f, Drag = 4.2f, GravityScale = 0.12f,
+            Stain = stain, Seed = NextUnit() * 97f, Kind = Kind.Mist
+        });
     }
 
     private void SpawnEaveFlake(Vec2 pos, Vec2 wind, float stain)
@@ -507,6 +635,20 @@ internal sealed class SnowParticles
         for (int i = 0; i < landings.Length; i++)
         {
             ref readonly SnowLanding l = ref landings[i];
+            bool duplicate = false;
+            for (int r = 0; r < recentLandingPos.Length; r++)
+            {
+                if (Clock - recentLandingTime[r] <= 0.35f && (recentLandingPos[r] - l.Position).LengthSquared() <= 0.1225f)
+                {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (duplicate) continue;
+            recentLandingPos[recentLandingCursor] = l.Position;
+            recentLandingTime[recentLandingCursor] = Clock;
+            recentLandingCursor = (recentLandingCursor + 1) & (recentLandingPos.Length - 1);
+
             Vec2 normal = l.Normal.LengthSquared() > 0.001f ? Vec2.Normalize(l.Normal) : Vec2.UnitY;
             Vec2 tangent = new(normal.Y, -normal.X);
             float strength = Math.Clamp(l.Strength, 0.25f, 1.5f);

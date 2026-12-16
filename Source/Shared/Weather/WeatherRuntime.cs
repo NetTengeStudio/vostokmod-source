@@ -72,10 +72,12 @@ namespace Vostok.Weather {
             WeatherDirector next = type == 0 ? new WeatherDirector(config, seed) : Director;
             if (!next.Import(incoming.AsSpan(0, count))) return Reject(WeatherReceiveResult.SnapshotRequired);
             bool initialize = !Ready || epoch != Epoch;
-            Clock.Synchronize(seconds, 0, frozen, initialize);
+            bool controlAhead = count > 0 && incoming[count - 1].At > Clock.Seconds + 0.05;
+            bool snapClock = initialize || controlAhead || Math.Abs(seconds - Clock.Seconds) > 1.0;
+            Clock.Synchronize(seconds, 0, frozen, snapClock);
             Director = next; Epoch = epoch; Ready = true; NeedsSnapshot = false;
             if (initialize) clockSequence = 0;
-            Refresh(0, initialize); return WeatherReceiveResult.Accepted;
+            Refresh(0, initialize || controlAhead); return WeatherReceiveResult.Accepted;
         }
 
         private WeatherReceiveResult Reject(WeatherReceiveResult result) { NeedsSnapshot = true; return result; }

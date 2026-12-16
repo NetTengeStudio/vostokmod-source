@@ -39,7 +39,6 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
     private const int CutSamples = 24, ReleaseSamples = 16;
     private uint payloadEpoch;
     private byte shownMass, shownVolume;
-    private bool shootHeld;
 
 #if SERVER
     private byte sentMass, sentVolume;
@@ -49,6 +48,9 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
 #if CLIENT
     private ShovelSnowSim snowSim;
     private ShovelSnowSurface snowSurface;
+    private bool predictedStroke;
+    private double predictedStrokeStartedAt;
+    private float clientParticleResidue;
 #endif
 
     public VostokSnowShovel(Item item, ContentXElement element) : base(item, element)
@@ -75,8 +77,14 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
 
     public override bool Use(float deltaTime, Character character = null)
     {
-        if (!WeatherService.Authority || !WeatherService.Active || !SnowRuntime.Ready ||
-            shootHeld || !CanStroke(character) || !character.IsKeyDown(InputType.Shoot)) return false;
+        bool authority = WeatherService.Authority;
+#if CLIENT
+        bool localPredict = !authority && ReferenceEquals(character, Character.Controlled);
+#else
+        const bool localPredict = false;
+#endif
+        if ((!authority && !localPredict) || !WeatherService.Active || !SnowRuntime.Ready ||
+            !CanStroke(character) || !character.IsKeyDown(InputType.Shoot)) return false;
 
         EnterRound();
         if (strokeState.Active) return false;
@@ -84,7 +92,8 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         Vec2 cursor = WeatherMap.Local(character.CursorWorldPosition);
         Vec2 origin = WeatherMap.Local(character.WorldPosition);
         bool aim = character.IsKeyDown(InputType.Aim);
-        if (!float.IsFinite(cursor.X + cursor.Y) || (aim && payload.Mass <= 0)) return false;
+        bool hasLoad = authority ? payload.Mass > 0 : (shownMass > 0 || shownVolume > 0);
+        if (!float.IsFinite(cursor.X + cursor.Y) || (aim && !hasLoad)) return false;
 
         SnowField cover = SnowRuntime.Field;
         if (cover == null) return false;
@@ -93,7 +102,7 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         Vec2 surface = cursor;
         if (!aim)
         {
-            if (payload.Mass >= MaxMassPerSpan - 1e-5) return false;
+            if (authority ? payload.Mass >= MaxMassPerSpan - 1e-5 : shownMass >= 254) return false;
             support = ShovelExcavator.ResolveDigTarget(cover, origin, cursor, out surface);
             if (support < 0) return false;
         }
@@ -109,7 +118,6 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
             surface = origin + dir * Math.Clamp(MathF.Sqrt(distSq), 1.4f, HandReach);
         }
 
-        shootHeld = true;
         Submarine anchor = support >= 0 ? ShovelExcavator.ResolveSupportAnchor(cover, support) : character.Submarine;
         float maxCut = !aim ? ShovelExcavator.ComputeMaxCut(cover, support, Blade.Y - surface.Y) : 0f;
         ShovelStroke kind = aim ? ShovelStroke.Throw : ShovelStroke.Dig;
@@ -121,17 +129,32 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         cutSample = released = 0;
         strokeWork = releaseSpeed = 0;
 #if CLIENT
-        if (kind == ShovelStroke.Dig) snowSim.Reseed(strokeState.Id, (uint)item.ID);
+        clientParticleResidue = 0f;
+        if (localPredict)
+        {
+            predictedStroke = true;
+            predictedStrokeStartedAt = Timing.TotalTime;
+        }
+        if (kind == ShovelStroke.Dig)
+        {
+            snowSim.Reseed(strokeState.Id, (uint)item.ID);
+            float comp = support >= 0 ? cover.CompactionAt(support) : 0.25f;
+            float crust = support >= 0 ? cover.Crust[support] : 0.15f;
+            float stain = support >= 0 ? cover.Stain[support] : 0f;
+            float dirX = character.AnimController?.Dir ?? 1f;
+            WeatherClient.Particles.EmitShovelSlice(surface, new Vec2(dirX, 0.9f), 0.72f, comp, crust, stain, entryBurst: true);
+        }
+        else
+        {
+            WeatherClient.Particles.EmitShovelThrowPuff(blade, throwDirection, Math.Max(0.25f, shownMass / 255f), 0.35f, 0f);
+        }
 #endif
-        Publish();
+        if (authority) Publish();
         return true;
     }
 
     public override void Update(float deltaTime, Camera cam)
     {
-        if (shootHeld && (item.ParentInventory?.Owner is not Character actor || !actor.IsKeyDown(InputType.Shoot)))
-            shootHeld = false;
-
         float dt = Math.Clamp(deltaTime, 0f, .05f);
         if (dt <= 0f || !WeatherService.Active || !SnowRuntime.Ready)
         {
@@ -205,6 +228,10 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
 
         rig.ApplyPose(shoulder, torso, facing, edge, pitch, anim.ArmLength);
 
+#if CLIENT
+        EmitClientStrokeParticles(dt, edge, aim, facing, load, previous, phase);
+#endif
+
         if (authority)
         {
             Vec2 blade = Blade;
@@ -275,6 +302,8 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
 #if CLIENT
         snowSim.Reset();
         snowSurface?.MarkDirty();
+        predictedStroke = false;
+        clientParticleResidue = 0f;
 #endif
         rig.Restore();
     }
@@ -289,8 +318,47 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
     private void Finish()
     {
         strokeState.Kind = ShovelStroke.None;
+#if CLIENT
+        predictedStroke = false;
+        clientParticleResidue = 0f;
+#endif
         if (WeatherService.Authority) Publish();
     }
+
+#if CLIENT
+    private void EmitClientStrokeParticles(float dt, Vec2 edge, Vec2 aim, float facing, float load, float previous, float phase)
+    {
+        if (!SnowTuning.EnableContactParticles || SnowRuntime.Field is not { } field) return;
+        if (strokeState.Kind == ShovelStroke.Dig)
+        {
+            if (phase < .02f || phase > ShovelMotion.Lift) return;
+            bool inCut = phase >= ShovelMotion.Entry && phase <= ShovelMotion.Scoop;
+            float rate = inCut ? 42f : (phase < ShovelMotion.Entry ? 18f : 16f);
+            clientParticleResidue += dt * rate;
+            int bursts = Math.Min(3, (int)clientParticleResidue);
+            if (bursts <= 0) return;
+            clientParticleResidue -= bursts;
+            Vec2 samplePt = inCut ? edge : Vec2.Lerp(edge, aim, 0.35f);
+            int node = field.FindCover(samplePt, 0.65f, includePrediction: true);
+            float comp = node >= 0 ? field.CompactionAt(node) : 0.25f;
+            float crust = node >= 0 ? field.Crust[node] : 0.12f;
+            float stain = node >= 0 ? field.Stain[node] : 0f;
+            float intensity = inCut ? 0.95f : (phase < ShovelMotion.Entry ? 0.45f : 0.52f);
+            for (int i = 0; i < bursts; i++)
+                WeatherClient.Particles.EmitShovelSlice(samplePt, new Vec2(facing * (inCut ? 0.85f : 0.45f), 0.95f), intensity, comp, crust, stain, entryBurst: false);
+        }
+        else if (strokeState.Kind == ShovelStroke.Throw && phase >= ShovelMotion.Release && phase <= 0.72f)
+        {
+            clientParticleResidue += dt * 36f;
+            int bursts = Math.Min(3, (int)clientParticleResidue);
+            if (bursts <= 0) return;
+            clientParticleResidue -= bursts;
+            Vec2 dir = ShovelMath.SafeNormalize(aim - edge, new Vec2(facing, 0.35f));
+            for (int i = 0; i < bursts; i++)
+                WeatherClient.Particles.EmitShovelThrowPuff(edge, dir, Math.Max(0.25f, load), 0.35f, 0f);
+        }
+    }
+#endif
 
     private void Publish()
     {
@@ -333,9 +401,12 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         ushort prevId = strokeState.Id;
         if (kind == ShovelStroke.None)
         {
-            strokeState.Kind = ShovelStroke.None;
             shownMass = mass;
             shownVolume = volume;
+            if (predictedStroke && (sendingTime < predictedStrokeStartedAt - 0.02 || Timing.TotalTime - predictedStrokeStartedAt < 0.25))
+                return;
+            predictedStroke = false;
+            strokeState.Kind = ShovelStroke.None;
             return;
         }
         ushort id = r.U16();
@@ -353,7 +424,8 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
             return;
         float lag = Math.Clamp((float)Timing.TotalTime - sendingTime, 0f, .12f);
         float compensated = MathF.Min(ends, time + lag);
-        strokeState.Elapsed = id == strokeState.Id ? MathF.Max(strokeState.Elapsed, compensated) : compensated;
+        bool matchedPrediction = predictedStroke && strokeState.Kind == kind;
+        strokeState.Elapsed = (id == strokeState.Id || matchedPrediction) ? MathF.Max(strokeState.Elapsed, compensated) : compensated;
         strokeState.Id = id;
         strokeState.AnchorId = anchor;
         strokeState.Duration = ends;
@@ -362,9 +434,10 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         strokeState.From = entry;
         strokeState.Target = aim;
         strokeState.Kind = strokeState.Elapsed < strokeState.Duration ? kind : ShovelStroke.None;
+        predictedStroke = false;
         shownMass = mass;
         shownVolume = volume;
-        if (strokeState.Kind == ShovelStroke.Dig && strokeState.Id != prevId)
+        if (strokeState.Kind == ShovelStroke.Dig && strokeState.Id != prevId && !matchedPrediction)
             snowSim.Reseed(strokeState.Id, (uint)item.ID);
     }
 #endif

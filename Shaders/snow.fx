@@ -699,11 +699,11 @@ float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
     float3 fold = NoiseGrad(driftUv);
     float windFold = fold.x - .5;
     float clump = Noise(driftUv * float2(3.2, 2.6) + fold.x) - .5;
-    // The same relief displaces both passes. Limit it on shallow and compacted material.
-    float relief = (windFold * .024 + macroH * .010 + fineH * .004 + clump * .007) *
+    // World-space silhouette relief is strictly zoom-invariant (keep zoom-faded fineH for shading/normals only).
+    float relief = (windFold * .024 + macroH * .010 + clump * .007) *
                    smoothstep(.012,.065,H) * (.38 + .62 * powder);
     float sdEdge = sd - relief;
-    float aa = max(.00045, .68 * max(PixelMetres, fwidth(sdEdge)));
+    float aa = max(.00035, .45 * fwidth(sdEdge));
     float alpha = 1.0 - smoothstep(-aa, aa, sdEdge);
     float baseCut = -0.010 + macroH * 0.016 + fineH * 0.009;
     alpha *= smoothstep(baseCut - 0.008, baseCut + 0.004, hPerp);

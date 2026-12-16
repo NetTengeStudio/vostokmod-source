@@ -177,13 +177,16 @@ namespace Vostok.Weather {
             if (!double.IsFinite(seconds) || seconds < 0 || !double.IsFinite(roundTrip) || roundTrip < 0 || roundTrip > 4) return false;
             Latency = roundTrip;
             double target = seconds + (frozen ? 0 : roundTrip * .5);
-            if (!Initialized || hard || frozen) { Reset(target, frozen); return true; }
+            if (!Initialized || hard || frozen || Math.Abs(target - Seconds) > 1.5) {
+                Seconds = target; Frozen = frozen; correction = 0; Initialized = true;
+                return true;
+            }
             correction = target - Seconds; Frozen = frozen; return true;
         }
         public void Freeze(bool value) { Frozen = value; correction = 0; }
         public void Step(double dt) {
             if (!Initialized || !double.IsFinite(dt) || dt <= 0 || Frozen) return;
-            double nudge = Math.Clamp(correction, -dt * .1, dt * .1);
+            double nudge = Math.Clamp(correction, -dt * .25, dt * .25);
             Seconds += dt + nudge; correction -= nudge;
         }
     }

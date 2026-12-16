@@ -152,12 +152,17 @@ namespace Vostok.Weather {
             {
                 guard.Run(SnowSimulationName, snowSimulation);
                 if (Authority && SnowRuntime.Ready) guard.Run(FlightsName, flightsStep);
-                else if (!Authority && SnowRuntime.Field != null && SnowRuntime.Field.Flights.Count > 0
-#if CLIENT
-                    && !WeatherNetwork.LiveSnow
-#endif
-                    )
+                else if (!Authority && SnowRuntime.Field != null && SnowRuntime.Field.Flights.Count > 0)
+                {
                     SnowRuntime.Field.Flights.StepClient(SnowRuntime.Field, Current, frameSeconds);
+#if CLIENT
+                    if (!SnowRuntime.Field.Flights.ClientImpacts.IsEmpty)
+                    {
+                        WeatherClient.Particles.AddLandings(SnowRuntime.Field.Flights.ClientImpacts);
+                        SnowRuntime.Field.Flights.ClearClientImpacts();
+                    }
+#endif
+                }
                 if (Authority && !Clock.Frozen) guard.Run(BloodName, bloodStep);
                 guard.Run(SupportName, supportUpdate, supportRelease);
             }

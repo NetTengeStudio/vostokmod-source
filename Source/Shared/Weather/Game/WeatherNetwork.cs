@@ -340,7 +340,7 @@ internal static partial class WeatherNetwork
         }
         if (Timing.TotalTime < nextProbe) return;
         bool synchronized = Ready && !WeatherService.NeedsSnapshot;
-        nextProbe = Timing.TotalTime + (synchronized ? (SnowReady ? 5.0 : 0.25) : 0.15);
+        nextProbe = Timing.TotalTime + (synchronized ? (SnowReady ? 1.5 : 0.25) : 0.15);
         // Old servers ignore this opt-in and still receive an unchanged clock probe.
         if (!SnowReady && snowLink==null)
         {

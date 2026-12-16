@@ -176,7 +176,10 @@ namespace Vostok.Weather.Snow
             foreach(int i in visualErrorOffset.Keys) TouchNode(i);
             visualErrorOffset.Clear(); pendingStamps.Clear();
         }
-        internal void Adopt(SnowField source,bool smooth,uint confirmedTick)
+        internal void Adopt(SnowField source,bool smooth,uint confirmedTick) =>
+            Adopt(source,smooth,confirmedTick,0f);
+
+        internal void Adopt(SnowField source,bool smooth,uint confirmedTick,float lagSeconds)
         {
             if(source.Topology!=Topology) throw new InvalidOperationException();
             lastConfirmedTick=confirmedTick;
@@ -237,7 +240,27 @@ namespace Vostok.Weather.Snow
             source.pendingSnowfall.CopyTo(pendingSnowfall,0); source.pendingRefill.CopyTo(pendingRefill,0);
             source.weatherVisitedAt.CopyTo(weatherVisitedAt,0);
             source.chainMaxHeight.CopyTo(chainMaxHeight,0);
-            RestorePage(0,source.CapturePage(0));
+            if(source.AirRevision!=AirRevision)
+            {
+                source.Airborne.CopyTo(Airborne,0);
+                AirRevision=source.AirRevision;
+            }
+            Revision=source.Revision;
+            weatherClock=source.weatherClock;
+            weatherCursor=source.weatherCursor;
+            weatherNodeOffset=source.weatherNodeOffset;
+            gravityClock=source.gravityClock;
+            avalancheClock=source.avalancheClock;
+            snowWetness=source.snowWetness;
+            saltationWasActive=source.saltationWasActive;
+            slumpQueue.Clear(); nextSlumpQueue.Clear(); Array.Clear(slumpQueued);
+            for(int k=0;k<source.slumpQueue.Count;k++)
+            {
+                int idx=source.slumpQueue[k];
+                slumpQueued[idx]=true;
+                slumpQueue.Add(idx);
+            }
+            Flights.AdoptFrom(source.Flights,smooth,lagSeconds);
         }
     }
 

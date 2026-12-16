@@ -415,7 +415,7 @@ internal static partial class WeatherNetwork
                 logPages.Remove(replica.Tick+SnowJournal.Interval,out log)))
             {
                 int budget=!clientFieldSynced || logPages.Count>=3 ? SnowJournal.Interval :
-                    logPages.Count>0 ? 6 : 2;
+                    logPages.Count>0 ? 6 : 4;
                 if(replica.Advance(replica.Tick+SnowJournal.Interval,log,WeatherService.Director,null,budget))
                 {
                     adoptPending=true;
@@ -450,7 +450,8 @@ internal static partial class WeatherNetwork
         if(replica==null || !replica.Loaded || clientReplicaField!=SnowRuntime.Field) return;
         if(adoptPending && !replica.Replaying && !replica.Waiting && replica.Tick>=joinTarget)
         {
-            clientReplicaField.Adopt(replica.Confirmed,clientFieldSynced,replica.Tick);
+            float lagSeconds = (float)Math.Clamp(WeatherService.Clock.Latency * .5 + Math.Max(0.0, WeatherService.Clock.Seconds - replica.Seconds), 0.0, .25);
+            clientReplicaField.Adopt(replica.Confirmed,clientFieldSynced,replica.Tick,lagSeconds);
             adoptPending=false; clientFieldSynced=true;
         }
         if(clientFieldSynced && now>=nextReady)

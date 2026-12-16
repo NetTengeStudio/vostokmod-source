@@ -166,8 +166,8 @@ namespace Vostok.Weather {
             ulong surface = snow.SurfaceStamp(seen.Left, seen.Right);
             bool changed = surface != lastFieldSurface || snow.AirRevision != lastAirRevision ||
                 WeatherService.Grid.AirRevision != lastExposureRevision;
-            bool periodic = fieldTimer >= .12f && (MathF.Abs(state.Wind.X) > .25f || state.Snowfall > .01f || state.Drifting > .01f);
-            if (moved || periodic || changed && fieldTimer >= .065f) {
+            bool periodic = fieldTimer >= .033f && (MathF.Abs(state.Wind.X) > .25f || state.Snowfall > .01f || state.Drifting > .01f);
+            if (moved || periodic || changed) {
                 fieldTimer = 0;
                 field.Prepare(snow, WeatherService.Grid.Bounds.Intersect(seen), Math.Max(64, (int)(WeatherService.Config.MaskWidth * quality)), state, airflow);
                 lastFieldSeen = seen; lastFieldSurface = surface;

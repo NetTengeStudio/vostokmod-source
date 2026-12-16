@@ -51,11 +51,12 @@ public sealed partial class SnowFlights
     private readonly double[] lastImpactAt = new double[Capacity];
     private readonly bool[] streamSeen = new bool[Capacity];
     private readonly SnowLanding[] impacts = new SnowLanding[ImpactCapacity];
+    private readonly SnowLanding[] clientImpacts = new SnowLanding[ImpactCapacity];
     private readonly Contact[] contacts = new Contact[Capacity];
     private readonly Dictionary<ulong, int> rests = new(Capacity);
     private readonly Dictionary<int, int> moving = new(Capacity);
     private readonly int[] flightColumns = new int[Capacity], previousFlight = new int[Capacity], nextFlight = new int[Capacity];
-    private int nextSlot, impactCount, carriedImpacts;
+    private int nextSlot, impactCount, carriedImpacts, clientImpactCount;
     private uint serial, lastStreamSeq;
     private long lastStreamMs;
     private readonly long[] replicaSeenMs = new long[Capacity];
@@ -75,6 +76,8 @@ public sealed partial class SnowFlights
     internal uint Presentation { get; private set; }
     internal ReadOnlySpan<int> Active => slots.AsSpan(0, Count);
     internal ReadOnlySpan<SnowLanding> Impacts => impacts.AsSpan(0, impactCount);
+    internal ReadOnlySpan<SnowLanding> ClientImpacts => clientImpacts.AsSpan(0, clientImpactCount);
+    internal void ClearClientImpacts() => clientImpactCount = 0;
 
     public SnowFlights() => Array.Fill(positions, -1);
 
@@ -271,9 +274,50 @@ public sealed partial class SnowFlights
     public void Clear()
     {
         while (Count != 0) ReplaceCore(slots[Count - 1], default, false);
-        Exported = 0; nextSlot = impactCount = carriedImpacts = 0;
+        Exported = 0; nextSlot = impactCount = carriedImpacts = clientImpactCount = 0;
         authoritativeStream = false; lastStreamSeq = 0; lastStreamMs = 0; RenderLead = 0f;
         Array.Clear(replicaSeenMs);
+    }
+
+    internal void AdoptFrom(SnowFlights source, bool smooth, float lagSeconds)
+    {
+        if (source == null) return;
+        serial = source.serial;
+        nextSlot = source.nextSlot;
+        Exported = source.Exported;
+        authoritativeStream = true;
+        long now = Environment.TickCount64;
+        float lag = smooth ? Math.Clamp(lagSeconds, 0f, .25f) : 0f;
+        Array.Clear(streamSeen, 0, Capacity);
+        ReadOnlySpan<int> active = source.Active;
+        for (int i = 0; i < active.Length; i++)
+        {
+            int slot = active[i];
+            if ((uint)slot >= Capacity) continue;
+            streamSeen[slot] = true;
+            replicaSeenMs[slot] = now;
+            Flight next = source.flights[slot];
+            bool alreadyLandedLocally = smooth && positions[slot] >= 0 && flights[slot].Serial == next.Serial &&
+                                        flights[slot].AwaitingDeposit && !next.Resting;
+            if (alreadyLandedLocally)
+            {
+                next.AwaitingDeposit = true;
+                ReplaceCore(slot, in next, interpolate: false);
+                continue;
+            }
+            if (!next.Resting && lag > 0f)
+            {
+                next.Position += next.Velocity * lag + new Vec2(0f, -.5f * SnowMaterial.Gravity * lag * lag);
+                next.Velocity += new Vec2(0f, -SnowMaterial.Gravity * lag);
+                if (next.Fragment != 0) next.Angle += next.Spin * lag;
+            }
+            ReplaceCore(slot, in next, interpolate: smooth);
+        }
+        for (int i = Count - 1; i >= 0; i--)
+        {
+            int slot = slots[i];
+            if (!streamSeen[slot]) ReplaceCore(slot, default, interpolate: false);
+        }
     }
 
     public bool Launch(Vec2 origin, Vec2 velocity, ref SnowPayload load, float width = 1f)
@@ -421,6 +465,7 @@ public sealed partial class SnowFlights
 
     internal void StepClient(SnowField snow, in WeatherState weather, float dt)
     {
+        clientImpactCount = 0;
         if (snow == null || Count == 0 || dt <= 0f || !float.IsFinite(dt) || dt > 1f) return;
         long now = Environment.TickCount64;
         for (int i = Count - 1; i >= 0; i--)
@@ -432,7 +477,7 @@ public sealed partial class SnowFlights
         float air = weather.Pressure * 100f / (287.05f * (weather.Temperature + 273.15f));
         WeatherGeometry geometry = snow.Grid.Geometry;
         bool moved = false;
-        for (int i = 0; i < Count; i++)
+        for (int i = Count - 1; i >= 0; i--)
         {
             int id = slots[i];
             ref Flight flight = ref flights[id];
@@ -450,6 +495,8 @@ public sealed partial class SnowFlights
                 bool steepRoof = flight.Fragment != 0 && MathF.Abs(face.X) > face.Y * 0.45f;
                 if (!steepRoof)
                 {
+                    Vec2 hitPt = Vec2.Lerp(start, end, limit);
+                    RecordClientLanding(hitPt, face, in flight, MathF.Max(0f, -Vec2.Dot(velocity, face)));
                     if (authoritativeStream) flight.AwaitingDeposit = true;
                     else ReplaceCore(id, default, interpolate: false);
                     moved = true;
@@ -466,6 +513,9 @@ public sealed partial class SnowFlights
                     float top = snow.TopAt(hit, end.X, includePrediction: true);
                     if (end.Y <= top + 0.008f)
                     {
+                        ref readonly var nd = ref snow.Topology.Nodes[hit];
+                        Vec2 n = new(nd.NormalX, nd.NormalY);
+                        RecordClientLanding(new Vec2(end.X, top), n, in flight, MathF.Max(0f, -Vec2.Dot(velocity, n)));
                         if (authoritativeStream) flight.AwaitingDeposit = true;
                         else ReplaceCore(id, default, interpolate: false);
                         moved = true;
@@ -481,6 +531,16 @@ public sealed partial class SnowFlights
             }
         }
         if (moved) Presentation++;
+    }
+
+    private void RecordClientLanding(Vec2 point, Vec2 normal, in Flight flight, float speed)
+    {
+        if (clientImpactCount >= clientImpacts.Length || speed < .55f || normal.Y < .22f) return;
+        float density = flight.Payload.Density;
+        float strength = Math.Clamp(MathF.Sqrt((float)flight.Payload.Mass) * speed * .09f * Math.Clamp((480f - density) * (1f / 360f), 0f, 1f), 0f, 1f);
+        if (strength < .03f) return;
+        float rad = Math.Clamp(.06f + MathF.Cbrt((float)flight.Payload.Mass / MathF.Max(50f, density)) * (.46f + .08f * speed), .08f, .65f);
+        clientImpacts[clientImpactCount++] = new SnowLanding(point, normal, rad, strength, flight.Serial);
     }
 
     internal void TranslateOutsideStation(SnowTopology topology, Vec2 movement)
@@ -610,6 +670,8 @@ public sealed partial class SnowFlights
                     flight.Velocity = new(dir * MathF.Max(.28f, MathF.Abs(velocity.X)), MathF.Min(0f, velocity.Y));
                     Replace(id, flight); return;
                 }
+                if (flight.Fragment == FragmentStage.Grains && flight.Payload.Volume < .008)
+                { Exported += flight.Payload.Mass; Replace(id, default); return; }
                 if (MathF.Abs(sliding) <= .28f && MathF.Abs(normal.X) <= normal.Y * SnowMaterial.ReposeTangent)
                 { Rest(id, snow, support, impact, normal, ref flight); return; }
             }

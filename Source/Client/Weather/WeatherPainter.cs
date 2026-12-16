@@ -17,7 +17,7 @@ namespace Vostok.Weather {
         private readonly float skyScale;
         private float cachedSun = float.NaN, cachedAzimuth, cachedHaze, cachedExposure;
         private Radiance cachedZenith, cachedSunlight;
-        public const double SkyRefreshSeconds = .1;
+        public const double SkyRefreshSeconds = .033;
         private const float SkyKeyTolerance = 4e-3f;
         private readonly float[] skyKey = new float[21], skyDrawnKey = new float[21];
         private double skyDrawnAt = double.NaN;
@@ -310,7 +310,7 @@ namespace Vostok.Weather {
             key[18] = centreAzimuth; key[19] = elevation; key[20] = horizontal;
 
             bool stale = airChanged || double.IsNaN(skyDrawnAt) || seconds < skyDrawnAt || seconds - skyDrawnAt >= SkyRefreshSeconds;
-            for (int i = 0; i < key.Length && !stale; i++) stale = !(MathF.Abs(key[i] - skyDrawnKey[i]) <= (i >= 18 ? .0012f : SkyKeyTolerance));
+            for (int i = 0; i < key.Length && !stale; i++) stale = !(MathF.Abs(key[i] - skyDrawnKey[i]) <= (i >= 18 ? .0004f : SkyKeyTolerance));
             if (!stale) return false;
             Array.Copy(key, skyDrawnKey, key.Length); skyDrawnAt = seconds;
             return true;

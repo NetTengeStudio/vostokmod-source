@@ -135,7 +135,7 @@ internal sealed class SnowJournal : IDisposable
             if(j==null || --j.depth!=0 || offset<0) return;
             if(impulse.Op!=SnowOp.Gate && revision==j.field.Revision && air==j.field.Flights.Revision)
                 j.exact.Truncate(offset);
-            else if(j.pendingDepth>0f && j.Hot.Count<ushort.MaxValue)
+            else if(j.pendingDepth>=0.0015f && j.Hot.Count<ushort.MaxValue)
                 j.Hot.Add(impulse with { Depth=j.pendingDepth });
         }
     }

@@ -513,11 +513,18 @@ public sealed partial class SnowField
         int right = Math.Min(last, left + 1);
         float span = Topology.Nodes[right].X - Topology.Nodes[left].X;
         float f = span > 0f ? Math.Clamp((x - Topology.Nodes[left].X) / span, 0f, 1f) : 0f;
-        float f2 = f * f, f3 = f2 * f, g = 1f - f;
-        float depth = (g * g * g * FrontDepth(Math.Max(first, left - 1), includePrediction)
-            + (4f - 6f * f2 + 3f * f3) * FrontDepth(left, includePrediction)
-            + (1f + 3f * f + 3f * f2 - 3f * f3) * FrontDepth(right, includePrediction)
-            + f3 * FrontDepth(Math.Min(last, right + 1), includePrediction)) * (1f / 6f);
+        float f2 = f * f, f3 = f2 * f;
+        float p0 = FrontDepth(Math.Max(first, left - 1), includePrediction);
+        float p1 = FrontDepth(left, includePrediction);
+        float p2 = FrontDepth(right, includePrediction);
+        float p3 = FrontDepth(Math.Min(last, right + 1), includePrediction);
+        float d0 = p1 - p0, d1 = p2 - p1, d2 = p3 - p2;
+        float a0 = MathF.Abs(d0), a1 = MathF.Abs(d1), a2 = MathF.Abs(d2);
+        float sgn1 = d1 >= 0f ? 1f : -1f;
+        float m1 = (d0 * d1 >= 1e-8f) ? sgn1 * MathF.Min(MathF.Min(a0, a1) * 1.5f, 0.5f * (a0 + a1)) : 0f;
+        float m2 = (d1 * d2 >= 1e-8f) ? sgn1 * MathF.Min(MathF.Min(a1, a2) * 1.5f, 0.5f * (a1 + a2)) : 0f;
+        float depth = MathF.Max(0f, (2f * f3 - 3f * f2 + 1f) * p1 + (f3 - 2f * f2 + f) * m1
+            + (-2f * f3 + 3f * f2) * p2 + (f3 - f2) * m2);
         return Topology.Nodes[nearest].GroundAt(x) + depth;
     }
 
@@ -595,11 +602,16 @@ public sealed partial class SnowField
                 if (HBack[idx] > MinRenderDepth)
                 {
                     float w = windMag * nd.WindExposure;
+                    bool inWake = false;
                     if (ExternalWind != null)
-                        w = (weather.Wind * nd.WindExposure + ExternalWind(new Vec2(nd.X, nd.GroundY + HBack[idx] * nd.InvNormalY + 0.08f))).Length();
-                    float crit = SnowMaterial.WindThreshold(windThreshCfg, Density[idx]) * (1f + 0.40f * Crust[idx]) * wetPenalty;
+                    {
+                        Vec2 ext = ExternalWind(new Vec2(nd.X, nd.GroundY + HBack[idx] * nd.InvNormalY + 0.08f));
+                        inWake = ext.LengthSquared() > 0.01f;
+                        w = (weather.Wind * nd.WindExposure + ext).Length();
+                    }
+                    float crit = SnowMaterial.WindThreshold(windThreshCfg, Density[idx]) * (1f + 0.45f * Crust[idx]) * wetPenalty;
                     float excess = Math.Clamp((w - crit) / MathF.Max(1f, crit), 0f, 4f);
-                    next = Math.Clamp(excess * 0.40f, 0f, 1f);
+                    next = Math.Clamp(excess * 0.38f + (inWake ? 0.35f : 0f), 0f, 1f);
                 }
                 if (MathF.Abs(next - Airborne[idx]) > 0.03f) { Airborne[idx] = next; changed = true; }
             }
@@ -1925,7 +1937,7 @@ public sealed partial class SnowField
             if (cBreak > maxCrustBreak) maxCrustBreak = cBreak;
             if (compArea <= 1e-7f)
             {
-                if (!predicted && bond != Crust[idx]) { Crust[idx] = bond; MarkDirty(idx, isContact: true, queueSlump: false); }
+                if (!predicted && MathF.Abs(bond - Crust[idx]) > 0.005f) { Crust[idx] = bond; MarkDirty(idx, isContact: true, queueSlump: false); }
                 continue;
             }
 
@@ -1941,7 +1953,8 @@ public sealed partial class SnowField
             float newBack = back - w * MathF.Max(0f, back - newTread - (tracked ? 0.04f : 0.16f));
 
             dzTread = tread - newTread;
-            if (MathF.Max(dzTread, back - newBack) < 0.0001f) continue;
+            float wheelDeadband = moving ? 0.0001f : 0.0015f;
+            if (MathF.Max(dzTread, back - newBack) < wheelDeadband) continue;
 
             if (tracked && SnowTuning.VehicleFrontCutBlend > 0.001f && w > 0.01f)
             {
@@ -3176,7 +3189,7 @@ public sealed partial class SnowField
         saltationWasActive = true;
         weatherClock += dt;
 
-        int budget = Math.Min(Count, Math.Max(WeatherSliceMinNodes, (int)MathF.Ceiling(Count * dt * 0.65f)));
+        int budget = Math.Min(Count, Math.Max(WeatherSliceMinNodes, (int)MathF.Ceiling(Count * dt * 2.25f)));
         int processed = 0, chainCount = Topology.Chains.Length, chainsChecked = 0;
         int windDir = weather.Wind.X >= 0f ? 1 : -1;
         float coldSinter = Math.Clamp((-weather.Temperature - 15f) / 45f, 0.15f, 1.0f);
@@ -3258,7 +3271,8 @@ public sealed partial class SnowField
                         {
                             int nIdx = chRef.NodeStart + localEnd + backStep * step;
                             float wantV = origVol * ((apronCount - step) / wSum);
-                            float roomV = MathF.Max(0f, (nodeHardCap[nIdx] - EffectivePerpDepth(nIdx)) * Topology.Nodes[nIdx].ArcWidth - deltaVol[nIdx]);
+                            float maxApronRise = 0.0012f * Topology.Nodes[nIdx].NormalY;
+                            float roomV = MathF.Max(0f, MathF.Min(nodeHardCap[nIdx] - EffectivePerpDepth(nIdx), maxApronRise) * Topology.Nodes[nIdx].ArcWidth - deltaVol[nIdx]);
                             float putV = MathF.Min(wantV, roomV);
                             if (putV <= 0) continue;
                             float share = Math.Clamp(putV / origVol, 0f, 1f);
@@ -3285,7 +3299,8 @@ public sealed partial class SnowField
                 // The hybrid audit tracks it even below the visible fill threshold.
                 if (Journal != null && (k == kStart || (idx & 31) == (windDir > 0 ? 0 : 31)))
                     Journal.MarkWeather(idx);
-                if (elapsed <= 0f || elapsed > 3.0f) elapsed = MathF.Min(dt, 3.0f);
+                float maxElapsed = MathF.Max(0.5f, MathF.Min(dt, 3.0f));
+                if (elapsed <= 0f || elapsed > maxElapsed) elapsed = MathF.Min(dt, 3.0f);
                 if (!Supported(idx))
                 {
                     FlushFluxAtGapOrEnd(lastSupportedPrimary, windDir, atOpenGap: true, atFreeEave: false, weather.Wind.X, ref fluxVol, ref fluxMass, ref fluxStain);
@@ -3420,7 +3435,7 @@ public sealed partial class SnowField
                         TouchNode(idx);
                     }
 
-                    if (HBack[idx] > 0.18f && Density[idx] < 260f && (fallRate > 1e-6f || drifting > 0.02f || windSpeed >= windThreshCfg * 0.7f))
+                    if (HBack[idx] > 0.18f && Density[idx] < 260f && (fallRate > 1e-6f || drifting > 0.10f))
                     {
                         float overburden = Density[idx] * SnowMaterial.Gravity * HBack[idx];
                         float settle = MathF.Min(0.00018f * elapsed, overburden * 1.2e-8f * elapsed);
@@ -3560,9 +3575,10 @@ public sealed partial class SnowField
     {
         float room = MathF.Max(0f, nodeHardCap[idx] - HBack[idx]);
         pendingSnowfall[idx] = MathF.Min(room, pendingSnowfall[idx] + fallRate * sky * nd.NormalY * elapsed);
-        if (pendingSnowfall[idx] < 0.0010f) return false;
+        if (pendingSnowfall[idx] < 0.00055f) return false;
 
-        float addH = MathF.Min(pendingSnowfall[idx], 0.0012f);
+        float maxStepAdd = MathF.Max(0.0008f, fallRate * sky * nd.NormalY * elapsed * 1.15f);
+        float addH = MathF.Min(pendingSnowfall[idx], maxStepAdd);
         pendingSnowfall[idx] = MathF.Max(0f, pendingSnowfall[idx] - addH);
         float back = MathF.Min(nodeHardCap[idx], HBack[idx] + addH);
 #if SNOW_RD
@@ -3602,9 +3618,10 @@ public sealed partial class SnowField
         float refillRate = MathF.Min(horizCapture, maxDriftCapture) * exposure * nd.NormalY * elapsed;
 
         pendingRefill[idx] = MathF.Min(cavity, pendingRefill[idx] + refillRate);
-        if (pendingRefill[idx] < 0.0008f && !(cavity <= 0.004f && pendingRefill[idx] >= cavity - 0.0002f)) return false;
+        if (pendingRefill[idx] < 0.00055f && !(cavity <= 0.004f && pendingRefill[idx] >= cavity - 0.0001f)) return false;
 
-        float fill = MathF.Min(cavity, MathF.Min(pendingRefill[idx], 0.0015f));
+        float maxStepFill = MathF.Max(0.0008f, refillRate * 1.15f);
+        float fill = MathF.Min(cavity, MathF.Min(pendingRefill[idx], maxStepFill));
         pendingRefill[idx] = MathF.Max(0f, pendingRefill[idx] - fill);
         if (fill <= 0.0002f) return false;
 

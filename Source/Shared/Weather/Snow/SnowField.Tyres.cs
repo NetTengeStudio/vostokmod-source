@@ -62,13 +62,14 @@ public sealed partial class SnowField
             float nextTread = tread + (floor - tread) * w;
             float nextBack = back + (crest - back) * w;
             float drop = tread - nextTread;
-            float deadband = MathF.Abs(travel) < 0.05f && MathF.Abs(slip) < 0.05f ? 0.0008f : 0.00001f;
+            bool stationary = MathF.Abs(travel) < 0.08f && MathF.Abs(slip) < 0.08f;
+            float deadband = stationary ? 0.0025f : 0.00001f;
             if (MathF.Max(drop, back - nextBack) < deadband)
             {
                 // Even a trailing axle can pick up a dusting from a packed shoulder.
                 // Transfer only the mass in excess of a bonded, compacted core.
                 float sweep = advance + spin * shearStroke;
-                if (!predicted && dist < patch && sweep > 0 && rho > 300f)
+                if (!predicted && !stationary && dist < patch && sweep > 0.0008f && rho > 300f)
                 {
                     float volume = NodeVolume(i);
                     float skim = .0018f * MathF.Min(1f, sweep / (2 * patch)) * n.ArcWidth;
