@@ -23,6 +23,7 @@ namespace Vostok.Weather {
         private int dynCaps, dynShadowEnd;
 
         private WeatherGeometry boundStatic;
+        private uint staticRevision, gateRevision;
         internal float Reach { get; private set; }
         internal long GpuBytes =>
             (staticBuffer != null ? (long)staticBuffer.VertexCount * VertexPositionTexture.VertexDeclaration.VertexStride : 0) +
@@ -32,12 +33,17 @@ namespace Vostok.Weather {
 
         internal void Upload(WeatherGrid grid) {
             WeatherGeometry geometry = grid.LightGeometry;
-            bool rebuildStatic = !ReferenceEquals(boundStatic, geometry) || staticBuffer == null || staticBuffer.IsDisposed;
+            // Opening a leaf does not invalidate the static vertex stream.
+            // A non-gate edit to the SAME geometry object must invalidate it.
+            bool rebuildStatic = !ReferenceEquals(boundStatic, geometry) || staticBuffer?.IsDisposed == true ||
+                unchecked(geometry.Revision - staticRevision) != unchecked(geometry.GateRevision - gateRevision);
             if (rebuildStatic) {
                 UploadStatic(grid);
                 boundStatic = geometry;
             }
             UploadDynamicGates(geometry);
+            staticRevision = geometry.Revision;
+            gateRevision = geometry.GateRevision;
         }
 
         private void UploadStatic(WeatherGrid grid) {

@@ -37,13 +37,29 @@ static const float AtmosphereRadius = 6420.0;
 static const float PI = 3.14159265;
 static const float GroundFade = 0.12;
 
+float3 Direction(float azimuth, float elevation) { return float3(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation)); }
+
 struct Input { float4 Position : POSITION0; float4 Color : COLOR0; float2 Uv : TEXCOORD0; };
-struct Output { float4 Position : SV_POSITION; float4 Color : COLOR0; float2 Uv : TEXCOORD0; };
+struct Output {
+    float4 Position : SV_POSITION;
+    float4 Color : COLOR0;
+    float2 Uv : TEXCOORD0;
+#if OPENGL
+    float3 sun : TEXCOORD1;
+    float3 moon : TEXCOORD2;
+#endif
+};
 Output VS(Input input) {
     Output output;
     output.Position = mul(input.Position, MatrixTransform);
     output.Color = input.Color;
     output.Uv = input.Uv;
+#if OPENGL
+    // Both celestial vectors are constant across the draw. Keep the
+    // trigonometry in the vertex program for the SM3 path.
+    output.sun = Direction(SunMoon.x,SunMoon.y);
+    output.moon = Direction(SunMoon.z,SunMoon.w);
+#endif
     return output;
 }
 
@@ -65,7 +81,6 @@ float fbm(float2 p) {
     }
     return v;
 }
-float3 Direction(float azimuth, float elevation) { return float3(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation)); }
 float2 Sphere(float3 o, float3 d, float r) {
     float b = dot(o, d), c = dot(o, o) - r * r, h = b * b - c;
     if (h < 0) return float2(-1, -1);
@@ -73,28 +88,42 @@ float2 Sphere(float3 o, float3 d, float r) {
     return float2(-b - h, -b + h);
 }
 
+float3 OpticalDepth(float3 p, float ds) {
+    float h = max(0, length(p) - EarthRadius);
+    return ds * float3(exp(-h / Rayleigh.w), exp(-h / Mie.y), saturate(1 - abs(h - 25) / 15));
+}
+float3 Attenuation(float3 depth) {
+    return exp(-(Rayleigh.xyz * depth.x + 1.1 * Mie.x * depth.y + Ozone.xyz * depth.z));
+}
 float3 Scatter(float3 rd, float3 sd, out float3 transmit) {
     float3 ro = float3(0, EarthRadius + Observer.x, 0);
     float far = Sphere(ro, rd, AtmosphereRadius).y;
     float2 ground = Sphere(ro, rd, EarthRadius);
     if (ground.x > 0) far = ground.x;
-    float step = far / 8.0, depthR = 0, depthM = 0, depthO = 0;
-    float3 sumR = 0, sumM = 0;
-    for (int i = 0; i < 8; i++) {
-        float3 p = ro + rd * (step * (i + 0.5));
-        float h = length(p) - EarthRadius;
-        float hr = exp(-h / Rayleigh.w) * step, hm = exp(-h / Mie.y) * step;
-        depthR += hr; depthM += hm; depthO += max(0.0, 1.0 - abs(h - 25.0) / 15.0) * step;
-        float lit = Sphere(p, sd, EarthRadius).x > 0 ? 0.0 : 1.0;
-        float light = Sphere(p, sd, AtmosphereRadius).y, lightStep = light / 4.0, lightR = 0, lightM = 0, lightO = 0;
-        for (int j = 0; j < 4; j++) {
-            float hl = length(p + sd * (lightStep * (j + 0.5))) - EarthRadius;
-            lightR += exp(-hl / Rayleigh.w) * lightStep; lightM += exp(-hl / Mie.y) * lightStep; lightO += max(0.0, 1.0 - abs(hl - 25.0) / 15.0) * lightStep;
+    float3 depth = 0, sumR = 0, sumM = 0;
+    // Keep the 8x4 LUT sample budget. Quadratic spacing resolves the
+    // short Mie scale height near the observer, including grazing rays.
+    [loop] for (int i = 0; i < 8; i++) {
+        float ds = far * (2*i+1) / 64;
+        float3 p = ro + rd * (far * (i*i) / 64 + .5 * ds);
+        float3 segment = OpticalDepth(p, ds);
+        // No ground-crossing exponential through the Earth at night.
+        if (Sphere(p, sd, EarthRadius).x <= 0) {
+            float path = Sphere(p, sd, AtmosphereRadius).y;
+            float3 sunDepth = 0;
+            [loop] for (int j = 0; j < 4; j++) {
+                float du = path * (2*j+1) / 16;
+                sunDepth += OpticalDepth(p + sd * (path * (j*j) / 16 + .5 * du), du);
+            }
+            // Source radiance is evaluated at the segment midpoint,
+            // not attenuated by the entire segment a second time.
+            float3 weight = Attenuation(depth + .5 * segment + sunDepth);
+            sumR += weight * segment.x;
+            sumM += weight * segment.y;
         }
-        float3 attenuation = exp(-(Rayleigh.xyz * (depthR + lightR) + 1.1 * Mie.x * (depthM + lightM) + Ozone.xyz * (depthO + lightO))) * lit;
-        sumR += attenuation * hr; sumM += attenuation * hm;
+        depth += segment;
     }
-    transmit = exp(-(Rayleigh.xyz * depthR + 1.1 * Mie.x * depthM + Ozone.xyz * depthO));
+    transmit = Attenuation(depth);
     float mu = dot(rd, sd), g = Mie.z;
     float phaseR = 3.0 / (16.0 * PI) * (1 + mu * mu);
     float phaseM = 3.0 / (8.0 * PI) * (1 - g * g) * (1 + mu * mu) / ((2 + g * g) * pow(max(1 + g * g - 2 * g * mu, 1e-4), 1.5));
@@ -110,8 +139,20 @@ float4 AtmospherePS(Output input) : COLOR0 {
     float vertical = saturate((input.Uv.y * AtmosphereSize.y - 0.5) / (AtmosphereSize.y - 1));
     float elevation = (1 - vertical) * (1 - vertical) * 1.5;
     float3 transmit;
-    float3 radiance = Scatter(Direction((horizontal - 0.5) * 6.2831853, elevation), Direction(SunMoon.x, SunMoon.y), transmit);
-    return float4(input.Uv.x < 0.5 ? radiance : transmit, 1);
+#if OPENGL
+    float3 solarDirection = input.sun;
+#else
+    float3 solarDirection = Direction(SunMoon.x, SunMoon.y);
+#endif
+    float3 radiance = Scatter(Direction((horizontal - 0.5) * 6.2831853, elevation), solarDirection, transmit);
+#if OPENGL
+    float2 cell = floor(input.Uv * AtmosphereSize);
+    cell -= step(AtmosphereSize - 1, cell) * (AtmosphereSize - 1);
+    float field = hash21(cell);
+#else
+    float field = 1;
+#endif
+    return float4(input.Uv.x < 0.5 ? radiance : transmit, field);
 }
 
 float3 Atmosphere(float azimuth, float elevation, out float3 transmit) {
@@ -121,6 +162,80 @@ float3 Atmosphere(float azimuth, float elevation, out float3 transmit) {
     return tex2D(TextureSampler, uv).rgb;
 }
 
+#if OPENGL
+// The atmosphere LUT's alpha is a periodic scalar field. Reuse its
+// hardware-filtered values for cloud octaves, ice, stars and aurora;
+// expanding their procedural hashes per pixel exceeds the SM3 budget.
+float Field(float2 p) {
+    float2 texel = 1 / AtmosphereSize;
+    float2 uv = frac(p) * (1 - texel) + .5 * texel;
+    return tex2Dlod(TextureSampler,float4(uv,0,0)).a;
+}
+float4 PS(Output input) : COLOR0 {
+    float2 angles = float2(View.w,View.z) + (input.Uv - .5) * float2(View.x,-View.y);
+    float az = angles.x, el = clamp(angles.y,-1.5,1.5);
+    float3 rd = Direction(az,el), sd = input.sun;
+    float3 transmit;
+    float3 sky = Atmosphere(az,el,transmit);
+    float above = smoothstep(-.012,.03,el);
+    float cloud = saturate(Conditions.x), night = Conditions.y;
+    float mu = saturate(dot(rd,sd));
+    float sun2 = dot(rd-sd,rd-sd);
+
+    // Advect a stratified cloud deck in azimuth, not screen coordinates.
+    float2 p = (rd.xz / max(.06,rd.y) * 2.8 + Motion.yz) * float2(.001,.008);
+    p += .0028 * (Field(p*.51+.1)-.5) * float2(1,-6);
+    float field = .55 * Field(p) + .29 * Field(p*2.15+.22) + .16 * Field(p*4.62);
+    float density = saturate((field - .74 * (1-cloud))*2.2) * saturate(5*cloud);
+    float tau = density * (.6 + 4*cloud);
+    float through = exp(-tau);
+    float forward = .045 / max(.12,1.15-mu);
+    float3 overcast = Ambient.rgb * (1.14 + .48*field) +
+        Sunlight.rgb * max(0,sd.y) * (.05 + forward*(1-cloud)) * exp(-.28*tau);
+    sky = lerp(sky,overcast,above*(1-through));
+    sky = lerp(sky,Ambient.rgb * float3(.6,.66,.74),smoothstep(0,.25,-el));
+    float haze = exp(-Haze.x / max(.25,.25+4*rd.y));
+    float3 encoded = Expose(sky);
+    float3 color = sqrt(max(0, lerp(Haze.yzw*Haze.yzw,encoded*encoded,haze)));
+
+    float clear = above * through * haze;
+    float3 core = transmit * float3(1,.987,.930);
+    core /= max(.035,max(core.r,max(core.g,core.b)));
+    color = lerp(color,core,clear*(1-smoothstep(.000017,.000034,sun2)));
+    float halo = exp(-square((sun2-.1456)*94)) + .7 * exp(-abs(az-SunMoon.x)*145-abs(el-SunMoon.y)*10);
+    color += float3(1,.89,.73) * (.095 * Crystals.x * halo * clear * saturate(25*sd.y));
+
+    // Sidereal drift and sparse compact stars use one stable cell hash.
+    float2 star = (angles+float2(Observer.w,0)) * Crystals.z;
+    float seed = Field((floor(star)+17)/(AtmosphereSize-1));
+    float2 q = frac(star) - .18 - .64 * frac(seed*float2(59,127));
+    float spot = saturate(1-37*dot(q,q));
+    float stars = saturate((seed-.94)*18)*spot;
+    float folds = Field(float2(az*.006+Motion.x*.00002,.05));
+    float ray = Field(float2(az*.17+Motion.x*.00001,.24));
+    float altitude = el - .27 - .19*(folds-.5);
+    float ribbon = exp(-square(altitude*18));
+    float3 aurora = ribbon * float3(.14,.81,.54) + exp(-square((altitude-.12)*9)) * float3(.36,.20,.53);
+    color += night * clear * (stars + aurora * (Conditions.z * ray));
+
+    float3 md = input.moon;
+    float moon2 = dot(rd-md,rd-md);
+    float3 limb = sd - md * dot(sd,md);
+    float k = 2*Motion.w - 1;
+    float z = sqrt(saturate(1-moon2/0.00002025));
+    float side = dot(rd-md,limb) * rsqrt(max(.0000001,dot(limb,limb))) / .0045;
+    float phase = smoothstep(-.06,.06,side*sqrt(saturate(1-k*k)) + k*z);
+    float moon = phase * (1-smoothstep(.000014,.000026,moon2));
+    color += night * clear * (moon + .04 * Motion.w * exp(-moon2*145)) * float3(.85,.89,1);
+    color += night * float3(.015,.021,.045) * (1-.6*cloud);
+    float3 lit = max(0,color*Emission.rgb);
+    float peak = max(.0001,max(lit.x,max(lit.y,lit.z)));
+    float tail = max(0,peak-.68);
+    float3 mapped = lit * ((min(.68,peak) + .30*tail/(.30+tail))/peak);
+    float dither = frac(52.9829189 * frac(dot(floor(input.Uv * float2(1920,1080)),float2(.06711056,.00583715))));
+    return float4(saturate(mapped + (dither-.5)/255),1);
+}
+#else
 float4 PS(Output input) : COLOR0 {
     float2 uv = input.Uv;
     float time = Motion.x;
@@ -131,6 +246,8 @@ float4 PS(Output input) : COLOR0 {
     float discLight = 0;
     float3 transmit = 1;
     float3 radiance = Atmosphere(az, max(el, .000001), transmit);
+    // Transmittance comes from the same view LUT as sky radiance.
+    // Keep the irradiance on the cloud layer independent of camera rays.
     float3 sunLight = Sunlight.rgb;
     float sunAngle = acos(clamp(dot(rd, sd), -1, 1));
     float3 skyUp = Ambient.rgb;
@@ -176,7 +293,10 @@ float4 PS(Output input) : COLOR0 {
     }
     float airMass = el > 0 ? 1.0 / max(sin(el) * 4.0 + 0.25, 0.25) : lerp(4.0, 1.0, smoothstep(0.0, GroundFade, -el));
     float veil = 1 - exp(-Haze.x * airMass);
-    float3 color = lerp(Expose(radiance), Haze.yzw, saturate(veil));
+    // Haze carries encoded ambient amplitude. Mix scattered light and
+    // transmitted sky as power rather than averaging display values.
+    float3 backdrop = Expose(radiance);
+    float3 color = sqrt(max(0,lerp(backdrop*backdrop, Haze.yzw*Haze.yzw, saturate(veil))));
     if (el > 0) {
         // Thin high-altitude ice veils, stretched across the wind.
         float2 ice = float2(az * 2.4 + Motion.y * .28, el * 17 + Motion.z * .16);
@@ -238,13 +358,16 @@ float4 PS(Output input) : COLOR0 {
     float excess = max(0, peak - .68);
     color = lifted * ((min(peak,.68) + .30 * excess / (.30 + excess)) / peak);
     // The solar disc shares the veil but retains a luminous centre.
-    color = lerp(color, float3(1,.987,.930), discLight * (1 - saturate(veil)));
+    float3 sunSpectrum = transmit * float3(1,.987,.930);
+    float3 core = sunSpectrum / max(.035, max(sunSpectrum.r,max(sunSpectrum.g,sunSpectrum.b)));
+    color = lerp(color, core, discLight * (1 - saturate(veil)));
     // Gjol (GDC 2016) exact inverse-CDF T-PDF IGN dithering eliminates 8-bit polar twilight banding
     float2 skyPx = floor(uv * float2(1920.0, 1080.0));
     float dU = frac(52.9829189 * frac(dot(skyPx, float2(0.06711056, 0.00583715))));
     float dTri = (dU < 0.5) ? (sqrt(2.0 * dU) - 1.0) : (1.0 - sqrt(2.0 * (1.0 - dU)));
     return float4(saturate(color + dTri * (1.0 / 255.0)), 1.0);
 }
+#endif
 technique Sky {
     pass P0 { VertexShader = compile VS_PROFILE VS(); PixelShader = compile PS_PROFILE PS(); }
 }

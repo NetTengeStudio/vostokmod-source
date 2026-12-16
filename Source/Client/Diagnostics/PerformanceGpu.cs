@@ -43,9 +43,17 @@ internal static class PerformanceGpu
         Release();
         try
         {
-            var device = current._d3dDevice;
-            context = current._d3dContext;
-            if (device == null || context == null) { unavailable = true; Status = "нет D3D11; GPU не измеряется"; return false; }
+            // The Linux/OpenGL MonoGame assembly doesn't declare the D3D fields.
+            // Query only on Windows and only during a device transition, never per sample.
+            if (!OperatingSystem.IsWindows()) {
+                unavailable = true; Status = "таймер D3D11 недоступен на OpenGL"; return false;
+            }
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            var device = typeof(GraphicsDevice).GetField("_d3dDevice", flags)?.GetValue(current) as Device;
+            context = typeof(GraphicsDevice).GetField("_d3dContext", flags)?.GetValue(current) as DeviceContext;
+            if (device == null || context == null) {
+                context = null; unavailable = true; Status = "нет D3D11; GPU не измеряется"; return false;
+            }
             samples = new Sample[8]; for (int i = 0; i < samples.Length; i++) samples[i] = new Sample(device);
             graphics = current; graphics.DeviceResetting += Reset; Status = "D3D11, асинхронные timestamp";
             return true;

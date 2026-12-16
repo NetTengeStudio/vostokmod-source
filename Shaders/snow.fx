@@ -47,7 +47,7 @@ sampler SkyVisibilitySampler = sampler_state {
     MinFilter = Linear; MagFilter = Linear; MipFilter = Point;
     AddressU = Clamp; AddressV = Clamp;
 };
-// Directional response proxy of the local FP16 light buffer (not scene brightness).
+// Visibility-filtered FP16 power: local RGB, directional luminance A, never the lit scene.
 texture LightMapTex;
 sampler EmitterSampler = sampler_state {
     Texture = <LightMapTex>;
@@ -256,13 +256,19 @@ SnowVertexOut AirVS(SnowVertexIn input) {
 
 
 
+// Reduce to luminance AFTER filtering the linear emitter buffer. Keeping
+// a linear central difference preserves aim under overlapping bright beams.
+float LocalPower(float2 uv) {
+    return max(0, dot(tex2Dlod(EmitterSampler,float4(uv,0,0)).rgb,float3(.2126,.7152,.0722)));
+}
+float LampResponse(float power) { return sqrt(power / (1 + power)); }
+
 // Contact particles and shovel payloads are drawn before the engine multiply.
 float3 GrainKey(float2 uv) {
     if (SnowLightWindow.x <= 0) return float3(Sun.xy, Sun.z);
     float3 v = tex2Dlod(SkyVisibilitySampler, float4(uv, 0, 0)).rgb;
-    float3 lamp = tex2Dlod(EmitterSampler, float4(uv, 0, 0)).rgb;
     float2 d = Sun.xy * (Sun.z * v.g) + Moon.xy * (Moon.z * v.b);
-    float amount = dot(lamp, float3(.213,.715,.072));
+    float amount = LampResponse(LocalPower(uv));
     d.y += .035 + amount * .42;
     return float3(d * rsqrt(.0001 + dot(d,d)), saturate(length(d) * 2.8 + amount));
 }
@@ -477,17 +483,15 @@ SnowLighting ReadSnowLighting(float4 clipPos, float exposure) {
     float2 gradient = 0;
     if (SnowLightWindow.x > 0) {
         sky = tex2Dlod(SkyVisibilitySampler, float4(uv,0,0)).rgb;
-        float3 weights = float3(.2126, .7152, .0722);
-        // Local emitter response before scene composition. The two
-        // offsets are projections of 7.5 cm, also under camera roll.
+        // A 15 cm world-space baseline independent of resolution, zoom
+        // and roll. The centre value gates relief but never adds albedo.
         float2 x = LightMapParams.xy * .075;
         float2 y = LightMapParams.zw * .075;
-        float3 e = tex2Dlod(EmitterSampler, float4(uv,0,0)).rgb;
-        gradient.x = dot(tex2Dlod(EmitterSampler, float4(uv+x,0,0)).rgb -
-                         tex2Dlod(EmitterSampler, float4(uv-x,0,0)).rgb, weights);
-        gradient.y = dot(tex2Dlod(EmitterSampler, float4(uv+y,0,0)).rgb -
-                         tex2Dlod(EmitterSampler, float4(uv-y,0,0)).rgb, weights);
-        lamp = smoothstep(.015,.245,dot(e,weights));
+        float centre = LocalPower(uv);
+        gradient.x = LocalPower(uv+x) - LocalPower(uv-x);
+        gradient.y = LocalPower(uv+y) - LocalPower(uv-y);
+        gradient *= rsqrt(.0025 + 4*centre);
+        lamp = smoothstep(.015,.245,LampResponse(centre));
     }
     float solar = sky.g * Sun.z;
     float lunar = sky.b * Moon.z;

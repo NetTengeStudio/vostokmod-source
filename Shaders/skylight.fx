@@ -12,6 +12,9 @@ float2 Direction, Pixel, CrossTerms, Axis, GroundAxis;
 float4 Cell, Window, Source, Flux, SkyU, SkyV;
 float2 DisplayRange;
 float3 RoomAmbient;
+float4 StationX, StationY, ZoneBounds;
+float3 NativeClear;
+float Extinction;
 float Reach;
 float3 Sky, Sun, Moon;
 
@@ -69,14 +72,16 @@ float4 IntegratePS(Varying i) : COLOR0 {
 float4 ScatterPS(Varying i) : COLOR0 {
     float2 dx = float2(Cell.x, 0), dy = float2(0, Cell.y);
     float4 c = tex2D(Image, i.uv);
-    float4 tR = tex2D(Image, i.uv + dx), tL = tex2D(Image, i.uv - dx);
-    float4 tD = tex2D(Image, i.uv + dy), tU = tex2D(Image, i.uv - dy);
-    float4 taps = float4(tR.g, tL.g, tD.g, tU.g);
-    float openW = max(tR.a + tL.a + tD.a + tU.a, 1.0);
-    float openAvg = dot(taps, 1.0) / openW;
-    float transported = lerp(dot(taps, .25), max(max(taps.x,taps.y), max(taps.z,taps.w)), .66);
-    // Retain the measured sky fraction, diffuse only between open neighbours.
-    return float4(c.r, max(c.r, transported * Cell.w) * c.a, openAvg * c.a, c.a);
+    float4 r = tex2D(Image, i.uv + dx), l = tex2D(Image, i.uv - dx);
+    float4 d = tex2D(Image, i.uv + dy), u = tex2D(Image, i.uv - dy);
+    // Jacobi transport on the *open* 4-neighbour graph. R is immutable
+    // incident sky; G stores the current field. A blocked face returns
+    // a fraction of its own cell's energy, never its far neighbour's.
+    // The total outgoing weight is <= Cell.w, including at a corner.
+    float blocked = 4 - (r.a + l.a + d.a + u.a);
+    float flux = r.g + l.g + d.g + u.g;
+    float incoming = .25 * Cell.w * (flux + .36 * blocked * c.g) * c.a;
+    return float4(c.r, max(c.r * c.a, incoming), incoming, c.a);
 }
 float4 VisibilityPS(Varying i) : COLOR0 {
     float2 uv = i.uv * Window.xy + Window.zw + i.uv.yx * CrossTerms;
@@ -101,52 +106,118 @@ float4 VisibilityPS(Varying i) : COLOR0 {
     air *= step(1e-4, aSum);
     float wallSky = c00.r * w.x + c10.r * w.y + c01.r * w.z + c11.r * w.w;
     float isWall = tex2D(Surface, i.uv).r;
-    float dome = .38 * air.r + .24 * air.g + .38 * air.b;
-    return float4(lerp(dome, wallSky, isWall), 0, 0, lerp(air.g, wallSky, isWall));
+    // Keep ballistic and diffuse paths distinct. In particular spreading a
+    // corner's indirect light must not create visibility of the solar disc.
+    return float4(lerp(air.r, wallSky, isWall), 0, 0, lerp(air.g, wallSky, isWall));
 }
+
 float4 DiscPS(Varying i) : COLOR0 {
-    float2 d = Pixel * .78;
-    float4 rays = .4 * tex2D(Image, i.uv);
-    rays += .15 * (tex2D(Image, i.uv + d) + tex2D(Image, i.uv - d)
-                 + tex2D(Image, i.uv + float2(d.x,-d.y)) + tex2D(Image, i.uv + float2(-d.x,d.y)));
+    // Limit reconstruction to a single receiver. Filtering the coverage
+    // across a door jamb or room edge would brighten a sealed receiver.
+    float2 d = Pixel * .66;
+    float2 side = float2(d.x, -d.y);
+    float4 a = tex2D(Image, i.uv);
+    float4 rays = .5 * a + .125 * (tex2D(Image, i.uv+d) + tex2D(Image, i.uv-d)
+                 + tex2D(Image, i.uv+side) + tex2D(Image, i.uv-side));
+    float2 id = tex2D(Surface, i.uv).rg;
+    float2 nearID = tex2D(Surface,i.uv+d).rg + tex2D(Surface,i.uv-d).rg
+                  + tex2D(Surface,i.uv+side).rg + tex2D(Surface,i.uv-side).rg;
+    float2 edge = abs(nearID - 4*id);
+    rays = lerp(rays, a, saturate(edge.x + edge.y));
     return dot(rays, float4(.185,.315,.315,.185));
 }
 
-float Occlusion(float u, float r) {
-    float depth = tex2Dlod(Horizon, float4(u, Source.w, 0, 0)).r;
-    return 1 - smoothstep(depth, depth + .033, r);
+float DepthAt(float ray, float row) {
+    return tex2Dlod(Horizon, float4((ray + .5) / 1024, row, 0, 0)).r;
 }
-float4 EmitterPS(Varying i) : COLOR0 {
-    float d2 = dot(i.uv, i.uv);
+
+float AngularVisibility(float index, float row, float receiver, float aperture) {
+    // Sample depth at the exact ray centres, including the wrap at -pi.
+    // Only *comparison results* are filtered. A distant opening must
+    // never interpolate the nearest wall to halfway across the room.
+    float k = floor(index), f = index - k;
+    float4 dl = float4(DepthAt(k-3,row),DepthAt(k-2,row),DepthAt(k-1,row),DepthAt(k,row));
+    float4 dr = float4(DepthAt(k+1,row),DepthAt(k+2,row),DepthAt(k+3,row),DepthAt(k+4,row));
+    float4 xl = float4(-3,-2,-1,0) - f;
+    float4 xr = float4(1,2,3,4) - f;
+    // 2-D finite emitter: penumbra angle ~= R * (1/zBlocker - 1/zReceiver).
+    // Blend the blocker estimate itself across bins to avoid a temporal
+    // step as the light rotates. Support fades to zero at +/-4 rays.
+    float4 searchL = saturate(1 - xl * xl * .0625);
+    float4 searchR = saturate(1 - xr * xr * .0625);
+    float4 bl = smoothstep(.0,.012,receiver - dl);
+    float4 br = smoothstep(.0,.012,receiver - dr);
+    float4 wl = bl * searchL * searchL, wr = br * searchR * searchR;
+    float weight = dot(wl+wr,1);
+    float invBlocker = (dot(wl,rcp(max(dl,.02))) + dot(wr,rcp(max(dr,.02)))) / max(.05,weight);
+    float spread = (1024 * .159154943) * aperture * max(0,invBlocker - rcp(max(.02,receiver)));
+    float radius = min(4, sqrt(1.44 + spread * spread));
+    float4 pl = saturate(1 - xl*xl / (radius*radius));
+    float4 pr = saturate(1 - xr*xr / (radius*radius));
+    pl *= pl; pr *= pr;
+    return saturate(1 - (dot(bl,pl) + dot(br,pr)) / max(.0001,dot(pl+pr,1)));
+}
+
+float4 EmitterEnergy(float2 uv, float2 sizeRow, float4 flux, float2 axis, float airFraction) {
+    float d2 = dot(uv, uv);
+    [branch] if (d2 >= 1) return 0;
     float d = sqrt(max(d2, 1e-10));
-    float metres = d * Source.z;
-    float2 ray = i.uv / d;
-    // Filter visibility after the depth comparison. Blending distances
-    // across a silhouette would invent blockers in the open sector.
+    float metres = d * sizeRow.x;
+    float2 ray = uv / d;
     float rayIndex = atan2(ray.y, ray.x + (d2 < 1e-10 ? .0001 : 0)) * (1024 * .159154943);
-    float f = frac(rayIndex);
-    float u = (floor(rayIndex) + .5) / 1024;
-    float4 taps = float4(Occlusion(u - 1.0/1024, metres), Occlusion(u, metres),
-                          Occlusion(u + 1.0/1024, metres), Occlusion(u + 2.0/1024, metres));
-    float g = 1 - f;
-    float4 weights = float4(g*g*g, 4 - 6*f*f + 3*f*f*f, 4 - 6*g*g + 3*g*g*g, f*f*f) / 6;
-    float visibility = dot(taps, weights);
-    // Power, not display RGB, adds in the FP16 emitter buffer. Softened
-    // inverse square times a finite window, continuous at the source radius.
-    // Visibility is fractional area and is applied once, not squared.
+    // Effective luminous half-width in metres: area fixtures, torch, headlamp.
+    float aperture = lerp(.085, clamp(sizeRow.x * .004, .022, .070), flux.w);
+    float visibility = AngularVisibility(rayIndex, sizeRow.y, metres, aperture);
     float window = saturate(1 - d2);
     float cutoff = window * window;
     float radial = cutoff / (1 + 9 * d2);
-    float forward = saturate(dot(ray, Axis));
+    float forward = saturate(dot(ray, axis));
     float cone = .78 * pow(forward, 26) + .22 * pow(forward, 6);
     float spill = .04 * exp(-metres * 2.4);
     float spot = cutoff * (cone + spill) / (1 + 5 * d2);
-    float3 energy = Flux.rgb * Flux.rgb * visibility * lerp(radial, spot, Flux.w);
-    return float4(energy, dot(energy, float3(.213,.715,.072)) * Flux.w);
+    // Constant extinction along the path from the actual source to the
+    // receiver. Camera-to-receiver inscattering belongs to weather.fx.
+    float transmittance = exp(-metres * max(0, Extinction) * airFraction);
+    float3 energy = flux.rgb * flux.rgb * (visibility * transmittance * lerp(radial, spot, flux.w));
+    return float4(energy, dot(energy, float3(.2126,.7152,.0722)) * flux.w);
 }
 
-// Bounded *response* only: 8-bit snow gradients and scattering weights.
-// The final world multiplier below never decodes or re-adds this buffer.
+// Single source entry point for the optical probes. Runtime uses the
+// identical function with a packed stream, one indexed draw for all lamps.
+float4 EmitterPS(Varying i) : COLOR0 {
+    return EmitterEnergy(i.uv, Source.zw, Flux, Axis, 1);
+}
+struct LampVertex {
+    float4 position : POSITION0;
+    float4 uvSizeRow : TEXCOORD0;
+    float4 flux : TEXCOORD1;
+    float3 axisExterior : TEXCOORD2;
+};
+struct LampVarying {
+    float4 position : SV_POSITION;
+    float4 uvSizeRow : TEXCOORD0;
+    float4 flux : TEXCOORD1;
+    float3 axisExterior : TEXCOORD2;
+    float2 screen : TEXCOORD3;
+};
+LampVarying LampVS(LampVertex v) {
+    LampVarying o;
+    o.position = mul(float4(v.position.xy, 0, 1), MatrixTransform);
+    o.uvSizeRow = v.uvSizeRow;
+    o.flux = v.flux;
+    o.axisExterior = v.axisExterior;
+    o.screen = o.position.xy * float2(.5,-.5) + .5;
+    return o;
+}
+float4 LampPS(LampVarying i) : COLOR0 {
+    // Endpoint quadrature along the path through a hatch. A sealed room
+    // remains free from exterior snowfall extinction, at either end.
+    float receiver = 1 - tex2D(Surface, i.screen).g;
+    float airFraction = .5 * (receiver + i.axisExterior.z);
+    return EmitterEnergy(i.uvSizeRow.xy, i.uvSizeRow.zw, i.flux, i.axisExterior.xy, airFraction);
+}
+
+// Bounded inspection view only. Snow and air read the FP16 source directly.
 float4 ResponsePS(Varying i) : COLOR0 {
     float4 energy = max(0, tex2D(Image, i.uv));
     return sqrt(energy / (1 + energy));
@@ -166,52 +237,65 @@ float4 ContactPS(Varying i) : COLOR0 {
     return coverage * smoothstep(.10,.74,i.uv.y) * (1 - smoothstep(.83,1,i.uv.y));
 }
 
-// The target is UNorm8. Reserve highlight headroom BEFORE DrawMap's
-// 2 * albedo * LightMap. A scalar C1 shoulder preserves chromatic ratios;
-// the post effect cannot recover channels that clipped at this boundary.
+// GameScreen multiplies the world by 2 * LightMap. Use a scalar shoulder,
+// not independent per-channel ACES fits: a saturated sodium lamp must not
+// bleach white. The tail f(t)=1-1/(1+t+t^2) matches the value, slope AND
+// curvature of the identity at the knee. Black is exactly black.
 float3 EncodeLightMap(float3 power) {
     float3 amplitude = sqrt(max(0, power));
     float peak = max(amplitude.r, max(amplitude.g, amplitude.b));
-    float width = DisplayRange.y - DisplayRange.x;
-    float excess = max(peak - DisplayRange.x, 0);
-    float mapped = min(peak, DisplayRange.x) + width * excess / (width + excess);
-    return amplitude * (mapped / max(peak, 1e-6));
+    float width = max(1e-5, DisplayRange.y - DisplayRange.x);
+    float t = max(peak - DisplayRange.x, 0) / width;
+    float mapped = DisplayRange.x + width * (1 - rcp(1 + t + t*t));
+    return peak <= DisplayRange.x ? amplitude : (amplitude / max(peak,1e-8)) * mapped;
+}
+
+float ZoneWeight(float2 uv) {
+    // A zero-size window means a fully covered view, including offscreen
+    // optical probe tools which supply no station transform.
+    if (ZoneBounds.z <= ZoneBounds.x) return 1;
+    float3 p = float3(uv, 1);
+    float2 xy = float2(dot(p,StationX.xyz), dot(p,StationY.xyz));
+    float2 edge = min(xy - ZoneBounds.xy, ZoneBounds.zw - xy);
+    return smoothstep(0,.35,min(edge.x,edge.y));
 }
 
 float4 ResolvePS(Varying i) : COLOR0 {
     float4 m = tex2D(Surface, i.uv);
     float4 v = saturate(tex2D(Image, i.uv));
     float wall = m.r, room = m.g, zenith = m.b;
-    float3 native = tex2D(Native, i.uv).rgb;
-    float3 localPower = tex2D(Local, i.uv).rgb;
+    float4 original = tex2D(Native, i.uv);
+    float3 localPower = max(0, tex2D(Local, i.uv).rgb);
 
-    // Green is the room *identity*, never a function of sky visibility.
-    // An open hatch admits direct light but does not turn the room into
-    // outside. Closed walls already interrupted the 4-neighbour transport.
+    // Independent emitters add POWER, not the square of a sum of display
+    // amplitudes. Disc and aperture fractions are *area*, applied once.
     float transfer = saturate(v.a - v.r);
-    float3 diffuse = Sky * v.r + (Sky + .45 * (Sun + Moon)) * (.54 * transfer);
-    float3 direct = Sun * v.g + Moon * v.b;
+    float3 dome = Sky * Sky;
+    float3 solar = Sun * Sun, lunar = Moon * Moon;
+    float3 direct = solar * v.g + lunar * v.b;
+    float3 diffuse = dome * v.r + transfer * (.55 * dome + .10 * (solar + lunar));
     float aperture = saturate(zenith + .65 * v.r);
     float3 sky = diffuse * lerp(1, .34 + .66 * aperture, room) + direct;
-    sky = lerp(sky, Sky * (.74 * v.r) + direct * .48, wall);
-
+    sky = lerp(sky, dome * (.55 * v.r) + direct * .23, wall);
     float2 tangent = GroundAxis;
     float contact = m.a * .36 + .22 * (tex2D(Surface,i.uv+tangent).a + tex2D(Surface,i.uv-tangent).a)
                    + .10 * (tex2D(Surface,i.uv+2*tangent).a + tex2D(Surface,i.uv-2*tangent).a);
-    sky *= 1 - .38 * contact;
+    sky *= 1 - .62 * contact;
 
-    // Native sprites, hull colours and background lights have already
-    // been resolved together by LightManager. A dark floor is a lower
-    // bound on ambient, never another light stacked on an authored room.
-    float3 indoors = clamp(.34 * RoomAmbient, .012, .048);
-    float3 floorLight = lerp(float3(.025,.037,.057), indoors, room);
-    float3 basePower = max(floorLight * floorLight, sky * sky + native * native);
+    // Retain the engine clear colour beyond the station;
+    // remove only the known exterior pedestal inside. Hull-authored room
+    // colours and background sprites are never added a second time.
+    float3 native = max(0, original.rgb - NativeClear * (1-room) * (1-wall));
+    float3 indoors = clamp(.34 * RoomAmbient, 0, .048) * room;
+    float3 basePower = max(indoors * indoors, sky + native * native);
 
-    // Air is an optical path mask, not scene coverage and not LOS.
+    // This alpha controls the optical path, NOT the visibility of the
+    // player or destination coverage. Fully enclosed receivers have no fog.
     float exterior = max(zenith, smoothstep(.012,.43,v.r));
     float roomAir = saturate(.18 * v.r + .08 * transfer + .10 * zenith);
     float air = lerp(exterior, roomAir, room) * (1 - wall);
-    return float4(EncodeLightMap(basePower + localPower), air);
+    float4 result = float4(EncodeLightMap(basePower + localPower), air);
+    return lerp(original, result, ZoneWeight(i.uv));
 }
 
 float4 BackgroundPS(Varying i) : COLOR0 {
@@ -230,6 +314,7 @@ technique Shadow { pass P0 { VertexShader = compile VS_PROFILE EdgeVS(); PixelSh
 technique Barrier { pass P0 { VertexShader = compile VS_PROFILE BarrierVS(); PixelShader = compile PS_PROFILE Black(); } }
 technique Solid { pass P0 { VertexShader = compile VS_PROFILE WorldVS(); PixelShader = compile PS_PROFILE White(); } }
 technique Contact { pass P0 { VertexShader = compile VS_PROFILE WorldVS(); PixelShader = compile PS_PROFILE ContactPS(); } }
+technique LampBatch { pass P0 { VertexShader = compile VS_PROFILE LampVS(); PixelShader = compile PS_PROFILE LampPS(); } }
 technique Emitter { pass P0 { VertexShader = compile VS_PROFILE WorldVS(); PixelShader = compile PS_PROFILE EmitterPS(); } }
 technique Integrate { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE IntegratePS(); } }
 technique Scatter { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE ScatterPS(); } }

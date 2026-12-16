@@ -8,6 +8,14 @@ namespace Vostok.Weather {
         private readonly int[] rowIds = new int[3];
         private float[] source = Array.Empty<float>();
         private int sourceOrigin, sourceCount;
+        internal WeatherExposure(int initialWidth = 0) => Reserve(initialWidth);
+        private void Reserve(int width) {
+            if (columns.Length >= width) return;
+            int capacity = Math.Max(width, columns.Length * 2);
+            columns = new Column[capacity];
+            source = new float[checked(capacity * 3)];
+            for (int i = 0; i < rows.Length; i++) rows[i] = new float[capacity];
+        }
         internal void Rasterize(WeatherGrid grid, in WeatherRect bounds, int width, int height, Span<float> output)
             => Rasterize(grid, bounds, width, height, output, 0, 0, width, height);
 
@@ -16,12 +24,7 @@ namespace Vostok.Weather {
             if (width <= 0 || height <= 0 || output.Length < checked(width * height)) throw new ArgumentOutOfRangeException(nameof(output));
             if (!float.IsFinite(bounds.Right - bounds.Left) || !float.IsFinite(bounds.Top - bounds.Bottom) || bounds.Right <= bounds.Left || bounds.Top <= bounds.Bottom) throw new ArgumentOutOfRangeException(nameof(bounds));
             int span = right - left;
-            if (columns.Length < span) {
-                int capacity = Math.Max(span, columns.Length * 2);
-                columns = new Column[capacity];
-                source = new float[checked(capacity * 3)];
-                for (int i = 0; i < rows.Length; i++) rows[i] = new float[capacity];
-            }
+            Reserve(span);
             Array.Fill(rowIds, int.MinValue);
             for (int x = 0; x < span; x++) {
                 float wx = WeatherNoise.Mix(bounds.Left, bounds.Right, (left + x + .5f) / width);

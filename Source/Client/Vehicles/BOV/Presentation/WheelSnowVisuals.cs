@@ -16,6 +16,7 @@ internal sealed class WheelSnowVisuals : IDisposable
     private const int TextureHeight = WheeledSnow.Axles * TreadSnow.WidthBands;
     private readonly Color[] pixels = new Color[TreadSnow.AngularCells * TextureHeight];
     private readonly float[] emissions = new float[WheeledSnow.Axles];
+    private readonly float[] wakeFractions = new float[WheeledSnow.Axles];
     internal readonly Vector4[] Arches = new Vector4[WheeledSnow.Axles];
     internal uint Revision { get; private set; }
     private uint uploadedRevision = uint.MaxValue;
@@ -83,7 +84,8 @@ internal sealed class WheelSnowVisuals : IDisposable
         float radius = spec.Geometry.WheelRadius * item.Scale / WeatherService.UnitsPerMetre;
         float modelUnits = spec.Geometry.NominalScale / WeatherService.UnitsPerMetre;
         bool near = Vector2.DistanceSquared(item.WorldPosition, Screen.Selected?.Cam?.WorldViewCenter ?? item.WorldPosition) < 3500f * 3500f;
-        bool active = WeatherService.Active && SnowRuntime.Ready && near;
+        // Visuals are independent of the authoritative page/journal barrier.
+        bool active = SnowRuntime.RenderReady && near;
         ReadOnlySpan<WheelContact> solved = motion.UsesLocalContacts ? Plugin.TruckContacts(item.ID) : default;
         float angle = item.body.Rotation;
         Vector2 forward = new(-MathF.Cos(angle) * item.body.Dir, -MathF.Sin(angle) * item.body.Dir);
@@ -98,9 +100,16 @@ internal sealed class WheelSnowVisuals : IDisposable
             previousSpeed[axle] = speed;
             WheeledSnow.Unpack(motion.WheelSnow, axle, out float depth, out float compact, out float normalLoad);
             bool hasTread = WheeledSnow.UnpackTread(motion.TreadState, axle, out float slip, out float coating);
-            if (motion.UsesLocalContacts)
-                slip = axle < solved.Length ? c.SlipRatio : WheeledSnow.SlipRatio(speed, motion.GroundSpeed);
-            else if (!hasTread)
+            bool hasContact = axle < solved.Length && c.Load > 0 && (motion.ContactMask & (1 << axle)) != 0;
+            if (hasContact)
+            {
+                // Local (including predicted) contacts carry unquantized inputs.
+                // Axle load fraction still uses the same normalisation as MP.
+                slip = c.SlipRatio;
+                depth = c.SnowForce > 0 ? c.SnowSinkage : 0;
+                compact = c.SnowCompaction;
+            }
+            else if (motion.UsesLocalContacts || !hasTread)
                 slip = WheeledSnow.SlipRatio(speed, motion.GroundSpeed);
             Vector2 wheel = spec.Geometry.Wheel(axle, false);
             Coat(axle, coating, wheel * modelUnits, spec.Geometry.WheelRadius * modelUnits);
@@ -126,11 +135,13 @@ internal sealed class WheelSnowVisuals : IDisposable
                 }
             }
             if (VehicleClientSettings.EffectsQuality == 0) continue;
-            Vec2 tangent = c.Load > 0 ? new(c.Tangent.X, c.Tangent.Y) : new(forward.X, forward.Y);
-            Vec2 normal = c.Load > 0 ? new(c.Normal.X, c.Normal.Y) : new(up.X, up.Y);
+            Vec2 tangent = hasContact ? new(c.Tangent.X, c.Tangent.Y) : new(forward.X, forward.Y);
+            Vec2 normal = hasContact ? new(c.Normal.X, c.Normal.Y) : new(up.X, up.Y);
+            float emissionTime = dt * (VehicleClientSettings.EffectsQuality == 1 ? .65f : 1f);
+            bool wake = loaded && particles.Wake.Emit(SnowRuntime.Field, local, r, tangent, normal, depth, compact,
+                slip, speed, hasContact ? c.GroundSpeed : motion.GroundSpeed, normalLoad, emissionTime, ref wakeFractions[axle]);
             particles.EmitWheel(local, r, tangent, normal, loaded ? depth : 0, compact, slip, speed,
-                acceleration, coating, normalLoad, dt * (VehicleClientSettings.EffectsQuality == 1 ? .65f : 1f),
-                key, ref emissions[axle]);
+                acceleration, coating, normalLoad, emissionTime, key, ref emissions[axle], transferDust: wake);
         }
     }
 }

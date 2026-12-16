@@ -45,6 +45,7 @@ internal sealed class SnowParticles
     }
 
     internal const int Capacity = 2048;
+    internal readonly VostokWeatherWake Wake = new();
 
     private readonly Item[] items = new Item[Capacity];
     private readonly int[] activeSlots = new int[Capacity];
@@ -104,6 +105,7 @@ internal sealed class SnowParticles
         Array.Fill(recentLandingTime, -10f);
         Array.Fill(slotPos, -1);
         arches.Clear();
+        Wake.Clear();
         Revision++;
     }
 
@@ -784,8 +786,9 @@ internal sealed class SnowParticles
     internal int WriteTyreLips(in WeatherRect view,Microsoft.Xna.Framework.Vector4[] lips)
     {
         int count=0; Array.Clear(lips);
-        foreach(var a in arches.Values)
+        foreach (var pair in arches)
         {
+            WheelArch a = pair.Value;
             if (a.DrawRadius<=0 || Timing.TotalTime-a.SeenAt>.2 || !float.IsFinite(a.SnowLine) || !view.Contains(a.DrawBottom.X,a.DrawBottom.Y))continue;
             lips[count++]=new(a.DrawBottom.X,a.DrawBottom.Y+SnowTuning.TyreCoverMetres,1f/a.DrawRadius,1f);
             if(count==lips.Length)break;
@@ -797,7 +800,7 @@ internal sealed class SnowParticles
     // budget belongs to the axle, so slow rolling is independent of FPS.
     internal void EmitWheel(Vec2 hub, float radius, Vec2 forward, Vec2 up, float depth, float compact,
         float slipRatio, float rim, float acceleration, float coating, float normalLoad, float dt,
-        uint key, ref float residue)
+        uint key, ref float residue, bool transferDust = false)
     {
         float speed = MathF.Abs(rim);
         if (!SnowTuning.EnableContactParticles || speed < .12f || dt <= 0) return;
@@ -824,6 +827,7 @@ internal sealed class SnowParticles
             float pick = NextUnit();
             bool clod = pick < .10f + .19f * spin;
             bool dust = !clod && pick > .78f;
+            if (dust && transferDust) continue; // fine fraction already emitted by Wake
             float r = clod ? .011f + .010f * NextUnit() : .004f + .005f * NextUnit();
             Spawn(new Item
             {
@@ -917,6 +921,7 @@ internal sealed class SnowParticles
         if (dt <= 0f || !float.IsFinite(dt)) return;
         float step = lastStep = MathF.Min(dt, .05f);
         Clock += step;
+        Wake.Step(step, weather, snow, flow);
         if (Count == 0)
         {
             if (snow != null) ConsumeFieldDepressions(snow, in weather);
