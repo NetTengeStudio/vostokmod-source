@@ -1234,6 +1234,10 @@ internal static partial class InEngineDiagHost
                     }
                 }
                 int rhSlot = fch.Inventory.FindLimbSlot(InvSlotType.RightHand);
+#if SNOW_RD
+                // The native flashlight also fits the head slot, freeing both hands for the shovel.
+                if (GetBool(root, "head", false)) rhSlot = fch.Inventory.FindLimbSlot(InvSlotType.Head);
+#endif
                 bool moved = rhSlot >= 0 && fch.Inventory.TryPutItem(fl, rhSlot, allowSwapping: true, allowCombine: false, user: fch, createNetworkEvent: true);
                 LightComponent lc = fl.GetComponent<LightComponent>();
                 if (lc != null) lc.IsOn = GetBool(root, "on", true);

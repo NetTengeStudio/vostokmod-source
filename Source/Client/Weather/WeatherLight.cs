@@ -42,9 +42,10 @@ namespace Vostok.Weather {
             renderer ??= new SkyLightRenderer(graphics, File.ReadAllBytes(Core.ModAssets.Resolve("Shaders/skylight_" + (OperatingSystem.IsWindows() ? "dx11" : "opengl") + ".mgfxo")));
             frameLight = WeatherLighting.Environment(WeatherService.Current, WeatherService.Sun, WeatherService.OutdoorLight)
                 .WithIntensity(Core.VisualSettings.SkyLightIntensity);
-            if (grid.Bounds.Overlaps(view) && GameMain.LightManager.LightMap is { IsDisposed: false } map) {
-                renderer.Prepare(grid, LightTransform(cam, map), WeatherService.UnitsPerMetre, map.Width, map.Height, frameLight);
-            }
+#if SNOW_RD
+            using var collectCost = Diagnostics.FrameCosts.LightCollect.Measure();
+#endif
+            renderer.Lights.BeginFrame(grid.LightGeometry, view);
             preparedThisFrame = true;
             Diagnostics.SnowLiveTrace.RenderState("light.prepare.after", graphics);
         }
@@ -68,6 +69,20 @@ namespace Vostok.Weather {
             Diagnostics.SnowLiveTrace.RenderState("light.resolve.after", graphics);
         }
 
+        private static Color NativeAmbient(LightManager manager) =>
+            prepared && preparedThisFrame ? Color.Black : manager.AmbientLight;
+
+        private static void CollectVolume(LightSource light, SpriteBatch batch, BasicEffect effect,
+            Matrix transform, bool allowRecalculation, ref int recalculations) {
+            if (prepared && preparedThisFrame && !light.IsBackground) {
+#if SNOW_RD
+                using var collectCost = Diagnostics.FrameCosts.LightCollect.Measure();
+#endif
+                renderer.Lights.Add(light);
+            }
+            else light.DrawLightVolume(batch, effect, transform, allowRecalculation, ref recalculations);
+        }
+
         internal static IEnumerable<CodeInstruction> FilterExternalGapGlow(IEnumerable<CodeInstruction> instructions) =>
             ReplaceGapGlow(instructions, requireMatch: false);
 
@@ -80,16 +95,31 @@ namespace Vostok.Weather {
                 throw new InvalidOperationException("WeatherLight: Gap.IsRoomToRoom getter not found");
             MethodInfo filter = AccessTools.Method(typeof(WeatherLight), nameof(IgnoreNativeGapGlow)) ??
                 throw new InvalidOperationException("WeatherLight: IgnoreNativeGapGlow method not found");
-            int replaced = 0;
+            MethodInfo volume = AccessTools.Method(typeof(LightSource), nameof(LightSource.DrawLightVolume));
+            MethodInfo collect = AccessTools.Method(typeof(WeatherLight), nameof(CollectVolume));
+            FieldInfo ambient = AccessTools.Field(typeof(LightManager), nameof(LightManager.AmbientLight));
+            MethodInfo clear = AccessTools.Method(typeof(WeatherLight), nameof(NativeAmbient));
+            int replaced = 0, volumes = 0;
             for (int i = 0; i < code.Count; i++) {
+                if (code[i].Calls(volume)) {
+                    code[i].opcode = OpCodes.Call;
+                    code[i].operand = collect;
+                    volumes++;
+                }
+                // The native buffer carries authored emission only. Keep the
+                // manager property intact for LOS and vanilla gameplay.
+                if (code[i].opcode == OpCodes.Ldfld && Equals(code[i].operand, ambient)) {
+                    code[i].opcode = OpCodes.Call;
+                    code[i].operand = clear;
+                }
                 if (code[i].Calls(roomGap)) {
                     code[i].opcode = OpCodes.Call;
                     code[i].operand = filter;
                     replaced++;
                 }
             }
-            if (requireMatch && replaced == 0) {
-                throw new InvalidOperationException("WeatherLight: LightManager.RenderLightMap Gap.IsRoomToRoom callsite not found");
+            if (requireMatch && (replaced == 0 || volumes != 2)) {
+                throw new InvalidOperationException("WeatherLight: unexpected LightManager.RenderLightMap gap or volume count");
             }
             return code;
         }

@@ -193,7 +193,7 @@ float FilteredComparison(float2 uv, float receiver, float2 gradient)
 }
 float Visibility(float4 light, float ndotl)
 {
-    float3 q = light.xyz / light.w;
+    float3 q = light.xyz / max(.00001, light.w);
     float2 uv = float2(q.x * .5 + .5, .5 - q.y * .5);
     float2 dx = ddx(uv), dy = ddy(uv);
     float determinant = dx.x * dy.y - dx.y * dy.x;
@@ -589,6 +589,8 @@ float4 SurfacePS(Output v) : COLOR0
     }
     // Pre-LightMap calibrated PBR radiance (zero L^2 double-darkening when Barotrauma multiplies LightMap!)
     float3 color = (diffuseAlb * envDiff * 1.02 + envSpec * .84 + rimLight) * aoColored + direct + localDirect * lerp(.75, 1, aoScalar) + snowSss;
+    // Snow-facing panels receive broad, weakly directional return light.
+    color += baseLin * (.13 + .15 * saturate(-n.y)) * aoColored;
     color = SoftVehicleFilmic(max(0, color));
     color = lerp(color * 12.92, 1.055 * pow(max(color, 1e-5), 1.0 / 2.4) - .055, step(.0031308, color));
     return float4(color, texel.a * Tint.a);
@@ -597,10 +599,11 @@ struct DepthOutput { float4 Position : SV_POSITION; float Depth : TEXCOORD0; flo
 DepthOutput DepthVS(Input v)
 {
     v = Articulate(v);
-    float3 worldNormal = normalize(mul(v.Normal, (float3x3)World));
+    float3 worldNormal = mul(v.Normal, (float3x3)World);
+    worldNormal *= rsqrt(max(1e-8, dot(worldNormal,worldNormal)));
     float4 pos = SnowCapOffset(v, worldNormal);
     DepthOutput o; o.Position = mul(pos, WorldViewProjection);
-    o.Depth = o.Position.z / o.Position.w; o.UV = v.UV; o.PlatePosition = v.Position.xy; return o;
+    o.Depth = o.Position.z / max(.00001, o.Position.w); o.UV = v.UV; o.PlatePosition = v.Position.xy; return o;
 }
 float4 DepthPS(DepthOutput v) : COLOR0
 {

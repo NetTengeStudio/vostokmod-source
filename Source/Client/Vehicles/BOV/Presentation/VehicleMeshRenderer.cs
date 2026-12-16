@@ -1294,8 +1294,10 @@ internal static partial class VehicleMeshRenderer
         float baseAcquire = geometry.IsRotorcraft ? MathF.Max(AcquireDistance, 16000f) : AcquireDistance;
         float reach = frame is { Ready: true } ? MathF.Max(ReleaseDistance, baseAcquire) : baseAcquire;
         bool isLocal = item.ID == VehicleOptics.LocalVehicleId;
+        // Retain the entire warm set until it is complete. A distant vehicle
+        // evicted after warm-up must never restart the round's loading pass.
         bool warming = roundWarmPending && frame is not { Ready: true };
-        if (!isLocal && !warming && distSq > reach * reach) return;
+        if (!isLocal && !roundWarmPending && distSq > reach * reach) return;
         Frames.Retain(item);
 
         float scaledRadius = GetBaseReach(geometry) * item.Scale;
@@ -1349,7 +1351,7 @@ internal static partial class VehicleMeshRenderer
         if ((frameClock & 63u) == 0u) TargetPool.TrimIdle(frameClock);
 
         int count = Candidates.Count;
-        if (count == 0) { roundWarmPending = HasUnreadyRoundVehicles(); return; }
+        if (count == 0) { if (roundWarmPending) roundWarmPending = HasUnreadyRoundVehicles(); return; }
 
         using GraphicsStateGuard stateGuard = new(graphics, PreparedTargets);
         Vostok.Diagnostics.SnowLiveTrace.RenderState("vehicle.prepare.before", graphics);
@@ -1362,7 +1364,7 @@ internal static partial class VehicleMeshRenderer
                 if (c.Item.ID == localId) RenderCandidate(graphics, PreparedTargets, in c);
                 else Candidates[write++] = c;
             }
-            if ((count = write) == 0) { roundWarmPending = HasUnreadyRoundVehicles(); return; }
+            if ((count = write) == 0) { if (roundWarmPending) roundWarmPending = HasUnreadyRoundVehicles(); return; }
 
             int baseBudget = VehicleClientSettings.MeshQuality == 0 ? 2 : VehicleClientSettings.MeshQuality == 1 ? 4 : 8;
             int costBudget = baseBudget * 2, unready = 0;
@@ -1405,7 +1407,7 @@ internal static partial class VehicleMeshRenderer
         {
             Candidates.Clear();
             Vostok.Diagnostics.SnowLiveTrace.RenderState("vehicle.prepare.after", graphics);
-            roundWarmPending = HasUnreadyRoundVehicles();
+            if (roundWarmPending) roundWarmPending = HasUnreadyRoundVehicles();
         }
     }
 
@@ -2233,6 +2235,30 @@ internal static partial class VehicleMeshRenderer
         }
     }
 
+    private static readonly VertexPositionColorTexture[] contact = new VertexPositionColorTexture[4];
+
+    internal static void ProjectContact(GraphicsDevice graphics, Effect effect, Item item, Vector2 station)
+    {
+        if (!Frames.TryGet(item, out Frame frame) || !frame.Ready || frame.Target is not { IsDisposed: false }) return;
+        var texture = frame.CabinCount > 0 ? frame.CabinSlices[0] : frame.Target;
+        if (texture == null || texture.IsDisposed) return;
+        Vector2 origin = PictureOrigin(frame);
+        Vector2 scale = PictureScale(frame, item.Scale / frame.Geometry.NominalScale);
+        float ground = frame.Geometry.SweepLower * item.Scale;
+        for (int k = 0; k < 4; k++)
+        {
+            Vector2 uv = new(k & 1, k >> 1);
+            Vector2 q = (uv * new Vector2(texture.Width, texture.Height) - origin) * scale;
+            q.Y = ground + (-q.Y - ground) * .17f;
+            Vector2 world = item.body.DrawPosition + Vector2.TransformNormal(q, Matrix.CreateRotationZ(item.body.DrawRotation));
+            contact[k] = new VertexPositionColorTexture(new Vector3((world - station) / Weather.WeatherService.UnitsPerMetre, 0), Color.White, uv);
+        }
+        effect.Parameters["InputTexture"].SetValue(texture);
+        effect.CurrentTechnique = effect.Techniques["Contact"];
+        effect.CurrentTechnique.Passes[0].Apply();
+        graphics.DrawUserPrimitives(PrimitiveType.TriangleStrip, contact, 0, 2);
+    }
+
     internal static bool Draw(SpriteBatch batch, Item item, float depth, Color color, bool thermal = false)
     {
         if (item?.body == null || !Frames.TryGet(item, out Frame frame) || !frame.Ready || frame.Target is not { IsDisposed: false }) return false;
@@ -2444,5 +2470,5 @@ internal static partial class VehicleMeshRenderer
         return false;
     }
 
-    internal static bool AreRoundModelsReady() => !(roundWarmPending = HasUnreadyRoundVehicles());
+    internal static bool AreRoundModelsReady() => !roundWarmPending || !(roundWarmPending = HasUnreadyRoundVehicles());
 }

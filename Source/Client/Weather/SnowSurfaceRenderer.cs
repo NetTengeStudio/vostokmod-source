@@ -63,7 +63,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
     private EffectTechnique rotorTech, chainCoverTech, airPowderTech, airClodsTech;
     private EffectParameter matrixParam, sunParam, skyParam, cameraParam, pixelParam, maskParam, passLayerParam, snowQualityParam;
     private EffectParameter moonParam, visibilityParam, lightWindowParam;
-    private EffectParameter frontSkirtParam, albedoParam, atlasInfoParam, profileParam, lightMapParamsParam, lightMapTexParam;
+    private EffectParameter frontSkirtParam, albedoParam, atlasInfoParam, profileParam, lightMapParamsParam, emitterTexParam;
 
     internal const int PowderCapacity = 6 * (14 * SnowFlights.Capacity + SnowParticles.Capacity);
     internal const int ClodCapacity = 6 * (8 * SnowFlights.Capacity + SnowParticles.Capacity);
@@ -118,7 +118,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             atlasInfoParam = Param("AtlasInfo");
             profileParam = Param("SnowProfile");
             lightMapParamsParam = Param("LightMapParams");
-            lightMapTexParam = Param("LightMapTex");
+            emitterTexParam = Param("LightMapTex");
             EnsureVertexBuffer(ref powderBuffer, PowderCapacity);
             EnsureVertexBuffer(ref clodBuffer, ClodCapacity);
             LoadAlbedo();
@@ -201,7 +201,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             atlasInfoParam = nAtlasInfo;
             profileParam = nProfile;
             lightMapParamsParam = nLmParams;
-            lightMapTexParam = nLmTex;
+            emitterTexParam = nLmTex;
             albedo = stagedAlbedo;
 
             stagedEffect = null;
@@ -431,10 +431,11 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         moonParam.SetValue(shadowed
             ? new Vector4(environment.MoonDirection.X, environment.MoonDirection.Y, environment.Moonlight.Luma, diffuse)
             : Vector4.Zero);
-        lightMapTexParam.SetValue(hasLm ? (Texture2D)lightMap : albedo);
+        emitterTexParam.SetValue(shadowed ? skyRenderer.LocalTarget : albedo);
         visibilityParam.SetValue(shadowed ? (Texture2D)visibility : albedo);
         lightWindowParam.SetValue(shadowed ? skyRenderer.LastLightWindow : Vector4.Zero);
-        lightMapParamsParam.SetValue(new Vector4(1f / vp.Width, 1f / vp.Height, hasLm ? 1f : 0f, 0f));
+        lightMapParamsParam.SetValue(new Vector4(transform.M11 * units / vp.Width, transform.M12 * units / vp.Height,
+            -transform.M21 * units / vp.Width, -transform.M22 * units / vp.Height));
 
         device.BlendState = BlendState.NonPremultiplied;
         device.DepthStencilState = DepthStencilState.None;
@@ -451,7 +452,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         {
             device.SetVertexBuffer(null);
             device.Indices = previous;
-            lightMapTexParam.SetValue((Texture2D)null);
+            emitterTexParam.SetValue((Texture2D)null);
             visibilityParam.SetValue((Texture2D)null);
             for (int slot = 0; slot < 4; slot++) device.Textures[slot] = null;
         }
@@ -473,7 +474,14 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         Viewport vp = device.Viewport;
         matrixParam.SetValue(Matrix.CreateScale(units, units, 1f) * transform *
             Matrix.CreateOrthographicOffCenter(0, vp.Width, vp.Height, 0, 0, 1));
-        sunParam.SetValue(new Vector4(lastSunDir.X, lastSunDir.Y, lastDirectSun, 1f));
+        var renderer = WeatherLight.Renderer;
+        bool lit = !mask && WeatherLight.Composited && renderer?.HasZoneLight == true;
+        var env = WeatherLight.FrameLight;
+        sunParam.SetValue(new Vector4(lastSunDir.X, lastSunDir.Y, lit ? env.Sunlight.Luma : lastDirectSun, 1f));
+        moonParam.SetValue(lit ? new Vector4(env.MoonDirection.X, env.MoonDirection.Y, env.Moonlight.Luma, env.Ambient.Luma) : Vector4.Zero);
+        lightWindowParam.SetValue(lit ? renderer.LastLightWindow : Vector4.Zero);
+        emitterTexParam.SetValue(lit ? renderer.LocalTarget : albedo);
+        visibilityParam.SetValue(lit ? renderer.IlluminationTarget : albedo);
         skyParam.SetValue(new Vector4(lastSkyTint, 1f));
         cameraParam?.SetValue(new Vector3(lastCameraWorld.X, lastCameraWorld.Y, 1f));
         pixelParam?.SetValue(pixelSize);

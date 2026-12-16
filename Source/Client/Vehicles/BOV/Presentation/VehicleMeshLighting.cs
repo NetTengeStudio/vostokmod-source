@@ -1109,17 +1109,20 @@ internal static partial class VehicleMeshRenderer
         float altDeg = solar.Altitude * (180f / MathF.PI);
         float dayFactor = Math.Clamp((altDeg + 4f) / 14f, 0f, 1f);
 
-        float worldSx = solar.Altitude > -.08f ? -solar.Sun.X : MathF.Sin(solar.MoonAzimuth) * MathF.Cos(solar.MoonAltitude);
-        float worldSy = solar.Altitude > -.08f ? -MathF.Max(.28f, MathF.Abs(solar.Sun.Y)) : -MathF.Max(.36f, MathF.Abs(MathF.Sin(solar.MoonAltitude)));
-        Vector3 baseDir = Vector3.Normalize(new Vector3(worldSx * cosR - worldSy * sinR, MathF.Min(-.24f, worldSx * sinR + worldSy * cosR), -.52f));
+        var environment = WeatherLighting.Environment(ws, solar, outdoor);
+        bool sunlit = environment.Sunlight.Luma >= environment.Moonlight.Luma;
+        var key = sunlit ? environment.SunDirection : environment.MoonDirection;
+        float worldSx = key.X, worldSy = -MathF.Max(.18f, key.Y);
+        Vector3 baseDir = Vector3.Normalize(new Vector3(worldSx * cosR - worldSy * sinR,
+            MathF.Min(-.16f, worldSx * sinR + worldSy * cosR), -.52f));
 
-        float warmth = Math.Clamp((altDeg + 2f) / 22f, 0f, 1f);
-        warmth = warmth * warmth * (3f - 2f * warmth);
-        Vector3 sunChroma = Vector3.Lerp(new Vector3(1.06f, .76f, .52f), new Vector3(1.02f, .98f, .93f), warmth);
-        float moonGlow = .82f + .18f * MathF.Max(0f, MathF.Sin(solar.MoonAltitude)) * solar.MoonPhase;
-        Vector3 moonChroma = new Vector3(.74f, .84f, 1.00f) * moonGlow;
-        float directFactor = Math.Clamp((1f - .52f * cloud) * (.42f + .58f * skyExp) * (.62f + .38f * dayFactor), .38f, 1f);
-        Vector3 baseColor = Vector3.Lerp(moonChroma, sunChroma, dayFactor) * (.62f + .48f * directFactor);
+        // The global multiply supplies absolute irradiance. The BRDF only
+        // needs chromaticity and the direct-to-hemisphere ratio here.
+        LightColor direct = environment.Sunlight + environment.Moonlight;
+        float keyShare = direct.Luma / MathF.Max(.001f, direct.Luma + environment.Ambient.Luma);
+        Vector3 keyTone = new Vector3(direct.R, direct.G, direct.B) / MathF.Max(.001f, direct.Luma);
+        Vector3 baseColor = Vector3.Lerp(new Vector3(.66f,.72f,.80f), keyTone, keyShare) *
+            (.72f + .50f * keyShare * skyExp);
 
         Vector3 outdoorVec = new(outdoor.R, outdoor.G, outdoor.B);
         float outPeak = MathF.Max(.18f, MathF.Max(outdoorVec.X, MathF.Max(outdoorVec.Y, outdoorVec.Z)));

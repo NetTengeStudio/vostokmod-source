@@ -89,12 +89,18 @@ internal static class VehicleScenePostProcess
             }
         if (lit < 0) throw new InvalidOperationException("Native lighting multiply was not found in DrawMap");
 
+        code[lit - 2].operand = AccessTools.Method(typeof(Weather.WeatherClient), nameof(Weather.WeatherClient.ApplyLightMap));
         MethodInfo compose = AccessTools.Method(typeof(VehicleScenePostProcess), nameof(Compose));
         code[bIdx].opcode = OpCodes.Call;
         code[bIdx].operand = compose;
         code[sIdx].opcode = OpCodes.Call;
         code[sIdx].operand = compose;
         code[renderIdx].operand = AccessTools.Method(typeof(VehicleScenePostProcess), nameof(Present));
+        int shader = code.FindIndex(lit, clearIdx - lit, op => op.opcode == OpCodes.Ldstr && Equals(op.operand, "LosShader"));
+        int sight = shader < 0 ? -1 : code.FindIndex(shader, clearIdx - shader, op => op.Calls(render));
+        if (sight < 0) throw new InvalidOperationException("Native LOS quad was not found in DrawMap");
+        code[sight].operand = AccessTools.Method(typeof(Weather.WeatherClient), nameof(Weather.WeatherClient.RenderSight));
+        code.Insert(sight, new CodeInstruction(OpCodes.Ldarg_2));
         var atmosphere = new CodeInstruction(OpCodes.Call,
             AccessTools.Method(typeof(Weather.WeatherClient), nameof(Weather.WeatherClient.DrawLitAtmosphere)));
         var loadBatch = new CodeInstruction(OpCodes.Ldarg_2);

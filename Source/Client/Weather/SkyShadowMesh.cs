@@ -5,10 +5,10 @@ using Vostok.Core;
 
 namespace Vostok.Weather {
     /// <summary>
-    /// Zero-GC O(Delta) static + dynamic-gate geometry buffer for VHAS-RT.
+    /// Station-space triangle streams for caps, extruded edges and interior coverage.
     /// Wall cap vertices encode thin-axis half-thickness in Position.z and outward thin-axis unit
-    /// vector in TextureCoordinate so SdfWallVS conservatively prevents thin-wall pinholing on Low/zoom-out
-    /// without CPU re-uploads, while native MaterialRT remains 100% pixel-exact.
+    /// vector in TextureCoordinate for conservative coverage on the diffuse lattice
+    /// while the direct pass uses the original outlines.
     /// </summary>
     internal sealed class SkyShadowMesh : IDisposable {
         private readonly GraphicsDevice device;
@@ -59,7 +59,7 @@ namespace Vostok.Weather {
 
             EnsureStaging(needed);
             int count = 0;
-            // 1. Static wall caps with thin-axis metadata for conservative SDF seeding
+            // 1. Static wall caps with thin-axis metadata
             for (int i = 0; i < geometry.Count; i++) {
                 if (geometry.IsGate(i)) continue;
                 ReadOnlySpan<Vec2> points = geometry.PolygonVertices(i, out _);
@@ -67,7 +67,7 @@ namespace Vostok.Weather {
             }
             staticCaps = count;
 
-            // 2. Static far-field shadow extrusion quads (used strictly beyond SdfWindow!)
+            // 2. Shadow extrusion quads
             for (int i = 0; i < geometry.Count; i++) {
                 if (geometry.IsGate(i)) continue;
                 ReadOnlySpan<Vec2> points = geometry.PolygonVertices(i, out _);
@@ -83,6 +83,15 @@ namespace Vostok.Weather {
 
             // 3. Room interior hulls (written independently to Green channel)
             foreach (var room in rooms) {
+                // A pressure hull can describe a strip of outdoor air. Classify
+                // its ceiling with the resting architecture, independent of doors.
+                int open = 0;
+                for (int k = 0; k < 7; k++) {
+                    float x = MathHelper.Lerp(room.Left, room.Right, (k + .5f) / 7f);
+                    var p = new Vec2(x, room.Top - .08f);
+                    if (geometry.SegmentClear(p, new Vec2(x, bounds.Top), includeGates: false)) open++;
+                }
+                if (open >= 5) continue;
                 Vec2 a = new(room.Left, room.Top), b = new(room.Right, room.Top);
                 Vec2 c = new(room.Right, room.Bottom), d = new(room.Left, room.Bottom);
                 Emit(ref count, a, 99f, Vector2.Zero); Emit(ref count, b, 99f, Vector2.Zero); Emit(ref count, c, 99f, Vector2.Zero);

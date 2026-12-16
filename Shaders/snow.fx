@@ -18,7 +18,7 @@ float PassLayer;          // 0 = Pass 0 back snow + 2.5D cavity, 1 = Pass 1 unco
 float SnowQuality;        // 2 = High, 1 = Medium, 0 = Low (iGPU ALU-saver keeping full AO + 4 phases)
 float4 FrontSkirtParams;  // x = FrontLipRatio (0.48), y = FrontSkirtOpaque (0.50), z = FrontSkirtFadeEnd (0.65), w = DebugPass1Highlight (0/1)
 float4 AtlasInfo;         // x = 1/AtlasWidth, y = 1/AtlasHeight, z = PadTexels (3), w = NodeSpacing (0.04)
-float4 LightMapParams;    // x = 1/lmW, y = 1/lmH, z = hasLightMap (0/1), w = timeSeconds
+float4 LightMapParams;    // world X and Y unit vectors in light-map UV
 
 texture SnowProfile;
 sampler ProfileSampler = sampler_state {
@@ -47,8 +47,9 @@ sampler SkyVisibilitySampler = sampler_state {
     MinFilter = Linear; MagFilter = Linear; MipFilter = Point;
     AddressU = Clamp; AddressV = Clamp;
 };
+// Local channel of the light map before sky addition and highlight compression.
 texture LightMapTex;
-sampler LightMapSampler = sampler_state {
+sampler EmitterSampler = sampler_state {
     Texture = <LightMapTex>;
     MinFilter = Linear;
     MagFilter = Linear;
@@ -238,6 +239,7 @@ struct SnowVertexOut {
     float4 Material : TEXCOORD1;
     float4 Detail   : TEXCOORD2;
     float4 Relief   : TEXCOORD3;
+    float2 LightUv  : TEXCOORD4;
 };
 
 SnowVertexOut AirVS(SnowVertexIn input) {
@@ -247,10 +249,22 @@ SnowVertexOut AirVS(SnowVertexIn input) {
     o.Material = input.Material;
     o.Detail = input.Detail;
     o.Relief = input.Relief;
+    o.LightUv = o.Position.xy * float2(.5,-.5) + .5;
     return o;
 }
 
 
+
+// Contact particles and shovel payloads are drawn before the engine multiply.
+float3 GrainKey(float2 uv) {
+    if (SnowLightWindow.x <= 0) return float3(Sun.xy, Sun.z);
+    float3 v = tex2Dlod(SkyVisibilitySampler, float4(uv, 0, 0)).rgb;
+    float3 lamp = tex2Dlod(EmitterSampler, float4(uv, 0, 0)).rgb;
+    float2 d = Sun.xy * (Sun.z * v.g) + Moon.xy * (Moon.z * v.b);
+    float amount = dot(lamp, float3(.213,.715,.072));
+    d.y += .035 + amount * .42;
+    return float3(d * rsqrt(.0001 + dot(d,d)), saturate(length(d) * 2.8 + amount));
+}
 
 float4 AirPowderPS(SnowVertexOut input) : COLOR0 {
     float2 uv = float2(input.Material.x, input.Material.y * 2.0 - 1.0);
@@ -267,7 +281,7 @@ float4 AirPowderPS(SnowVertexOut input) : COLOR0 {
     float r = length(uv);
     clip(1.0 - r);
 
-    float sunVis = saturate(Sun.z);
+    float sunVis = GrainKey(input.LightUv).z;
     float lightLevel = saturate(Sun.w);
     // Match ChainCoverPS sky tint so particles receive honest LightMap shading (zero self-luminous white in darkness!)
     float3 skyNeutral = lerp(float3(1.0, 1.0, 1.0), saturate(Sky.rgb + 0.25), 0.10);
@@ -291,7 +305,7 @@ float4 AirPowderPS(SnowVertexOut input) : COLOR0 {
         clip(alpha - 0.012);
         if (MaterialPass > 0.5) return float4(0, 0, 0, alpha);
 
-        float2 sunDir2 = length(Sun.xy) > 0.001 ? normalize(Sun.xy) : float2(0.45, 0.88);
+        float2 sunDir2 = GrainKey(input.LightUv).xy;
         float2 facetNormal = float2(uv.x * .5, uv.y + .42);
         float dirLit = saturate(.55 + .45 * dot(facetNormal, sunDir2) * rsqrt(.0001 + dot(facetNormal, facetNormal)));
         float3 shadowCol = float3(0.74, 0.83, 0.93);
@@ -369,8 +383,8 @@ float4 AirClodsPS(SnowVertexOut input) : COLOR0 {
     alpha *= lerp(1.0, 0.46, isGranularLoose) * lerp(1.0, 0.62, isGranularCrust);
     clip(alpha - 0.04);
 
-    float2 sunDir2 = length(Sun.xy) > 0.001 ? normalize(Sun.xy) : float2(0.45, 0.88);
-    float sunVis = saturate(Sun.z);
+    float2 sunDir2 = GrainKey(input.LightUv).xy;
+    float sunVis = GrainKey(input.LightUv).z;
     float lightLevel = saturate(Sun.w);
     float3 skyNeutral = lerp(float3(1.0, 1.0, 1.0), saturate(Sky.rgb + 0.25), 0.10);
 
@@ -378,7 +392,7 @@ float4 AirClodsPS(SnowVertexOut input) : COLOR0 {
     float2 microN = (mat.gb * 2.0 - 1.0) * 0.75;
     float nz = sqrt(saturate(1.0 - dot(p * 0.90, p * 0.90)));
     float3 N = normalize(float3(p.x * 0.92 + microN.x, p.y * 0.96 + microN.y, nz + 0.22));
-    float3 L = normalize(float3(sunDir2.x, max(sunDir2.y, 0.36), 0.50));
+    float3 L = normalize(float3(sunDir2, .62));
     float ndl = saturate(dot(N, L) * 0.58 + 0.44);
     float underShade = smoothstep(0.35, -0.70, N.y);
     float topSss = smoothstep(0.25, 0.95, N.y) * smoothstep(-0.24, 0.0, sd) * 0.075;
@@ -387,7 +401,7 @@ float4 AirClodsPS(SnowVertexOut input) : COLOR0 {
     float3 shadowCol = lerp(float3(0.62, 0.73, 0.865), float3(0.55, 0.675, 0.83), comp * 0.45 + underShade * 0.40);
     float3 brightCol = lerp(float3(0.955, 0.972, 0.992), float3(0.92, 0.95, 0.985), comp * 0.22);
     float grainVar = (mat.r - 0.5) * 0.16;
-    float3 albedo = lerp(shadowCol, brightCol, smoothstep(0.15, 0.88, ndl)) * (1.0 + grainVar) + topSss + fractureBevel * ndl;
+    float3 albedo = lerp(shadowCol, brightCol, smoothstep(.15,.88,lerp(.54,ndl,.40 + .60 * sunVis))) * (1.0 + grainVar) + topSss + fractureBevel * ndl;
     albedo = lerp(albedo, float3(0.46, 0.07, 0.08), stain * 0.88);
 
     float3 color = SoftFilmic(albedo * (0.92 + 0.08 * sunVis) * lightLevel * skyNeutral);
@@ -460,19 +474,19 @@ SnowLighting ReadSnowLighting(float4 clipPos, float exposure) {
     float3 sky = float3(exposure, exposure, 0);
     float lamp = 0;
     float2 gradient = 0;
-    if (LightMapParams.z > .5) {
-        if (SnowLightWindow.x > 0)
-            sky = tex2D(SkyVisibilitySampler, uv * SnowLightWindow.xy + SnowLightWindow.zw).rgb;
+    if (SnowLightWindow.x > 0) {
+        sky = tex2Dlod(SkyVisibilitySampler, float4(uv,0,0)).rgb;
         float3 weights = float3(.2126, .7152, .0722);
-        float centre = dot(tex2D(LightMapSampler, uv).rgb, weights);
-        // Estimate the direction of local light over a fixed physical footprint.
-        float2 delta = LightMapParams.xy * clamp(.075 / max(PixelMetres, .0001), 1.0, 24.0);
-        float2 x = float2(delta.x, 0);
-        float2 y = float2(0, delta.y);
-        gradient.x = dot(tex2D(LightMapSampler, uv+x).rgb - tex2D(LightMapSampler, uv-x).rgb, weights);
-        gradient.y = dot(tex2D(LightMapSampler, uv-y).rgb - tex2D(LightMapSampler, uv+y).rgb, weights);
-        float fromSky = Moon.w * sky.r + Sun.z * sky.g + Moon.z * sky.b;
-        lamp = smoothstep(.025, .24, centre - fromSky);
+        // Direct emitter radiance before the display shoulder. The two
+        // offsets are projections of 7.5 cm, also under camera roll.
+        float2 x = LightMapParams.xy * .075;
+        float2 y = LightMapParams.zw * .075;
+        float3 e = tex2Dlod(EmitterSampler, float4(uv,0,0)).rgb;
+        gradient.x = dot(tex2Dlod(EmitterSampler, float4(uv+x,0,0)).rgb -
+                         tex2Dlod(EmitterSampler, float4(uv-x,0,0)).rgb, weights);
+        gradient.y = dot(tex2Dlod(EmitterSampler, float4(uv+y,0,0)).rgb -
+                         tex2Dlod(EmitterSampler, float4(uv-y,0,0)).rgb, weights);
+        lamp = smoothstep(.015,.245,dot(e,weights));
     }
     float solar = sky.g * Sun.z;
     float lunar = sky.b * Moon.z;
@@ -497,10 +511,10 @@ float3 Firn(float2 wp, float depth, float height, float packing, float warp, flo
     float buried = smoothstep(.025, .20, depth);
     float crustLine = smoothstep(.60, .94, seam) * smoothstep(.2,.8,veil);
     float strata = buried * ((veil - .5) * .115 + (seam - .5) * .046 - crustLine * .054);
-    float3 attenuation = exp(-depth * float3(4.0, 3.2, 2.3));
-    float3 base = lerp(float3(.609,.718,.828), float3(.967,.978,.99), attenuation);
+    float3 attenuation = exp(-depth * float3(4.65, 3.74, 2.65));
+    float3 base = lerp(float3(.565,.672,.789), float3(.939,.961,.99), attenuation);
     return base * (1.0 + strata + grain * lerp(1.0,.62,buried)) *
-           (1.0 - packing * float3(.10,.068,.035));
+           (1.0 - packing * float3(.146,.096,.052));
 }
 
 float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
@@ -535,7 +549,7 @@ float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
     float4 matBed = tex2D(CoverSampler, bedUv);
 
     // Reject well below bottom skirt (matches SnowChainMesh.BottomSkirtMetres = 0.055)
-    clip(hPerp + 0.055);
+
 
     // Shape-preserving C1 Monotone Cubic Hermite (PCHIP minmod) across p0..p3:
     // Passes EXACTLY through p1 and p2 (zero depth loss on narrow 2-4 node footprints!),
@@ -592,7 +606,7 @@ float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
     float comp = saturate(prof.z);
     float stain = saturate(prof.w);
 
-    clip(hBack - 0.008);
+    clip(min(hPerp + .055, hBack - .008));
 
     float invStep = input.SegRA.z;
     float dhBack_du = (dh00 * p1.x + dh10 * m1.x + dh01 * p2.x + dh11 * m2.x) * invStep;
@@ -764,13 +778,17 @@ float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
     float lip = smoothstep(.14, .8, localN.y);
     float facing = saturate(.5 + .5 * localN.x * lighting.direction.x);
     float horizon = opening * rsqrt(opening * opening + .0016);
-    float shade = cavity * smoothstep(.1,1.0,wallDepth) * (.28 + .24 * horizon);
+    float shade = cavity * smoothstep(.06,1.0,wallDepth) * (.25 + .29 * horizon) * .55;
+    // Opposing banks of the same cut have different sky view factors.
+    float flank = saturate(abs(dhTread_du - dhBack_du) * .52);
+    float slopeShadow = flank * (.25 + .75 * (1 - facing)) * lighting.contrast;
+    shade += .09 * cavity * slopeShadow * smoothstep(.02,.12,burial);
     float roll = exp(-depth / .112);
     float bank = (roll - ridge) * cavity * (.96 + .24 * clump);
-    float occlusion = lerp(shade, bank * .34, isFrontPass);
+    float occlusion = lerp(shade, bank * (.30 + .16 * slopeShadow), isFrontPass);
     color *= 1.0 - occlusion * float3(.93,.81,.65);
     color += float3(.074,.077,.080) * ridge * lip * (.45 + .55 * facing) *
-             (1.0 + isFrontPass * cavity) * (.28 + .72 * lighting.contrast);
+             (1.0 + isFrontPass * cavity) * (.07 + .93 * lighting.contrast);
     float ground = 1.0 - smoothstep(-.004, .048 + macroH * .014, hPerp);
     float side = 1.0 - smoothstep(0,.16,min(rawDistL,rawDistR));
     color *= 1.0 - (1.0 - skin) * (.16 * ground + .085 * side + .13 * saturate(-localN.y));
@@ -788,13 +806,13 @@ float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
     float facet = smoothstep(.38, .82, matHi.a) * smoothstep(.42,.87,matHi.r);
     float resolved = (1.0 - smoothstep(.004,.016,PixelMetres)) * saturate(SnowQuality);
     float specular = pow(ndh, 18.0) * (.04 * packed + .10 * ice + .15 * wet);
-    specular += pow(ndh, 8.0) * loose * lerp(.012, .32 * facet, resolved);
+    specular += pow(ndh, 8.0) * loose * lerp(.008, .22 * facet, resolved);
     color += lighting.sparkle * (1.0 - stainOnSkin) * specular;
     // The engine applies its 2x LightMap multiply after this pass. A narrow
     // local beam scatters out of the porous cut face with increasing depth.
     // Leave diffuse sky light and the lit crown alone.
     float transmission = exp2(-depth * lerp(6.5, 9.0, packed));
-    color *= 1.0 - lighting.lamp * (1.0 - transmission) * float3(.66,.62,.56);
+    color *= 1.0 - lighting.lamp * (1.0 - transmission) * float3(.43,.39,.33);
     return float4(saturate(SoftFilmic(color)), alpha);
 }
 

@@ -17,16 +17,6 @@ namespace Vostok.Core {
         internal static VisualQualityTier RequestedTier => requestedTier;
         internal static VisualQualityTier EffectiveTier => effectiveTier;
         internal static bool IsLowTier => effectiveTier == VisualQualityTier.Low;
-        internal static float SkyVisibilityScale => effectiveTier switch { VisualQualityTier.Low => 0.30f, VisualQualityTier.Medium => 0.38f, _ => 0.50f };
-        internal static int SdfWidth => effectiveTier switch { VisualQualityTier.Low => 240, VisualQualityTier.Medium => 384, _ => 480 };
-        internal static int SdfHeight => effectiveTier switch { VisualQualityTier.Low => 135, VisualQualityTier.Medium => 216, _ => 270 };
-        internal static int SdfDirectSteps => effectiveTier switch { VisualQualityTier.Low => 22, VisualQualityTier.Medium => 28, _ => 34 };
-        internal static int SdfLocalSteps => effectiveTier switch { VisualQualityTier.Low => 14, VisualQualityTier.Medium => 18, _ => 24 };
-        internal static int SdfSkySteps => effectiveTier switch { VisualQualityTier.Low => 10, VisualQualityTier.Medium => 12, _ => 14 };
-        internal static int GiPassCount => effectiveTier switch { VisualQualityTier.Low => 5, VisualQualityTier.Medium => 5, _ => 6 };
-        internal static int JfaStartStep => effectiveTier switch { VisualQualityTier.Low => 64, _ => 128 };
-        internal static int MaxShadowedLocalLights => effectiveTier switch { VisualQualityTier.Low => 4, VisualQualityTier.Medium => 6, _ => 10 };
-        internal static int VolumetricShaftMode => effectiveTier switch { VisualQualityTier.Low => 1, VisualQualityTier.Medium => 1, _ => 2 };
         internal static float CosmeticParticleScale => effectiveTier switch { VisualQualityTier.Low => 0.40f, VisualQualityTier.Medium => 0.65f, _ => 1.0f };
         internal static float SnowShaderDetailMode => effectiveTier switch { VisualQualityTier.Low => 0f, VisualQualityTier.Medium => 1f, _ => 2f };
         internal static bool AllowVehicleSupersampling => effectiveTier == VisualQualityTier.High;

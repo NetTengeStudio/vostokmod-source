@@ -204,8 +204,9 @@ internal static partial class GpuPipelineProbe
         int hw = cw / 2, hh = ch / 2;
         SkyLightRenderer sr = WeatherLight.Renderer;
         Vector4 lw = sr != null ? sr.LastLightWindow : new Vector4(1f, 1f, 0f, 0f);
-        Vector4 gw = (sr != null && sr.UsesVhasRt && sr.LastSdfBounds.X > 1e-4f) ? sr.LastSdfBounds : lw;
-        bool directMatMapping = xrayMatW == xrayLmW && xrayMatH == xrayLmH && sr != null && sr.UsesNativeMaterialTarget;
+        Vector4 gw = sr?.DiffuseWindow ?? lw;
+        Vector2 cross = sr?.Cross ?? default;
+        bool directMatMapping = xrayMatW == xrayLmW && xrayMatH == xrayLmH && sr != null;
 
         // Each quadrant shows the EXACT center 1:1 sub-crop of the 960x540 frame (zero scaling!).
         int qOffX = (cw - hw) / 2;
@@ -216,7 +217,6 @@ internal static partial class GpuPipelineProbe
             int sy = qOffY + y;
             float screenV = (top + sy + 0.5f) / fullH;
             float visV = Math.Clamp(screenV * lw.Y + lw.W, 0f, 1f);
-            float giV = Math.Clamp(screenV * gw.Y + gw.W, 0f, 1f);
             float matV = directMatMapping ? screenV : visV;
 
             for (int x = 0; x < hw; x++)
@@ -224,7 +224,8 @@ internal static partial class GpuPipelineProbe
                 int sx = qOffX + x;
                 float screenU = (left + sx + 0.5f) / fullW;
                 float visU = Math.Clamp(screenU * lw.X + lw.Z, 0f, 1f);
-                float giU = Math.Clamp(screenU * gw.X + gw.Z, 0f, 1f);
+                float giU = Math.Clamp(screenU * gw.X + screenV * cross.X + gw.Z, 0f, 1f);
+                float giV = Math.Clamp(screenV * gw.Y + screenU * cross.Y + gw.W, 0f, 1f);
                 float matU = directMatMapping ? screenU : visU;
 
                 // TL: Direct Shadow / Penumbra (R=SkyAmbient, G=SunVis, B=MoonVis)
@@ -352,15 +353,13 @@ internal static partial class GpuPipelineProbe
                 matHeight = xrayMatH,
                 giWidth = xrayGiW,
                 giHeight = xrayGiH,
-                usesNativeMaterial = sr?.UsesNativeMaterialTarget ?? false,
-                usesVhasRt = sr?.UsesVhasRt ?? false,
+                usesNativeMaterial = sr != null,
+                diffuseWindow = sr?.DiffuseWindow,
                 qualityTier = VisualSettings.EffectiveTier.ToString(),
                 gpuBytes = sr?.GpuBytes ?? 0,
-                ambientStaleTiles = sr?.AmbientStaleTiles ?? 0,
-                ambientLod = sr?.LastAmbientLod ?? -1,
                 lightWindow = sr?.LastLightWindow,
                 zoneClip = sr?.LastZoneClip,
-                sdfBounds = sr?.LastSdfBounds,
+                crossTerms = sr?.Cross,
                 camera = new { cam.Position.X, cam.Position.Y, cam.Zoom, cam.Rotation },
                 sunDir = new { skyEnv.SunDirection.X, skyEnv.SunDirection.Y },
                 ambient = new { skyEnv.Ambient.R, skyEnv.Ambient.G, skyEnv.Ambient.B },

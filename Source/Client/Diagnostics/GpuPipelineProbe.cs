@@ -905,9 +905,8 @@ internal static partial class GpuPipelineProbe
                 skyEnv.Moonlight,
                 zoneClip = sr?.LastZoneClip,
                 lightWindow = sr?.LastLightWindow,
-                ambientLod = sr?.LastAmbientLod ?? -1,
-                ambientTiles = sr?.LastAmbientTiles ?? 0,
-                ambientVertices = sr?.LastAmbientVertices ?? 0
+                diffuseWindow = sr?.DiffuseWindow,
+                crossTerms = sr?.Cross
             },
             lightManager = lm == null ? null : new
             {

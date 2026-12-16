@@ -72,15 +72,18 @@ internal static class FrameCosts
 
     internal static readonly Window Snow = new(), Contacts = new(), Truck = new(), Helicopter = new();
 #if SNOW_RD
+    internal static readonly Window LightCollect = new(), LightResolve = new(), LightPresent = new();
     internal static readonly Window SnowDraw = new(), SnowLoads = new(), SnowAudio = new();
 #endif
     internal static void Clear() { Snow.Clear(); Contacts.Clear(); Truck.Clear(); Helicopter.Clear();
 #if SNOW_RD
+        LightCollect.Clear(); LightResolve.Clear(); LightPresent.Clear();
         SnowDraw.Clear(); SnowLoads.Clear(); SnowAudio.Clear();
 #endif
     }
     internal static object Snapshot() => new { SnowTick = Snow.Read(), Contacts = Contacts.Read(),
 #if SNOW_RD
+        LightCollect=LightCollect.Read(), LightResolve=LightResolve.Read(), LightPresent=LightPresent.Read(),
         SnowDraw=SnowDraw.Read(), SnowLoads=SnowLoads.Read(), SnowAudio=SnowAudio.Read(),
 #endif
         TruckRender = Truck.Read(), Mi8Render = Helicopter.Read() };

@@ -589,7 +589,11 @@ namespace Vostok.Weather
         public void Seal()
         {
             for (int gate = 0; gate < gateCount; gate++)
-                if (gateHorizontal[gate]) Geometry.CutHatchPlatform(gateRects[gate]);
+                {
+                    if (gateHorizontal[gate]) Geometry.CutHatchPlatform(gateRects[gate]);
+                    // Split static casters once. The retracting leaf owns the opening thereafter.
+                    LightGeometry.Remove(gateRects[gate]);
+                }
             Geometry.Seal();
             LightGeometry.Seal();
             // Reserve path edits for the first door transition before simulation starts.

@@ -25,6 +25,10 @@ texture Texture;
 texture GustTexture;
 texture FlakeAtlas;
 texture SceneLighting;
+texture AirSource;
+sampler AirSampler : register(s4) = sampler_state {
+    Texture=<AirSource>; MinFilter=LINEAR; MagFilter=LINEAR; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
+};
 float4 LightScreen;
 sampler SceneSampler : register(s2) = sampler_state {
     Texture = <SceneLighting>;
@@ -166,14 +170,14 @@ float4 ParticlePS(ParticleOutput input) : COLOR0 {
     // True shutter-exposure motion blur along [-streak, +streak] capsule (no round comet/tadpole heads!)
     float flake = core * (.84 + .16 * input.ShapeSeed);
     float inside = MaskBounds.z > .001 ? MaskEdge(input.Mask.xy) : 0.0;
-    float exposure = MaskBounds.z > .001 ? lerp(1.0, tex2D(TextureSampler, input.Mask.xy).r, inside) : 1.0;
+    float exposure = tex2D(SceneSampler, input.LightUv).a;
     float gustMod = MaskBounds.z > .001 ? lerp(1.0, .70 + .55 * tex2D(GustSampler, input.Mask.zw).r, inside) : 1.0;
     float alpha = saturate(flake * input.Alpha * gustMod * exposure);
     [branch] if (MaterialPass > .5) return float4(0, 0, 0, alpha);
     float3 pInc = incidentAt(input.LightUv);
     float pLuma = dot(pInc, float3(0.2126, 0.7152, 0.0722));
     float3 flakeInc = lerp(pLuma.xxx, pInc, .58);
-    flakeInc = min(1.0, max(flakeInc, LightScreen.w * .84));
+    flakeInc = min(1.0, flakeInc * 1.08);
     return float4(lerp(FogColor.rgb, ParticleTint.rgb, .82 + .18 * flake) * flakeInc, alpha);
 }
 
@@ -197,10 +201,11 @@ float4 PS(Output input) : COLOR0 {
     float2 maskUV = hasMask > .5 ? MaskUV(world) : float2(.5, .5);
     float4 mask = hasMask > .5 ? tex2D(TextureSampler, maskUV) : float4(1, 0, 0, 1);
     float inside = hasMask > .5 ? MaskEdge(maskUV) : 0.0;
-    float exposure = hasMask > .5 ? lerp(1.0, mask.r, inside) : 1.0;
-    [branch] if (exposure <= 0) return 0;
+    float4 incident = tex2D(SceneSampler, input.Uv);
+    float4 local = tex2D(AirSampler, input.Uv) * step(1.5, LightScreen.z);
+    float exposure = incident.a;
     float2 path = world - FogSettings.yz;
-    float distance = sqrt(dot(path, path) + FogSettings.w * FogSettings.w);
+    float distance = sqrt(dot(path,path) + FogSettings.w * FogSettings.w);
     float windLen = length(WindSettings.xy);
     float2 wDir = windLen > .01 ? WindSettings.xy / max(.01, windLen) : float2(1, 0);
     float2 wPerp = float2(-wDir.y, wDir.x);
@@ -236,29 +241,16 @@ float4 PS(Output input) : COLOR0 {
     float2 curtainUv = float2(aligned.x * 0.055 + aligned.y * 0.14, aligned.y * 0.34 - aligned.x * 0.09);
     float curtainWave = smoothstep(0.24, 0.84, noise(curtainUv + float2(n1 * 1.1, n2 * 0.85)));
     float backgroundAir = exposure * lerp(.52, 1.48, smoothstep(.14, .86, n1)) * (1.0 + blizzardDrive * (curtainWave - 0.35) * 0.42);
-    float suspended = mask.g * inside * 0.58;
-    if (distance > 2.5) {
-        // Integrate three points on the open-air path. Fine snow can obscure a target from in front of it,
-        // while the steep saltation layer at the target stays local to the snow surface.
-        float2 ray = float2(dot(path, wDir), dot(path, wPerp)) * windBandScale;
-        float3 front = float3(1, 0, 0), middle = front, back = front;
-        if (hasMask > .5) {
-            front = SampleAir(world - path * .8872983);
-            middle = SampleAir(world - path * .5);
-            back = SampleAir(world - path * .1127017);
-        }
-        float3 billow = float3(noise(q1 - ray * .8872983), noise(q1 - ray * .5), noise(q1 - ray * .1127017));
-        float3 band = lerp(.56, 1.44, smoothstep(.16, .86, billow));
-        float3 weight = band * float3(5.0 / 18.0, 4.0 / 9.0, 5.0 / 18.0);
-        float integration = smoothstep(2.5, 6.0, distance) * sqrt(exposure);
-        backgroundAir = lerp(backgroundAir, dot(float3(front.r, middle.r, back.r), weight), integration);
-        suspended = lerp(suspended, dot(float3(front.g, middle.g, back.g), weight) * 0.58, integration);
-    }
-    // Break suspended rotor/drift haze with turbulent multi-scale billows AFTER path integration so no flat box forms!
-    float suspBillow = smoothstep(0.08, 0.90, macro * 0.56 + n2 * 0.28 + n3 * 0.16);
-    suspended *= (0.18 + 1.05 * suspBillow) * lerp(0.68, 1.24, gust);
-    float airDepth = distance * FogSettings.x * backgroundAir * gustHaze;
-    float driftDepth = exposure * (drift * min(2.35, distance * .28 + .58) + suspended * min(2.4, distance * .18));
+    // Integrate continuous wind density along the sightline. The coarse
+    // snow mask supplies saltation only. Its room bits never clip the air.
+    float2 ray = float2(dot(path, wDir), dot(path, wPerp)) * windBandScale;
+    float billow = .5 * noise(q1 - .21 * ray) + .5 * noise(q1 - .79 * ray);
+    float optical = FogSettings.x * distance * lerp(backgroundAir, exposure * (.61 + .78 * billow), .58);
+    float airDepth = min(optical * gustHaze, 1.8 * exposure);
+    // Keep near-field contrast in blowing snow. A distant silhouette
+    // still integrates the full optical thickness along its path.
+    airDepth *= lerp(.62, 1, smoothstep(1.3, 12, distance));
+    float driftDepth = exposure * drift * (.25 + .42 * smoothstep(.15,.83,macro));
     float depth = airDepth + driftDepth;
     float fog = 1 - exp(-depth);
     // Use a bounded forward lobe. A point observer in a side view must
@@ -285,17 +277,20 @@ float4 PS(Output input) : COLOR0 {
     float3 rgb = (lit * fog + lerp(lit, ParticleTint.rgb, .45) * farAlpha) * (1 - nearSnow);
     rgb += lerp(lit, ParticleTint.rgb, .6) * nearSnow;
     [branch] if (MaterialPass > .5) return float4(0, 0, 0, alpha);
-    // Atmospheric scattering sees the outdoor irradiance. Local light
-    // affects individual flakes and a limited diffuse term, never a copy
-    // of the hard shadow polygons or the bright native spotlight texture.
-    float2 s = 1.5 / LightScreen.xy;
-    float2 d = s * float2(1,-1);
-    float3 inc = .25 * (incidentAt(input.Uv+s) + incidentAt(input.Uv-s)
-        + incidentAt(input.Uv+d) + incidentAt(input.Uv-d));
-    float3 scatter = max(0, min(inc, incidentAt(input.Uv)) - LightScreen.w) * exposure;
-    float3 fogInc = LightScreen.w + min(.115, .115 * SnowSettings.w * scatter);
-    float3 colour = rgb / max(alpha, .0001) * fogInc;
-    return float4(colour, alpha);
+    // Single scattering shares the emitter extinction and angular shadow
+    // test, including in otherwise clear indoor air.
+    float3 field = incident.rgb * LightScreen.z;
+    float3 ambient = max(0, field - local.rgb * 1.6);
+    float3 fogInc = lerp(ambient, LightScreen.w * float3(.86,.95,1.08), exposure * .68);
+    float density = saturate(.11 + SnowSettings.x * .34 + SnowSettings.y * .32 + FogSettings.x * 5);
+    float scatterGain = (.12 + .22 * density) * (.72 + .56 * macro);
+    float beam = (1 - exp(-1.65 * local.a)) * scatterGain;
+    float mist = dot(local.rgb, float3(.213,.715,.072)) * (.022 + density * .09);
+    float scatter = saturate((beam + mist) * SnowSettings.w);
+    float3 tint = local.rgb / max(.025, max(local.r,max(local.g,local.b)));
+    tint = lerp(tint, float3(1,.90,.76), .22 * saturate(local.a));
+    float a = alpha + scatter * (1 - alpha);
+    return float4((rgb * fogInc + tint * scatter) / max(a, .0001), a);
 }
 
 technique Weather {

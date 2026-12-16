@@ -36,7 +36,7 @@ namespace Vostok.Weather {
         private readonly SpriteBatch screenBatch;
         private readonly Effect fog, skyShader;
         private readonly EffectTechnique weatherTech, flakeTech;
-        private readonly EffectParameter transform, fogColor, fogSettings, windSettings, cameraSettings, snowSettings, crystals, backdropMean, weatherPhase, weatherCycle, cameraBasis, maskBounds, fogTexture, gustTexture, gustBounds, materialPass, particleTint, flakeAtlasParam, sceneLighting, lightScreen;
+        private readonly EffectParameter transform, fogColor, fogSettings, windSettings, cameraSettings, snowSettings, crystals, backdropMean, weatherPhase, weatherCycle, cameraBasis, maskBounds, fogTexture, gustTexture, gustBounds, materialPass, particleTint, flakeAtlasParam, sceneLighting, lightScreen, airSource;
         private readonly EffectParameter skyTransform, sunMoon, rayleigh, mie, observer, conditions, motion, skyCrystals, emission, ambient, sunlight, skyView, ozone, skyHaze;
         private readonly float altitudeKm, latitude;
         private readonly int baseMaskWidth;
@@ -48,7 +48,6 @@ namespace Vostok.Weather {
         internal int VisibleFlakes => Math.Max(0, cachedFlakeCount);
         private Vector3 skyTint = Vector3.One;
         private float exteriorLuma;
-        private float distanceScale;
         private readonly SnowSurfaceRenderer cover;
         private readonly SnowBackdrop backdrop;
         private double previousTime = double.NaN, visualAge, windTravel, verticalTravel;
@@ -106,6 +105,7 @@ namespace Vostok.Weather {
                 backdropMean = Param(fog, "BackdropMean");
                 fogTexture = Param(fog, "Texture");
                 sceneLighting = Param(fog, "SceneLighting");
+                airSource = Param(fog, "AirSource");
                 lightScreen = Param(fog, "LightScreen");
                 gustTexture = Param(fog, "GustTexture"); gustBounds = Param(fog, "GustBounds");
                 materialPass = Param(fog, "MaterialPass"); particleTint = Param(fog, "ParticleTint"); flakeAtlasParam = Param(fog, "FlakeAtlas");
@@ -148,8 +148,6 @@ namespace Vostok.Weather {
             }
             previousTime = particleTime; previousWind = state.Wind;
             RenderSky(cameraView, state, sun, seconds, day, dayOfYear, sceneLight);
-            float dx = MathF.Max(MathF.Abs(bounds.Left - observer.X), MathF.Abs(bounds.Right - observer.X)), dy = MathF.Max(MathF.Abs(bounds.Bottom - observer.Y), MathF.Abs(bounds.Top - observer.Y));
-            distanceScale = MathF.Max(1, MathF.Sqrt(dx * dx + dy * dy));
             if (hasMask && field != null && field.Width > 0) Upload(field);
             else { maskArea = default; gustArea = default; }
         }
@@ -286,8 +284,8 @@ namespace Vostok.Weather {
                 ambient.SetValue(Colour(up)); sunlight.SetValue(Colour(cachedSunlight));
                 Vector3 blue = new Vector3(up.R, up.G, up.B) / MathF.Max(1e-5f, MathF.Max(up.R, MathF.Max(up.G, up.B)));
                 skyTint = Vector3.Lerp(Vector3.Lerp(Vector3.One, blue, .3f), new Vector3(.92f, .94f, .97f), Math.Clamp(state.Cloud, 0, 1));
-                Vector3 unlit = UnlitRgb(sceneLight);
-                emission.SetValue(new Vector4(unlit.X, unlit.Y, unlit.Z, 1));
+                // Sky is radiance, composited behind lit surface coverage.
+                emission.SetValue(new Vector4(1.02f, 1.035f, 1.055f, 1));
                 if (atmosphere != null && airChanged) {
                     device.Textures[0] = null; device.SetRenderTarget(atmosphere);
                     skyShader.CurrentTechnique = skyShader.Techniques["Atmosphere"];
@@ -316,22 +314,7 @@ namespace Vostok.Weather {
             Array.Copy(key, skyDrawnKey, key.Length); skyDrawnAt = seconds;
             return true;
         }
-        public const float LightMapGain = 2, DarkestLightMap = .055f;
-        private static float Unlit(float light) => 1 / (LightMapGain * MathF.Max(DarkestLightMap, light));
-        private static Vector3 UnlitRgb(LightColor sceneLight) {
-            // Balance channels toward scalar luma at polar night so green aurora never pre-amplifies Red by 20x
-            // (which turned the night sky behind burning barrels into a neon-magenta semicircle!)
-            float luma = MathF.Max(DarkestLightMap, sceneLight.Luma);
-            float nightBlend = Math.Clamp((0.18f - sceneLight.Luma) / 0.13f, 0f, 1f);
-            float r = MathF.Max(DarkestLightMap, sceneLight.R + (luma - sceneLight.R) * (nightBlend * 0.88f));
-            float g = MathF.Max(DarkestLightMap, sceneLight.G + (luma - sceneLight.G) * (nightBlend * 0.88f));
-            float b = MathF.Max(DarkestLightMap, sceneLight.B + (luma - sceneLight.B) * (nightBlend * 0.88f));
-            const float MaxNightGain = 6.5f;
-            return new Vector3(
-                MathF.Min(MaxNightGain, 1f / (LightMapGain * r)),
-                MathF.Min(MaxNightGain, 1f / (LightMapGain * g)),
-                MathF.Min(MaxNightGain, 1f / (LightMapGain * b)));
-        }
+        public const float LightMapGain = 2;
         public const float FieldOfView = 2.6f;
         public Texture2D Sky => sky;
         internal WeatherRect SkyRegion => skyRegion;
@@ -364,102 +347,20 @@ namespace Vostok.Weather {
         }
         internal void DrawContactEffects(Snow.SnowField snow, Matrix world, float pixelsPerMetre) =>
             cover.DrawContactEffects(snow, view, world, WeatherService.UnitsPerMetre, pixelsPerMetre);
-        internal RenderTarget2D BloomSource(RenderTarget2D source, Snow.SnowField snow, WeatherParticles pool, int active, in WeatherState state, double seconds, Matrix world, float units, float pixelsPerMetre, bool immersed, bool drawSnow, Barotrauma.Camera cam) {
+        internal RenderTarget2D BloomSource(RenderTarget2D source, Snow.SnowField snow, WeatherParticles pool, int active, in WeatherState state, double seconds, Matrix world, float units, float pixelsPerMetre, bool immersed, bool drawSnow) {
             bool hasAtmo = drawSnow && immersed && (state.Extinction > .03f || state.Drifting > .08f || state.Snowfall > .05f);
-            bool hasChars = HasVisibleCharacters();
-            RenderTarget2D result = cover.BloomSource(source, snow, view, state, sunDirection, skyTint, world, units, pixelsPerMetre, drawSnow, hasAtmo || hasChars);
-            if (ReferenceEquals(result, source)) return result;
-            bool doChars = hasChars && cam != null;
-            if (doChars || hasAtmo) {
-                using (GraphicsPass.Capture(device, 2)) {
-                    device.Textures[0] = null;
-                    device.SetRenderTarget(result);
-                    if (doChars) MaskCharactersForBloom(cam, result.Width, result.Height);
-                    if (hasAtmo) {
-                        DrawAtmosphere(result.Width, result.Height, new Rectangle(0, 0, result.Width, result.Height), state, seconds, pixelsPerMetre, world, units, mask: true);
-                        if (pool != null && active > 0 && snow != null) DrawFlakes(snow, pool, active, state, world, units, pixelsPerMetre, mask: true);
-                    }
-                }
+            // Work from the already lit, LOS-composited scene. Replaying
+            // character and inventory draw calls here breaks occlusion,
+            // masks held sources and allocates for every wearable.
+            RenderTarget2D result = cover.BloomSource(source, snow, view, state, sunDirection, skyTint, world, units, pixelsPerMetre, drawSnow, hasAtmo);
+            if (ReferenceEquals(result, source) || !hasAtmo) return result;
+            using (GraphicsPass.Capture(device, 3)) {
+                device.Textures[0] = null;
+                device.SetRenderTarget(result);
+                DrawAtmosphere(result.Width, result.Height, new Rectangle(0, 0, result.Width, result.Height), state, seconds, pixelsPerMetre, world, units, mask: true);
+                if (pool != null && active > 0 && snow != null) DrawFlakes(snow, pool, active, state, world, units, pixelsPerMetre, mask: true);
             }
             return result;
-        }
-        private static bool HasVisibleCharacters() {
-            var chars = Barotrauma.Character.CharacterList;
-            for (int i = 0; i < chars.Count; i++) {
-                Barotrauma.Character c = chars[i];
-                if (c.Enabled && c.IsVisible && c.InvisibleTimer <= 0f) return true;
-            }
-            return false;
-        }
-        private static bool HasActiveLight(Barotrauma.Item item) {
-            var lc = item.GetComponent<Barotrauma.Items.Components.LightComponent>();
-            return lc != null && lc.IsOn && lc.Light is { Enabled: true, CurrentBrightness: > .05f };
-        }
-        private static bool HasActiveLimbLight(Barotrauma.Limb limb) {
-            foreach (var ll in limb.LimbLights)
-                if (ll.LightSource is { Enabled: true, CurrentBrightness: > .05f }) return true;
-            return false;
-        }
-        private void MaskCharactersForBloom(Barotrauma.Camera cam, int width, int height) {
-            Effect solid = Barotrauma.GameMain.LightManager?.SolidColorEffect;
-            Effect deform = Barotrauma.DeformableSprite.Effect;
-            if (solid == null || deform == null) return;
-            EffectTechnique prevSolid = solid.CurrentTechnique;
-            EffectTechnique prevDeform = deform.CurrentTechnique;
-            Matrix charTransform = cam.Transform * Matrix.CreateScale(width / (float)Math.Max(1, Barotrauma.GameMain.GraphicsWidth), height / (float)Math.Max(1, Barotrauma.GameMain.GraphicsHeight), 1f);
-            var chars = Barotrauma.Character.CharacterList;
-            Color maskColor = new Color(0, 0, 0, 255);
-            bool anyDeform = false;
-            try {
-                device.BlendState = BlendState.NonPremultiplied;
-                device.DepthStencilState = DepthStencilState.None;
-                device.RasterizerState = RasterizerState.CullNone;
-                solid.CurrentTechnique = solid.Techniques["SolidVertexColor"];
-                screenBatch.Begin(SpriteSortMode.Deferred, BlendState.NonPremultiplied, null, DepthStencilState.None, RasterizerState.CullNone, solid, charTransform);
-                try {
-                    for (int i = 0; i < chars.Count; i++) {
-                        Barotrauma.Character c = chars[i];
-                        if (!c.Enabled || !c.IsVisible || c.InvisibleTimer > 0f || c.AnimController == null) continue;
-                        Barotrauma.Limb[] limbs = c.AnimController.Limbs;
-                        for (int l = 0; l < limbs.Length; l++) {
-                            Barotrauma.Limb limb = limbs[l];
-                            if (limb.IsSevered || limb.ReplacedByProsthesis || HasActiveLimbLight(limb)) continue;
-                            if (limb.DeformSprite != null) { anyDeform = true; continue; }
-                            limb.Draw(screenBatch, cam, maskColor);
-                        }
-                        if (c.Inventory is { } inv) {
-                            Barotrauma.Item right = inv.GetItemInLimbSlot(Barotrauma.InvSlotType.RightHand);
-                            if (right is { Removed: false } && !HasActiveLight(right)) right.Draw(screenBatch, editing: false, overrideColor: maskColor);
-                            Barotrauma.Item left = inv.GetItemInLimbSlot(Barotrauma.InvSlotType.LeftHand);
-                            if (left is { Removed: false } && !ReferenceEquals(left, right) && !HasActiveLight(left)) left.Draw(screenBatch, editing: false, overrideColor: maskColor);
-                        }
-                    }
-                } finally { screenBatch.End(); }
-
-                if (anyDeform) {
-                    device.BlendState = BlendState.NonPremultiplied;
-                    device.DepthStencilState = DepthStencilState.None;
-                    device.RasterizerState = RasterizerState.CullNone;
-                    deform.CurrentTechnique = deform.Techniques["DeformShaderSolidVertexColor"];
-                    deform.CurrentTechnique.Passes[0].Apply();
-                    screenBatch.Begin(SpriteSortMode.Deferred, BlendState.NonPremultiplied, null, DepthStencilState.None, RasterizerState.CullNone, solid, charTransform);
-                    try {
-                        for (int i = 0; i < chars.Count; i++) {
-                            Barotrauma.Character c = chars[i];
-                            if (!c.Enabled || !c.IsVisible || c.InvisibleTimer > 0f || c.AnimController == null) continue;
-                            Barotrauma.Limb[] limbs = c.AnimController.Limbs;
-                            for (int l = 0; l < limbs.Length; l++) {
-                                Barotrauma.Limb limb = limbs[l];
-                                if (limb.IsSevered || limb.ReplacedByProsthesis || limb.DeformSprite == null || HasActiveLimbLight(limb)) continue;
-                                limb.Draw(screenBatch, cam, maskColor);
-                            }
-                        }
-                    } finally { screenBatch.End(); }
-                }
-            } finally {
-                solid.CurrentTechnique = prevSolid;
-                deform.CurrentTechnique = prevDeform;
-            }
         }
         public void DrawBlood(SpriteBatch batch, ReadOnlySpan<SnowBloodDrop> drops, float units, float pixelsPerMetre) {
             float diameter = MathF.Max(SnowBlood.Radius * 2, 1.2f / MathF.Max(1, pixelsPerMetre));
@@ -584,21 +485,23 @@ namespace Vostok.Weather {
             Atmosphere(width, height, screen, state, seconds, pixelsPerMetre, new Vector4(horizontal.X, -horizontal.Y, vertical.X, -vertical.Y), new Vector2(centre.X, -centre.Y), mask);
         }
         private void Atmosphere(int width, int height, Rectangle screen, in WeatherState state, double seconds, float pixelsPerMetre, Vector4 basis, Vector2 centre, bool mask = false) {
-            using (GraphicsPass.Capture(device, 3)) {
+            using (GraphicsPass.Capture(device, 5)) {
                 transform.SetValue(Matrix.CreateOrthographicOffCenter(0, width, height, 0, 0, 1));
                 // Atmosphere and parallax flakes are drawn after the scene multiply.
                 // Use the same resolved irradiance as the two pre-lit cover passes.
                 var lm = !mask && Barotrauma.GameMain.LightManager is { LightingEnabled: true } lights
                     ? lights.LightMap : null;
                 bool useMap = lm is { IsDisposed: false };
-                sceneLighting.SetValue(useMap ? lm : white);
-                lightScreen.SetValue(new Vector4(width, height, useMap ? LightMapGain : 1f, useMap ? exteriorLuma : 1f));
+                bool optical = useMap && WeatherLight.Composited;
+                sceneLighting.SetValue(optical ? lm : white);
+                airSource.SetValue(optical ? WeatherLight.Renderer.LocalTarget : white);
+                lightScreen.SetValue(new Vector4(width, height, optical ? LightMapGain : 1f, optical ? exteriorLuma : 1f));
                 Vector3 litFog = FogAlbedo * .90f;
                 fogColor.SetValue(new Vector4(litFog, 1));
                 Vector3 flakeMist = Vector3.Min(new Vector3(.99f), Vector3.Lerp(new Vector3(.97f, .985f, 1f), skyTint, .16f) * 1.02f);
                 particleTint.SetValue(new Vector4(flakeMist, 1));
                 materialPass.SetValue(mask ? 1f : 0f);
-                fogSettings.SetValue(new Vector4(state.Extinction, observerPosition.X, observerPosition.Y, MathF.Min(distanceScale * .18f, 2.5f)));
+                fogSettings.SetValue(new Vector4(state.Extinction, observerPosition.X, observerPosition.Y, 1.3f));
                 windSettings.SetValue(new Vector4(state.Wind.X, state.Wind.Y, 0, 1 / MathF.Max(1, pixelsPerMetre)));
                 cameraSettings.SetValue(new Vector4(centre.X, centre.Y, view.Right - view.Left, view.Top - view.Bottom));
                 cameraBasis.SetValue(basis); maskBounds.SetValue(new Vector4(maskArea.Left, maskArea.Bottom, maskArea.Right - maskArea.Left, maskArea.Top - maskArea.Bottom));
@@ -626,6 +529,7 @@ namespace Vostok.Weather {
                     backdrop.Draw(true);
                 }
                 sceneLighting.SetValue((Texture2D)null);
+                airSource.SetValue((Texture2D)null);
             }
         }
         public void Dispose() { device.DeviceResetting -= Reset; backdrop?.Dispose(); cover?.Dispose(); flakeVertexBuffer?.Dispose(); flakeIndexBuffer?.Dispose(); flakeAtlas?.Dispose(); screenBatch?.Dispose(); sky?.Dispose(); atmosphere?.Dispose(); mask?.Dispose(); gustMask?.Dispose(); radial?.Dispose(); white?.Dispose(); fog?.Dispose(); skyShader?.Dispose(); }
