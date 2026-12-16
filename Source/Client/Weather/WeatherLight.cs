@@ -27,7 +27,7 @@ namespace Vostok.Weather {
 
         internal static void Prepare(WeatherGrid field, in WeatherRect bounds) { prepared = WeatherService.Active; preparedThisFrame = false; composited = false; grid = field; view = bounds; }
 
-        internal static bool IgnoreNativeGapGlow(Gap gap) => gap.IsRoomToRoom || prepared && WeatherService.InZone(gap.WorldPosition);
+        internal static bool IgnoreNativeGapGlow(Gap gap) => gap.IsRoomToRoom || preparedThisFrame && WeatherService.InZone(gap.WorldPosition);
         internal static void EndFrame() {
             if (prepared) { lastFramePrepared = preparedThisFrame; lastFrameComposited = composited; }
             prepared = false; preparedThisFrame = false; composited = false; grid = null;
@@ -78,9 +78,10 @@ namespace Vostok.Weather {
 #if SNOW_RD
                 using var collectCost = Diagnostics.FrameCosts.LightCollect.Measure();
 #endif
-                renderer.Lights.Add(light);
+                if (renderer.Lights.Collect(light)) return;
             }
-            else light.DrawLightVolume(batch, effect, transform, allowRecalculation, ref recalculations);
+            // Out-of-range and overflow lights are still native lights.
+            light.DrawLightVolume(batch, effect, transform, allowRecalculation, ref recalculations);
         }
 
         internal static IEnumerable<CodeInstruction> FilterExternalGapGlow(IEnumerable<CodeInstruction> instructions) =>
@@ -99,16 +100,21 @@ namespace Vostok.Weather {
             MethodInfo collect = AccessTools.Method(typeof(WeatherLight), nameof(CollectVolume));
             FieldInfo ambient = AccessTools.Field(typeof(LightManager), nameof(LightManager.AmbientLight));
             MethodInfo clear = AccessTools.Method(typeof(WeatherLight), nameof(NativeAmbient));
-            int replaced = 0, volumes = 0;
+            MethodInfo clearMap = AccessTools.Method(typeof(GraphicsDevice), nameof(GraphicsDevice.Clear), new[] { typeof(Color) }) ??
+                throw new MissingMethodException(nameof(GraphicsDevice), nameof(GraphicsDevice.Clear));
+            int replaced = 0, volumes = 0, clears = 0;
             for (int i = 0; i < code.Count; i++) {
-                if (code[i].Calls(volume)) {
+                if (requireMatch && code[i].Calls(volume)) {
                     code[i].opcode = OpCodes.Call;
                     code[i].operand = collect;
                     volumes++;
                 }
-                // The native buffer carries authored emission only. Keep the
-                // manager property intact for LOS and vanilla gameplay.
-                if (code[i].opcode == OpCodes.Ldfld && Equals(code[i].operand, ambient)) {
+                // Replace ONLY graphics.Clear(AmbientLight). Other reads in this
+                // very method regulate the player halo and external gap colour.
+                // Hull.AmbientLight, native sprites and gameplay are untouched.
+                if (requireMatch && i + 1 < code.Count && code[i].opcode == OpCodes.Ldfld &&
+                    Equals(code[i].operand, ambient) && code[i + 1].Calls(clearMap)) {
+                    clears++;
                     code[i].opcode = OpCodes.Call;
                     code[i].operand = clear;
                 }
@@ -118,8 +124,8 @@ namespace Vostok.Weather {
                     replaced++;
                 }
             }
-            if (requireMatch && (replaced == 0 || volumes != 2)) {
-                throw new InvalidOperationException("WeatherLight: unexpected LightManager.RenderLightMap gap or volume count");
+            if (requireMatch && (replaced != 1 || volumes != 2 || clears != 1)) {
+                throw new InvalidOperationException($"WeatherLight: unexpected LightManager.RenderLightMap layout (gaps={replaced}, volumes={volumes}, clears={clears})");
             }
             return code;
         }

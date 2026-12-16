@@ -87,28 +87,10 @@ namespace Vostok.Weather {
 
             // 3. Room interior hulls (written independently to Green channel)
             foreach (var room in rooms) {
-                // A pressure hull can describe a strip of outdoor air or an open porch
-                // underneath an elevated building. Classify with resting architecture
-                // (all doors closed), independent of live door state.
-                int open = 0;
-                for (int k = 0; k < 7; k++) {
-                    float x = MathHelper.Lerp(room.Left, room.Right, (k + .5f) / 7f);
-                    var p = new Vec2(x, room.Top - .08f);
-                    if (geometry.SegmentClear(p, new Vec2(x, bounds.Top), includeGates: false)) open++;
-                }
-                if (open >= 5) continue;
-                bool hasInterior = false, hasOpenCell = false;
-                for (int ky = 0; ky < 3 && !hasInterior; ky++) {
-                    float y = MathHelper.Lerp(room.Bottom, room.Top, (ky + .5f) / 3f);
-                    for (int kx = 0; kx < 5 && !hasInterior; kx++) {
-                        float x = MathHelper.Lerp(room.Left, room.Right, (kx + .5f) / 5f);
-                        int at = grid.Index(x, y);
-                        if (at < 0 || grid.IsSolid(at)) continue;
-                        hasOpenCell = true;
-                        if (grid.IsInterior(at)) hasInterior = true;
-                    }
-                }
-                if (hasOpenCell && !hasInterior) continue;
+                // WeatherGrid.Seal already excluded outdoor atmosphere hulls.
+                // Never reclassify a room when a hatch opens, on a light-only
+                // rebuild or because a sparse grid sample hit a thin wall.
+                if (!grid.HasRoomAir(room)) continue;
                 Vec2 a = new(room.Left, room.Top), b = new(room.Right, room.Top);
                 Vec2 c = new(room.Right, room.Bottom), d = new(room.Left, room.Bottom);
                 Emit(ref count, a, 99f, Vector2.Zero); Emit(ref count, b, 99f, Vector2.Zero); Emit(ref count, c, 99f, Vector2.Zero);

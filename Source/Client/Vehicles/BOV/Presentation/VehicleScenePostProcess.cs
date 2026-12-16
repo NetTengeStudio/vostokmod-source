@@ -2,12 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Runtime.CompilerServices;
 using Barotrauma;
 using Vostok.Vehicles.Effects;
 using HarmonyLib;
 using Microsoft.Xna.Framework.Graphics;
-using Vostok.Core;
 
 namespace Vostok.Vehicles;
 
@@ -77,37 +75,12 @@ internal static class VehicleScenePostProcess
         if (bIdx > renderIdx || sIdx > renderIdx)
             throw new InvalidOperationException("BOV scene composition: final presentation sites out of order");
 
-        // Native lighting ends at the quad immediately following LightManager.LightMap.
-        // Insert at the branch target as well, so scene fog also works with lighting disabled.
-        MethodInfo lightMap = AccessTools.PropertyGetter(typeof(Barotrauma.Lights.LightManager), nameof(Barotrauma.Lights.LightManager.LightMap));
-        int lit = -1;
-        for (int i = 0; i + 3 < clearIdx; i++)
-            if (code[i].Calls(lightMap) && code[i + 1].Calls(basic) && code[i + 2].Calls(render))
-            {
-                if (lit >= 0) throw new InvalidOperationException("Multiple native lighting passes in DrawMap");
-                lit = i + 3;
-            }
-        if (lit < 0) throw new InvalidOperationException("Native lighting multiply was not found in DrawMap");
-
-        code[lit - 2].operand = AccessTools.Method(typeof(Weather.WeatherClient), nameof(Weather.WeatherClient.ApplyLightMap));
         MethodInfo compose = AccessTools.Method(typeof(VehicleScenePostProcess), nameof(Compose));
         code[bIdx].opcode = OpCodes.Call;
         code[bIdx].operand = compose;
         code[sIdx].opcode = OpCodes.Call;
         code[sIdx].operand = compose;
         code[renderIdx].operand = AccessTools.Method(typeof(VehicleScenePostProcess), nameof(Present));
-        int shader = code.FindIndex(lit, clearIdx - lit, op => op.opcode == OpCodes.Ldstr && Equals(op.operand, "LosShader"));
-        int sight = shader < 0 ? -1 : code.FindIndex(shader, clearIdx - shader, op => op.Calls(render));
-        if (sight < 0) throw new InvalidOperationException("Native LOS quad was not found in DrawMap");
-        code[sight].operand = AccessTools.Method(typeof(Weather.WeatherClient), nameof(Weather.WeatherClient.RenderSight));
-        code.Insert(sight, new CodeInstruction(OpCodes.Ldarg_2));
-        var atmosphere = new CodeInstruction(OpCodes.Call,
-            AccessTools.Method(typeof(Weather.WeatherClient), nameof(Weather.WeatherClient.DrawLitAtmosphere)));
-        var loadBatch = new CodeInstruction(OpCodes.Ldarg_2);
-        loadBatch.labels.AddRange(code[lit].labels);
-        code[lit].labels.Clear();
-        code.Insert(lit, loadBatch);
-        code.Insert(lit + 1, atmosphere);
         return code;
     }
 

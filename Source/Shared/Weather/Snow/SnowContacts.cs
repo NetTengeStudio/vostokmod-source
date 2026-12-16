@@ -1368,9 +1368,11 @@ internal static class SnowContacts
             load.Slip + load.ShearWork + load.Travel + load.PlowWork + load.Normal.Y) ||
             load.Sinkage <= 0f || load.Force <= 0f || load.Seconds <= 0f)
             return false;
-        float half = MathF.Max(0.06f, load.HalfLength * Math.Clamp(load.Normal.Y, 0.25f, 1f));
+        // Resolved tyres carry arc length and normal force, not an X-axis
+        // projection. Only the displacement is projected into the field.
+        float half = load.ResolvedTyre ? load.HalfLength : MathF.Max(0.06f, load.HalfLength * Math.Clamp(load.Normal.Y, 0.25f, 1f));
         float horizontalTravel = load.Travel * (float.IsFinite(load.TangentX) ? load.TangentX : Math.Clamp(load.Normal.Y, 0f, 1f));
-        float velX = horizontalTravel / MathF.Max(0.008f, load.Seconds);
+        float velX = horizontalTravel / load.Seconds;
         return field.StampWheel(ground, half, load.Width, load.Force, velX, load.TangentX < 0f ? -load.Slip : load.Slip, load.Sinkage, load.Seconds,
             tracked: false, predicted: prediction, out pickup,
             plowWork: load.PlowWork, shearWork: load.ShearWork, resolvedTyre: load.ResolvedTyre, tyreRadius: load.TyreRadius) > 0f;

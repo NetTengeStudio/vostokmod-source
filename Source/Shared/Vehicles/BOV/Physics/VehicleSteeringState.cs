@@ -10,7 +10,7 @@ internal sealed class VehicleSteeringState
     internal float Heading, YawRate;
     private float target;
     private bool initialized, turning, latched;
-    private bool automatic, commandHeld, completing;
+    private bool automatic, commandHeld, completing, remotePose;
     internal float Projection => initialized ? MathF.Abs(MathF.Cos(Heading)) : 1;
     internal float DrawProjection => Projection + .502f * MathF.Abs(MathF.Sin(Heading));
     internal bool Aligned => !initialized || MathF.Abs(MathF.Sin(Heading)) < .015f;
@@ -24,6 +24,7 @@ internal sealed class VehicleSteeringState
         turning = !Aligned;
         target = MathF.Round(Heading / MathF.PI) * MathF.PI;
         latched = false;
+        remotePose = false;
         CancelAutomatic();
     }
 
@@ -31,11 +32,50 @@ internal sealed class VehicleSteeringState
     {
         if (!float.IsFinite(heading) || !float.IsFinite(rate)) return;
         bool wasTurning = turning;
+        remotePose = true;
         Heading = MathHelper.WrapAngle(heading); YawRate = rate; initialized = true;
         turning = !Aligned;
         if (wasTurning && !turning) automatic = false;
         if (turning || wasTurning) latched = true;
         if (item?.body != null) item.body.Dir = MathF.Cos(Heading) < 0 ? -1 : 1;
+    }
+
+    // A seat takeover can start halfway through a manoeuvre. Pick the next
+    // aligned heading IN the measured direction, including across +/- pi.
+    internal static float TurnTarget(float heading, float rate)
+    {
+        float turns = heading / MathF.PI;
+        return MathF.PI * (rate > 0 ? MathF.Ceiling(turns) : rate < 0 ? MathF.Floor(turns) : MathF.Round(turns));
+    }
+
+    // Networking supplies an absolute sample, not another yaw integration.
+    // Keep an active local command and its target through ordinary samples;
+    // remote occupants and aircraft still use Remote with no local steering.
+    internal void ReconcileWheeled(float heading, float rate, float seconds, bool relocated)
+    {
+        if (!float.IsFinite(heading + rate + seconds) || seconds <= 0f) return;
+        bool reset = !initialized || relocated;
+        float gain = reset ? 1f : 1f - MathF.Exp(-8f * MathF.Min(seconds, .1f));
+        Heading += MathHelper.WrapAngle(heading - Heading) * gain;
+        YawRate += (rate - YawRate) * gain;
+        initialized = true;
+        if (reset || remotePose || (!turning && !Aligned && MathF.Abs(rate) > 0f))
+        {
+            Heading = MathHelper.WrapAngle(Heading);
+            turning = !Aligned;
+            target = TurnTarget(Heading, rate);
+            latched = turning;
+            if (relocated || remotePose) CancelAutomatic();
+        }
+        remotePose = false;
+    }
+
+    internal static float AvailableTurnRate(float speed, float turnRadius, float lateralAcceleration)
+    {
+        float magnitude = MathF.Abs(speed);
+        if (!(turnRadius > 0f && lateralAcceleration > 0f)) return 0f;
+        return MathF.Min(MathF.Min(magnitude, WheeledTurnSpeed) / turnRadius,
+            lateralAcceleration / MathF.Max(.01f, magnitude));
     }
 
     internal void ReleaseInput() => latched = false;
@@ -136,21 +176,17 @@ internal sealed class VehicleSteeringState
             target = MathF.Round(Heading / MathF.PI) * MathF.PI;
             remaining = target - Heading;
         }
-        float grip = support.ContactCount >= 2 ? Math.Clamp(damage.TrackGrip, 0, 1) : mobility.Amphibious && item.InWater ? AfloatSteering : 0;
-        float wheelSpeed = MathF.Min(MathF.Abs(drive.BeltSpeed), WheeledTurnSpeed) * grip;
-        int snowy = 0;
-        float snowCompaction = 0f;
-        for (int axle = 0; axle < WheeledSnow.Axles; axle++)
-        {
-            if ((support.ContactMask & (1 << axle)) == 0) continue;
-            WheeledSnow.Unpack(support.WheelSnow, axle, out float depth, out float compaction, out _);
-            if (depth > 0) { snowy++; snowCompaction += compaction; }
-        }
-        if (snowy > 0)
-            wheelSpeed = MathHelper.Lerp(wheelSpeed, WheeledSnow.SteeringSpeed(wheelSpeed, snowCompaction / snowy),
-                (float)snowy / support.ContactCount);
-        float desiredYaw = MathF.Sign(remaining) * wheelSpeed / mobility.TurnRadius;
-        YawRate += (desiredYaw - YawRate) * (1f - MathF.Exp(-dt * 8f));
+        // A spinning airborne/blocked wheel has no distance to steer
+        // through. Use the actual ground-relative chassis speed and only
+        // the lateral force still available after longitudinal traction.
+        float speed = MathF.Abs(support.AverageGroundSpeed);
+        bool afloat = mobility.Amphibious && item.InWater && support.ContactCount < 2;
+        float lateralAcceleration = afloat ? AfloatSteering * 9.81f :
+            support.ContactCount >= 2 ? drive.CorneringForce / MathF.Max(1, item.body.FarseerBody.Mass) : 0f;
+        float limit = AvailableTurnRate(speed, mobility.TurnRadius, lateralAcceleration);
+        float desiredYaw = MathF.Sign(remaining) * limit;
+        float response = 1f - MathF.Exp(-dt * 8f);
+        YawRate = Math.Clamp(YawRate + (desiredYaw - YawRate) * response, -limit, limit);
         float travel = YawRate * dt;
         if (MathF.Abs(travel) >= MathF.Abs(remaining) || MathF.Abs(remaining) < .002f)
         { Heading = MathHelper.WrapAngle(target); YawRate = 0; turning = false; completing = automatic; automatic = false; }

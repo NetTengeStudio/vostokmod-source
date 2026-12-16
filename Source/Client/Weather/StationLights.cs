@@ -67,16 +67,17 @@ internal sealed class StationLights : IDisposable
                 lamp.Position = truck.body.DrawPosition + Vector2.TransformNormal(new Vector2(p.X, p.Y) * truck.Scale, tilt);
                 lamp.Rotation = MathF.Atan2(aim.Y, aim.X);
                 lamp.Color = new Color(1f, .853f, .645f, power * .53f);
-                Add(lamp);
+                Collect(lamp);
             }
         }
     }
 
     private void Reserve(int size) => hits = new int[size];
 
-    internal void Add(LightSource light)
+    internal bool Collect(LightSource light)
     {
-        if (light.Range < 1 || light.Color.A == 0 || WeatherLightHalos.IsBurner(light)) return;
+        if (WeatherLightHalos.IsBurner(light)) return true;
+        if (light.Range < 1 || light.Color.A == 0 || count == Capacity) return false;
         Vector2 world = light.Position + (light.ParentSub?.DrawPosition ?? Vector2.Zero);
         Vector2 p = (world - WeatherMap.DrawFrame) / WeatherService.UnitsPerMetre;
         Vector2 beam = Vector2.Zero;
@@ -105,8 +106,10 @@ internal sealed class StationLights : IDisposable
             }
         }
         float gain = light.CurrentBrightness * (light.Color.A / 255f);
+        int before = count;
         Emit(new Vec2(p.X, p.Y), MathF.Max(light.TextureRange, light.Range) / WeatherService.UnitsPerMetre,
             light.Color.ToVector3() * gain, beam);
+        return count != before;
     }
 
     private static int Bearing(Vector2 v) => (int)MathF.Round(MathF.Atan2(v.Y, v.X) * (Rays / MathF.Tau));
@@ -161,9 +164,14 @@ internal sealed class StationLights : IDisposable
         // Its own visibility trace confines reflected light to the incident side.
         float hit = distances[row + (Bearing(beam) & (Rays - 1))];
         if (hit < radius * .85f) {
-            float gain = .27f / (1 + hit * hit * .16f);
+            // Reserve a fraction of the primary's incident power for a
+            // single diffuse return. The shader accumulates squared amplitudes.
+            float share = .0729f / (1 + hit * hit * .16f);
+            int before = count;
             Emit(centre + new Vec2(beam.X, beam.Y) * MathF.Max(0, hit - .052f),
-                MathF.Min(2.4f, 1.15f + hit * .5f), colour * gain);
+                MathF.Min(2.4f, 1.15f + hit * .5f), colour * MathF.Sqrt(share));
+            if (count != before)
+                colours[slot] = new Vector4(colour * MathF.Sqrt(1f - share), 1f);
         }
     }
 

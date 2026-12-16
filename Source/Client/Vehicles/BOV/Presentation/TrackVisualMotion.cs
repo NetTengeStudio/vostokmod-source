@@ -131,9 +131,9 @@ internal struct TrackVisualMotion
             hasSuspensionSample = false;
         }
 
-        // Even the predicting driver consumes the server's load and slip.
+        // Authoritative tread coating is transported snow, not support. The
+        // locally predicted contact already owns load, sinkage and current slip.
         TreadState = wheeled && hasAuthoritative ? authoritative.PackedCompressions : compressions;
-        if (wheeled && hasAuthoritative) WheelSnow = authoritative.WheelSnow;
 
         float speedError = MathF.Abs(beltSpeed - speed);
         float targetTension = MathHelper.Clamp(speedError * 0.35f, 0f, 1f);
@@ -230,8 +230,6 @@ internal struct TrackVisualMotion
     {
         if (SnowRuntime.Field is not { } field || wheelOffsets == null) return;
         ulong snow = WheelSnow;
-        if (GameMain.NetworkMember != null && VehiclePresentationChannel.TryGet(item.ID, out var remote))
-            snow = remote.WheelSnow;
         if (snow == 0) return;
         (float sin, float cos) = MathF.SinCos(item.body.DrawRotation);
         float scale = item.Scale / WeatherService.UnitsPerMetre;

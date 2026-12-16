@@ -45,6 +45,9 @@ internal sealed class VehicleClientReplication
             body.BodyType = remoteBody ? BodyType.Kinematic : binding.SavedBodyType;
             if (!remoteBody && body.BodyType == BodyType.Dynamic) VehicleBodySystem.RestoreMassProperties(in hot, body);
             binding.RemoteBody = remoteBody;
+            hot.Drive.DepthSpeed = hot.Drive.CorneringForce = 0;
+            hot.Drive.BogieArticulation = hot.Drive.BogieRate = 0;
+            for (int axle = 0; axle < WheelDriveline.Axles; ++axle) hot.Drive.Wheels[axle].Deflection = 0;
             body.Awake = true;
         }
         bool hasAuthoritative = VehiclePresentationChannel.TryGet(vehicle.ID, out VehiclePresentationState authoritative);
@@ -84,6 +87,12 @@ internal sealed class VehicleClientReplication
             Diagnostics.InEngineDiagHost.AppliedBrake = stop;
             WheeledDynamics.Step(vehicle, in hot.Spec, in damage, store.GroundProbe, drive, stop,
                 fixedDeltaTime, ref hot.Drive, out hot.Telemetry, engineRunning, steering.Projection);
+            // Match the server ordering. The motion channel only reconciles
+            // heading; it must never advance a second steering simulation.
+            steering.Step(vehicle, turn, drive, stop, engineRunning, in damage, in hot.Spec.Drivetrain,
+                ref hot.Drive, in hot.Telemetry, fixedDeltaTime);
+            VehicleBodySystem.EnsureCollisionGeometry(vehicle, ref hot, ref binding);
+            VehicleBodySystem.EnsureMassProperties(ref hot, vehicle.body.FarseerBody);
             hot.Telemetry.FuelPercent = hasAuthoritative ? authoritative.FuelPercent : byte.MaxValue;
             VehicleFleet.AdvanceTrackPhase(ref hot, vehicle, fixedDeltaTime);
             return;

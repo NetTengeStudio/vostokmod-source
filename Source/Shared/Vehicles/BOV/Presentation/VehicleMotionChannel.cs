@@ -337,7 +337,13 @@ internal static class VehicleMotionChannel
                 out Item vehicle, out int seat) && vehicle == item && seat == 0 &&
                 VehicleInputSampler.TrySample(item, VostokVehicleRiderComponent.ControllerForSeat(item, 0), out _, out _));
         if (!slot.Buffer.Sample(slot.Clock.Advance(now, local), out VehicleMotionSnapshot sample, slot.Clock.Reckon)) return false;
-        item.GetComponent<VostokVehicleComponent>()?.Steering.Remote(sample.Heading, sample.YawRate, item);
+        VostokVehicleComponent tracked = item.GetComponent<VostokVehicleComponent>();
+        if (local && tracked?.Spec.Wheeled != null)
+        {
+            tracked.Steering.ReconcileWheeled(sample.Heading, sample.YawRate, deltaTime, slot.Relocated);
+            item.body.Dir = MathF.Cos(tracked.Steering.Heading) < 0 ? -1 : 1;
+        }
+        else tracked?.Steering.Remote(sample.Heading, sample.YawRate, item);
         Vector2 current = ConvertUnits.ToSimUnits(item.WorldPosition);
         Vector2 error = sample.Position - current;
         float angleError = MathHelper.WrapAngle(sample.Rotation - item.body.Rotation);

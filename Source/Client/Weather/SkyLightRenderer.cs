@@ -25,10 +25,6 @@ public sealed class SkyLightRenderer : IDisposable
         ColorSourceBlend = Blend.DestinationColor, ColorDestinationBlend = Blend.SourceColor,
         ColorWriteChannels = ColorWriteChannels.Red | ColorWriteChannels.Green | ColorWriteChannels.Blue
     };
-    private readonly BlendState obscure = new() {
-        ColorSourceBlend = Blend.Zero, ColorDestinationBlend = Blend.InverseSourceAlpha,
-        AlphaSourceBlend = Blend.Zero, AlphaDestinationBlend = Blend.InverseSourceAlpha
-    };
     private readonly BlendState under = new() {
         ColorSourceBlend = Blend.InverseDestinationAlpha, ColorDestinationBlend = Blend.One,
         AlphaSourceBlend = Blend.One, AlphaDestinationBlend = Blend.Zero
@@ -36,7 +32,10 @@ public sealed class SkyLightRenderer : IDisposable
     private readonly BlendState barrier = new() {
         ColorWriteChannels = ColorWriteChannels.Green | ColorWriteChannels.Blue | ColorWriteChannels.Alpha
     };
-    private RenderTarget2D diffuse, scratch, directions, disc, material, illumination, local, resolved;
+    // Draw disc visibility first; the same RGBA8 surface then carries a
+    // bounded directional response for snow/air and the diagnostic reader.
+    // The light solve itself reads additive FP16 energy, never that proxy.
+    private RenderTarget2D diffuse, scratch, directions, discOrResponse, material, illumination, lampPower, resolved;
     private WeatherGrid bound;
     private uint revision;
     private Vector4 field, worldX, worldY;
@@ -60,20 +59,20 @@ public sealed class SkyLightRenderer : IDisposable
     internal bool HasZoneLight => bound != null;
     internal RenderTarget2D IlluminationTarget => illumination;
     internal RenderTarget2D MaterialTarget => material;
-    internal RenderTarget2D LocalTarget => local;
+    internal RenderTarget2D LocalTarget => discOrResponse;
     internal RenderTarget2D GiTarget => diffuse;
     internal Vector4 LastLightWindow => new(1, 1, 0, 0);
     internal Vector4 LastZoneClip => field;
     internal Vector4 DiffuseWindow => new(worldX.X / field.Z, -worldY.Y / field.W,
         (worldX.Z - field.X) / field.Z, (field.Y + field.W - worldY.Z) / field.W);
     internal Vector2 Cross => new(worldX.Y / field.Z, -worldY.X / field.W);
-    public long GpuBytes => (3L * Columns * Rows + 5L * width * height) * 4 + mesh.GpuBytes;
+    public long GpuBytes => (3L * Columns * Rows + 6L * width * height) * 4 + mesh.GpuBytes;
 
-    private bool Ensure(ref RenderTarget2D target, int w, int h)
+    private bool Ensure(ref RenderTarget2D target, int w, int h, SurfaceFormat format = SurfaceFormat.Color)
     {
-        if (target is { IsDisposed: false, IsContentLost: false } && target.Width == w && target.Height == h) return false;
+        if (target is { IsDisposed: false, IsContentLost: false } && target.Width == w && target.Height == h && target.Format == format) return false;
         target?.Dispose();
-        target = new RenderTarget2D(device, w, h, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        target = new RenderTarget2D(device, w, h, false, format, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
         return true;
     }
 
@@ -151,13 +150,13 @@ public sealed class SkyLightRenderer : IDisposable
     {
         if (power <= 0 || source.Y <= 0) return;
         Vector2 dir = new(source.X, source.Y);
-        Target(disc, BlendState.Opaque);
+        Target(discOrResponse, BlendState.Opaque);
         device.Clear(Color.White);
         Vector2 tangent = new(-dir.Y, dir.X);
         for (int k = 0; k < 4; k++)
             Cast(k, Vector2.Normalize(dir + tangent * ((k - 1.5f) * .009f)));
         Target(illumination, channel[component]);
-        Full("Disc", disc);
+        Full("Disc", discOrResponse);
     }
 
     private void Prepare(WeatherGrid grid, Matrix transform, float units, in SkyLightEnvironment light)
@@ -186,9 +185,9 @@ public sealed class SkyLightRenderer : IDisposable
         dirty |= Ensure(ref scratch, Columns, Rows);
         dirty |= Ensure(ref directions, Columns, Rows);
         Ensure(ref illumination, width, height);
-        Ensure(ref disc, width, height);
+        Ensure(ref discOrResponse, width, height);
         Ensure(ref material, width, height);
-        Ensure(ref local, width, height);
+        Ensure(ref lampPower, width, height, SurfaceFormat.HalfVector4);
         Ensure(ref resolved, width, height);
         effect.Parameters["Reach"].SetValue(mesh.Reach + w + h);
         if (dirty) Hemisphere(pitch);
@@ -217,9 +216,11 @@ public sealed class SkyLightRenderer : IDisposable
         Full("Visibility", diffuse);
         Disc(light.SunDirection, light.Sunlight.Luma, 1);
         Disc(light.MoonDirection, light.Moonlight.Luma, 2);
-        Target(local, sum);
+        Target(lampPower, sum);
         device.Clear(Color.Transparent);
         Lights.Draw(device, effect);
+        Target(discOrResponse, BlendState.Opaque);
+        Full("Response", lampPower);
     }
 
     private static Vector3 Rgb(LightColor c) => new(c.R, c.G, c.B);
@@ -236,7 +237,12 @@ public sealed class SkyLightRenderer : IDisposable
         Prepare(grid, transform, units, light);
         Target(resolved, BlendState.Opaque);
         effect.Parameters["Lamps"].SetValue(map);
-        effect.Parameters["Emitters"].SetValue(local);
+        effect.Parameters["Emitters"].SetValue(lampPower);
+        // Input values are LightMap amplitudes. The LDR world is multiplied
+        // by two in DrawMap, so the shoulder must *end* below 0.5, not 1.
+        const float neutral = 1f / WeatherPainter.LightMapGain;
+        effect.Parameters["DisplayRange"].SetValue(new Vector2(.64f * neutral, .97f * neutral));
+        effect.Parameters["RoomAmbient"].SetValue(Barotrauma.GameMain.LightManager.AmbientLight.ToVector3());
         effect.Parameters["Materials"].SetValue(material);
         effect.Parameters["Sky"].SetValue(Rgb(light.Ambient));
         effect.Parameters["Sun"].SetValue(Rgb(light.Sunlight));
@@ -244,6 +250,8 @@ public sealed class SkyLightRenderer : IDisposable
         Full("Resolve", illumination);
         Target(map, BlendState.Opaque);
         Full("Copy", resolved);
+        effect.Parameters["Lamps"].SetValue((Texture2D)null);
+        effect.Parameters["Emitters"].SetValue((Texture2D)null);
         Unbind();
         return true;
     }
@@ -267,27 +275,6 @@ public sealed class SkyLightRenderer : IDisposable
         device.SamplerStates[0] = SamplerState.LinearClamp;
     }
 
-    // Use the engine's exact obscurity, including incapacitation. Attenuate
-    // RGBA together, then restore only static scenery at the missing coverage.
-    // Sky and mist now have a continuous path across the sight boundary.
-    internal void DrawSight(Texture2D backdrop, Texture2D sight, float opacity, float injury, bool opaque = false)
-    {
-#if SNOW_RD
-        using var cost = Diagnostics.FrameCosts.LightPresent.Measure();
-#endif
-        using var pass = GraphicsPass.Capture(device, 6);
-        device.DepthStencilState = DepthStencilState.None;
-        device.RasterizerState = RasterizerState.CullNone;
-        device.BlendState = obscure;
-        effect.Parameters["Sight"].SetValue(new Vector4(opacity, injury, opaque ? 1f : 0f, 0f));
-        effect.Parameters["Lamps"].SetValue(sight);
-        effect.Parameters["VisibilityMap"].SetValue(illumination);
-        Full("Obscure", backdrop);
-        device.BlendState = sum;
-        Full("Backdrop", backdrop);
-        Unbind();
-    }
-
     internal void DrawSkyBehind(Texture2D sky, WeatherRect area)
     {
 #if SNOW_RD
@@ -300,6 +287,7 @@ public sealed class SkyLightRenderer : IDisposable
         effect.Parameters["SkyU"].SetValue((worldX - new Vector4(0, 0, area.Left, 0)) / (area.Right - area.Left));
         effect.Parameters["SkyV"].SetValue((worldY - new Vector4(0, 0, area.Top, 0)) / (area.Bottom - area.Top));
         effect.Parameters["VisibilityMap"].SetValue(illumination);
+        effect.Parameters["Materials"].SetValue(material);
         Full("Background", sky);
         Unbind();
     }
@@ -311,9 +299,9 @@ public sealed class SkyLightRenderer : IDisposable
         Lights.Dispose();
         mesh.Dispose();
         effect.Dispose();
-        diffuse?.Dispose(); scratch?.Dispose(); directions?.Dispose(); disc?.Dispose();
-        material?.Dispose(); illumination?.Dispose(); local?.Dispose(); resolved?.Dispose();
+        diffuse?.Dispose(); scratch?.Dispose(); directions?.Dispose(); discOrResponse?.Dispose();
+        material?.Dispose(); illumination?.Dispose(); lampPower?.Dispose(); resolved?.Dispose();
         foreach (var state in channel) state.Dispose();
-        multiply.Dispose(); sum.Dispose(); under.Dispose(); obscure.Dispose(); barrier.Dispose();
+        multiply.Dispose(); sum.Dispose(); under.Dispose(); barrier.Dispose();
     }
 }

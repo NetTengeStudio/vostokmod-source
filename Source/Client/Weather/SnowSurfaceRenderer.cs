@@ -57,6 +57,13 @@ internal sealed class SnowSurfaceRenderer : IDisposable
     }
 
     private readonly GraphicsDevice device;
+    // Straight material colour, separate coverage. NonPremultiplied uses
+    // SrcAlpha for alpha as well and would square thin crystal coverage,
+    // allowing the sky behind fully lit flakes to shine through twice.
+    internal readonly BlendState MaterialBlend = new() {
+        ColorSourceBlend = Blend.SourceAlpha, ColorDestinationBlend = Blend.InverseSourceAlpha,
+        AlphaSourceBlend = Blend.One, AlphaDestinationBlend = Blend.InverseSourceAlpha
+    };
     private readonly SnowProfileAtlas profileAtlas;
     private readonly SnowChainMesh chainMesh;
     private Effect snowEffect;
@@ -437,7 +444,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         lightMapParamsParam.SetValue(new Vector4(transform.M11 * units / vp.Width, transform.M12 * units / vp.Height,
             -transform.M21 * units / vp.Width, -transform.M22 * units / vp.Height));
 
-        device.BlendState = BlendState.NonPremultiplied;
+        device.BlendState = MaterialBlend;
         device.DepthStencilState = DepthStencilState.None;
         device.RasterizerState = RasterizerState.CullNone;
         snowEffect.CurrentTechnique = chainCoverTech;
@@ -487,7 +494,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         pixelParam?.SetValue(pixelSize);
         maskParam.SetValue(mask ? 1f : 0f);
         albedoParam.SetValue(albedo);
-        device.BlendState = BlendState.NonPremultiplied;
+        device.BlendState = MaterialBlend;
         device.DepthStencilState = DepthStencilState.None;
         device.RasterizerState = RasterizerState.CullNone;
 
@@ -777,7 +784,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         sunParam.SetValue(new Vector4(sunDirection, Math.Clamp(1f - state.Cloud, 0f, 1f), 1f));
         skyParam.SetValue(new Vector4(skyTint, 1f));
         maskParam.SetValue(mask ? 1f : 0f);
-        device.BlendState = BlendState.NonPremultiplied;
+        device.BlendState = MaterialBlend;
         device.DepthStencilState = DepthStencilState.None;
         device.RasterizerState = RasterizerState.CullNone;
         try
@@ -846,6 +853,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         profileAtlas?.Dispose();
         chainMesh?.Dispose();
         copyScene?.Dispose();
+        MaterialBlend.Dispose();
         snowEffect?.Dispose();
     }
 }
