@@ -52,6 +52,7 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
     private double predictedStrokeStartedAt;
     private float lastServerStamp = float.NegativeInfinity;
     private float clientParticleResidue;
+    private SnowPayload previewLoad;
 #endif
 
     public VostokSnowShovel(Item item, ContentXElement element) : base(item, element)
@@ -140,8 +141,10 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         strokeWork = releaseSpeed = 0;
 #if CLIENT
         clientParticleResidue = 0f;
+        previewLoad = default;
         if (localPredict)
         {
+            if (kind == ShovelStroke.Throw) StartPreview();
             predictedStroke = true;
             predictedStrokeStartedAt = Timing.TotalTime;
         }
@@ -247,7 +250,11 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         EmitClientStrokeParticles(dt, edge, aim, facing, load, previous, phase);
 #endif
 
-        if (authority)
+        if (authority
+#if CLIENT
+            || previewLoad.Mass > 0
+#endif
+        )
         {
             Vec2 blade = Blade;
             Vec2 world = blade + WeatherMap.FrameMetres;
@@ -255,7 +262,7 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
             bladeVelocity += (velocity - bladeVelocity) * MathF.Min(1f, 26f * dt);
 
             bool aligned = MathF.Abs(forward) <= .20f || BladeAxis.X * forward > 0;
-            if (aligned && strokeState.Kind == ShovelStroke.Dig && phase >= ShovelMotion.Entry && previous < ShovelMotion.Scoop)
+            if (authority && aligned && strokeState.Kind == ShovelStroke.Dig && phase >= ShovelMotion.Entry && previous < ShovelMotion.Scoop)
             {
                 // Sample the same path that drives the two-hand rig. Integrate
                 // fixed portions of the stroke even when the server skips frames.
@@ -276,21 +283,25 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
                     cutSample++;
                 }
             }
-            else if (aligned && strokeState.Kind == ShovelStroke.Throw && phase >= ShovelMotion.Release && payload.Mass > 0)
+            else if (aligned && strokeState.Kind == ShovelStroke.Throw && phase >= ShovelMotion.Release)
             {
+                ref SnowPayload loadToRelease = ref payload;
+#if CLIENT
+                if (!authority) loadToRelease = ref previewLoad;
+#endif
                 // Partition by remaining mass. Failed reservations stay on
                 // the pan, including when a large avalanche fills the pool.
                 int due = Math.Min(ReleaseSamples, 1 + (int)((phase - ShovelMotion.Release) * (ReleaseSamples - 1) / .125f));
-                while (released < due && payload.Mass > 0)
+                while (released < due && loadToRelease.Mass > 0)
                 {
                     if (!ShovelExcavator.ExecuteThrow(item, blade, BladeAxis, bladeVelocity, throwDirection, strokeState.Id,
-                        released, ReleaseSamples - released, ref releaseSpeed, ref payload)) break;
+                        released, ReleaseSamples - released, ref releaseSpeed, ref loadToRelease, preview: !authority)) break;
                     released++;
                 }
             }
 
             lastBladeWorld = world;
-            PresentLoad();
+            if (authority) PresentLoad();
 #if SERVER
             if (!completed && Timing.TotalTime >= nextPublish &&
                 (Math.Abs(shownMass - sentMass) >= 5 || Math.Abs(shownVolume - sentVolume) >= 5)) Publish();
@@ -319,6 +330,7 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         lastServerStamp = float.NegativeInfinity;
         snowSurface?.MarkDirty();
         predictedStroke = false;
+        previewLoad = default;
         clientParticleResidue = 0f;
 #endif
         rig.Restore();
@@ -336,12 +348,25 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         strokeState.Kind = ShovelStroke.None;
 #if CLIENT
         predictedStroke = false;
+        previewLoad = default;
         clientParticleResidue = 0f;
 #endif
         if (WeatherService.Authority) Publish();
     }
 
 #if CLIENT
+    private void StartPreview()
+    {
+        previewLoad = new SnowPayload {
+            Mass = shownMass / LoadByteScale,
+            Volume = shownVolume / (ScoopVolumeDensity * LoadByteScale)
+        };
+        released = 0;
+        releaseSpeed = 0;
+        bladeVelocity = default;
+        lastBladeWorld = Blade + WeatherMap.FrameMetres;
+    }
+
     private void EmitClientStrokeParticles(float dt, Vec2 edge, Vec2 aim, float facing, float load, float previous, float phase)
     {
         if (!SnowTuning.EnableContactParticles || SnowRuntime.Field is not { } field) return;
@@ -427,8 +452,7 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
             shownMass = mass;
             shownVolume = volume;
             if (awaitingStart) return;
-            predictedStroke = false;
-            strokeState.Kind = ShovelStroke.None;
+            Finish();
             return;
         }
         ushort id = r.U16();
@@ -450,7 +474,9 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         float lag = (float)Math.Clamp(WeatherService.Clock.Latency * .5, 0, .12);
         float compensated = MathF.Min(ends, time + lag);
         bool matchedPrediction = predictedStroke && strokeState.Kind == kind && id == prevId;
-        strokeState.Elapsed = (id == strokeState.Id || matchedPrediction) ? MathF.Max(strokeState.Elapsed, compensated) : compensated;
+        bool sameStroke = id == prevId && strokeState.Kind == kind;
+        if (!sameStroke) previewLoad = default;
+        strokeState.Elapsed = sameStroke ? MathF.Max(strokeState.Elapsed, compensated) : compensated;
         strokeState.Id = id;
         strokeState.AnchorId = anchor;
         strokeState.Duration = ends;
@@ -462,6 +488,12 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         predictedStroke = false;
         shownMass = mass;
         shownVolume = volume;
+        if (strokeState.Kind == ShovelStroke.Throw && !sameStroke && time < ends * ShovelMotion.Release &&
+            item.ParentInventory?.Owner is Character actor)
+        {
+            Vec2 target = aim + WeatherMap.Local(strokeState.TryResolveAnchor(out var sub) ? sub?.Position ?? Vector2.Zero : Vector2.Zero);
+            if (ShovelExcavator.TryAim(WeatherMap.Local(actor.WorldPosition), target, out throwDirection)) StartPreview();
+        }
         if (strokeState.Kind == ShovelStroke.Dig && strokeState.Id != prevId && !matchedPrediction)
             snowSim.Reseed(strokeState.Id, (uint)item.ID);
     }
@@ -1029,11 +1061,11 @@ internal static class ShovelExcavator
     }
 
     public static bool ExecuteThrow(Item item, Vec2 blade, Vec2 axis, Vec2 velocity, Vec2 direction, ushort stroke,
-        int ordinal, int remaining, ref float speed, ref SnowPayload payload)
+        int ordinal, int remaining, ref float speed, ref SnowPayload payload, bool preview = false)
     {
         Vec2 origin = blade - axis * (VostokSnowShovel.BladeOffset - VostokSnowShovel.LoadOffset)
             + new Vec2(0, VostokSnowShovel.LoadHeight + .025f);
-        Bath.BathModule.Accept(origin + WeatherMap.FrameMetres, ref payload);
+        if (!preview) Bath.BathModule.Accept(origin + WeatherMap.FrameMetres, ref payload);
         if (payload.Mass <= 0 || WeatherService.Flights is not { } pool) return false;
         if (direction.Y is > -.18f and < .26f)
             direction = ShovelMath.SafeNormalize(new Vec2(direction.X, .26f), Vec2.UnitY);
@@ -1043,11 +1075,11 @@ internal static class ShovelExcavator
             float limit = MathF.Sqrt(2f * VostokSnowShovel.WorkWatts * .33f / MathF.Max(1f, kg));
             speed = MathF.Min(limit, 3.65f + .42f * MathF.Max(0, Vec2.Dot(velocity, direction)));
         }
-        return ReleasePortion(pool, origin, direction, speed, stroke, ordinal, remaining, ref payload);
+        return ReleasePortion(pool, origin, direction, speed, stroke, ordinal, remaining, ref payload, preview);
     }
 
     internal static bool ReleasePortion(SnowFlights pool, Vec2 origin, Vec2 direction, float speed,
-        ushort stroke, int ordinal, int remaining, ref SnowPayload payload)
+        ushort stroke, int ordinal, int remaining, ref SnowPayload payload, bool preview = false)
     {
         if (remaining < 1 || payload.Volume <= 0 || pool.Count == SnowFlights.Capacity) return false;
         uint seed = ShovelMath.MixSeed(stroke, (uint)ordinal);
@@ -1058,6 +1090,12 @@ internal static class ShovelExcavator
             + normal * (jitter * (.53f - .19f * firmness));
         SnowPayload part = payload.TakeVolume(payload.Volume / remaining);
         bool chips = ShovelMath.Hash01(seed, 31) < .33f + .60f * firmness;
+        if (preview)
+        {
+            if (pool.PreviewThrow(origin, velocity, jitter * 15, 1.16f + jitter, chips, seed, in part)) return true;
+            payload.Add(part);
+            return false;
+        }
         bool sent = chips
             ? pool.LaunchClod(origin, velocity, jitter * 15, 1.16f + jitter, ref part, VostokSnowShovel.BladeSpan)
             : pool.Launch(origin, velocity, ref part, VostokSnowShovel.BladeSpan);

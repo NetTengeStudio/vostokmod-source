@@ -33,6 +33,8 @@ public sealed partial class SnowFlights
         internal uint Serial;
         internal FragmentStage Fragment;
         internal bool Resting, AwaitingDeposit;
+        // Client presentation only. Never journaled, deposited or counted as world mass.
+        internal bool Preview;
     }
 
     private struct Contact { internal ulong Source, Stamp; internal Vec2 Normal; internal bool Bound; }
@@ -83,7 +85,7 @@ public sealed partial class SnowFlights
 
     public double Mass
     {
-        get { double r = 0; for (int i = 0; i < Count; i++) r += flights[slots[i]].Payload.Mass; return r; }
+        get { double r = 0; foreach (int slot in Active) if (!flights[slot].Preview) r += flights[slot].Payload.Mass; return r; }
     }
 
     internal ref readonly Flight At(int id) => ref flights[id];
@@ -186,13 +188,26 @@ public sealed partial class SnowFlights
     private readonly Flight[] streamItems = new Flight[Capacity];
     private readonly int[] streamSlots = new int[Capacity];
 
+    // A replica may be inspected or checkpointed during a local throw.
+    // The ephemeral fragments have no payload ownership on either peer.
+    private ushort OwnedCount
+    {
+        get
+        {
+            ushort count = 0;
+            foreach (int slot in Active) if (!flights[slot].Preview) count++;
+            return count;
+        }
+    }
+
     internal void WriteStream(WireWriter writer, uint sequence)
     {
         writer.U32(sequence);
-        writer.U16((ushort)Count);
+        writer.U16(OwnedCount);
         foreach (int slot in Active)
         {
             ref readonly Flight f = ref flights[slot];
+            if (f.Preview) continue;
             writer.U8((byte)slot);
             writer.U32(f.Serial);
             writer.U8((byte)((byte)f.Fragment | (f.Resting ? 128 : 0)));
@@ -279,6 +294,46 @@ public sealed partial class SnowFlights
         Array.Clear(replicaSeenMs);
     }
 
+    // Reserve from the opposite end of the replica pool to avoid competing
+    // with the server cursor. Preview fragments run the same drag and swept
+    // collision path as received fragments, without touching authoritative snow.
+    internal bool PreviewThrow(Vec2 origin, Vec2 velocity, float spin, float aspect, bool clod,
+        uint seed, in SnowPayload part)
+    {
+        if (Journal != null || part.Mass <= 0 || !double.IsFinite(part.Volume + part.Mass) ||
+            !float.IsFinite(origin.X + origin.Y + velocity.X + velocity.Y)) return false;
+        for (int slot = Capacity - 1; slot >= 0; slot--)
+        {
+            if (positions[slot] >= 0) continue;
+            var fragment = new Flight {
+                Preview = true, Serial = seed, Position = origin, Velocity = velocity, Width = VostokSnowShovel.BladeSpan,
+                Angle = clod ? MathF.Atan2(velocity.Y,velocity.X) : 0f, Spin = clod ? spin : 0f,
+                Aspect = clod ? aspect : 1f, Payload = part,
+                Fragment = clod ? FragmentStage.Clod : FragmentStage.Grains
+            };
+            replicaSeenMs[slot] = Environment.TickCount64;
+            ReplaceCore(slot, in fragment, false);
+            return true;
+        }
+        return false;
+    }
+
+    private int MatchPreview(in Flight incoming)
+    {
+        if (incoming.Resting || incoming.Width != VostokSnowShovel.BladeSpan) return -1;
+        float best = .85f * .85f;
+        int match = -1;
+        foreach (int slot in Active)
+        {
+            ref readonly Flight f = ref flights[slot];
+            if (!f.Preview || f.Fragment != incoming.Fragment) continue;
+            float cost = (f.Position - incoming.Position).LengthSquared() +
+                .025f * (f.Velocity - incoming.Velocity).LengthSquared();
+            if (cost < best) { best = cost; match = slot; }
+        }
+        return match;
+    }
+
     internal void AdoptFrom(SnowFlights source, bool smooth, float lagSeconds)
     {
         if (source == null) return;
@@ -297,7 +352,8 @@ public sealed partial class SnowFlights
             streamSeen[slot] = true;
             replicaSeenMs[slot] = now;
             Flight next = source.flights[slot];
-            bool alreadyLandedLocally = smooth && positions[slot] >= 0 && flights[slot].Serial == next.Serial &&
+            bool alreadyLandedLocally = smooth && positions[slot] >= 0 && !flights[slot].Preview &&
+                                        flights[slot].Serial == next.Serial &&
                                         flights[slot].AwaitingDeposit && !next.Resting;
             if (alreadyLandedLocally)
             {
@@ -311,12 +367,24 @@ public sealed partial class SnowFlights
                 next.Velocity += new Vec2(0f, -SnowMaterial.Gravity * lag);
                 if (next.Fragment != 0) next.Angle += next.Spin * lag;
             }
-            ReplaceCore(slot, in next, interpolate: smooth);
+            int match = smooth && (positions[slot] < 0 || flights[slot].Preview || flights[slot].Serial != next.Serial)
+                ? MatchPreview(in next) : -1;
+            if (match >= 0)
+            {
+                Vec2 displayed = Position(match);
+                float angle = Angle(match);
+                ReplaceCore(match, default, false);
+                ReplaceCore(slot, in next, false);
+                posError[slot] = displayed - next.Position;
+                angError[slot] = MathF.IEEERemainder(angle - next.Angle, MathF.Tau);
+            }
+            else ReplaceCore(slot, in next, interpolate: smooth);
         }
         for (int i = Count - 1; i >= 0; i--)
         {
             int slot = slots[i];
-            if (!streamSeen[slot]) ReplaceCore(slot, default, interpolate: false);
+            if (!streamSeen[slot] && !(smooth && flights[slot].Preview))
+                ReplaceCore(slot, default, interpolate: false);
         }
     }
 
@@ -405,7 +473,7 @@ public sealed partial class SnowFlights
         {
             int src = previous.slots[i];
             Flight f = previous.flights[src];
-            if (f.Payload.Mass <= 0) continue;
+            if (f.Preview || f.Payload.Mass <= 0) continue;
             f.Position += offset;
             f.Resting = false;
             Insert(f);
@@ -471,7 +539,7 @@ public sealed partial class SnowFlights
         for (int i = Count - 1; i >= 0; i--)
         {
             int slot = slots[i];
-            if (!authoritativeStream && now - replicaSeenMs[slot] > ReplicaFlightTimeoutMs) ReplaceCore(slot, default, interpolate: false);
+            if ((!authoritativeStream || flights[slot].Preview) && now - replicaSeenMs[slot] > ReplicaFlightTimeoutMs) ReplaceCore(slot, default, interpolate: false);
         }
         float step = MathF.Min(dt, .05f);
         float air = weather.Pressure * 100f / (287.05f * (weather.Temperature + 273.15f));
@@ -497,7 +565,7 @@ public sealed partial class SnowFlights
                 {
                     Vec2 hitPt = Vec2.Lerp(start, end, limit);
                     RecordClientLanding(hitPt, face, in flight, MathF.Max(0f, -Vec2.Dot(velocity, face)));
-                    if (authoritativeStream) flight.AwaitingDeposit = true;
+                    if (authoritativeStream && !flight.Preview) flight.AwaitingDeposit = true;
                     else ReplaceCore(id, default, interpolate: false);
                     moved = true;
                     continue;
@@ -516,7 +584,7 @@ public sealed partial class SnowFlights
                         ref readonly var nd = ref snow.Topology.Nodes[hit];
                         Vec2 n = new(nd.NormalX, nd.NormalY);
                         RecordClientLanding(new Vec2(end.X, top), n, in flight, MathF.Max(0f, -Vec2.Dot(velocity, n)));
-                        if (authoritativeStream) flight.AwaitingDeposit = true;
+                        if (authoritativeStream && !flight.Preview) flight.AwaitingDeposit = true;
                         else ReplaceCore(id, default, interpolate: false);
                         moved = true;
                         continue;

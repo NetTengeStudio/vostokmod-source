@@ -378,9 +378,10 @@ namespace Vostok.Weather
         internal void SaveExact(WireWriter w)
         {
             w.U32(serial); w.U16((ushort)nextSlot); WeatherWire.Double(w,Exported);
-            w.U16((ushort)Count);
+            w.U16(OwnedCount);
             foreach(int slot in Active)
             {
+                if (flights[slot].Preview) continue;
                 Flight f=flights[slot]; Contact c=contacts[slot];
                 w.U8((byte)slot); w.U32(f.Serial);
                 w.F32(f.Position.X); w.F32(f.Position.Y); w.F32(f.Velocity.X); w.F32(f.Velocity.Y);

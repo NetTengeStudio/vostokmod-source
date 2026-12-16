@@ -66,6 +66,7 @@ internal static partial class InEngineDiagHost
         internal bool Left, Right, Run, Crouch, Jump, Aim, Use, Shoot, Ragdoll;
         internal int AimDir; // +1 right, -1 left, 0 unchanged
         internal float AimY = 0.50f;
+        internal float AimX = 0.82f;
     }
 
     private sealed class VehicleDriveScenario
@@ -551,7 +552,7 @@ internal static partial class InEngineDiagHost
         int gw = GameMain.GraphicsWidth;
         int gh = GameMain.GraphicsHeight;
         if (gw <= 0 || gh <= 0) return;
-        __result = new Vector2(m.AimDir > 0 ? gw * 0.82f : gw * 0.18f, gh * m.AimY);
+        __result = new Vector2(m.AimDir > 0 ? gw * m.AimX : gw * (1f - m.AimX), gh * m.AimY);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1119,6 +1120,7 @@ internal static partial class InEngineDiagHost
                     Use = GetBool(root, "use", false),
                     Shoot = GetBool(root, "shoot", false),
                     AimDir = aimDir,
+                    AimX = Math.Clamp(GetFloat(root, "aimX", 0.82f), 0.5f, 1f),
                     AimY = Math.Clamp(GetFloat(root, "aimY", 0.50f), 0.15f, 0.85f)
                 };
                 return (200, JsonSerializer.Serialize(new { ok = true, duration = dur, aimDir }, JsonOpts));
