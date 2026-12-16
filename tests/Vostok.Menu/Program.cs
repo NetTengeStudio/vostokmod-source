@@ -175,12 +175,12 @@ sealed class CpuBatch
             if (link.Visible)
             {
                 canvas.Image(batch, texture, frame, link.Opacity);
-                canvas.Image(batch, texture, link.Bounds(frame, MenuMotion.Community), link.Opacity, link.Scale);
+                canvas.Image(batch, texture, link.Visual(frame, MenuMotion.Community), link.Opacity, link.Scale);
             }
             for (int i = 0; i < labels.Length; i++)
             {
                 var pose = view.Pose(i);
-                if (pose.Visible) labels[i].Draw(canvas, batch, texture, pose.Bounds(frame, i), pose, i == 3, true);
+                if (pose.Visible) labels[i].Draw(canvas, batch, texture, pose.Visual(frame, i), pose, i == 3, true);
             }
         }
         long bytes = GC.GetAllocatedBytesForCurrentThread() - start;

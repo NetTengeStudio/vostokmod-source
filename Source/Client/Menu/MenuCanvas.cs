@@ -43,13 +43,14 @@ internal sealed class MenuCanvas
         return 3;
     }
 
-    internal void Image(SpriteBatch batch, Texture2D texture, Rectangle area, float alpha, float scale = 1)
+    internal Rectangle Image(SpriteBatch batch, Texture2D texture, MenuBox area, float alpha, float scale = 1)
     {
-        float fit = MathF.Min((float)area.Width / texture.Width, (float)area.Height / texture.Height) * scale;
+        float fit = MathF.Min(area.Width / texture.Width, area.Height / texture.Height) * scale;
         Vector2 size = new(texture.Width * fit, texture.Height * fit);
-        Vector2 origin = new(area.X + (area.Width - size.X) * .5f, area.Y + (area.Height - size.Y) * .5f);
+        Vector2 origin = area.Center - size * .5f;
         Color tint = new(255, 255, 255, (int)(alpha * 255));
         Quad(batch, texture, origin, size, new Vector4(0, 0, 1, 1), tint, tint);
+        return tint.A > 0 ? new MenuBox(area.Center, size).MouseRect : Rectangle.Empty;
     }
 
     internal void Quad(SpriteBatch batch, Texture2D texture, Vector2 origin, Vector2 size, Vector4 uv, Color top, Color bottom)
@@ -119,18 +120,22 @@ internal sealed class MenuLabel
         }
     }
 
-    internal void Draw(MenuCanvas canvas, SpriteBatch batch, Texture2D white, Rectangle box,
-        MenuPose pose, bool quit, bool enabled)
+    internal Rectangle Draw(MenuCanvas canvas, SpriteBatch batch, Texture2D white, MenuBox box,
+        MenuPose pose, bool quit, bool enabled, bool reduced = false)
     {
-        float scale = MathF.Min(box.Height * .54f / extent.Y, box.Width * .84f / extent.X) * pose.Scale;
-        Vector2 anchor = new(box.X + .5f * box.Width, box.Y + (.5f + .035f * pose.Press) * box.Height);
+        float fit = MathF.Min(box.Height * .54f / extent.Y, box.Width * .84f / extent.X);
+        float scale = fit * pose.Scale;
+        Vector2 anchor = box.Center + new Vector2(0, .035f * pose.Press * box.Height);
         float alpha = pose.Opacity * (enabled ? 1 : .45f);
         float light = pose.Light;
         Color ink = quit ? new Color(243, 109, 109) : Color.White;
         Color rail = Color.Lerp(new Color(41, 41, 41), quit ? new Color(112, 52, 50) : new Color(70, 87, 97), light);
         rail.A = (byte)(alpha * 255);
-        Vector2 bar = new(extent.X * scale + box.Height * (.72f + .22f * light), box.Height * .28f);
-        canvas.Quad(batch, white, anchor - bar * .5f, bar, new Vector4(0, 0, 1, 1), rail, rail);
+        // Shrinking the hit area on press would cancel edge clicks.
+        float railScale = fit * (pose with { Press = 0 }).Scale;
+        float padding = box.Height * (reduced ? .72f : .72f + .22f * light);
+        Vector2 bar = new(extent.X * railScale + padding, box.Height * .28f);
+        MenuMotionEffects.DrawRail(canvas, batch, white, anchor, bar, rail, pose, reduced);
         Color shadow = new(0, 0, 0, (int)(alpha * 184));
         Color top = new(ink.R, ink.G, ink.B, (byte)(alpha * 255));
         float shade = (quit ? .60f : .40f) * (1 - light);
@@ -147,5 +152,6 @@ internal sealed class MenuLabel
                 Color.Lerp(top, bottom, .5f + offset.Y / extent.Y),
                 Color.Lerp(top, bottom, .5f + (offset.Y + glyph.Size.Y) / extent.Y));
         }
+        return enabled && rail.A > 0 ? new MenuBox(box.Center, new Vector2(bar.X, box.Height)).MouseRect : Rectangle.Empty;
     }
 }

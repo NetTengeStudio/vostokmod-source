@@ -9,20 +9,35 @@ internal struct MenuMotion
     internal const int Actions = 4;
     internal const int Community = Actions;
     internal const int Count = Community + 1;
-    private const int Rate = 720;
-    private const int Stagger = 28;
-    private const float Step = 1f / Rate;
+    private const double StaggerSeconds = 7d / 180;
 
     private struct Spring
     {
-        internal float Value, Velocity;
+        internal double Value, Velocity;
 
-        internal void Integrate(float target, float omega, float damping)
+        internal void Move(double dt, bool active, double omega, double zeta = 1)
         {
-            if (Value == target && Velocity == 0) return;
-            Velocity += (omega * (target - Value) - 2 * damping * Velocity) * (omega * Step);
-            Value += Velocity * Step;
-            if (MathF.Abs(Value - target) < .00004f && MathF.Abs(Velocity) < .001f)
+            double target = active ? 1 : 0;
+            double offset = Value - target;
+            if (offset == 0 && Velocity == 0) return;
+
+            double decay = zeta * omega;
+            double c = 1, s = dt;
+            if (zeta < 1)
+            {
+                double w = omega * Math.Sqrt(1 - zeta * zeta);
+                (s, c) = Math.SinCos(w * dt);
+                s /= w;
+            }
+
+            double envelope = Math.Exp(-decay * dt);
+            double distance = envelope * (offset * c + (Velocity + decay * offset) * s);
+            Velocity = envelope * (Velocity * c - (decay * Velocity + omega * omega * offset) * s);
+            Value = target + distance;
+
+            const double tolerance = 2e-6;
+            double displacement = omega * distance;
+            if (displacement * displacement + Velocity * Velocity < tolerance * tolerance * omega * omega)
             {
                 Value = target;
                 Velocity = 0;
@@ -32,27 +47,21 @@ internal struct MenuMotion
 
     private struct Track
     {
-        internal int Delay;
+        internal double Delay;
         internal Spring Travel, Fade, Hover, Press;
+        internal readonly bool Hidden => Fade.Value == 0 && Travel.Value == 0;
 
-        internal void Tick(bool show, bool over, bool down)
+        internal void Move(double dt, bool show, bool over, bool down)
         {
-            if (Delay > 0) Delay--;
-            else
+            double active = dt - Delay;
+            Delay = Math.Max(0, -active);
+            if (active > 0)
             {
-                Travel.Integrate(show ? 1 : 0, show ? 19 : 31, show ? .69f : 1);
-                Fade.Integrate(show ? 1 : 0, show ? 23 : 36, 1);
+                Travel.Move(active, show, show ? 22 : 31, show ? .72 : 1);
+                Fade.Move(active, show, show ? 25 : 36);
             }
-            Hover.Integrate(over ? 1 : 0, 38, .92f);
-            Press.Integrate(down ? 1 : 0, down ? 68 : 46, down ? 1 : .76f);
-        }
-
-        internal void Snap(bool show, bool over, bool down)
-        {
-            this = default;
-            Fade.Value = Travel.Value = show ? 1 : 0;
-            Hover.Value = over ? 1 : 0;
-            Press.Value = down ? 1 : 0;
+            Hover.Move(dt, over, 42);
+            Press.Move(dt, down, down ? 68 : 46);
         }
     }
 
@@ -63,19 +72,20 @@ internal struct MenuMotion
     }
 
     private Tracks tracks;
-    private double fraction;
-    private bool shown, pressed;
+    private bool shown, pressed, reduced;
     private int hovered;
 
     internal void Advance(double seconds, bool show, int hover, bool down, bool reduced)
     {
         hovered = show ? hover : -1;
         pressed = down && show;
+        this.reduced = reduced;
         if (reduced)
         {
             shown = show;
-            fraction = 0;
-            for (int i = 0; i < Count; i++) tracks[i].Snap(show, i == hovered, i == hovered && pressed);
+            tracks = default;
+            if (show)
+                for (int i = 0; i < Count; i++) tracks[i].Travel.Value = tracks[i].Fade.Value = 1;
             return;
         }
 
@@ -85,7 +95,7 @@ internal struct MenuMotion
             for (int i = 0; i < Count; i++)
             {
                 ref Track track = ref tracks[i];
-                track.Delay = show && i < Actions && track.Fade.Value == 0 ? i * Stagger : 0;
+                track.Delay = show && i < Actions && track.Hidden ? i * StaggerSeconds : 0;
             }
         }
         Integrate(seconds);
@@ -93,15 +103,17 @@ internal struct MenuMotion
 
     private void Integrate(double seconds)
     {
-        if (!(seconds > 0) || !double.IsFinite(seconds)) return;
-        fraction += Math.Min(seconds, .25) * Rate;
-        int steps = (int)fraction;
-        fraction -= steps;
+        if (reduced || !(seconds > 0) || !double.IsFinite(seconds)) return;
+        double dt = Math.Min(seconds, 1);
+        if (dt == (float)dt)
+        {
+            double period = 1 / Math.Round(1 / dt);
+            if ((float)period == dt) dt = period;
+        }
         for (int i = 0; i < Count; i++)
         {
-            ref Track track = ref tracks[i];
             bool over = hovered == i && shown;
-            for (int tick = 0; tick < steps; tick++) track.Tick(shown, over, over && pressed);
+            tracks[i].Move(dt, shown, over, over && pressed);
         }
     }
 
@@ -115,10 +127,14 @@ internal struct MenuMotion
     internal readonly MenuPose Pose(int index)
     {
         ref readonly Track track = ref tracks[index];
-        float hover = Math.Clamp(track.Hover.Value, 0, 1);
-        float press = track.Press.Value;
-        float sweep = Math.Clamp(track.Travel.Velocity * .025f, 0, .22f);
-        return new MenuPose(track.Travel.Value, Math.Clamp(track.Fade.Value, 0, 1), hover, press, sweep);
+        float travel = (float)track.Travel.Value;
+        float fade = Math.Clamp((float)track.Fade.Value, 0, 1);
+        if (reduced) return new MenuPose(travel, fade, 0, 0, index == hovered ? (pressed ? .5f : 1) : 0);
+        float hover = Math.Clamp((float)track.Hover.Value, 0, 1);
+        float press = Math.Clamp((float)track.Press.Value, 0, 1);
+        float t = Math.Clamp(travel, 0, 1);
+        float pulse = 4 * t * (1 - t);
+        return new MenuPose(travel, fade, hover, press, .22f * pulse * pulse);
     }
 }
 
@@ -126,22 +142,45 @@ internal readonly record struct MenuPose(float Travel, float Opacity, float Hove
 {
     internal bool Visible => Opacity >= 1f / 255;
     internal float Scale => .90f + .10f * Travel + .065f * Hover - .08f * Press;
-    internal float Light => Math.Clamp(Hover + Sweep, 0, 1);
+    internal float Light => Hover + (1 - Hover) * Sweep;
 
-    internal Rectangle Bounds(Rectangle frame, int index)
+    internal Rectangle Bounds(Rectangle frame, int index) => Visual(frame, index).MouseRect;
+
+    internal MenuBox Visual(Rectangle frame, int index)
     {
+        if (frame.Width <= 0 || frame.Height <= 0) return default;
         float h = frame.Height;
         if (index == MenuMotion.Community)
         {
-            int w = Math.Max(1, (int)MathF.Round(.033f * h));
-            int height = Math.Max(1, (int)MathF.Round(.024f * h));
-            return new Rectangle(frame.X + (int)(.0122f * frame.Width), frame.Bottom - height - (int)(.0287f * h), w, height);
+            Vector2 size = new(.033f * h, .024f * h);
+            return new(new Vector2(frame.X + .0122f * frame.Width + .5f * size.X,
+                frame.Bottom - .0287f * h - .5f * size.Y), size);
         }
         float travel = 1 - Travel;
         float width = MathF.Min(frame.Width * .9f, h * .78f);
         float x = frame.X + frame.Width * .5f - MathF.Min(frame.Width * .12f, h * .105f) * travel;
-        float y = frame.Y + h * (.398f + .070f * index + .005f * travel);
-        return new Rectangle((int)MathF.Round(x - width * .5f), (int)MathF.Round(y),
-            Math.Max(1, (int)MathF.Round(width)), Math.Max(1, (int)MathF.Round(h * .062f)));
+        float y = frame.Y + h * (.429f + .070f * index + .005f * travel);
+        return new(new Vector2(x, y), new Vector2(width, h * .062f));
+    }
+}
+
+internal readonly record struct MenuBox(Vector2 Center, Vector2 Size)
+{
+    internal float Width => Size.X;
+    internal float Height => Size.Y;
+
+    public static implicit operator MenuBox(Rectangle r) =>
+        new(new Vector2(r.X + .5f * r.Width, r.Y + .5f * r.Height), new Vector2(r.Width, r.Height));
+
+    internal Rectangle MouseRect
+    {
+        get
+        {
+            if (Width <= 0 || Height <= 0) return Rectangle.Empty;
+            Vector2 min = Center - Size * .5f, max = Center + Size * .5f;
+            int left = (int)MathF.Round(min.X), top = (int)MathF.Round(min.Y);
+            return new Rectangle(left, top, Math.Max(1, (int)MathF.Round(max.X) - left),
+                Math.Max(1, (int)MathF.Round(max.Y) - top));
+        }
     }
 }

@@ -31,6 +31,9 @@ internal sealed class MainMenuView
     private ScalableFont font;
     private LanguageIdentifier language;
     private MenuMotion motion, display;
+    private double sampleOffset;
+    private Rectangle presentedFrame;
+    private int armed = -1;
     private bool reduced;
     private int prefsRevision;
 
@@ -38,6 +41,7 @@ internal sealed class MainMenuView
     {
         internal readonly MainMenuView Owner;
         internal readonly int Index;
+        internal Rectangle Presented;
 
         internal HitTarget(MainMenuView owner, int index) : base(new RectTransform(Vector2.Zero, owner.panel.RectTransform))
         {
@@ -48,16 +52,12 @@ internal sealed class MainMenuView
             HoverCursor = CursorState.Hand;
         }
 
-        public override Rectangle MouseRect
-        {
-            get
-            {
-                if (!CanBeFocused || current != Owner) return Rectangle.Empty;
-                MenuPose pose = Owner.display.Pose(Index);
-                return pose.Visible ? pose.Bounds(Owner.panel.Rect, Index) : Rectangle.Empty;
-            }
-        }
+        public override Rectangle MouseRect =>
+            CanBeFocused && current == Owner && Owner.HasPresentedFrame ? Presented : Rectangle.Empty;
     }
+
+    private bool HasPresentedFrame => presentedFrame.Width > 0 && menu.Frame.Visible &&
+        panel.Visible && presentedFrame == panel.Rect;
 
     private MainMenuView(MainMenuScreen open)
     {
@@ -103,6 +103,8 @@ internal sealed class MainMenuView
     {
         if (current?.menu != __instance) return;
         current.motion = current.display = default;
+        current.sampleOffset = 0;
+        current.presentedFrame = Rectangle.Empty;
         current.Focus(false);
         People.ProfileLibraryWindow.Close();
     }
@@ -192,6 +194,12 @@ internal sealed class MainMenuView
         {
             CanBeFocused = false
         };
+        for (int i = 0; i < menu.Frame.CountChildren; i++)
+        {
+            if (menu.Frame.GetChild(i) is not GUIFrame tab || menu.menuTabs?.ContainsValue(tab) != true) continue;
+            panel.RectTransform.RepositionChildInHierarchy(i);
+            break;
+        }
         for (int i = 0; i < targets.Length; i++) targets[i] = new HitTarget(this, i);
     }
 
@@ -216,7 +224,7 @@ internal sealed class MainMenuView
 
     private static bool InputAvailable()
     {
-        if (!GameMain.WindowActive || DebugConsole.IsOpen) return false;
+        if (!GameMain.WindowActive || DebugConsole.IsOpen || GUI.PauseMenuOpen || SocialOverlay.Instance is { IsOpen: true }) return false;
         var boxes = GUIMessageBox.MessageBoxes;
         for (int i = 0; i < boxes.Count; i++)
             if (boxes[i] is GUIMessageBox { Closed: false, MessageBoxType: GUIMessageBox.Type.Default or GUIMessageBox.Type.Warning }) return false;
@@ -242,28 +250,40 @@ internal sealed class MainMenuView
 
     private void Focus(bool allow)
     {
-        if (!allow && GUI.MouseOn is HitTarget target && target.Owner == this) GUI.ForceMouseOn(null);
         for (int i = 0; i < targets.Length; i++) targets[i].CanBeFocused = allow && Enabled(i);
+        if (armed >= 0 && targets[armed].MouseRect == Rectangle.Empty) armed = -1;
+        if (GUI.MouseOn is HitTarget target && target.Owner == this && target.MouseRect == Rectangle.Empty) GUI.ForceMouseOn(null);
     }
 
     private void Advance(float deltaTime, GUICustomComponent component)
     {
         if (current != this || Screen.Selected != menu) return;
         if (prefsRevision != Prefs.Revision) ReadPrefs();
-        int hover = -1;
-        if (!Occupied && InputAvailable() && GUI.MouseOn is HitTarget target && target.Owner == this &&
-            target.MouseRect.Contains(PlayerInput.MousePosition) && Enabled(target.Index))
-        {
-            hover = target.Index;
-            if (PlayerInput.PrimaryMouseButtonClicked())
-            {
-                Activate(hover);
-                if (current != this || Screen.Selected != menu) return;
-            }
-        }
         bool show = !Occupied;
-        if (!show) Focus(false);
-        motion.Advance(deltaTime, show, hover, hover >= 0 && PlayerInput.PrimaryMouseButtonHeld(), reduced);
+        bool allow = show && InputAvailable();
+        int hover = allow && GUI.MouseOn is HitTarget target && target.Owner == this &&
+            target.MouseRect.Contains(PlayerInput.MousePosition) && Enabled(target.Index) ? target.Index : -1;
+        if (PlayerInput.PrimaryMouseButtonDown()) armed = hover;
+        bool held = PlayerInput.PrimaryMouseButtonHeld();
+        bool click = armed >= 0 && armed == hover && PlayerInput.PrimaryMouseButtonClicked();
+        if (!held) armed = -1;
+        if (click)
+        {
+            Activate(hover);
+            if (current != this || Screen.Selected != menu) return;
+            show = !Occupied;
+            allow = show && InputAvailable();
+        }
+        if (!allow) { Focus(false); hover = -1; }
+
+        double step = deltaTime == (float)Timing.Step ? Timing.Step : deltaTime;
+        if (sampleOffset > 0)
+        {
+            motion = display;
+            step = Math.Max(0, step - sampleOffset);
+            sampleOffset = 0;
+        }
+        motion.Advance(step, show, hover, hover >= 0 && armed == hover && held, reduced);
     }
 
     private void Activate(int index)
@@ -312,22 +332,37 @@ internal sealed class MainMenuView
 
     private void Draw(SpriteBatch batch, GUICustomComponent component)
     {
-        if (current != this || Screen.Selected != menu || logo.IsDisposed || icon.IsDisposed) return;
-        display = motion.Sample(Timing.Alpha * Timing.Step);
         Rectangle frame = component.Rect;
+        if (presentedFrame != frame) armed = -1;
+        presentedFrame = Rectangle.Empty;
+        if (current != this || Screen.Selected != menu || logo.IsDisposed || icon.IsDisposed) return;
+        Rectangle clip = Rectangle.Intersect(frame, batch.GraphicsDevice.ScissorRectangle);
+        if (clip.Width <= 0 || clip.Height <= 0) return;
+        double remainder = Timing.Accumulator;
+        if (double.IsFinite(remainder)) sampleOffset = Math.Clamp(remainder, sampleOffset, Timing.Step);
+        display = motion.Sample(sampleOffset);
         MenuPose link = display.Pose(MenuMotion.Community);
+        targets[MenuMotion.Community].Presented = Rectangle.Empty;
         if (link.Visible)
         {
-            Rectangle title = HudPaint.Slice(frame, .1758f, .0444f, .6484f, .2519f);
+            MenuBox title = new(
+                new Vector2(frame.X + frame.Width * .5f, frame.Y + frame.Height * .17035f),
+                new Vector2(frame.Width * .6484f, frame.Height * .2519f));
             canvas.Image(batch, logo, title, link.Opacity);
-            canvas.Image(batch, icon, link.Bounds(frame, MenuMotion.Community), link.Opacity * (.72f + .28f * link.Light), link.Scale);
+            var iconRect = canvas.Image(batch, icon, link.Visual(frame, MenuMotion.Community),
+                link.Opacity * (.72f + .28f * link.Light), link.Scale);
+            targets[MenuMotion.Community].Presented = Rectangle.Intersect(clip, iconRect);
         }
         for (int i = 0; i < labels.Length; i++)
         {
+            targets[i].Presented = Rectangle.Empty;
             MenuPose pose = display.Pose(i);
             if (!pose.Visible) continue;
             if (!labels[i].Ready) { pending = true; targets[i].CanBeFocused = false; continue; }
-            labels[i].Draw(canvas, batch, GUI.WhiteTexture, pose.Bounds(frame, i), pose, i == labels.Length - 1, Enabled(i));
+            var row = labels[i].Draw(canvas, batch, GUI.WhiteTexture, pose.Visual(frame, i),
+                pose, i == labels.Length - 1, Enabled(i), reduced);
+            targets[i].Presented = Rectangle.Intersect(clip, row);
         }
+        presentedFrame = frame;
     }
 }
