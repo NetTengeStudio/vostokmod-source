@@ -149,6 +149,9 @@ public sealed partial class SnowField
         Config = config;
 
         int n = topology.Nodes.Length;
+        activePredNodes.EnsureCapacity(n);
+        slumpQueue.EnsureCapacity(n);
+        nextSlumpQueue.EnsureCapacity(n);
         HBack = new float[n];
         HTread = new float[n];
         Density = new float[n];
@@ -1481,31 +1484,8 @@ public sealed partial class SnowField
                 backDropVert = MathF.Min(backDropVert, MathF.Max(0.02f, MathF.Min(backVert * 0.38f, 0.095f)));
             float newBack = Math.Clamp(MathF.Max(newTreadVert, backVert - backDropVert) * ny, newTread, hardCap);
 
-            if (predicted)
-            {
-                // Apply the exact same MaxDensity + rimBudget compression clamp as authoritative StampFootContinuous
-                // so client prediction never over-depresses deeper than the server and rebounds via PredDecay.
-                float pOldVol = nd.ArcWidth * 0.5f * (backPerp + treadPerp);
-                double pOldMass = Mass(idx);
-                float pNewVol = nd.ArcWidth * 0.5f * (newBack + newTread);
-                float pAvail = (float)Math.Max(0.0, rimBudget - displacedMass);
-                float pMinVol = (float)((pOldMass - pAvail) / SnowMaterial.MaxDensity);
-                if (pNewVol < pMinVol)
-                {
-                    float frac = Math.Clamp((pOldVol - pMinVol) / MathF.Max(1e-10f, pOldVol - pNewVol), 0f, 1f);
-                    if (frac <= 0f) continue;
-                    newBack = backPerp + frac * (newBack - backPerp);
-                    newTread = treadPerp + frac * (newTread - treadPerp);
-                    actualDzVert *= frac;
-                    pNewVol = nd.ArcWidth * 0.5f * (newBack + newTread);
-                }
-                double pMoved = Math.Clamp(pOldMass - pNewVol * SnowMaterial.MaxDensity, 0.0, Math.Min(pOldMass, pAvail));
-                displacedMass += pMoved;
-                ApplyPredictedDepression(idx, newBack, newTread, DefaultPredictionHold);
-                if (actualDzVert > maxDrop) maxDrop = actualDzVert;
-                continue;
-            }
-
+            // Both the speculative footprint and the solver spend the same rim capacity,
+            // including lateral powder ejection before the packing limit is reached.
             float rho = Math.Clamp(Density[idx], SnowMaterial.MinDensity, SnowMaterial.MaxDensity);
             float oldVol = nd.ArcWidth * 0.5f * (backPerp + treadPerp);
             double oldMass = Mass(idx);
@@ -1533,6 +1513,13 @@ public sealed partial class SnowField
             }
             double movedMass = Math.Clamp(Math.Max(lateralMass, oldMass - newVol * SnowMaterial.MaxDensity),
                 0, Math.Min(oldMass, Math.Max(0, rimBudget - displacedMass)));
+            if (predicted)
+            {
+                displacedMass += movedMass;
+                ApplyPredictedDepression(idx, newBack, newTread, DefaultPredictionHold);
+                maxDrop = MathF.Max(maxDrop, actualDzVert);
+                continue;
+            }
             if (movedMass > 0)
             {
                 displacedMass += movedMass;
@@ -2961,6 +2948,16 @@ public sealed partial class SnowField
 #if SNOW_RD
             float oldBack = HBack[i], oldTread = HTread[i];
 #endif
+            // Saltating grains settle into the pores of a pressed tread. A loose
+            // layer only starts above it once the bed reaches its packed density.
+            // Keep the entire incoming mass, including grains that fill pores.
+            if (weather && dv > 0 && dm > 0 && LockedWall(i))
+            {
+                double pore = Math.Max(0, NodeVolume(i) * SnowMaterial.PackedDensity - oldM);
+                double caught = Math.Min(dm, pore);
+                dv *= (float)(1 - caught / dm);
+                dp += caught;
+            }
             float h = dv / n.ArcWidth;
             float back, tread;
             if (h >= 0f)
@@ -3299,8 +3296,9 @@ public sealed partial class SnowField
                 // The hybrid audit tracks it even below the visible fill threshold.
                 if (Journal != null && (k == kStart || (idx & 31) == (windDir > 0 ? 0 : 31)))
                     Journal.MarkWeather(idx);
-                float maxElapsed = MathF.Max(0.5f, MathF.Min(dt, 3.0f));
-                if (elapsed <= 0f || elapsed > maxElapsed) elapsed = MathF.Min(dt, 3.0f);
+                // Whole-chain scheduling can make a visit longer than half a second.
+                // Integrate all of the elapsed weather time, independent of atlas boundaries.
+                elapsed = MathF.Min(elapsed > 0f ? elapsed : dt, 3f);
                 if (!Supported(idx))
                 {
                     FlushFluxAtGapOrEnd(lastSupportedPrimary, windDir, atOpenGap: true, atFreeEave: false, weather.Wind.X, ref fluxVol, ref fluxMass, ref fluxStain);
@@ -3441,8 +3439,11 @@ public sealed partial class SnowField
                         float settle = MathF.Min(0.00018f * elapsed, overburden * 1.2e-8f * elapsed);
                         if (settle > 1e-6f)
                         {
-                            float back = MathF.Max(HTread[idx], HBack[idx] - settle);
-                            float tread = MathF.Max(.02f, HTread[idx] - settle);
+                            // Settle both faces by the same thickness. Never carve a
+                            // new cavity on a level bed or lift a trench off the floor.
+                            float drop = MathF.Min(HTread[idx], settle);
+                            float back = HBack[idx] - drop;
+                            float tread = HTread[idx] - drop;
                             if (Volume(idx, back, tread) * 280 >= Mass(idx) && outgoingMass[idx] == 0)
                                 Store(idx, back, tread, Mass(idx), CompactedMass[idx], press: true);
                             MarkDirty(idx, false, false);
