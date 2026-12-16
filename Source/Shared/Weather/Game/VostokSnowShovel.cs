@@ -240,6 +240,10 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         rig.ApplyPose(shoulder, torso, facing, edge, pitch, anim.ArmLength);
 
 #if CLIENT
+#if SNOW_RD
+        if (ReferenceEquals(holder, Character.Controlled))
+            Diagnostics.InEngineDiagHost.SnowSeries.Blade(Blade, phase);
+#endif
         EmitClientStrokeParticles(dt, edge, aim, facing, load, previous, phase);
 #endif
 

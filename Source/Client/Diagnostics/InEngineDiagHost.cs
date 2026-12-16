@@ -620,17 +620,21 @@ internal static partial class InEngineDiagHost
             Item veh = FindVehicle(co.TargetItemId);
             if (veh != null) target = veh.WorldPosition + new Vector2(co.X, co.Y);
         }
+        float zoom = co.Zoom;
+#if SNOW_RD
+        SnowSeries.Pan(ref target, ref zoom);
+#endif
         cam.Freeze = true;
         cam.StopMovement();
         cam.Position = target;
         cam.TargetPos = target;
-        if (co.Zoom > .05f)
+        if (zoom > .05f)
         {
             float previousMax = cam.MaxZoom;
             try
             {
-                cam.MaxZoom = MathF.Max(previousMax, MathF.Min(6f, co.Zoom));
-                cam.Zoom = Math.Clamp(co.Zoom, .1f, 6f);
+                cam.MaxZoom = MathF.Max(previousMax, MathF.Min(6f, zoom));
+                cam.Zoom = Math.Clamp(zoom, .1f, 6f);
             }
             finally { cam.MaxZoom = previousMax; }
         }
@@ -1331,6 +1335,10 @@ internal static partial class InEngineDiagHost
                 Intro.IntroDirectorClient.RequestSkip();
                 return (200, JsonSerializer.Serialize(new { ok = true, clientState = Intro.IntroDirectorClient.ActiveState.ToString() }, JsonOpts));
 
+#if SNOW_RD
+            case "snow_series":
+                return SnowSeries.Start(root);
+#endif
             case "reset_timings":
                 FrameCosts.Clear();
                 WeatherClient.ResetTimingWindow();

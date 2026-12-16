@@ -539,6 +539,9 @@ internal sealed class SnowSurfaceRenderer : IDisposable
                 if (pos.X + reach < view.Left || pos.X - reach > view.Right || pos.Y + reach < view.Bottom || pos.Y - reach > view.Top)
                     continue;
 
+#if SNOW_RD
+                if (!fl.Resting) Diagnostics.InEngineDiagHost.SnowSeries.Point(2, pos);
+#endif
                 float angle = flights.AngleAt(id, lead);
                 float comp = SnowMaterial.CompactionMetric(fl.Payload.Density);
                 float seed = (fl.Serial & 1023u) * 0.73f;
@@ -629,6 +632,11 @@ internal sealed class SnowSurfaceRenderer : IDisposable
                 p.Position.Y + len * 1.5f < view.Bottom || p.Position.Y - len * 1.5f > view.Top)
                 continue;
 
+#if SNOW_RD
+            Diagnostics.InEngineDiagHost.SnowSeries.Point(p.ArchKey != 0 ? 3 :
+                p.Kind is SnowParticles.Kind.BootGrain or SnowParticles.Kind.BootDust ? 4 :
+                p.Kind == SnowParticles.Kind.Clod ? 5 : 6, p.Position);
+#endif
             if (p.Kind == SnowParticles.Kind.Clod)
             {
                 EmitRotatedQuad(ref clodVerts, ref clodCount, p.Position, MathF.Min(len, 3f * pixelSize), MathF.Min(rad, 2.8f * pixelSize), p.Angle,

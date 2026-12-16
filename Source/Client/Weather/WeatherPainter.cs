@@ -484,6 +484,9 @@ namespace Vostok.Weather {
                 cachedFlakePixelsPerMetre = pixelsPerMetre;
                 cachedFlakeBufferUploaded = false;
             }
+#if SNOW_RD
+            if (!mask) Diagnostics.InEngineDiagHost.SnowSeries.Flakes(flakeBuffer.AsSpan(0, flakes));
+#endif
             if (!mask && Diagnostics.SnowLiveTrace.SampleFrame)
                 Diagnostics.SnowLiveTrace.Write("weather.flakes.draw", $"particles={flakes} budget={active} pixelMetres={pixel:F4}");
             if (flakes <= 0) return;
