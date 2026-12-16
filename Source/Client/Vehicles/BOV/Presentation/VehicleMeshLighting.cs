@@ -580,15 +580,15 @@ internal static partial class VehicleMeshRenderer
         max = Vector3.Max(max, new(tc.X + ex, tc.Y + ey, tc.Z + ez));
     }
 
-    private static void EnsureSurface(GraphicsDevice graphics, string root)
-    {
-        if (surface != null
+    private static bool SurfaceReady(GraphicsDevice graphics) =>
+        surface != null
             && ReferenceEquals(surfaceDevice, graphics)
             && surface.Effect is { IsDisposed: false }
-            && pictureAlphaEffect is { IsDisposed: false })
-        {
-            return;
-        }
+            && pictureAlphaEffect is { IsDisposed: false };
+
+    private static void EnsureSurface(GraphicsDevice graphics, string root)
+    {
+        if (SurfaceReady(graphics)) return;
 
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(Path.Combine(root, "Shaders")))
             root = ModAssets.Resolve("Content/Vehicles");
@@ -612,7 +612,9 @@ internal static partial class VehicleMeshRenderer
 
     private static void PrepareSurface(GraphicsDevice graphics, Model model, Item item, VostokVehicleComponent tracked, Frame frame)
     {
-        EnsureSurface(graphics, VehicleModelCatalog.PackageRoot(item.Prefab.ContentPackage.Dir));
+        // ContentPackage.Dir allocates a fresh directory name on every access.
+        if (!SurfaceReady(graphics))
+            EnsureSurface(graphics, VehicleModelCatalog.PackageRoot(item.Prefab.ContentPackage.Dir));
 
         PartFilterContext ctx = new(item, tracked, frame);
         if (!BuildDrawCommands(in ctx, CollectionsMarshal.AsSpan(model.Parts), item, frame, out Vector3 minimum, out Vector3 maximum))

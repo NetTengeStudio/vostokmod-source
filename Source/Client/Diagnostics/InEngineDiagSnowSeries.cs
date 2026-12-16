@@ -24,6 +24,8 @@ internal static partial class InEngineDiagHost
             public double Ms, Game, Weather;
             public float Back, Tread, DisplayBack, DisplayTread, Zoom, X, Y, Phase;
             public int Dialogs, Image;
+            public float BladeX, BladeY;
+            public bool BladeDrawn;
         }
         private static readonly Row[] rows = new Row[MaxFrames];
         private static readonly uint[] hashes = new uint[MaxFrames * Channels];
@@ -51,7 +53,7 @@ internal static partial class InEngineDiagHost
             for (int i=0; i<count; i++) pixels[i] = new Color[width * height];
             Array.Clear(hashes);
             first = frame = samples = 0;
-            phase = 0;
+            phase = 0; bladeDrawn = false;
             Directory.CreateDirectory(CapturesRoot);
             // Optional foreground-equivalent scheduling for an isolated hidden
             // client. Preserve both the original throttle and the control trace.
@@ -72,7 +74,16 @@ internal static partial class InEngineDiagHost
             zoom *= 1f + .38f * u;
         }
 
+        private static bool bladeDrawn;
+        private static Vector2 bladePoint;
         internal static void Blade(Vec2 pos, float progress) { phase = progress; Point(7,pos); }
+        internal static void BladeDraw(Item item, float distance)
+        {
+            if (path == null || item.ParentInventory?.Owner != Character.Controlled) return;
+            (float s, float c) = MathF.SinCos(item.body.DrawRotation);
+            bladePoint = item.body.DrawPosition + new Vector2(c,s) * (distance * item.body.Dir);
+            bladeDrawn = true;
+        }
         internal static void Flakes(ReadOnlySpan<SnowParticle> flakes)
         {
             if (path == null) return;
@@ -96,7 +107,9 @@ internal static partial class InEngineDiagHost
             ref Row row = ref rows[frame++];
             var transform = WeatherMap.DrawTransform(GameMain.GameScreen.Cam.Transform);
             row = new Row { Ms=t*1000, Game=Timing.TotalTime, Weather=WeatherService.Clock.Seconds,
-                X=transform.M41, Y=transform.M42, Zoom=transform.M11, Image=-1, Phase=phase };
+                X=transform.M41, Y=transform.M42, Zoom=transform.M11, Image=-1, Phase=phase,
+                BladeDrawn=bladeDrawn, BladeX=bladePoint.X, BladeY=bladePoint.Y };
+            bladeDrawn = false;
             foreach (var component in GUIMessageBox.MessageBoxes)
                 if (component is GUIMessageBox box && !box.Closed) row.Dialogs++;
             if (SnowRuntime.Field is { } field && (uint)node < (uint)field.Count)

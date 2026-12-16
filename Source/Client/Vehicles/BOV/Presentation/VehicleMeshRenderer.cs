@@ -1209,6 +1209,10 @@ internal static partial class VehicleMeshRenderer
         return UploadPreparedModel(graphics, geometry, key, wrecked, data);
     }
 
+    // Keep the task closure off the cache-hit path, including every wheel pose update.
+    private static Task<PreparedModelData> ScheduleModel(string file, VehicleGeometry geometry) =>
+        Task.Run(() => PrepareModelCpu(file, geometry));
+
     private static bool TryAcquireModel(GraphicsDevice graphics, VehicleGeometry geometry, bool wrecked, bool isLocal, out Model model)
     {
         EnsureGraphicsDevice(graphics);
@@ -1227,13 +1231,13 @@ internal static partial class VehicleMeshRenderer
         }
         if (!PendingLoads.TryGetValue(key, out Task<PreparedModelData> task))
         {
-            PendingLoads.Add(key, Task.Run(() => PrepareModelCpu(file, geometry)));
+            PendingLoads.Add(key, ScheduleModel(file, geometry));
             if (!wrecked && geometry.WreckMeshFile != null)
             {
                 (string wFile, bool wLod) = ResolveMeshPath(geometry, true);
                 var wKey = (geometry, wLod, true);
                 if (!Models.ContainsKey(wKey) && !PendingLoads.ContainsKey(wKey) && !StagedUploads.ContainsKey(wKey))
-                    PendingLoads.Add(wKey, Task.Run(() => PrepareModelCpu(wFile, geometry)));
+                    PendingLoads.Add(wKey, ScheduleModel(wFile, geometry));
             }
             model = null; return false;
         }

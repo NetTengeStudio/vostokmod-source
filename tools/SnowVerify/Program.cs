@@ -213,6 +213,7 @@ internal static partial class Program
         Run("BOOT.Rearm30_60_120",TestFootRearm);
         Run("BOOT.BurstMaterialAndSettlement",TestBootBursts);
         Run("SHOVEL.CutFlightDeposit",TestBladeLedger);
+        Run("SHOVEL.PreviewHandoff",TestPreviewHandoff);
         Run("SHOVEL.CrustCapacityBackpressure",TestBladeLimits);
         Run("LIGHT.EdgeContinuity",TestLightLimits);
         Run("LIGHT.ZeroLeakAndWallHaloGate", TestLightZeroLeakAndWallHaloGate);

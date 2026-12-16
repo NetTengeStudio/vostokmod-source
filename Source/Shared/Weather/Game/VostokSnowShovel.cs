@@ -635,7 +635,12 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
 
     public void Draw(SpriteBatch spriteBatch, bool editing, float itemDepth = -1, Color? overrideColor = null)
     {
-        if (item.body == null || item.HiddenInGame || !WeatherService.Active) return;
+        // Item.Draw still visits IDrawableComponent when a holstered item's
+        // body is disabled. Respect the same visibility rule as the steel pan.
+        if (item.body is not { Enabled: true } || item.HiddenInGame || !WeatherService.Active) return;
+#if SNOW_RD
+        if (!overrideColor.HasValue) Diagnostics.InEngineDiagHost.SnowSeries.BladeDraw(item, BladeOffset * WeatherService.UnitsPerMetre);
+#endif
         if (snowSim.VisualLoad <= .002f && shownVolume == 0 && snowSim.FrostFilm <= .02f && snowSim.ActiveShedCount == 0) return;
         snowSurface ??= new ShovelSnowSurface();
         snowSurface.Draw(spriteBatch, item, ref snowSim, shownVolume, itemDepth, overrideColor);
@@ -1878,12 +1883,11 @@ internal sealed class ShovelSnowSurface : IDisposable
     private static Color ResolveSnowTint(Color? overrideColor, float alpha)
     {
         float a = Math.Clamp(alpha, 0f, 1f);
-        if (!overrideColor.HasValue) return new Color(1f, 1f, 1f, a);
-        Vector4 ov = overrideColor.Value.ToVector4();
-        float r = .55f + .45f * ov.X;
-        float g = .55f + .45f * ov.Y;
-        float b = .55f + .45f * ov.Z;
-        return new Color(r, g, b, a * ov.W);
+        // LightManager draws held objects into its shadow mask with a black
+        // override. Raising that value turns the snow into a light source.
+        Color tint = overrideColor ?? new Color(.86f, .90f, .94f);
+        tint.A = (byte)MathF.Round(tint.A * a);
+        return tint;
     }
 }
 #endif

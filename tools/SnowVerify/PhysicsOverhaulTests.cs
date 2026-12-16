@@ -123,6 +123,32 @@ internal static partial class Program
         Console.WriteLine($"  [BLADE] removed={removed:F6} kg/m maxError={maxError:F9} kg/m");
     }
 
+    private static void TestPreviewHandoff()
+    {
+        var visible = new SnowFlights();
+        var authority = new SnowFlights();
+        SnowPayload load = new() { Mass=4, Volume=.014 }, preview = load;
+        var origin = new Vec2(.1f, 1.4f);
+        var dir = Vec2.Normalize(new(1,.5f));
+        var clean = new WireWriter();
+        visible.SaveExact(clean);
+        Assert(ShovelExcavator.ReleasePortion(visible,origin,dir,4,7,0,1,ref preview,preview:true), "No local fragment");
+        Assert(visible.Count == 1 && visible.Mass == 0 && preview.Mass == 0, "Preview took ownership");
+        var during = new WireWriter();
+        visible.SaveExact(during);
+        Assert(clean.Span.SequenceEqual(during.Span), "Preview leaked to checkpoint");
+        visible.AdoptFrom(authority,true,0);
+        Assert(visible.Count == 1, "Earlier empty replica cancelled throw");
+        Assert(ShovelExcavator.ReleasePortion(authority,origin,dir,4,7,0,1,ref load), "Launch failed");
+        visible.AdoptFrom(authority,true,.04f);
+        Assert(visible.Count == 1 && visible.Mass == 4, "Duplicate or missing replica");
+        Assert((visible.Position(visible.Active[0])-origin).LengthSquared()<1e-8f, "Jump on adoption");
+        visible.AdoptFrom(authority,true,.04f);
+        Assert(visible.Count == 1 && visible.Mass == 4, "Duplicate after replay");
+        visible.AdoptFrom(new SnowFlights(),true,0);
+        Assert(visible.Count == 0, "Fragment survived deposit");
+    }
+
     private static void TestBladeLimits()
     {
         var powder=BuildFlatField(-3,3,.5f,125);

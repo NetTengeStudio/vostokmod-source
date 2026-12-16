@@ -452,6 +452,7 @@ struct SnowLighting {
     float3 direction;
     float contrast;
     float sparkle;
+    float lamp;
 };
 
 SnowLighting ReadSnowLighting(float4 clipPos, float exposure) {
@@ -479,6 +480,7 @@ SnowLighting ReadSnowLighting(float4 clipPos, float exposure) {
     beam += lamp * gradient * rsqrt(.0016 + dot(gradient, gradient)) * .24;
     SnowLighting result;
     result.direction = normalize(float3(beam.x, beam.y + .055, .125));
+    result.lamp = lamp;
     result.contrast = saturate(3.2 * (solar + lunar) + lamp * .72);
     result.sparkle = saturate(3.8 * solar + 1.8 * lunar + lamp);
     return result;
@@ -781,12 +783,18 @@ float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
 
     // No camera-phase noise. Crystals are attached to the material and
     // become a broad lobe as their footprint shrinks below one pixel.
-    float ndh = saturate(dot(normal, normalize(lighting.direction + view)));
+    float3 halfVector = lighting.direction + view;
+    float ndh = saturate(dot(normal, halfVector) * rsqrt(max(.00001, dot(halfVector, halfVector))));
     float facet = smoothstep(.38, .82, matHi.a) * smoothstep(.42,.87,matHi.r);
     float resolved = (1.0 - smoothstep(.004,.016,PixelMetres)) * saturate(SnowQuality);
     float specular = pow(ndh, 18.0) * (.04 * packed + .10 * ice + .15 * wet);
     specular += pow(ndh, 8.0) * loose * lerp(.012, .32 * facet, resolved);
     color += lighting.sparkle * (1.0 - stainOnSkin) * specular;
+    // The engine applies its 2x LightMap multiply after this pass. A narrow
+    // local beam scatters out of the porous cut face with increasing depth.
+    // Leave diffuse sky light and the lit crown alone.
+    float transmission = exp2(-depth * lerp(6.5, 9.0, packed));
+    color *= 1.0 - lighting.lamp * (1.0 - transmission) * float3(.66,.62,.56);
     return float4(saturate(SoftFilmic(color)), alpha);
 }
 
