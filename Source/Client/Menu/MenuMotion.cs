@@ -45,18 +45,51 @@ internal struct MenuMotion
         }
     }
 
+    private struct Slide
+    {
+        private double lead, leadSpeed, point, speed;
+        internal readonly double Position => point + 2.05 * speed;
+
+        internal void Set(double goal)
+        {
+            lead = point = goal;
+            leadSpeed = speed = 0;
+        }
+
+        internal void Move(double dt, bool show, bool reverse)
+        {
+            bool idle = lead == point && leadSpeed == 0 && speed == 0;
+            double goal = show ? 1 : 0;
+            if (idle && point == goal) return;
+            if (reverse && !idle) goal = 1 - goal;
+            double t = 21.5 * dt, decay = Math.Exp(-t);
+            double a = lead - goal, b = a + leadSpeed;
+            double c = point - goal, d = c + speed;
+            double p = c + t * (d + t * (.5 * a + t * b / 6));
+            double v = d + t * (a + .5 * t * b);
+            point = goal + decay * p;
+            speed = decay * (v - p);
+            lead = goal + decay * (a + t * b);
+            leadSpeed = decay * (leadSpeed - t * b);
+            if (Math.Abs(point - goal) < 1e-5 && Math.Abs(speed) < 1e-5 &&
+                Math.Abs(lead - goal) < 1e-5 && Math.Abs(leadSpeed) < 1e-5) Set(goal);
+        }
+    }
+
     private struct Track
     {
         internal double Delay;
         internal Spring Travel, Fade, Hover, Press;
+        internal Slide Slide;
         internal readonly bool Hidden => Fade.Value == 0 && Travel.Value == 0;
 
-        internal void Move(double dt, bool show, bool over, bool down)
+        internal void Move(double dt, bool show, bool over, bool down, bool reverse)
         {
             double active = dt - Delay;
             Delay = Math.Max(0, -active);
             if (active > 0)
             {
+                Slide.Move(active, show, reverse);
                 Travel.Move(active, show, show ? 22 : 31, show ? .72 : 1);
                 Fade.Move(active, show, show ? 25 : 36);
             }
@@ -75,7 +108,7 @@ internal struct MenuMotion
     private bool shown, pressed, reduced;
     private int hovered;
 
-    internal void Advance(double seconds, bool show, int hover, bool down, bool reduced)
+    internal void Advance(double seconds, bool show, int hover, bool down, bool reduced, bool tick = false)
     {
         hovered = show ? hover : -1;
         pressed = down && show;
@@ -85,10 +118,15 @@ internal struct MenuMotion
             shown = show;
             tracks = default;
             if (show)
-                for (int i = 0; i < Count; i++) tracks[i].Travel.Value = tracks[i].Fade.Value = 1;
+                for (int i = 0; i < Count; i++)
+                {
+                    tracks[i].Slide.Set(1);
+                    tracks[i].Travel.Value = tracks[i].Fade.Value = 1;
+                }
             return;
         }
 
+        bool reverse = tick && show != shown;
         if (show != shown)
         {
             shown = show;
@@ -98,10 +136,10 @@ internal struct MenuMotion
                 track.Delay = show && i < Actions && track.Hidden ? i * StaggerSeconds : 0;
             }
         }
-        Integrate(seconds);
+        Integrate(seconds, reverse);
     }
 
-    private void Integrate(double seconds)
+    private void Integrate(double seconds, bool reverse = false)
     {
         if (reduced || !(seconds > 0) || !double.IsFinite(seconds)) return;
         double dt = Math.Min(seconds, 1);
@@ -113,7 +151,7 @@ internal struct MenuMotion
         for (int i = 0; i < Count; i++)
         {
             bool over = hovered == i && shown;
-            tracks[i].Move(dt, shown, over, over && pressed);
+            tracks[i].Move(dt, shown, over, over && pressed, reverse);
         }
     }
 
@@ -134,12 +172,16 @@ internal struct MenuMotion
         float press = Math.Clamp((float)track.Press.Value, 0, 1);
         float t = Math.Clamp(travel, 0, 1);
         float pulse = 4 * t * (1 - t);
-        return new MenuPose(travel, fade, hover, press, .22f * pulse * pulse);
+        return new MenuPose(travel, fade, hover, press, .22f * pulse * pulse)
+        {
+            Shift = (float)(track.Slide.Position - track.Travel.Value)
+        };
     }
 }
 
 internal readonly record struct MenuPose(float Travel, float Opacity, float Hover, float Press, float Sweep)
 {
+    internal float Shift { get; init; }
     internal bool Visible => Opacity >= 1f / 255;
     internal float Scale => .90f + .10f * Travel + .065f * Hover - .08f * Press;
     internal float Light => Hover + (1 - Hover) * Sweep;
@@ -156,7 +198,7 @@ internal readonly record struct MenuPose(float Travel, float Opacity, float Hove
             return new(new Vector2(frame.X + .0122f * frame.Width + .5f * size.X,
                 frame.Bottom - .0287f * h - .5f * size.Y), size);
         }
-        float travel = 1 - Travel;
+        float travel = 1 - Travel - Shift;
         float width = MathF.Min(frame.Width * .9f, h * .78f);
         float x = frame.X + frame.Width * .5f - MathF.Min(frame.Width * .12f, h * .105f) * travel;
         float y = frame.Y + h * (.429f + .070f * index + .005f * travel);

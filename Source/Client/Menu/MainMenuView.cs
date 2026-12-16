@@ -277,13 +277,8 @@ internal sealed class MainMenuView
         if (!allow) { Focus(false); hover = -1; }
 
         double step = deltaTime == (float)Timing.Step ? Timing.Step : deltaTime;
-        if (sampleOffset > 0)
-        {
-            motion = display;
-            step = Math.Max(0, step - sampleOffset);
-            sampleOffset = 0;
-        }
-        motion.Advance(step, show, hover, hover >= 0 && armed == hover && held, reduced);
+        sampleOffset = 0;
+        motion.Advance(step, show, hover, hover >= 0 && armed == hover && held, reduced, tick: true);
     }
 
     private void Activate(int index)

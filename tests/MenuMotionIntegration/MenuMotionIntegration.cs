@@ -228,6 +228,47 @@ internal sealed class MenuMotionIntegration : Game
         textY = (top + bottom) * .5f;
     }
 
+    private static double Entry(double time)
+    {
+        if (time <= 0) return 0;
+        double t = 21.5 * time;
+        return 1 - Math.Exp(-t) * (1 + t + .5 * t * t - .175 * t * t * t);
+    }
+
+    private static double FirstX(int ticks, double offset)
+    {
+        double t = ticks * Timing.Step + offset;
+        double p = Entry(t) - Entry(t - 13 * Timing.Step) + Entry(t - 16 * Timing.Step)
+            - Entry(t - 23 * Timing.Step) + Entry(t - 26 * Timing.Step)
+            - Entry(t - 53 * Timing.Step) + Entry(t - 67 * Timing.Step);
+        return 640 - .105 * 720 * (1 - p);
+    }
+
+    private void CompareTicks()
+    {
+        var path = new double[121];
+        double max = 0;
+        foreach (int hz in new[] { 60, 30, 144, 240 })
+        {
+            MainMenuView.DeselectPostfix(menu);
+            int steps = 0;
+            for (int n = 1; n <= 2 * hz; n++)
+            {
+                while ((steps + 1) * hz <= n * 60)
+                {
+                    steps++;
+                    Tick(occupied: steps is >= 92 and < 98 or >= 101 and < 105);
+                }
+                Render(Math.Max(0, n / (double)hz - steps * Timing.Step));
+                if (n * 60 % hz != 0) continue;
+                if (hz == 60) path[steps] = textCenter;
+                else max = Math.Max(max, Math.Abs(path[steps] - textCenter));
+            }
+        }
+        Console.WriteLine($"shared ticks 30/60/144/240 max difference {max:F6} px");
+        Check(max < .001, "rate-dependent reversal");
+    }
+
     private void Trace(int fps)
     {
         MainMenuView.DeselectPostfix(menu);
@@ -252,7 +293,7 @@ internal sealed class MenuMotionIntegration : Game
             var row = targets[0].MouseRect;
             var pose = ((MenuMotion)display.GetValue(view)).Pose(0);
             if (!pose.Visible) { Check(row.IsEmpty, "hidden row"); continue; }
-            double expected = screen.Width * .5 - .105 * screen.Height * (1 - pose.Travel);
+            double expected = FirstX(ticks, clock);
             double diff = textCenter - expected;
             report.WriteLine(FormattableString.Invariant($"{n},{ticks},{clock:R},{textCenter:F6},{expected:F6},{diff:F6},{row.Left},{row.Right},{quads}"));
             error = Math.Max(error, Math.Abs(diff));
@@ -344,6 +385,7 @@ internal sealed class MenuMotionIntegration : Game
     private void RunChecks()
     {
         foreach (int fps in new[] { 30, 60, 144 }) Trace(fps);
+        CompareTicks();
         MainMenuView.DeselectPostfix(menu);
         Tick(); Render(Timing.Step * .99999);
         double x = textCenter;
