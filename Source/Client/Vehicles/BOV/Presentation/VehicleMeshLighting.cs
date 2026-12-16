@@ -180,19 +180,31 @@ internal static partial class VehicleMeshRenderer
             bool hasView = cam != null;
             Rectangle view = hasView ? cam.WorldView : Rectangle.Empty;
 
-            foreach (LightSource light in GameMain.LightManager.Lights)
+            // The engine exposes its list as IEnumerable. Iterate the concrete
+            // list to avoid boxing its enumerator once on every rendered frame.
+            var lights = GameMain.LightManager.Lights;
+            if (lights is List<LightSource> list)
+            {
+                foreach (LightSource light in list) Collect(light);
+            }
+            else
+            {
+                foreach (LightSource light in lights) Collect(light);
+            }
+
+            void Collect(LightSource light)
             {
                 if (!light.Enabled
                     || light.Range <= 1f
                     || light.CurrentBrightness <= 0f
                     || light.Color.A == 0)
                 {
-                    continue;
+                    return;
                 }
 
                 Vector2 pos = light.WorldPosition;
                 float range = light.Range;
-                if (hasView && !FrameCulling.ViewportReaches(in view, pos, range + 1800f)) continue;
+                if (hasView && !FrameCulling.ViewportReaches(in view, pos, range + 1800f)) return;
 
                 EnsureLightCapacity(count + 4);
                 int idx = count++;
