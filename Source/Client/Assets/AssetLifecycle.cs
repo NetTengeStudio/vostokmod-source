@@ -13,7 +13,7 @@ using Enabled = Barotrauma.ContentPackageManager.EnabledPackages;
 
 namespace Vostok.Assets;
 
-internal sealed class AssetLifecycle : IModule
+internal sealed class AssetLifecycle : IModule, IContentModule
 {
     private static AssetCycle cycle;
     private static GraphicsDevice device;
@@ -56,6 +56,7 @@ internal sealed class AssetLifecycle : IModule
         Changed();
     }
 
+    public void OnContentLoaded(Harmony owner) => Changed();
     public void RoundStart() { }
 
     internal static void Changed()
