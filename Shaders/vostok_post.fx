@@ -8,6 +8,7 @@
 #endif
 
 float2 TexelSize;
+float ScaleWeight;
 float4 BloomParams; // x = Threshold, y = Knee, z = Intensity, w = Radius
 
 texture SceneTexture;
@@ -86,7 +87,7 @@ float4 PrefilterPS(QuadOutput v) : COLOR0
     float w3 = 0.125 / (1.0 + Luma(c3));
     float w4 = 0.125 / (1.0 + Luma(c4));
     float3 sum = (c0 * w0 + c1 * w1 + c2 * w2 + c3 * w3 + c4 * w4) / max(w0 + w1 + w2 + w3 + w4, 1e-4);
-    return float4(min(sum, 6.0), 1.0);
+    return float4(sum, 1.0);
 }
 
 // Jimenez 13-tap energy-conserving downsample filter (zero aliasing / zero checkerboard artifacts).
@@ -127,33 +128,23 @@ float4 UpsamplePS(QuadOutput v) : COLOR0
     sum += tex2D(SceneSampler, v.UV + float2(-t.x,  t.y)).rgb * 1.0;
     sum += tex2D(SceneSampler, v.UV + float2( 0.0,  t.y)).rgb * 2.0;
     sum += tex2D(SceneSampler, v.UV + float2( t.x,  t.y)).rgb * 1.0;
-    return float4(sum * (1.0 / 16.0), 1.0);
-}
-
-// Khronos PBR Neutral-inspired hue-preserving highlight shoulder:
-// 1:1 faithful below 0.76 so dark interiors keep exact grit; zero hue shift on barrel fires & flares!
-float3 FilmicShoulder(float3 x)
-{
-    float3 c = max(0.0, x);
-    float peak = max(c.r, max(c.g, c.b));
-    float excess = max(0.0, peak - 0.76);
-    float mapped = min(peak, 0.76) + (0.23 * excess) / (0.23 + excess);
-    return c * (mapped / max(1e-5, peak));
+    // Premultiplied reconstruction, Blend.One / InverseSourceAlpha.
+    return float4(sum * (ScaleWeight / 16.0), ScaleWeight);
 }
 
 float4 CompositePS(QuadOutput v) : COLOR0
 {
     float4 scene = tex2D(SceneSampler, v.UV);
-    float3 bloom = tex2D(BloomSampler, v.UV).rgb * BloomParams.z;
-    // Screen-softened additive bloom prevents midtone washout while making emissives glow cleanly
-    float3 combined = scene.rgb + bloom * (1.0 - 0.22 * saturate(scene.rgb));
-    float3 graded = FilmicShoulder(max(0.0, combined));
-    // Mikkel Gjol (GDC 2016) exact inverse-CDF T-PDF IGN dithering -> 0% 8-bit twilight banding
-    float2 px = floor(v.UV / max(TexelSize, 1e-5));
-    float u = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))));
-    float tri = (u < 0.5) ? (sqrt(2.0 * u) - 1.0) : (1.0 - sqrt(2.0 * (1.0 - u)));
-    float ditherGate = smoothstep(0.0, 0.004, Luma(graded));
-    return float4(saturate(graded + tri * (1.0 / 255.0) * ditherGate), scene.a);
+    float3 spread = tex2D(BloomSampler, v.UV).rgb;
+    // Only the excess neighbourhood signal forms a halo. A uniform sky,
+    // broad snow field or a white card must not brighten with mip count.
+    // No second global tone curve: disabled/zero bloom is an identity.
+    float3 own = SoftThreshold(scene.rgb, BloomParams.x, BloomParams.y);
+    float3 halo = max(0, spread - own) * BloomParams.z;
+    float peak = max(halo.r, max(halo.g, halo.b));
+    float room = saturate(1 - max(scene.r, max(scene.g, scene.b)));
+    float gain = room / max(room + peak, 1e-6);
+    return float4(scene.rgb + halo * gain, scene.a);
 }
 
 technique Prefilter

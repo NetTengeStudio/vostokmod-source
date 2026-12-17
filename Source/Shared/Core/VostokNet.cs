@@ -1,7 +1,6 @@
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Numerics;
@@ -764,7 +763,7 @@ internal sealed class ClientIngressGuard
 }
 #endif
 
-public static class VostokNet
+public static partial class VostokNet
 {
     public const int ByteWord = 8;
     public const int ShortWord = 16;
@@ -775,11 +774,9 @@ public static class VostokNet
         internal readonly uint PluginHash;
         internal readonly Harmony Harmony;
 #if CLIENT
-        internal readonly uint SessionNonce;
-        internal MountedContext(uint pluginHash, Harmony harmony, uint sessionNonce) { PluginHash = pluginHash; Harmony = harmony; SessionNonce = sessionNonce; }
-#else
-        internal MountedContext(uint pluginHash, Harmony harmony) { PluginHash = pluginHash; Harmony = harmony; }
+        internal readonly ClientJoin Join = new();
 #endif
+        internal MountedContext(uint pluginHash, Harmony harmony) { PluginHash = pluginHash; Harmony = harmony; }
     }
 
     private static readonly object lifecycleLock = new();
@@ -789,12 +786,8 @@ public static class VostokNet
     private static bool commandRegistered;
 
 #if CLIENT
-    private sealed class SequenceBox { internal int Value; }
     public delegate void SpanReceived(ReadOnlySpan<byte> payload);
-    private static readonly uint fallbackSessionNonce = GenerateNonce();
-    private static readonly ConcurrentDictionary<string, SequenceBox> sequences = new(StringComparer.Ordinal);
-
-    public static bool IsClientConnected => GameMain.Client?.ClientPeer?.ServerConnection != null;
+    public static bool IsClientConnected => GameMain.Client is { connected: true, ClientPeer: { IsActive: true, ServerConnection: not null } };
 
     private static uint GenerateNonce()
     {
@@ -802,13 +795,6 @@ public static class VostokNet
         uint value;
         do { RandomNumberGenerator.Fill(bytes); value = Unsafe.ReadUnaligned<uint>(ref bytes[0]); } while (value == 0);
         return value;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint NextSequence(string id)
-    {
-        if (!sequences.TryGetValue(id, out SequenceBox box)) box = sequences.GetOrAdd(id, static _ => new SequenceBox());
-        return unchecked((uint)Interlocked.Increment(ref box.Value));
     }
 #else
     public delegate void SpanReceived(Client sender, uint nonce, uint seq, ReadOnlySpan<byte> payload);
@@ -846,17 +832,19 @@ public static class VostokNet
                     else
                     {
                         harmony = new Harmony($"vostok.net.fastdispatch.{Interlocked.Increment(ref mountGeneration)}");
-                        try { harmony.Patch(readMethod, prefix: new HarmonyMethod(typeof(VostokNet), prefixName) { priority = Priority.First }); }
+                        try
+                        {
+                            harmony.Patch(readMethod, prefix: new HarmonyMethod(typeof(VostokNet), prefixName) { priority = Priority.First });
+#if CLIENT
+                            InstallJoinHooks(harmony);
+#endif
+                        }
                         catch (Exception ex) { try { harmony.UnpatchSelf(); } catch { } ModLog.Once($"failed to patch net dispatch {ex.Message}"); throw; }
                     }
                 }
             }
 
-#if CLIENT
-            activeContext = new MountedContext(hash, harmony, GenerateNonce());
-#else
             activeContext = new MountedContext(hash, harmony);
-#endif
             if (!commandRegistered)
             {
                 commandRegistered = true;
@@ -885,10 +873,11 @@ public static class VostokNet
             activeContext = null;
             router.Clear();
 #if CLIENT
-            sequences.Clear();
+            previous?.Join.Close();
 #else
             ingressGuard.Clear();
 #endif
+            commandRegistered = false;
             TransportMetrics.Reset();
             NetTrace.Reset();
         }
@@ -967,7 +956,7 @@ public static class VostokNet
     {
         if (!VostokNetProtocol.ValidWordBits(bits)) { ModLog.Once($"bad send bits {bits} on {id}"); return; }
         MountedContext ctx = activeContext;
-        if (ctx == null || ctx.PluginHash == 0 || string.IsNullOrEmpty(id) || GameMain.Client?.ClientPeer is not { ServerConnection: not null } peer) return;
+        if (ctx == null || ctx.PluginHash == 0 || string.IsNullOrEmpty(id) || ctx.Join.Closing || GameMain.Client is not { connected: true, ClientPeer: { IsActive: true, ServerConnection: not null } peer }) return;
         try
         {
             var measured = NetTrace.Start();
@@ -987,14 +976,15 @@ public static class VostokNet
     public static bool TrySendBytes(string id, ReadOnlySpan<byte> payload, DeliveryMethod delivery, out uint session, out uint sequence, bool compress = true)
     {
         MountedContext ctx = activeContext;
-        session = ctx?.SessionNonce ?? fallbackSessionNonce;
-        sequence = 0;
-        if (ctx == null || ctx.PluginHash == 0 || string.IsNullOrEmpty(id) || GameMain.Client?.ClientPeer is not { ServerConnection: not null } peer) return false;
+        session = sequence = 0;
+        if (ctx == null || ctx.PluginHash == 0 || string.IsNullOrEmpty(id) || ctx.Join.Observe(GameMain.Client) is not { } joined) return false;
+        var peer = joined.Peer;
+        session = joined.Nonce;
         if (payload.Length > VostokNetProtocol.MaxPayloadBytes) { TransportMetrics.RecordOversized(); return false; }
         try
         {
             var measured = NetTrace.Start();
-            sequence = NextSequence(id);
+            sequence = joined.Next(id);
             IWriteMessage msg = BeginPacket(ctx.PluginHash, VostokNetHeader.ModClientBytes, VostokNetProtocol.HashChannel(id));
             msg.WriteUInt32(session);
             msg.WriteUInt32(sequence);
@@ -1011,7 +1001,7 @@ public static class VostokNet
     public static void SendFrame(string id, IWriteMessage frame, DeliveryMethod delivery = DeliveryMethod.Reliable)
     {
         MountedContext ctx = activeContext;
-        if (ctx == null || ctx.PluginHash == 0 || frame == null || string.IsNullOrEmpty(id) || GameMain.Client?.ClientPeer is not { ServerConnection: not null } peer) return;
+        if (ctx == null || ctx.PluginHash == 0 || frame == null || string.IsNullOrEmpty(id) || ctx.Join.Closing || GameMain.Client is not { connected: true, ClientPeer: { IsActive: true, ServerConnection: not null } peer }) return;
         if (!ValidateFrame(frame, out int lenBits, out int lenBytes)) return;
         try
         {
@@ -1030,15 +1020,32 @@ public static class VostokNet
     {
         MountedContext ctx = activeContext;
         if (ctx == null || ctx.PluginHash == 0 || inc == null || !VostokNetProtocol.TryMatchPluginHash(inc, ctx.PluginHash)) return true;
-        DispatchClientPacket(inc);
+        if (Thread.CurrentThread != GameMain.MainThread || ctx.Join.Observe(GameMain.Client) is not { } session ||
+            !ReferenceEquals(inc.Sender, session.Connection) || Screen.Selected is ModDownloadScreen) return false;
+        Remember(ctx.Join, session);
+        JoinStage stage = ctx.Join.Stage(session);
+        if (stage is JoinStage.Blocked or JoinStage.MissingRoute or JoinStage.Closing) return false;
+        var hold = stage == JoinStage.Ready && session.Inbox.Count == 0 && !session.Draining ? null : session;
+        DispatchClientPacket(inc, hold, stage == JoinStage.StartingRound || session.Client.RoundStarting);
         return false;
     }
 
+    private static void Hold(JoinedPeer session, IReadMessage inc, int start, int payloadBytes, ChannelRouter.RouteSnapshot routes,
+        VostokNetHeader kind, ushort channel, bool requiresRound)
+    {
+        lock (session.Inbox)
+        {
+            if (activeContext?.Join is not { Closing: false } join || !ReferenceEquals(session, join.Current) || !session.Current) return;
+            session.Inbox.Hold(inc, start, payloadBytes, routes, kind, channel, Volatile.Read(ref join.RoundRevision), requiresRound);
+        }
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void DispatchClientPacket(IReadMessage inc)
+    private static void DispatchClientPacket(IReadMessage inc, JoinedPeer hold, bool requiresRound)
     {
         try
         {
+            int start = inc.BitPosition;
             if (!VostokNetProtocol.TryReadEnvelopeHeader(inc, out int opcode, out ushort channel)) { TransportMetrics.RecordMalformed(); return; }
             ChannelRouter.RouteSnapshot routes = router.Current;
             switch ((VostokNetHeader)opcode)
@@ -1047,6 +1054,7 @@ public static class VostokNet
                 {
                     if (!VostokNetProtocol.TryReadUInt32(inc, out uint word)) { TransportMetrics.RecordMalformed(); return; }
                     if (!routes.TryGetWord(channel, out var entry)) { TransportMetrics.RecordUnregistered(); return; }
+                    if (hold != null) { Hold(hold, inc, start, 0, routes, VostokNetHeader.ModWord, channel, requiresRound); return; }
                     TransportMetrics.RecordReceived(entry.Bytes);
                     var measured = NetTrace.Start();
                     try { entry.Handler(word & entry.Mask); }
@@ -1062,6 +1070,7 @@ public static class VostokNet
                     if (!VostokNetProtocol.HasBits(inc, (long)len * 8L)) { TransportMetrics.RecordMalformed(); return; }
                     if (!routes.TryGetPayload(channel, out var entry)) { TransportMetrics.RecordUnregistered(); return; }
                     if (len > entry.MaxBytes) { TransportMetrics.RecordOversized(); return; }
+                    if (hold != null) { Hold(hold, inc, start, len, routes, VostokNetHeader.ModServerBytes, channel, requiresRound); return; }
                     if (entry.IsSpan) { DispatchClientSpan(inc, len, in entry); return; }
 
                     byte[] copy = VostokNetProtocol.ReadExactBytes(inc, len);
@@ -1079,10 +1088,11 @@ public static class VostokNet
                     int lenBits = (int)rawLenBits, lenBytes = (int)((rawLenBits + 7u) >> 3);
                     if (!VostokNetProtocol.HasBits(inc, (long)lenBytes * 8L)) { TransportMetrics.RecordMalformed(); return; }
                     if (!routes.TryGetFrame(channel, out var frameEntry)) { TransportMetrics.RecordUnregistered(); return; }
+                    if (hold != null) { Hold(hold, inc, start, lenBytes, routes, VostokNetHeader.BitFrame, channel, requiresRound); return; }
 
                     using var lease = ThreadLocalScratchPool.AcquireRead(lenBytes, needReader: true);
                     CopyFramePayload(inc, lenBits, lenBytes, lease.Buffer);
-                    lease.Reader.Reset(lease.Buffer, lenBits, null);
+                    lease.Reader.Reset(lease.Buffer, lenBits, inc.Sender);
                     TransportMetrics.RecordReceived(lenBytes);
                     var measured = NetTrace.Start();
                     try { frameEntry.Handler(lease.Reader); }

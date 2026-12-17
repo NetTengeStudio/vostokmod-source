@@ -22,7 +22,7 @@ internal struct TrackedDriveState
     internal bool WheeledInitialized;
     internal float WheeledEmptyMass;
     internal Microsoft.Xna.Framework.Vector2 WheeledEmptyCenter;
-    internal float BogieArticulation, BogieRate;
+    internal float BogieArticulation, BogieRate, DepthSpeed, CorneringForce;
 
     internal void Reset()
     {
@@ -43,7 +43,7 @@ internal struct TrackedDriveState
         Clutch = 0f;
         Gear = 0;
         EngineTorque = ClutchTorque = AppliedBrake = FuelRack = 0;
-        BogieArticulation = BogieRate = 0f;
+        BogieArticulation = BogieRate = DepthSpeed = CorneringForce = 0f;
         WheeledInitialized = false;
         Wheels = default;
         WheelsInitialized = false;

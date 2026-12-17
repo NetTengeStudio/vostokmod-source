@@ -8,7 +8,6 @@
 #endif
 
 float4x4 MatrixTransform;
-float Shader;
 float Time;
 float3 LowColor;
 float3 HighColor;
@@ -43,7 +42,17 @@ float Noise(float2 p)
     f = f * f * (3 - 2 * f);
     return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + 1), f.x), f.y);
 }
-float Fbm(float2 p) { return Noise(p) * .5 + Noise(p * 2.03 + 7.1) * .3 + Noise(p * 4.07 + 19.3) * .2; }
+float Fbm(float2 p)
+{
+    float value = 0;
+    [loop] for (int octave = 0; octave < 3; octave++)
+    {
+        float2 uv = octave == 0 ? p : octave == 1 ? p * 2.03 + 7.1 : p * 4.07 + 19.3;
+        float weight = octave == 0 ? .5 : octave == 1 ? .3 : .2;
+        value += Noise(uv) * weight;
+    }
+    return value;
+}
 float2 Warp(float2 p, float seed, float t)
 {
     return float2(Fbm(p * 1.7 + float2(seed, t)), Fbm(p * 1.7 + float2(t, seed) + 11.3)) - .5;
@@ -93,9 +102,22 @@ float4 Smoke(Out v, float2 p, float age, float seed)
     float c = cos(tilt), s = sin(tilt);
     float stretch = lerp(1, 1.45, frac(seed * 7.13));
     float2 e = float2(c * p.x - s * p.y, s * p.x + c * p.y) * float2(stretch, 1);
-    float2 w = Warp(e, seed * 23, t + age * .6);
-    float2 q = e + w * (.6 + age * .45);
-    float density = Fbm(q * 3.1 + float2(seed * 13, t)) * .7 + Fbm(q * 7.3 + float2(t, seed * 5)) * .3;
+    float2 towardLight = normalize(LightDirection);
+    float2 warpTime = float2(seed * 23, t + age * .6);
+    float2 coarse = float2(seed * 13, t), fine = float2(t, seed * 5);
+    float4 history = 0;
+    float2 q = e;
+    [loop] for (int band = 0; band < 5; band++)
+    {
+        if (band == 2) q = e + (history.zw - .5) * (.6 + age * .45);
+        float2 coord = band == 0 ? e * 1.7 + warpTime :
+                       band == 1 ? e * 1.7 + warpTime.yx + 11.3 :
+                       band == 2 ? q * 3.1 + coarse :
+                       band == 3 ? q * 7.3 + fine :
+                                   (q + towardLight * .22) * 2.1 + coarse;
+        history = float4(history.yzw, Fbm(coord));
+    }
+    float density = history.y * .7 + history.z * .3, occluder = history.w;
     float angle = atan2(q.y, q.x);
     float lobes = 3 + floor(frac(seed * 3.71) * 3);
     float rim = .7 + .13 * sin(angle * lobes + seed * 40) + .12 * (Noise(float2(angle * 1.9 + seed * 31, seed * 7)) - .5);
@@ -104,10 +126,8 @@ float4 Smoke(Out v, float2 p, float age, float seed)
 
     shape *= saturate((density - smoothstep(.2, 1, age) * .5) * 2.4 + .2);
     shape *= 1 - smoothstep(.82, 1, length(p));
-    float2 toLight = normalize(LightDirection) * .22;
-    float occluder = Fbm((q + toLight) * 2.1 + float2(seed * 13, t));
     float3 normal = normalize(float3(q * .9, sqrt(saturate(1 - dot(q, q) * .6))));
-    float lambert = saturate(dot(normal.xy, -normalize(LightDirection)) * .5 + .55);
+    float lambert = saturate(dot(normal.xy, -towardLight) * .5 + .55);
     float shade = saturate(lambert * (1.05 - saturate(occluder - density + .25) * .9));
     float3 color = lerp(LowColor, HighColor, shade);
     color += float3(1, .42, .12) * Emissive * exp(-age * 18) * density;
@@ -168,18 +188,13 @@ float4 Haze(Out v, float2 p, float age, float seed)
     return Refracted(v.Screen, gradient * mask * RefractStrength * .25 * v.Intensity, mask);
 }
 
-float4 ParticlePS(Out v) : COLOR0
-{
-    float2 p = v.UV * 2 - 1;
-    float age = v.Color.b, seed = v.Color.g;
-    if (Shader < .5) return Flash(v, p);
-    if (Shader < 1.5) return Flame(v, p, age, seed);
-    if (Shader < 2.5) return Smoke(v, p, age, seed);
-    if (Shader < 3.5) return Spark(v, p);
-    if (Shader < 4.5) return Debris(v, p, seed);
-    if (Shader < 5.5) return Shock(v, p, age, seed);
-    return Haze(v, p, age, seed);
-}
+float4 ParticlePS(Out v) : COLOR0 { return Flash(v, v.UV * 2 - 1); }
+float4 FlamePS(Out v) : COLOR0 { return Flame(v, v.UV * 2 - 1, v.Color.b, v.Color.g); }
+float4 SmokePS(Out v) : COLOR0 { return Smoke(v, v.UV * 2 - 1, v.Color.b, v.Color.g); }
+float4 SparkPS(Out v) : COLOR0 { return Spark(v, v.UV * 2 - 1); }
+float4 DebrisPS(Out v) : COLOR0 { return Debris(v, v.UV * 2 - 1, v.Color.g); }
+float4 ShockPS(Out v) : COLOR0 { return Shock(v, v.UV * 2 - 1, v.Color.b, v.Color.g); }
+float4 HazePS(Out v) : COLOR0 { return Haze(v, v.UV * 2 - 1, v.Color.b, v.Color.g); }
 
 float4 ResolvePS(Out v) : COLOR0
 {
@@ -218,3 +233,9 @@ float4 ConcussionPS(Out v) : COLOR0
 technique Particle { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE ParticlePS(); } }
 technique Concussion { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE ConcussionPS(); } }
 technique Resolve { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE ResolvePS(); } }
+technique FlameParticle { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE FlamePS(); } }
+technique SmokeParticle { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE SmokePS(); } }
+technique SparkParticle { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE SparkPS(); } }
+technique DebrisParticle { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE DebrisPS(); } }
+technique ShockParticle { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE ShockPS(); } }
+technique HazeParticle { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE HazePS(); } }

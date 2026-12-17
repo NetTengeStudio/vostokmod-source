@@ -8,7 +8,7 @@ namespace Vostok.Inv {
         private readonly ItemInventory inventory;
         private readonly VisualSlot[] slots;
         private VisualSlot[] previousSlots;
-        private readonly bool previousSubInventory;
+        private bool previousSubInventory;
 
         internal InventorySlotLease(ItemInventory inventory) {
             this.inventory = inventory;
@@ -24,7 +24,9 @@ namespace Vostok.Inv {
         internal void Bind() {
             if (ReferenceEquals(inventory.visualSlots, slots)) { return; }
             previousSlots = inventory.visualSlots;
+            previousSubInventory = inventory.isSubInventory;
             inventory.visualSlots = slots;
+            inventory.isSubInventory = true;
             ClearSelection();
         }
 
@@ -34,9 +36,10 @@ namespace Vostok.Inv {
         }
 
         public void Dispose() {
+            if (!ReferenceEquals(inventory.visualSlots, slots)) return;
             ClearSelection();
             Inventory.highlightedSubInventorySlots.RemoveWhere(reference => ReferenceEquals(reference.Inventory, inventory));
-            if (ReferenceEquals(inventory.visualSlots, slots)) { inventory.visualSlots = previousSlots; }
+            inventory.visualSlots = previousSlots;
             inventory.isSubInventory = previousSubInventory;
         }
     }

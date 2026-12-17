@@ -12,6 +12,9 @@ public sealed class SkyLightRenderer : IDisposable
 {
     private const int Columns = 1536, Rows = 960;
     private readonly GraphicsDevice device;
+    private readonly RasterizerState clipField = new() { CullMode = CullMode.None, ScissorTestEnable = true };
+    private Rectangle activeField;
+    private const int DiffusionSteps = 12;
     private readonly Effect effect;
     private readonly SkyShadowMesh mesh;
     internal readonly StationLights Lights;
@@ -25,15 +28,18 @@ public sealed class SkyLightRenderer : IDisposable
         ColorSourceBlend = Blend.DestinationColor, ColorDestinationBlend = Blend.SourceColor,
         ColorWriteChannels = ColorWriteChannels.Red | ColorWriteChannels.Green | ColorWriteChannels.Blue
     };
-    private readonly BlendState losOverlay = new() {
-        ColorSourceBlend = Blend.SourceAlpha, ColorDestinationBlend = Blend.InverseSourceAlpha,
-        ColorWriteChannels = ColorWriteChannels.Red | ColorWriteChannels.Green | ColorWriteChannels.Blue
-    };
     private readonly BlendState under = new() {
         ColorSourceBlend = Blend.InverseDestinationAlpha, ColorDestinationBlend = Blend.One,
         AlphaSourceBlend = Blend.One, AlphaDestinationBlend = Blend.Zero
     };
-    private RenderTarget2D diffuse, scratch, directions, disc, material, illumination, local, resolved;
+    private readonly BlendState barrier = new() {
+        ColorWriteChannels = ColorWriteChannels.Green | ColorWriteChannels.Blue | ColorWriteChannels.Alpha
+    };
+    // The short-lived disc target is free for the resolved RGBA8 image
+    // after the last celestial disc. No second compressed lamp image.
+    private RenderTarget2D diffuse, scratch, directions, discOrResolve, material, illumination, lampPower;
+    private RenderTarget2D stagedMap;
+    private bool stale;
     private WeatherGrid bound;
     private uint revision;
     private Vector4 field, worldX, worldY;
@@ -43,34 +49,55 @@ public sealed class SkyLightRenderer : IDisposable
     public SkyLightRenderer(GraphicsDevice graphics, byte[] shader)
     {
         device = graphics;
-        effect = new Effect(graphics, shader);
-        mesh = new SkyShadowMesh(graphics);
-        Lights = new StationLights(graphics);
-        for (int i = 0; i < 4; i++) channel[i] = new BlendState { ColorWriteChannels = (ColorWriteChannels)(1 << i) };
-        for (int i = 0; i < 4; i++) {
-            Vector2 uv = new(i & 1, i >> 1);
-            quad[i] = new VertexPositionColorTexture(new Vector3(uv.X * 2 - 1, 1 - uv.Y * 2, 0), Color.White, uv);
-        }
-        device.DeviceResetting += Reset;
+        try {
+            effect = new Effect(graphics, shader);
+            // Reject stale binaries before replacing any native light. In
+            // particular LampBatch and NativeClear change the old MGFX ABI.
+            foreach (string key in new[] { "MatrixTransform", "Direction", "Pixel", "CrossTerms", "GroundAxis",
+                "Cell", "Window", "SkyU", "SkyV", "DisplayRange", "RoomAmbient", "StationX", "StationY",
+                "ZoneBounds", "NativeClear", "Extinction", "Reach", "Sky", "Sun", "Moon",
+                "InputTexture", "Lamps", "Emitters", "Materials", "VisibilityMap", "RadialDepth" })
+                if (effect.Parameters[key] == null) throw new InvalidOperationException("Missing skylight parameter: " + key);
+            foreach (string key in new[] { "Shadow", "Barrier", "Solid", "Contact", "LampBatch", "Integrate",
+                "Scatter", "Disc", "Visibility", "Resolve", "Copy", "Background" })
+                if (effect.Techniques[key] == null || effect.Techniques[key].Passes.Count == 0)
+                    throw new InvalidOperationException("Missing skylight technique: " + key);
+            mesh = new SkyShadowMesh(graphics);
+            Lights = new StationLights(graphics);
+            for (int i = 0; i < 4; i++) channel[i] = new BlendState { ColorWriteChannels = (ColorWriteChannels)(1 << i) };
+            for (int i = 0; i < 4; i++) {
+                Vector2 uv = new(i & 1, i >> 1);
+                quad[i] = new VertexPositionColorTexture(new Vector3(uv.X * 2 - 1, 1 - uv.Y * 2, 0), Color.White, uv);
+            }
+            device.DeviceResetting += Reset;
+        } catch { Dispose(); throw; }
     }
 
-    internal bool HasZoneLight => bound != null;
+    internal bool Usable(GraphicsDevice graphics) =>
+        !stale && ReferenceEquals(device, graphics) && !effect.IsDisposed && Lights.Ready;
+    internal bool Staged(RenderTarget2D map) =>
+        !stale && ReferenceEquals(stagedMap, map) && Usable(device) && Valid(map) &&
+        Valid(lampPower) && Valid(discOrResolve) && Valid(material) && Valid(illumination);
+    private static bool Valid(RenderTarget2D target) => target is { IsDisposed: false, IsContentLost: false };
+    internal bool HasZoneLight => !stale && bound != null && Valid(illumination) && Valid(lampPower);
     internal RenderTarget2D IlluminationTarget => illumination;
     internal RenderTarget2D MaterialTarget => material;
-    internal RenderTarget2D LocalTarget => local;
+    internal RenderTarget2D LocalTarget => lampPower;
     internal RenderTarget2D GiTarget => diffuse;
     internal Vector4 LastLightWindow => new(1, 1, 0, 0);
     internal Vector4 LastZoneClip => field;
     internal Vector4 DiffuseWindow => new(worldX.X / field.Z, -worldY.Y / field.W,
         (worldX.Z - field.X) / field.Z, (field.Y + field.W - worldY.Z) / field.W);
     internal Vector2 Cross => new(worldX.Y / field.Z, -worldY.X / field.W);
-    public long GpuBytes => (3L * Columns * Rows + 5L * width * height) * 4 + mesh.GpuBytes;
+    public long GpuBytes => 20L * (Columns * Rows + (long)width * height) + mesh.GpuBytes + Lights.GpuBytes;
 
-    private bool Ensure(ref RenderTarget2D target, int w, int h)
+    private bool Ensure(ref RenderTarget2D target, int w, int h, SurfaceFormat format = SurfaceFormat.Color)
     {
-        if (target is { IsDisposed: false, IsContentLost: false } && target.Width == w && target.Height == h) return false;
+        if (target is { IsDisposed: false, IsContentLost: false } && target.Width == w && target.Height == h && target.Format == format) return false;
         target?.Dispose();
-        target = new RenderTarget2D(device, w, h, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        target = new RenderTarget2D(device, w, h, false, format, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        if (target.Format != format || !Valid(target))
+            throw new NotSupportedException("Skylight target unavailable: " + format);
         return true;
     }
 
@@ -86,6 +113,13 @@ public sealed class SkyLightRenderer : IDisposable
         device.RasterizerState = RasterizerState.CullNone;
         device.DepthStencilState = DepthStencilState.None;
         device.BlendState = blend;
+    }
+
+    private void FieldTarget(RenderTarget2D target, BlendState blend)
+    {
+        Target(target,blend);
+        device.RasterizerState = clipField;
+        device.ScissorRectangle = activeField;
     }
 
     private void Pass(string name)
@@ -117,54 +151,62 @@ public sealed class SkyLightRenderer : IDisposable
             field.Y, field.Y + field.W, 0, -1);
         effect.Parameters["MatrixTransform"].SetValue(ortho);
         effect.Parameters["Cell"].SetValue(new Vector4(1f / Columns, 1f / Rows, pitch, MathF.Exp(-pitch / 1.5f)));
-        Target(diffuse, BlendState.Opaque);
-        device.Clear(Color.Transparent);
         const int groups = 4;
         for (int g = 0; g < groups; g++) {
-            Target(directions, BlendState.Opaque);
+            FieldTarget(directions, BlendState.Opaque);
             device.Clear(Color.White);
             for (int j = 0; j < 4; j++) {
                 float a = ((g + j * groups + .5f) / (groups * 4) - .5f) * MathF.PI;
                 Cast(j, new Vector2(MathF.Sin(a), MathF.Cos(a)));
             }
-            Target(diffuse, sum);
+            FieldTarget(diffuse, g == 0 ? BlendState.Opaque : sum);
             Full("Integrate", directions);
         }
-        // RG = ballistic and scattered sky. Alpha = 1 for open air, 0 inside solid walls.
-        device.BlendState = BlendState.Opaque;
+        // RG = ballistic and scattered sky. Alpha is the open-cell flag.
+        // Preserve R inside solid caps so wall facades receive smooth hemisphere sky
+        // while G, B and A are cleared to prevent any transport through walls.
+        device.BlendState = barrier;
         Pass("Barrier");
         mesh.DrawWallCaps();
         // Four-connected transport cannot step diagonally through a corner.
-        for (int step = 0; step < 12; step++) {
-            Target(scratch, BlendState.Opaque);
+        for (int step = 0; step < DiffusionSteps; step += 2) {
+            FieldTarget(scratch, BlendState.Opaque);
             Full("Scatter", diffuse);
             (scratch, diffuse) = (diffuse, scratch);
         }
-        // Populate solid walls/slabs strictly from adjacent open-air cells without modifying
-        // any open-air cell (a > 0.75). Two shallow passes preserve snow/slab continuity and
-        // concrete cross-section depth while preventing horizontal floor-slab light leaks.
-        for (int step = 0; step < 2; step++) {
-            Target(scratch, BlendState.Opaque);
-            Full("WallFill", diffuse);
-            (scratch, diffuse) = (diffuse, scratch);
-        }
     }
 
-    private void Disc(Vec2 source, float power, int component)
+    private void Disc(Vec2 source, float power, float projectedLength, float angularRadius, int component)
     {
         if (power <= 0 || source.Y <= 0) return;
         Vector2 dir = new(source.X, source.Y);
-        Target(disc, BlendState.Opaque);
+        Target(discOrResolve, BlendState.Opaque);
         device.Clear(Color.White);
         Vector2 tangent = new(-dir.Y, dir.X);
+        // The apparent angular radius grows when the celestial direction
+        // is nearly perpendicular to the station plane. Four chord samples.
+        float radius = MathF.Min(.03f, angularRadius / MathF.Max(.1f, projectedLength));
         for (int k = 0; k < 4; k++)
-            Cast(k, Vector2.Normalize(dir + tangent * ((k - 1.5f) * .016f)));
+            Cast(k, Vector2.Normalize(dir + tangent * ((k - 1.5f) * .5f * radius)));
         Target(illumination, channel[component]);
-        Full("Disc", disc);
+        Full("Disc", discOrResolve);
     }
 
-    private void Prepare(WeatherGrid grid, Matrix transform, float units, in SkyLightEnvironment light)
+    // Called in the Harmony prefix, before vanilla selects and draws lamps.
+    // Allocate and render every view-dependent resource before suppressing
+    // anything. The engine is free to replace its LightMap on resize: the
+    // NativeAmbient hook then rejects this staging, leaving that frame native.
+    internal void Stage(RenderTarget2D map, WeatherGrid grid, in WeatherRect view, Matrix transform,
+        float units, in SkyLightEnvironment light, float extinction)
     {
+#if SNOW_RD
+        using var cost = Diagnostics.FrameCosts.LightCollect.Measure();
+#endif
+        stagedMap = null;
+        width = map.Width;
+        height = map.Height;
+        using var pass = GraphicsPass.Capture(device, 6);
+        Lights.BeginFrame(grid, view);
         Matrix world = Matrix.CreateScale(units, -units, 1) * transform;
         Matrix inv = Matrix.Invert(world);
         worldX = new Vector4(width * inv.M11, height * inv.M21, inv.M41, 0);
@@ -179,27 +221,42 @@ public sealed class SkyLightRenderer : IDisposable
         float w = Columns * pitch, h = Rows * pitch;
         bool dirty = !ReferenceEquals(grid, bound) || revision != grid.LightGeometry.Revision;
         if (dirty) mesh.Upload(grid);
-        if (field.Z != w || field.W != h || MathF.Abs(cx - field.X - .5f * w) + .5f * dx + 3 > .5f * w ||
-            MathF.Abs(cy - field.Y - .5f * h) + .5f * dy + 3 > .5f * h) {
-            field = new Vector4(MathF.Round((cx - .5f * w) / pitch) * pitch,
-                MathF.Round((cy - .5f * h) / pitch) * pitch, w, h);
-            dirty = true;
-        }
-        dirty |= Ensure(ref diffuse, Columns, Rows);
-        dirty |= Ensure(ref scratch, Columns, Rows);
+        float border = (DiffusionSteps + 4)*pitch;
+        float reachX = MathF.Abs(cx - field.X - .5f*w) + .5f*dx;
+        float reachY = MathF.Abs(cy - field.Y - .5f*h) + .5f*dy;
+        dirty |= field.Z != w || field.W != h ||
+            reachX + (activeField.Width == Columns ? 3f : border) > .5f*activeField.Width*pitch ||
+            reachY + (activeField.Height == Rows ? 3f : border) > .5f*activeField.Height*pitch;
+        dirty |= Ensure(ref diffuse, Columns, Rows, SurfaceFormat.HalfVector4);
+        dirty |= Ensure(ref scratch, Columns, Rows, SurfaceFormat.HalfVector4);
         dirty |= Ensure(ref directions, Columns, Rows);
         Ensure(ref illumination, width, height);
-        Ensure(ref disc, width, height);
+        Ensure(ref discOrResolve, width, height);
         Ensure(ref material, width, height);
-        Ensure(ref local, width, height);
-        Ensure(ref resolved, width, height);
+        Ensure(ref lampPower, width, height, SurfaceFormat.HalfVector4);
         effect.Parameters["Reach"].SetValue(mesh.Reach + w + h);
-        if (dirty) Hemisphere(pitch);
+        if (dirty)
+        {
+            field = new Vector4(MathF.Round((cx - .5f*w) / pitch) * pitch,
+                MathF.Round((cy - .5f*h) / pitch) * pitch,w,h);
+            int halfX = Math.Min(Columns/2,32*(int)MathF.Ceiling((.5f*dx/pitch+80)/32));
+            int halfY = Math.Min(Rows/2,32*(int)MathF.Ceiling((.5f*dy/pitch+80)/32));
+            activeField = new Rectangle(Columns/2-halfX,Rows/2-halfY,2*halfX,2*halfY);
+            Hemisphere(pitch);
+        }
         bound = grid;
         revision = grid.LightGeometry.Revision;
         effect.Parameters["Window"].SetValue(DiffuseWindow);
         effect.Parameters["CrossTerms"].SetValue(Cross);
         effect.Parameters["MatrixTransform"].SetValue(projection);
+        var zone = grid.Bounds;
+        const float feather = .35f;
+        bool mixed = !zone.Contains(cx - .5f * dx - feather, cy - .5f * dy - feather) ||
+            !zone.Contains(cx + .5f * dx + feather, cy + .5f * dy + feather);
+        effect.Parameters["ZoneBounds"].SetValue(mixed ? new Vector4(zone.Left, zone.Bottom, zone.Right, zone.Top) : Vector4.Zero);
+        effect.Parameters["StationX"].SetValue(worldX);
+        effect.Parameters["StationY"].SetValue(worldY);
+        effect.Parameters["Extinction"].SetValue(MathF.Max(0, extinction));
         effect.Parameters["GroundAxis"].SetValue(new Vector2(world.M11 / width, world.M12 / height) * .067f);
         effect.Parameters["Pixel"].SetValue(new Vector2(1f / width, 1f / height));
 
@@ -218,39 +275,57 @@ public sealed class SkyLightRenderer : IDisposable
         Target(illumination, BlendState.Opaque);
         effect.Parameters["Materials"].SetValue(material);
         Full("Visibility", diffuse);
-        Disc(light.SunDirection, light.Sunlight.Luma, 1);
-        Disc(light.MoonDirection, light.Moonlight.Luma, 2);
-        Target(local, sum);
-        device.Clear(Color.Transparent);
-        Lights.Draw(device, effect);
+        Disc(light.SunDirection, light.Sunlight.Luma, light.SunIncidence.X, .00465f, 1);
+        Disc(light.MoonDirection, light.Moonlight.Luma, light.MoonIncidence.X, .00452f, 2);
+        Unbind();
+        stagedMap = map;
     }
 
     private static Vector3 Rgb(LightColor c) => new(c.R, c.G, c.B);
-    private static Vector3 FloorTint(float floor) => new Vector3(.85f, .96f, 1.15f) * MathF.Max(0f, floor);
 
-    internal bool CompositeWithLightMap(RenderTarget2D map, WeatherGrid grid, in WeatherRect view,
-        Matrix transform, in SkyLightEnvironment light, float units, float indoorFloor = .002f)
+    internal bool CompositeWithLightMap(RenderTarget2D map, in SkyLightEnvironment light, Color nativeAmbient)
     {
 #if SNOW_RD
         using var cost = Diagnostics.FrameCosts.LightResolve.Measure();
 #endif
+        if (!Staged(map)) return false;
+        stagedMap = null;
         using var pass = GraphicsPass.Capture(device, 6);
-        width = map.Width;
-        height = map.Height;
-        Prepare(grid, transform, units, light);
-        Target(resolved, BlendState.Opaque);
-        effect.Parameters["Lamps"].SetValue(map);
-        effect.Parameters["Emitters"].SetValue(local);
-        effect.Parameters["Materials"].SetValue(material);
-        effect.Parameters["Sky"].SetValue(Rgb(light.Ambient));
-        effect.Parameters["Sun"].SetValue(Rgb(light.Sunlight));
-        effect.Parameters["Moon"].SetValue(Rgb(light.Moonlight));
-        effect.Parameters["IndoorFloor"].SetValue(FloorTint(indoorFloor));
-        Full("Resolve", illumination);
-        Target(map, BlendState.Opaque);
-        Full("Copy", resolved);
-        Unbind();
-        return true;
+        try {
+            Target(lampPower, sum);
+            device.Clear(Color.Transparent);
+            Lights.Draw(device, effect);
+            Target(discOrResolve, BlendState.Opaque);
+            effect.Parameters["Lamps"].SetValue(map);
+            effect.Parameters["Emitters"].SetValue(lampPower);
+            const float neutral = 1f / WeatherPainter.LightMapGain;
+            effect.Parameters["DisplayRange"].SetValue(new Vector2(.56f * neutral, .97f * neutral));
+            // Resolve attenuates the room contribution by .34. Keep the configured
+            // floor in LightMap units, independent of the exterior engine clear.
+            float floor = WeatherService.Config?.IndoorDarkFloor ?? .002f;
+            effect.Parameters["RoomAmbient"].SetValue(new Vector3(.85f, .96f, 1.15f) * (floor / .34f));
+            effect.Parameters["NativeClear"].SetValue(nativeAmbient.ToVector3());
+            effect.Parameters["Materials"].SetValue(material);
+            // Environment decomposes one metered exterior amplitude into
+            // three shares. Match the old unobstructed exposure ONCE, before
+            // independent visibility/transport; never square their sum per pixel.
+            float a = light.Ambient.Luma, s = light.Sunlight.Luma, m = light.Moonlight.Luma;
+            float calibration = (a+s+m) / MathF.Sqrt(MathF.Max(1e-12f, a*a+s*s+m*m));
+            effect.Parameters["Sky"].SetValue(Rgb(light.Ambient) * calibration);
+            effect.Parameters["Sun"].SetValue(Rgb(light.Sunlight) * calibration);
+            effect.Parameters["Moon"].SetValue(Rgb(light.Moonlight) * calibration);
+            Full("Resolve", illumination);
+            // Native RT has DiscardContents; never bind it while incomplete.
+            effect.Parameters["Lamps"].SetValue((Texture2D)null);
+            Target(map, BlendState.Opaque);
+            Full("Copy", discOrResolve);
+            return true;
+        } finally {
+            effect.Parameters["Lamps"].SetValue((Texture2D)null);
+            effect.Parameters["Emitters"].SetValue((Texture2D)null);
+            effect.Parameters["InputTexture"].SetValue((Texture2D)null);
+            Unbind();
+        }
     }
 
     internal void RestoreCoverage(RenderTarget2D world)
@@ -258,12 +333,14 @@ public sealed class SkyLightRenderer : IDisposable
 #if SNOW_RD
         using var cost = Diagnostics.FrameCosts.LightPresent.Measure();
 #endif
+        // This destination is a native DiscardContents scene target.
+        // Save its state in place: no change of RT or temporary image.
+        using var pass = GraphicsPass.CaptureInPlace(device, 6);
         device.BlendState = channel[3];
         device.DepthStencilState = DepthStencilState.None;
         device.RasterizerState = RasterizerState.CullNone;
-        Full("Copy", world);
-        device.BlendState = BlendState.NonPremultiplied;
-        Unbind();
+        try { Full("Copy", world); }
+        finally { effect.Parameters["InputTexture"].SetValue((Texture2D)null); Unbind(); }
     }
 
     internal void PreserveCoverage()
@@ -272,54 +349,47 @@ public sealed class SkyLightRenderer : IDisposable
         device.SamplerStates[0] = SamplerState.LinearClamp;
     }
 
-    // Blend surface LOS over the completed sky+scene frame without ever touching alpha,
-    // keeping outdoor sky, towers, trusses, ladders and pipes intact while hiding enclosed rooms.
-    internal void DrawSight(Texture2D backdrop, Texture2D sight, float opacity, float injury, bool opaque = false, float obstruct = 0f, float indoorFloor = .002f)
-    {
-#if SNOW_RD
-        using var cost = Diagnostics.FrameCosts.LightPresent.Measure();
-#endif
-        using var pass = GraphicsPass.Capture(device, 6);
-        device.DepthStencilState = DepthStencilState.None;
-        device.RasterizerState = RasterizerState.CullNone;
-        device.BlendState = losOverlay;
-        effect.Parameters["Sight"].SetValue(new Vector4(opacity, injury, opaque ? 1f : 0f, obstruct));
-        effect.Parameters["IndoorFloor"].SetValue(FloorTint(indoorFloor));
-        effect.Parameters["Lamps"].SetValue(sight);
-        effect.Parameters["Materials"].SetValue(material);
-        effect.Parameters["Emitters"].SetValue(local);
-        effect.Parameters["VisibilityMap"].SetValue(illumination);
-        Full("Backdrop", backdrop);
-        Unbind();
-    }
-
     internal void DrawSkyBehind(Texture2D sky, WeatherRect area)
     {
 #if SNOW_RD
         using var cost = Diagnostics.FrameCosts.LightPresent.Measure();
 #endif
-        using var pass = GraphicsPass.Capture(device, 6);
+        using var pass = GraphicsPass.CaptureInPlace(device, 6);
         device.BlendState = under;
         device.DepthStencilState = DepthStencilState.None;
         device.RasterizerState = RasterizerState.CullNone;
         effect.Parameters["SkyU"].SetValue((worldX - new Vector4(0, 0, area.Left, 0)) / (area.Right - area.Left));
         effect.Parameters["SkyV"].SetValue((worldY - new Vector4(0, 0, area.Top, 0)) / (area.Bottom - area.Top));
-        effect.Parameters["Materials"].SetValue(material);
         effect.Parameters["VisibilityMap"].SetValue(illumination);
-        Full("Background", sky);
-        Unbind();
+        effect.Parameters["Materials"].SetValue(material);
+        try { Full("Background", sky); }
+        finally {
+            effect.Parameters["VisibilityMap"].SetValue((Texture2D)null);
+            effect.Parameters["InputTexture"].SetValue((Texture2D)null);
+            Unbind();
+        }
     }
 
-    private void Reset(object sender, EventArgs args) { bound = null; }
+    private void Reset(object sender, EventArgs args)
+    {
+        // Device reset can lose VB and atlas contents without changing
+        // WeatherGeometry.Revision. Rebuild the whole owner next prefix.
+        stale = true;
+        bound = null;
+        stagedMap = null;
+    }
     public void Dispose()
     {
+        stale = true;
+        stagedMap = null;
+        bound = null;
         device.DeviceResetting -= Reset;
-        Lights.Dispose();
-        mesh.Dispose();
-        effect.Dispose();
-        diffuse?.Dispose(); scratch?.Dispose(); directions?.Dispose(); disc?.Dispose();
-        material?.Dispose(); illumination?.Dispose(); local?.Dispose(); resolved?.Dispose();
-        foreach (var state in channel) state.Dispose();
-        multiply.Dispose(); sum.Dispose(); under.Dispose(); losOverlay.Dispose();
+        Lights?.Dispose();
+        mesh?.Dispose();
+        effect?.Dispose();
+        diffuse?.Dispose(); scratch?.Dispose(); directions?.Dispose(); discOrResolve?.Dispose();
+        material?.Dispose(); illumination?.Dispose(); lampPower?.Dispose();
+        foreach (var state in channel) state?.Dispose();
+        multiply.Dispose(); sum.Dispose(); under.Dispose(); barrier.Dispose(); clipField.Dispose();
     }
 }

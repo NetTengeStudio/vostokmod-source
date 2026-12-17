@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compile-only Windows API compatibility check. Not a game install or a substitute for Build-Vostok.ps1. -->
+  <PropertyGroup>
+    <GameVersion Condition="'$(GameVersion)' == ''">1.15.33.2</GameVersion>
+    <BuildTarget Condition="'$(BuildTarget)' == ''">Client</BuildTarget>
+    <SourceRootPath Condition="'$(SourceRootPath)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../Source'))</SourceRootPath>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>VostokMod$(BuildTarget)</AssemblyName>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <PublicizerRuntimeStrategies>Unsafe</PublicizerRuntimeStrategies>
+    <DefineConstants>$(DefineConstants);$(BuildTarget.ToUpperInvariant());WINDOWS;$(ExtraSymbols)</DefineConstants>
+    <Nullable>disable</Nullable>
+    <Deterministic>true</Deterministic>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <DebugType>none</DebugType>
+    <PlatformTarget>x64</PlatformTarget>
+    <PathMap>$(SourceRootPath)=/VostokMod/Source</PathMap>
+    <IntermediateOutputPath>obj/$(Configuration)/$(GameVersion)/$(BuildTarget)/$(ExtraSymbols)/</IntermediateOutputPath>
+    <OutputPath>bin/$(Configuration)/$(GameVersion)/$(BuildTarget)/$(ExtraSymbols)/</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(SourceRootPath)/Shared/**/*.cs" />
+    <Compile Include="$(SourceRootPath)/$(BuildTarget)/**/*.cs" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="Krafs.Publicizer" Version="[2.3.2]" PrivateAssets="all" IncludeAssets="build" />
+    <PackageReference Include="HarmonyX" Version="[2.16.0]" PrivateAssets="all" />
+    <PackageReference Include="System.Collections.Immutable" Version="[9.0.0]" PrivateAssets="all" />
+    <PackageReference Include="SharpDX.Direct3D11" Version="[4.2.0]" PrivateAssets="all" Condition="'$(BuildTarget)' == 'Client'" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Windows/BarotraumaCore.dll" Private="false" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Windows/Barotrauma.dll" Condition="'$(BuildTarget)' == 'Client'" Private="false" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Windows/DedicatedServer.dll" Condition="'$(BuildTarget)' == 'Server'" Private="false" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Concentus.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Farseer.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Lidgren.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/XNATypes.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Facepunch.Steamworks.Win64.dll" Private="false" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/MonoGame.Framework.Windows.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/SharpFont.NetStandard.dll" Condition="'$(BuildTarget)' == 'Client'" Private="false" />
+    <Publicize Include="Barotrauma" Condition="'$(BuildTarget)' == 'Client'" IncludeCompilerGeneratedMembers="false" />
+    <Publicize Include="DedicatedServer" Condition="'$(BuildTarget)' == 'Server'" IncludeCompilerGeneratedMembers="false" />
+    <Publicize Include="BarotraumaCore" IncludeCompilerGeneratedMembers="false" />
+    <!-- Match the protected virtual modifiers in the original game binaries: never widen overridden slots. -->
+    <DoNotPublicize Include="Barotrauma:Barotrauma.GUIComponent.Draw;Barotrauma:Barotrauma.Items.Components.ItemComponent.RemoveComponentSpecific" Condition="'$(BuildTarget)' == 'Client'" />
+    <DoNotPublicize Include="DedicatedServer:Barotrauma.Items.Components.ItemComponent.RemoveComponentSpecific" Condition="'$(BuildTarget)' == 'Server'" />
+    <Publicize Include="Farseer.NetStandard:FarseerPhysics.Dynamics.Body._sweep;Farseer.NetStandard:FarseerPhysics.Dynamics.Fixture.CollisionCategories;Farseer.NetStandard:FarseerPhysics.Collision.Shapes.MassData.Area;Farseer.NetStandard:FarseerPhysics.Collision.Shapes.MassData.Centroid" />
+    <Publicize Include="MonoGame.Framework.Windows.NetStandard" MemberPattern="^Microsoft\.Xna\.Framework\.Graphics\.(GraphicsDevice|SpriteBatch)\.(_d3dDevice|_d3dContext|_sortMode|_blendState|_samplerState|_depthStencilState|_rasterizerState|_effect|_matrix)$" Condition="'$(BuildTarget)' == 'Client'" />
+  </ItemGroup>
+  <Target Name="VerifyInputs" BeforeTargets="CoreCompile">
+    <Error Condition="'$(BuildTarget)' != 'Client' And '$(BuildTarget)' != 'Server'" Text="Specify BuildTarget=Client or Server." />
+    <Error Condition="!Exists('$(SourceRootPath)/Shared/VostokPlugin.cs') Or !Exists('$(SourceRootPath)/$(BuildTarget)')" Text="Specify SourceRootPath pointing to Vostok Source." />
+    <Message Importance="high" Text="Vostok compile-only: $(BuildTarget), Windows, game $(GameVersion), @(Compile->Count()) C# files" />
+  </Target>
+</Project>

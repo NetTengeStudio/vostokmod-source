@@ -37,13 +37,14 @@ internal sealed class SnowAudit : IDisposable
     }
 
     private readonly SnowField field;
-    private readonly Queue<int> changed=new();
+    private readonly Queue<int> changed;
     private readonly bool[] marked;
     internal readonly Dictionary<uint,Version> Versions=new();
     internal SnowAudit(SnowField source)
     {
         field=source;
         marked=new bool[field.Pages];
+        changed=new Queue<int>(field.Pages);
         source.NodeChanged+=Mark;
         observedJournal=source.Journal;
         if(observedJournal!=null) observedJournal.WeatherTouched+=Track;
@@ -61,7 +62,7 @@ internal sealed class SnowAudit : IDisposable
         if(observedJournal!=null) observedJournal.WeatherTouched-=Track;
     }
 
-    internal Version Publish(uint tick,byte[] journal)
+    internal Version Publish(uint tick,ReadOnlySpan<byte> journal)
     {
         var version=new Version();
         bool strong=tick%300==0;

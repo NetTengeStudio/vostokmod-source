@@ -3,85 +3,22 @@ using Vostok.Core;
 
 namespace Vostok.Weather.Snow;
 
-/// <summary>
-/// Pure mathematical builder for the passable macro-smoothed bearing surface H_bearing(x)
-/// used by single-layer ghost-vertex Box2D ChainShape colliders.
-///
-/// Key Stage 1 invariants:
-/// 1. Fixed-point bearing height per node:
-///      H_bearing_raw = min(HTread, HBack - SoftSink(HBack) * (1 - ActiveCompaction))
-///    Once the upper active layer (0.35m) compacts past ActiveCompaction >= FootBackDropRatio (0.25),
-///    HBack - SoftSink*(1 - c) >= HTread and min() locks onto HTread (no infinite quicksand drilling).
-/// 2. Macro-smoothed over +-BearingSmoothRadius (0.55m), slope-clamped to |dy/dx| <= MaxPassableSlope (0.44, ~23.7 deg),
-///    and toe-curvature-limited (MaxToeCurvature = 0.90 m^-1) for smooth transitions onto flat decks.
-/// 3. Non-overlapping 8m chunk splitting on the exact shared global NodeStride vertex grid with true
-///    geometric PrevVertex / NextVertex ghost vertices across chunk boundaries.
-/// 4. Crash-safe against Clearance < 0.04m, steep micro-seam NormalY, closed/open gates, and slab joints.
-/// </summary>
 public static class SnowBearingProfile
 {
-    public const float VertexSpacingMetres = 0.28f;
-    public const int NodeStride = 7; // 7 * 0.04m = 0.28m
+    public const float VertexSpacingMetres = NodeStride * SnowTopology.NodeSpacing;
+    public const int NodeStride = 4;
     public static float MaxPassableSlope => SnowTuning.MaxPassableSlope;
     public const float MinActiveBearingHeight = 0.025f;
     public static float SmoothRadiusMetres => SnowTuning.BearingSmoothRadius;
     private const float GateTaperRadius = 0.56f;
     private const float MinHeadroomClearance = 1.05f;
 
-    /// <summary>
-    /// Computes the virgin boot/shin sinkage depth (m) into uncompacted polar snow for vertical snow height hBackVert (m):
-    ///   - Thin dusting (&lt;= 0.05m): 0m
-    ///   - Open polar deck (0.24m): 0.13m -> H_bearing = 0.11m
-    ///   - Deep snowdrift (1.60m): 0.22m -> H_bearing = 1.38m
-    ///   - Capped by SoftSinkMaxFrac * hBackVert (0.54 * h) so shallow snow never goes negative.
-    /// </summary>
-    public static float SoftSink(float hBackVert)
-    {
-        if (!float.IsFinite(hBackVert) || hBackVert <= SnowTuning.SoftSinkMinDepth) return 0f;
-        float tShallow = SmoothStep(SnowTuning.SoftSinkMinDepth, 0.24f, hBackVert);
-        float tDeep = SmoothStep(0.24f, 0.66f, hBackVert);
-        float raw = SnowTuning.SoftSinkShallow * tShallow + (SnowTuning.SoftSinkDeep - SnowTuning.SoftSinkShallow) * tDeep;
-        // Transition from boot to shin loading. In deep firn basal support
-        // is governed by the active layer and the calibration remains 22 cm.
-        raw += .040f * SmoothStep(.24f,.46f,hBackVert)*(1f-SmoothStep(.50f,1.10f,hBackVert));
-        return MathF.Max(0f, MathF.Min(raw, hBackVert * SnowTuning.SoftSinkMaxFrac));
-    }
-
-    /// <summary>
-    /// Compatibility overload with active compaction scaling [0..1].
-    /// </summary>
-    public static float SoftSink(float hBackVert, float activeCompaction)
-    {
-        float c = float.IsFinite(activeCompaction) ? Math.Clamp(activeCompaction, 0f, 1f) : 0f;
-        return SoftSink(hBackVert) * (1f - c);
-    }
-
-    /// <summary>
-    /// Fixed-point raw bearing thickness above ground (m) at a single snow column:
-    ///   H_bearing_raw = min(HTread, HBack - SoftSink(HBack0) * (1 - ActiveCompaction * FootBackDropRatio)) * thinFade,
-    /// where HBack0 = HBack + (r / (1 - r)) * (HBack - HTread) is the pre-trough column height.
-    /// Invariant: along any foot-compression trajectory (HBack = H0 - r*z, HTread = H0 - z, c = z / SoftSink(H0)),
-    /// softBearing = (H0 - r*z) - S*(1 - r*(z/S)) === H0 - S = const: ZERO upward bounce on any tick and ZERO creep.
-    /// </summary>
     public static float RawBearingThickness(float hBackVert, float hTreadVert, float activeCompaction)
     {
-        if (!float.IsFinite(hBackVert) || hBackVert <= SnowTuning.SoftSinkMinDepth) return 0f;
-        float safeTread = float.IsFinite(hTreadVert) ? Math.Clamp(hTreadVert, 0f, hBackVert) : hBackVert;
-        float r = SnowTuning.FootBackDropRatio;
-        float cavity = MathF.Max(0f, hBackVert - safeTread);
-        float hBack0 = hBackVert + (r / MathF.Max(0.10f, 1f - r)) * cavity;
-        float thinFade = SmoothStep(SnowTuning.SoftSinkMinDepth, 0.12f, hBack0);
-        float c = float.IsFinite(activeCompaction) ? Math.Clamp(activeCompaction, 0f, 1f) : 0f;
-        float effSink = SoftSink(hBack0) * (1f - c * r);
-        float softBearing = MathF.Max(0f, hBackVert - effSink);
-        return MathF.Max(0f, MathF.Min(safeTread, softBearing) * thinFade);
+        if (!(hBackVert > 0) || !float.IsFinite(hBackVert + hTreadVert + activeCompaction)) return 0;
+        float tread = Math.Clamp(hTreadVert, 0, hBackVert);
+        return tread * SmoothStep(MinActiveBearingHeight * (1 - .5f * Math.Clamp(activeCompaction, 0, 1)), .065f, tread);
     }
-
-    /// <summary>
-    /// Compatibility helper for single-height bearing queries.
-    /// </summary>
-    public static float BearingThickness(float smoothedHeight, float compaction = 0f) =>
-        RawBearingThickness(smoothedHeight, smoothedHeight, compaction);
 
     /// <summary>
     /// Extracts continuous passable bearing polyline runs within [minX, maxX] from SnowField.
@@ -201,7 +138,6 @@ public static class SnowBearingProfile
             }
             if (count < 2) continue;
 
-            // 1. Bidirectional passable slope clamp (|dy/dx| <= MaxPassableSlope = 0.44, ~23.7 deg)
             float maxSlope = Math.Clamp(SnowTuning.MaxPassableSlope, 0.20f, 0.60f);
             ClampSlopes(sampleX, sampleGround, sampleBearY, sampleThick, count, maxSlope);
 
@@ -427,7 +363,7 @@ public static class SnowBearingProfile
         for (int i = 1; i < count; i++)
         {
             float dx = MathF.Max(0.04f, x[i] - x[i - 1]);
-            float maxAllowedY = bearY[i - 1] + maxSlope * dx;
+            float maxAllowedY = bearY[i - 1] + MathF.Max(ground[i] - ground[i - 1], maxSlope * dx);
             if (bearY[i] > maxAllowedY && bearY[i] > ground[i])
             {
                 bearY[i] = MathF.Max(ground[i], maxAllowedY);
@@ -437,7 +373,7 @@ public static class SnowBearingProfile
         for (int i = count - 2; i >= 0; i--)
         {
             float dx = MathF.Max(0.04f, x[i + 1] - x[i]);
-            float maxAllowedY = bearY[i + 1] + maxSlope * dx;
+            float maxAllowedY = bearY[i + 1] + MathF.Max(ground[i] - ground[i + 1], maxSlope * dx);
             if (bearY[i] > maxAllowedY && bearY[i] > ground[i])
             {
                 bearY[i] = MathF.Max(ground[i], maxAllowedY);
@@ -480,7 +416,6 @@ public static class SnowBearingProfile
         int hi = Math.Min(cCount - 1, localK + halfWindow);
 
         float sumBear = 0f;
-        float sumBack = 0f;
         float sumW = 0f;
         float gateMask = 1f;
 
@@ -499,26 +434,22 @@ public static class SnowBearingProfile
 
             float invNy = nd.InvNormalY;
             float hb = field.Supported(nIdx) ? field.VisualBack(nIdx) * invNy : 0f;
-            float ht = field.Supported(nIdx) ? field.VisualTread(nIdx) * invNy : 0f;
-            float ac = field.Supported(nIdx) ? field.ActiveCompaction[nIdx] : 0f;
+            float ht = field.Supported(nIdx) ? field.BearingDepth(nIdx) : 0f;
+            float ac = field.CompactionAt(nIdx);
             float rawBear = RawBearingThickness(hb, ht, ac);
             sumBear += rawBear * w;
-            sumBack += hb * w;
             sumW += w;
         }
 
-        float hMacroBack = sumW > 1e-5f ? sumBack / sumW : 0f;
         float bearMacro = sumW > 1e-5f ? sumBear / sumW : 0f;
-        maxSnowVert = MathF.Max(0f, field.HBack[idx] * center.InvNormalY);
+        maxSnowVert = field.VisualBack(idx) * center.InvNormalY;
 
         // Only a real opening interrupts the bearing profile.
-        float effGateMask = hMacroBack >= 0.55f ? 1f : gateMask;
+        float effGateMask = gateMask;
         float thick = MathF.Max(0f, bearMacro * effGateMask);
 
-        // Respect crouch-passable headroom under low canopies ONLY on shallow snow (< 0.55m);
-        // safely handle low Clearance (< 0.04m) without NaN/negative values!
         float clr = float.IsFinite(center.Clearance) ? center.Clearance : 10f;
-        if (hMacroBack < 0.55f && clr < MinHeadroomClearance + thick)
+        if (clr < MinHeadroomClearance + thick)
         {
             float maxHeadroomThick = MathF.Max(0f, clr - MinHeadroomClearance);
             thick = MathF.Min(thick, maxHeadroomThick);

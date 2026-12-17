@@ -25,21 +25,26 @@ namespace Vostok.Core {
 
         public static ScalableFont File(string relativePath) => File(relativePath, Atlas);
 
-        public static ScalableFont File(string relativePath, uint size) {
+        internal static ScalableFont Optional(string relativePath, uint size = Atlas) => Load(relativePath, size, true);
+
+        public static ScalableFont File(string relativePath, uint size) => Load(relativePath, size, false);
+
+        private static ScalableFont Load(string relativePath, uint size, bool optional) {
             EnsureDevice();
             string key = size == Atlas ? relativePath : relativePath + "@" + size;
             if (fonts.TryGetValue(key, out ScalableFont cached)) { return cached; }
             if (Rejected(key)) { return null; }
             if (GameMain.Instance?.GraphicsDevice == null) { return null; }
             string absolute = ModAssets.Resolve(relativePath);
-            if (absolute.Length == 0) { return null; }
+            if (absolute.Length == 0 || optional && !System.IO.File.Exists(absolute)) { return null; }
             ScalableFont loaded;
             try {
                 loaded = new ScalableFont(absolute, size, GameMain.Instance.GraphicsDevice,
                     dynamicLoading: true, speciallyHandledCharCategory: TextManager.SpeciallyHandledCharCategory.Cyrillic);
             } catch (Exception error) {
                 rejected[key] = Timing.TotalTime + 2;
-                ModLog.Once($"{relativePath} cannot be loaded: {error.Message}");
+                if (optional) ModLog.Warning($"{relativePath} cannot be loaded: {error.Message}");
+                else ModLog.Once($"{relativePath} cannot be loaded: {error.Message}");
                 return null;
             }
             rejected.Remove(key);

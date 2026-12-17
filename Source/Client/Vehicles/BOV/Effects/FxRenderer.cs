@@ -12,7 +12,8 @@ internal static class FxRenderer
     private const float LightMapGain = .7f, RefractStrength = .012f, MinConcussion = .01f;
     private static readonly Vector2 SkyLight = new(-.35f, .94f);
     private static Effect effect;
-    private static EffectParameter transform, shader, time, low, high, emissive, opacity, light, refract, concussion, sprite;
+    private static readonly EffectTechnique[] Techniques = new EffectTechnique[(int)FxShader.Haze + 1];
+    private static EffectParameter transform, time, low, high, emissive, opacity, light, refract, concussion, sprite;
     private static SpriteBatch batch;
     private static DynamicVertexBuffer vertexBuffer;
     private static IndexBuffer indexBuffer;
@@ -62,7 +63,7 @@ internal static class FxRenderer
             graphics.RasterizerState = RasterizerState.CullNone;
             graphics.SamplerStates[0] = SamplerState.LinearClamp;
             graphics.Textures[0] = null;
-            effect.CurrentTechnique = effect.Techniques["Particle"];
+            effect.CurrentTechnique = Techniques[(int)FxShader.Flash];
             time.SetValue((float)(Timing.TotalTime % 1000));
             light.SetValue(SkyLight);
             refract.SetValue(RefractStrength);
@@ -107,7 +108,7 @@ internal static class FxRenderer
                 graphics.BlendState = blend;
                 drawn = true;
             }
-            shader.SetValue((float)recipe.Shader);
+            effect.CurrentTechnique = Techniques[(int)recipe.Shader];
             low.SetValue(recipe.Low);
             high.SetValue(recipe.High);
             emissive.SetValue(recipe.Emissive);
@@ -127,7 +128,7 @@ internal static class FxRenderer
         batch.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.PointClamp, DepthStencilState.None, RasterizerState.CullNone, effect);
         batch.Draw(alphaTarget, new Rectangle(0, 0, alphaResolved.Width, alphaResolved.Height), Color.White);
         batch.End();
-        effect.CurrentTechnique = effect.Techniques["Particle"];
+        effect.CurrentTechnique = Techniques[(int)FxShader.Flash];
     }
 
     private static void Composite(SpriteBatch spriteBatch, bool inWater, bool? inSub, ParticleBlendState blendState, bool? background)
@@ -159,7 +160,7 @@ internal static class FxRenderer
         batch.Begin(SpriteSortMode.Deferred, BlendState.Opaque, SamplerState.PointClamp, DepthStencilState.None, RasterizerState.CullNone);
         try { batch.Draw(scene, Vector2.Zero, Color.White); }
         finally { batch.End(); }
-        effect.CurrentTechnique = effect.Techniques["Particle"];
+        effect.CurrentTechnique = Techniques[(int)FxShader.Flash];
         transform.SetValue(camera * Matrix.CreateOrthographicOffCenter(0, frameWidth, frameHeight, 0, 0, 1));
         time.SetValue((float)(Timing.TotalTime % 1000));
         refract.SetValue(RefractStrength);
@@ -197,7 +198,7 @@ internal static class FxRenderer
         finally
         {
             batch.End();
-            effect.CurrentTechnique = effect.Techniques["Particle"];
+            effect.CurrentTechnique = Techniques[(int)FxShader.Flash];
         }
         return concussed;
     }
@@ -206,8 +207,27 @@ internal static class FxRenderer
     {
         if (effect == null)
         {
-            effect = VehicleGpuEffect.Load(graphics, VehicleFx.Directory, "vehicle_fx");
-            transform = effect.Parameters["MatrixTransform"]; shader = effect.Parameters["Shader"]; time = effect.Parameters["Time"];
+            Effect program = VehicleGpuEffect.Load(graphics, VehicleFx.Directory, "vehicle_fx");
+            try
+            {
+                Techniques[(int)FxShader.Flash] = program.Techniques["Particle"];
+                Techniques[(int)FxShader.Flame] = program.Techniques["FlameParticle"];
+                Techniques[(int)FxShader.Smoke] = program.Techniques["SmokeParticle"];
+                Techniques[(int)FxShader.Spark] = program.Techniques["SparkParticle"];
+                Techniques[(int)FxShader.Debris] = program.Techniques["DebrisParticle"];
+                Techniques[(int)FxShader.Shock] = program.Techniques["ShockParticle"];
+                Techniques[(int)FxShader.Haze] = program.Techniques["HazeParticle"];
+                for (int i = 0; i < Techniques.Length; i++)
+                    if (Techniques[i] == null) throw new InvalidOperationException($"Missing vehicle_fx technique for {(FxShader)i}");
+            }
+            catch
+            {
+                Array.Clear(Techniques, 0, Techniques.Length);
+                program.Dispose();
+                throw;
+            }
+            effect = program;
+            transform = effect.Parameters["MatrixTransform"]; time = effect.Parameters["Time"];
             low = effect.Parameters["LowColor"]; high = effect.Parameters["HighColor"]; emissive = effect.Parameters["Emissive"];
             opacity = effect.Parameters["Opacity"]; light = effect.Parameters["LightDirection"]; refract = effect.Parameters["RefractStrength"];
             concussion = effect.Parameters["ConcussionStrength"]; sprite = effect.Parameters["SpriteTexture"];
@@ -265,6 +285,7 @@ internal static class FxRenderer
         Reset();
         alphaTarget?.Dispose(); alphaResolved?.Dispose(); additiveTarget?.Dispose(); refracted?.Dispose(); concussed?.Dispose();
         alphaTarget = alphaResolved = additiveTarget = refracted = concussed = null;
+        Array.Clear(Techniques, 0, Techniques.Length);
         effect?.Dispose(); effect = null;
         batch?.Dispose(); batch = null;
         straightAlpha?.Dispose(); straightAlpha = null;

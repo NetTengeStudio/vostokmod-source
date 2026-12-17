@@ -20,21 +20,23 @@ struct Input { float4 Position : POSITION0; };
 struct Output { float4 Position : SV_POSITION; float4 A : TEXCOORD0; float4 B : TEXCOORD1; };
 
 float hash11(float p) { p = frac(p * 0.1031); p *= p + 33.33; p *= p + p; return frac(p); }
-float hash13(float3 p) {
-    p = frac(p * 0.1031);
-    p += dot(p, p.yzx + 33.33);
-    return frac((p.x + p.y) * p.z);
+float4 PlaneHash(float4 x, float4 y, float z) {
+    float4 value = x*(y+33.33) + y*(z+33.33) + z*(x+33.33);
+    return frac(((x+value)+(y+value)) * (z+value));
 }
 float vnoise(float3 x) {
-    float3 i = floor(x), f = frac(x);
-    f = f * f * (3 - 2 * f);
-    float a = lerp(lerp(hash13(i), hash13(i + float3(1, 0, 0)), f.x), lerp(hash13(i + float3(0, 1, 0)), hash13(i + float3(1, 1, 0)), f.x), f.y);
-    float b = lerp(lerp(hash13(i + float3(0, 0, 1)), hash13(i + float3(1, 0, 1)), f.x), lerp(hash13(i + float3(0, 1, 1)), hash13(i + float3(1, 1, 1)), f.x), f.y);
-    return lerp(a, b, f.z);
+    float3 cell = floor(x), f = frac(x);
+    f *= f * (3 - 2*f);
+    float4 u = frac((cell.x + float4(0,1,0,1)) * .1031);
+    float4 v = frac((cell.y + float4(0,0,1,1)) * .1031);
+    float2 w = frac((cell.z + float2(0,1)) * .1031);
+    float4 corners = lerp(PlaneHash(u,v,w.x),PlaneHash(u,v,w.y),f.z);
+    float2 rows = lerp(corners.xz,corners.yw,f.x);
+    return lerp(rows.x,rows.y,f.y);
 }
 float fbm(float3 p) {
     float v = 0, a = 0.5;
-    for (int k = 0; k < 4; k++) { v += a * vnoise(p); p = p * 2.02 + float3(11.3, 7.1, 3.7); a *= 0.5; }
+    [loop] for (int k = 0; k < 4; k++) { v += a * vnoise(p); p = p * 2.02 + float3(11.3, 7.1, 3.7); a *= 0.5; }
     return v;
 }
 
@@ -77,12 +79,22 @@ float4 PSFlame(Output i) : COLOR0 {
 
     float x = p.x - Air.x * Heat.w * L * up * up;
     float3 q = float3(x / R * 0.9, p.y / L * 1.7 - t * 1.7, t * 0.35 + seed);
-    float w1 = fbm(q) - 0.5, w2 = fbm(q * 2.1 + 7.7) - 0.5;
-    x += (w1 * 0.9 + w2 * 0.45) * R * (0.25 + 1.6 * up);
+    float w1 = 0, w2 = 0, n = 0;
+    [loop] for (int band = 0; band < 3; band++) {
+        float3 coord = q;
+        if (band == 1) coord = q * 2.1 + 7.7;
+        if (band == 2) {
+            x += (w1 * .9 + w2 * .45) * R * (.25 + 1.6 * up);
+            coord = float3(x/R*1.8,p.y/L*2.6-t*2.4,t*.5+3.1+seed);
+        }
+        float detail = fbm(coord);
+        if (band == 0) w1 = detail - .5;
+        if (band == 1) w2 = detail - .5;
+        if (band == 2) n = detail;
+    }
     float width = R * (1.0 - 0.72 * pow(up, 0.85)) * (1.0 + 0.22 * (puff - 0.5));
 
     float inside = saturate(1.0 - abs(x) / max(width * 1.3, 1e-3));
-    float n = fbm(float3(x / R * 1.8, p.y / L * 2.6 - t * 2.4, t * 0.5 + 3.1 + seed));
     // Fuel-rich tongues rise with the plume and separate at the tips.
     float eddy = vnoise(float3(6.7 * x / R + 2.4 * w1, p.y / L * 3.8 - t * 3.1, seed + .64 * t));
     float filaments = smoothstep(.18, .77, eddy + .48 * w2);

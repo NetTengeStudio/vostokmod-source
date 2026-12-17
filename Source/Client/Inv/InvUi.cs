@@ -7,6 +7,7 @@ using HarmonyLib;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Vostok.Core;
+using Vostok.Assets;
 
 namespace Vostok.Inv {
     public static class InvUi {
@@ -73,11 +74,17 @@ namespace Vostok.Inv {
         private static PluginHandleEscapeKeyDelegate escapeHook;
 
         public static void Attach(Harmony harmony) {
+            if (Harmony.GetPatchInfo(AccessTools.Method(typeof(GameSession), nameof(GameSession.ToggleTabMenu))) is { } info)
+                foreach (var hook in info.Prefixes)
+                    if (hook.PatchMethod?.DeclaringType == typeof(InvUi) && hook.PatchMethod.Name == nameof(ToggleTabMenuPrefix)) return;
             Postfix(harmony, typeof(GameScreen), nameof(GameScreen.Update), nameof(SessionPostfix));
 
             Prefix(harmony, typeof(GameSession), nameof(GameSession.ToggleTabMenu), nameof(ToggleTabMenuPrefix));
-            escapeHook = HandleEscape;
-            VostokServices.Hooks?.RegisterHook(escapeHook);
+            if (escapeHook == null) {
+                escapeHook = HandleEscape;
+                VostokServices.Hooks?.RegisterHook(escapeHook);
+                InventoryTrace.Attach();
+            }
             Prefix(harmony, typeof(CharacterInventory), nameof(CharacterInventory.Update), nameof(UpdatePrefix));
             Postfix(harmony, typeof(CharacterInventory), nameof(CharacterInventory.Update), nameof(UpdatePostfix));
             Prefix(harmony, typeof(Inventory), "UpdateSlot", nameof(UpdateSlotPrefix));
@@ -106,7 +113,24 @@ namespace Vostok.Inv {
             Prefix(harmony, typeof(CharacterInventory), nameof(CharacterInventory.DrawOwn), nameof(DrawOwnPrefix));
             MethodInfo drawOwn = AccessTools.Method(typeof(CharacterInventory), nameof(CharacterInventory.DrawOwn));
             if (drawOwn != null) { harmony.Patch(drawOwn, finalizer: ModuleHost.Bind(typeof(InvUi), nameof(DrawOwnFinalizer))); }
-            InventoryTrace.Attach();
+        }
+
+        internal static void CheckHooks() {
+            Check(typeof(GameSession), nameof(GameSession.ToggleTabMenu), typeof(InvUi), nameof(ToggleTabMenuPrefix), true);
+            Check(typeof(CharacterInventory), nameof(CharacterInventory.Update), typeof(InvUi), nameof(UpdatePrefix), true);
+            Check(typeof(CharacterInventory), nameof(CharacterInventory.CreateSlots), typeof(InvUi), nameof(SlotsCreatedPostfix), false);
+            Check(typeof(CharacterInventory), nameof(CharacterInventory.DrawOwn), typeof(InvUi), nameof(DrawOwnPrefix), true);
+            Check(typeof(Character), nameof(Character.DrawHUD), typeof(HudFrame), nameof(HudFrame.DrawHudPostfix), false);
+        }
+
+        private static void Check(Type target, string name, Type owner, string patch, bool prefix) {
+            var info = Harmony.GetPatchInfo(AccessTools.Method(target, name));
+            int matches = 0;
+            if (info != null)
+                foreach (var hook in prefix ? info.Prefixes : info.Postfixes)
+                    if (hook.PatchMethod?.DeclaringType?.FullName == owner.FullName && hook.PatchMethod.Name == patch)
+                        matches += hook.PatchMethod.DeclaringType == owner ? 1 : 2;
+            if (matches != 1) throw new AssetFault("Не удалось подключить интерфейс: " + name, true);
         }
 
         public static void Reset() {

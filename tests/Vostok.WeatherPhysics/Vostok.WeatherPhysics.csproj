@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+    <RestoreSources>$(MSBuildProjectDirectory)</RestoreSources>
+    <SourceRoot>$(MSBuildProjectDirectory)/../../Source/Shared</SourceRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(SourceRoot)/Core/Vec2.cs" />
+    <Compile Include="$(SourceRoot)/Weather/SnowVolume.cs" />
+    <Compile Include="$(SourceRoot)/Weather/SnowPhysics.cs" />
+    <Compile Include="$(SourceRoot)/Weather/WeatherState.cs" />
+    <Compile Include="$(SourceRoot)/Weather/PolarSky.cs" />
+    <Compile Include="$(SourceRoot)/Weather/WeatherAirflow.cs" />
+    <Compile Include="$(SourceRoot)/Weather/WeatherGrid.cs" />
+    <Compile Include="$(SourceRoot)/Weather/WeatherGeometry.cs" />
+    <Compile Include="$(SourceRoot)/Weather/SkyVisibility.cs" />
+    <Compile Include="$(SourceRoot)/Weather/WeatherLighting.cs" />
+    <Compile Include="$(SourceRoot)/Weather/Snow/SnowSectionFlux.cs" />
+  </ItemGroup>
+</Project>

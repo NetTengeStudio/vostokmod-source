@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GameVersion Condition="'$(GameVersion)' == ''">1.15.33.2</GameVersion>
+    <VehicleRoot>../../Source/Shared/Vehicles/BOV</VehicleRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="$(GameVersion)"
+                      GeneratePathProperty="true" ExcludeAssets="all" Condition="'$(EngineLibraries)' == ''"/>
+    <Reference Include="XNATypes">
+      <HintPath Condition="'$(EngineLibraries)' == ''">$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/XNATypes.dll</HintPath>
+      <HintPath Condition="'$(EngineLibraries)' != ''">$(EngineLibraries)/XNATypes.dll</HintPath>
+    </Reference>
+    <Reference Include="Farseer.NetStandard">
+      <HintPath Condition="'$(EngineLibraries)' == ''">$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Farseer.NetStandard.dll</HintPath>
+      <HintPath Condition="'$(EngineLibraries)' != ''">$(EngineLibraries)/Farseer.NetStandard.dll</HintPath>
+    </Reference>
+    <Compile Include="$(VehicleRoot)/Core/DrivetrainSpec.cs;$(VehicleRoot)/Core/WheeledSpec.cs;$(VehicleRoot)/Core/WheelDriveline.cs;$(VehicleRoot)/Core/TrackedLayout.cs;$(VehicleRoot)/Core/BodyInertia.cs;$(VehicleRoot)/Core/PlanarMass.cs;$(VehicleRoot)/Core/WheelSweep.cs"/>
+    <Compile Include="$(VehicleRoot)/Physics/WheelSupportSolver.cs;$(VehicleRoot)/Physics/WheeledDrive.cs;$(VehicleRoot)/Physics/TrackedRuntimeState.cs;$(VehicleRoot)/Physics/WheeledSnow.cs"/>
+    <Compile Include="../../Source/Shared/Weather/Snow/SnowTyreMaterial.cs;../../Source/Shared/Weather/Snow/SnowMaterial.cs;../../Source/Shared/Weather/SnowContact.cs"/>
+  </ItemGroup>
+</Project>

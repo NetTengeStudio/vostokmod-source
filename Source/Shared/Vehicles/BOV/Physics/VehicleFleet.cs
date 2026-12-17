@@ -224,6 +224,11 @@ internal sealed class VehicleFleet
         ref HotVehicleStepState hot = ref store.Hot[index];
         hot.Spec = component.Spec;
         hot.ResetHotRuntime();
+        if (hot.Spec.Wheeled != null)
+        {
+            hot.Drive.WheelContacts ??= new WheelContact[WheelDriveline.Axles];
+            component.TreadSnow ??= new TreadSnowState();
+        }
         if (refs.Weapon != null)
         {
             hot.WeaponCooldown = hot.WeaponCycle = refs.Weapon.ReloadRemaining;

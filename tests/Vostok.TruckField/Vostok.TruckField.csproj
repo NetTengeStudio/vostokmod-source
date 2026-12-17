@@ -1,0 +1,16 @@
+<Project>
+  <!-- Compile the SAME server-side modules as the API build. Internal contact
+       and journal paths stay internal; no game entry points are replaced. -->
+  <PropertyGroup>
+    <BuildTarget>Server</BuildTarget>
+    <OutputType>Exe</OutputType>
+    <StartupObject>TruckFieldChecks</StartupObject>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <Import Project="../Vostok.CompileCheck/Vostok.CompileCheck.csproj"/>
+
+  <ItemGroup>
+    <Compile Include="Program.cs"/>
+    <Reference Update="@(Reference)" Private="true"/>
+  </ItemGroup>
+</Project>

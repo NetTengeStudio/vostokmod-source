@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GameVersion Condition="'$(GameVersion)' == ''">1.15.38.1</GameVersion>
+    <SourceRootPath Condition="'$(SourceRootPath)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../Source'))</SourceRootPath>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);CLIENT;LINUX</DefineConstants>
+    <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PlatformTarget>x64</PlatformTarget>
+    <DebugType>none</DebugType>
+    <AssemblyName>MenuMotionIntegration</AssemblyName>
+    <StartupObject>MenuMotionIntegration</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="MenuMotionIntegration.cs;$(SourceRootPath)/Shared/**/*.cs;$(SourceRootPath)/Client/**/*.cs" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="Krafs.Publicizer" Version="[2.3.2]" PrivateAssets="all" IncludeAssets="build" />
+    <PackageReference Include="HarmonyX" Version="[2.16.0]" />
+    <PackageReference Include="System.Collections.Immutable" Version="[9.0.0]" />
+    <PackageReference Include="RestSharp" Version="[106.13.0]" />
+    <PackageReference Include="SharpDX.Direct3D11" Version="[4.2.0]" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Linux/BarotraumaCore.dll;$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Linux/Barotrauma.dll" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Concentus.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Farseer.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Lidgren.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/XNATypes.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Facepunch.Steamworks.Posix64.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/MonoGame.Framework.Linux.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/SharpFont.NetStandard.dll" />
+    <Publicize Include="Barotrauma;BarotraumaCore" IncludeCompilerGeneratedMembers="false" />
+    <DoNotPublicize Include="Barotrauma:Barotrauma.GUIComponent.Draw;Barotrauma:Barotrauma.Items.Components.ItemComponent.RemoveComponentSpecific" />
+    <Publicize Include="Farseer.NetStandard:FarseerPhysics.Dynamics.Body._sweep;Farseer.NetStandard:FarseerPhysics.Dynamics.Fixture.CollisionCategories;Farseer.NetStandard:FarseerPhysics.Collision.Shapes.MassData.Area;Farseer.NetStandard:FarseerPhysics.Collision.Shapes.MassData.Centroid" />
+    <Publicize Include="MonoGame.Framework.Linux.NetStandard" MemberPattern="^Microsoft\.Xna\.Framework\.Graphics\.(SpriteBatchItem|(GraphicsDevice|SpriteBatch|SpriteBatcher)\.(_batcher|_batchItemList|_batchItemCount|vertexTL|vertexBR|Texture|_d3dDevice|_d3dContext|_sortMode|_blendState|_samplerState|_depthStencilState|_rasterizerState|_effect|_matrix))$" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GameVersion Condition="'$(GameVersion)' == ''">1.15.33.2</GameVersion>
+    <GamePlatform Condition="'$(GamePlatform)' == ''">Windows</GamePlatform>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Source/Client/Menu/MenuMotion.cs;../../Source/Client/Menu/MenuCanvas.cs;../../Source/Client/Menu/MenuMotionEffects.cs" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="System.Collections.Immutable" Version="[9.0.0]" />
+    <PackageReference Include="SharpDX.Direct3D11" Version="[4.2.0]" Condition="'$(GamePlatform)' == 'Windows'" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/$(GamePlatform)/Barotrauma.dll;$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/$(GamePlatform)/BarotraumaCore.dll" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/XNATypes.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/MonoGame.Framework.$(GamePlatform).NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/SharpFont.NetStandard.dll" />
+  </ItemGroup>
+</Project>

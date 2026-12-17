@@ -18,6 +18,7 @@ using Vostok.Ambient;
 using Vostok.Footsteps;
 using Vostok.Hud;
 using Vostok.Menu;
+using Vostok.Assets;
 #endif
 
 namespace Vostok;
@@ -26,9 +27,12 @@ public sealed class VostokPlugin : IBarotraumaPlugin
 {
     private const string HarmonyId = "vostok";
     private Vehicles.VehiclesModule vehicles;
+    private bool initialized, loaded;
 
     public void Init()
     {
+        if (initialized) return;
+        initialized = true;
         VostokServices.Mount();
         ModLog.Mount(VostokServices.Console);
         ModAssets.Mount(VostokServices.ContentPackage);
@@ -43,7 +47,7 @@ public sealed class VostokPlugin : IBarotraumaPlugin
         vehicles = new Vehicles.VehiclesModule();
         ModuleHost.Attach(HarmonyId, new Maps.MapModule(), new VanillaHudModule(),
 #if CLIENT
-            new Ui.UiModule(), new InvModule(),
+            new Ui.UiModule(), new InvModule(), new AssetLifecycle(),
 #endif
             new InvCheck(),
 #if CLIENT
@@ -60,11 +64,15 @@ public sealed class VostokPlugin : IBarotraumaPlugin
             new PaperModule(), new PcModule(), new Pool.PoolModule(), new Bath.BathModule(), new RecModule(), new DocNet(), new Diagnostics.EngineDiagnostics(),
             vehicles,
             new Weather.WeatherModule(), new Thermal.ThermalModule(), new Meteo.MeteoModule(), new Cinematics.CinematicModule(), new Intro.IntroModule(), new GunfireAcoustics());
+#if CLIENT
+        VostokNet.RoutesAttached();
+#endif
         ModCommands.Register("vostok_status", "reports loaded Vostok modules and diagnostics", _ =>
         {
             ModLog.Message("Vostok attached modules: " + ModuleHost.AttachedCount);
 #if CLIENT
-            ModLog.Message("Vostok menu hook: " + (MenuRuntime.Attached ? "attached" : "MISSING"));
+            ModLog.Message("Vostok menu hook: " + (MenuRuntime.Attached ? "attached" : "MISSING") + "; UI " + AssetLifecycle.Phase);
+            ModLog.Message("Vostok multiplayer readiness: " + VostokNet.JoinStatus);
 #endif
             foreach (string failure in ModuleHost.Failures) { ModLog.Error("MISSING: " + failure); }
         });
@@ -73,18 +81,25 @@ public sealed class VostokPlugin : IBarotraumaPlugin
 
     public void OnContentLoaded()
     {
+        if (!initialized || loaded) return;
+        loaded = true;
         vehicles?.OnContentLoaded();
-        if (GameMain.GameSession?.IsRunning == true) ModuleHost.StartRoundPostfix();
 #if CLIENT
         VanillaWorldHighlights.OnModsLoaded();
         MenuRuntime.OnGameLoaded();
+        AssetLifecycle.Changed();
+        VostokNet.ClientContentLoaded();
 #endif
+        if (GameMain.GameSession?.IsRunning == true) ModuleHost.StartRoundPostfix();
     }
 
     public void Dispose()
     {
+        if (!initialized) return;
+        initialized = loaded = false;
 #if CLIENT
-        MenuRuntime.Stop();
+        VostokNet.CloseIngress();
+        AssetLifecycle.RunUi(MenuRuntime.Stop);
 #endif
         ModuleHost.Release();
         vehicles = null;
@@ -95,10 +110,13 @@ public sealed class VostokPlugin : IBarotraumaPlugin
 #if CLIENT
         VisualSettings.Release();
         Vehicles.VehicleClientSettings.Dispose();
-        HudDock.Clear();
-        TextureStore.Release();
-        SoundStore.Release();
-        FontStore.Release();
+        AssetLifecycle.RunUi(static () =>
+        {
+            HudDock.Clear();
+            TextureStore.Release();
+            SoundStore.Release();
+            FontStore.Release();
+        });
 #endif
         ModLog.Release();
         VostokServices.Release();

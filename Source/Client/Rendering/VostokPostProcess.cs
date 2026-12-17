@@ -250,7 +250,7 @@ internal sealed class BloomShader : IDisposable
     private Effect effect;
     private EffectTechnique prefilter, downsample, upsample, composite;
     private EffectPass[] prefilterPasses, downsamplePasses, upsamplePasses, compositePasses;
-    private EffectParameter texelSize, bloomParams, sceneTex, bloomTex;
+    private EffectParameter texelSize, bloomParams, sceneTex, bloomTex, scaleWeight;
 
     internal bool IsLoaded => effect != null && !effect.IsDisposed;
 
@@ -279,6 +279,7 @@ internal sealed class BloomShader : IDisposable
             bloomParams = GetParam(fx, "BloomParams");
             sceneTex = GetParam(fx, "SceneTexture");
             bloomTex = GetParam(fx, "BloomTexture");
+            scaleWeight = GetParam(fx, "ScaleWeight");
             effect = fx;
         }
         catch
@@ -293,6 +294,7 @@ internal sealed class BloomShader : IDisposable
     internal void SetTexelSize(in Vector2 v) => texelSize.SetValue(v);
     internal void SetScene(Texture2D tex) => sceneTex.SetValue(tex);
     internal void SetBloom(Texture2D tex) => bloomTex.SetValue(tex);
+    internal void SetScaleWeight(float weight) => scaleWeight.SetValue(weight);
 
     internal void DrawPrefilter(GraphicsDevice g, FullscreenQuad q, bool b) => Draw(g, prefilter, prefilterPasses, q, b);
     internal void DrawDownsample(GraphicsDevice g, FullscreenQuad q, bool b) => Draw(g, downsample, downsamplePasses, q, b);
@@ -340,7 +342,7 @@ internal sealed class BloomShader : IDisposable
     {
         prefilter = downsample = upsample = composite = null;
         prefilterPasses = downsamplePasses = upsamplePasses = compositePasses = null;
-        texelSize = bloomParams = sceneTex = bloomTex = null;
+        texelSize = bloomParams = sceneTex = bloomTex = scaleWeight = null;
     }
 
     public void Dispose()
@@ -442,7 +444,7 @@ internal sealed class BloomPass : IPostProcessPass
 {
     private readonly BloomShader shader = new();
     private readonly BloomTargets targets = new();
-    private BlendState additive;
+    private BlendState merge;
 
     public bool EnsureResources(GraphicsDevice graphics, int width, int height, out bool fatal)
     {
@@ -454,12 +456,12 @@ internal sealed class BloomPass : IPostProcessPass
             try
             {
                 shader.Load(graphics);
-                additive ??= new BlendState
+                merge ??= new BlendState
                 {
                     ColorSourceBlend = Blend.One,
-                    ColorDestinationBlend = Blend.One,
+                    ColorDestinationBlend = Blend.InverseSourceAlpha,
                     AlphaSourceBlend = Blend.One,
-                    AlphaDestinationBlend = Blend.One
+                    AlphaDestinationBlend = Blend.InverseSourceAlpha
                 };
             }
             catch (Exception ex)
@@ -508,10 +510,15 @@ internal sealed class BloomPass : IPostProcessPass
                 shader.DrawDownsample(graphics, quad, bound);
             }
 
-            graphics.BlendState = additive;
+            graphics.BlendState = merge;
             for (int i = mipCount - 1; i > 0; i--)
             {
                 graphics.SetRenderTarget(targets.Mip(i - 1));
+                // The source is already the average of all coarser levels.
+                // Merge by sample count, not addition: DC gain stays exactly
+                // one with 2, 3 or 4 mips, including the 8-bit low tier.
+                int samples = mipCount - i;
+                shader.SetScaleWeight(samples / (samples + 1f));
                 shader.SetTexelSize(in targets.TexelSize(i));
                 shader.SetScene(targets.Mip(i));
                 shader.DrawUpsample(graphics, quad, bound);
@@ -546,7 +553,7 @@ internal sealed class BloomPass : IPostProcessPass
     {
         targets.Dispose();
         shader.Dispose();
-        additive?.Dispose();
-        additive = null;
+        merge?.Dispose();
+        merge = null;
     }
 }

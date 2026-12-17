@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
 using Vostok.Core;
 using Vostok.Weather.Snow;
 
@@ -8,27 +6,28 @@ namespace Vostok.Weather;
 
 internal sealed class WeatherViewField
 {
-    private const int MaximumSide = 512, Border = 8, GustStride = 4, TilePixels = 16;
+    internal const int MaximumSide = 512, GustStride = 4;
+    internal const int MaximumGustSide = MaximumSide / GustStride + 1;
+    private const int Border = 8, TilePixels = 16, MaxFacesPerColumn = 64;
     internal const float FineOpticalShare = .46f;
     private struct Column { internal int First, Count, FirstDrift, EndDrift; internal float Ceiling; internal ulong Stamp; }
-    private struct Surface { internal int Id, Order; internal float Floor, Top, Air; internal bool Active; }
-    private sealed class ByHeight : IComparer<Surface>
-    {
-        internal static readonly ByHeight Instance = new();
-        public int Compare(Surface a, Surface b) { int height = b.Floor.CompareTo(a.Floor); return height != 0 ? height : a.Order.CompareTo(b.Order); }
-    }
-    private readonly WeatherExposure exposureSampler = new();
-    private readonly List<Surface> surfaces = new(), candidates = new();
-    private Column[] columns = Array.Empty<Column>();
+    private struct Surface { internal int Id; internal float Floor, Top, Air; internal bool Active; }
+
+    // Only the active Width x Height prefix is uploaded. None of these
+    // allocations depends on camera angle, aspect, zoom or position.
+    private const int Capacity = MaximumSide * MaximumSide;
+    private readonly WeatherExposure exposureSampler = new(MaximumSide);
+    private readonly Surface[] surfaces = new Surface[MaximumSide * MaxFacesPerColumn];
+    private readonly Column[] columns = new Column[MaximumSide];
     private SnowField source;
     private SnowTopology topology;
     private WeatherGrid grid;
     private float texel;
-    private float[] exposure = Array.Empty<float>();
-    private uint[] rawPixels = Array.Empty<uint>();
-    private float[] driftScratch = Array.Empty<float>();
-    private float[] fineScratch = Array.Empty<float>();
-    private bool[] exposureColumns = Array.Empty<bool>();
+    private readonly float[] exposure = new float[Capacity];
+    private readonly uint[] rawPixels = new uint[Capacity];
+    private readonly float[] driftScratch = new float[Capacity];
+    private readonly float[] fineScratch = new float[Capacity];
+    private readonly bool[] exposureColumns = new bool[MaximumSide];
     private uint geometryRevision, exposureRevision, flowRevision, airborneRevision, sourceRevision;
     private ulong surfaceStamp;
     private ulong uploadedRevision;
@@ -40,8 +39,8 @@ internal sealed class WeatherViewField
     internal int Height { get; private set; }
     internal int GustWidth { get; private set; }
     internal int GustHeight { get; private set; }
-    internal uint[] Pixels { get; private set; } = Array.Empty<uint>();
-    internal float[] GustPixels { get; private set; } = Array.Empty<float>();
+    internal uint[] Pixels { get; } = new uint[Capacity];
+    internal float[] GustPixels { get; } = new float[MaximumGustSide * MaximumGustSide];
     internal ulong Revision { get; private set; }
     internal ulong GustRevision { get; private set; }
     internal long GroundBuilds { get; private set; }
@@ -56,7 +55,7 @@ internal sealed class WeatherViewField
     {
         bool placed = Place(snow, view, targetWidth);
         bool terrainChanged = placed || geometryRevision != grid.Geometry.Revision;
-        bool exposureChanged = placed || exposureRevision != grid.AirRevision;
+        bool exposureChanged = terrainChanged || exposureRevision != grid.AirRevision;
         bool flowChanged = placed || flowRevision != (air?.Revision ?? 0);
         ulong nextSurface = placed || terrainChanged || sourceRevision != snow.Revision ? snow.SurfaceStamp(Bounds.Left, Bounds.Right) : surfaceStamp;
         bool materialChanged = placed || surfaceStamp != nextSurface;
@@ -70,7 +69,7 @@ internal sealed class WeatherViewField
         Array.Clear(exposureColumns);
         int dLeft = Width, dTop = Height, dRight = 0, dBottom = 0;
         if (placed) { dLeft = 0; dTop = 0; dRight = Width; dBottom = Height; }
-        bool changed = placed;
+        bool changed = placed || (wind < 0) != (weather.Wind.X < 0);
         if (exposureChanged)
         {
             for (int y = 0; y < Height; y += TilePixels)
@@ -78,9 +77,9 @@ internal sealed class WeatherViewField
                 int bottom = Math.Min(Height, y + TilePixels);
                 for (int x = 0; x < Width;)
                 {
-                    if (!placed && !ExposureTileChanged(x, y)) { x += TilePixels; continue; }
+                    if (!terrainChanged && !ExposureTileChanged(x, y)) { x += TilePixels; continue; }
                     int end = Math.Min(Width, x + TilePixels);
-                    while (end < Width && (placed || ExposureTileChanged(end, y))) end = Math.Min(Width, end + TilePixels);
+                    while (end < Width && (terrainChanged || ExposureTileChanged(end, y))) end = Math.Min(Width, end + TilePixels);
                     if (RasterExposure(x, y, end, bottom))
                     {
                         changed = true;
@@ -98,13 +97,13 @@ internal sealed class WeatherViewField
         float fineRouse = rouse * (SnowPhysics.FineSettling / SnowPhysics.GrainSettling);
         float reach = snow.MaximumDepth + 4 + grid.Cell;
         float gridBottom = grid.Origin.Y, gridTop = gridBottom + grid.Height * grid.Cell;
-        Span<Surface> observed = CollectionsMarshal.AsSpan(surfaces);
+        Span<Surface> observed = surfaces;
         for (int x = 0; x < Width; x++)
         {
             ref Column column = ref columns[x];
             float wx = Bounds.Left + (x + .5f) * texel;
             ulong stamp = materialChanged || terrainChanged ? snow.SurfaceStamp(wx - texel, wx + texel) : column.Stamp;
-            bool surfaceChanged = placed || stamp != column.Stamp;
+            bool surfaceChanged = terrainChanged || stamp != column.Stamp;
             bool driftChanged = surfaceChanged || windChanged || exposureColumns[x];
             if (surfaceChanged || airChanged)
             {
@@ -189,7 +188,6 @@ internal sealed class WeatherViewField
     {
         int w = Width, h = Height, n = w * h;
         if (w < 3 || h < 3 || n == 0) return;
-        if (driftScratch.Length != n) { driftScratch = new float[n]; fineScratch = new float[n]; }
         int sx0 = Math.Max(0, left - 3), sx1 = Math.Min(w, right + 3);
         int sy0 = Math.Max(0, top - 3), sy1 = Math.Min(h, bottom + 3);
         int ox0 = Math.Max(0, left - 2), ox1 = Math.Min(w, right + 2);
@@ -271,7 +269,13 @@ internal sealed class WeatherViewField
         for (int y = top; y < bottom; y++)
             for (int x = left, at = y * Width + left; x < right; x++, at++)
             {
-                uint pixel = rawPixels[at], next = (pixel & ~255u) | Byte(exposure[at]);
+                // The smoothing kernel borrows air from both sides of cells.
+                // A shutter/gate is an impermeable boundary, not a fog pixel.
+                float wx = Bounds.Left + (x + .5f) * texel, wy = Bounds.Top - (y + .5f) * texel;
+                int cell = grid.Index(wx, wy);
+                float open = cell < 0 ? (wy >= grid.Bounds.Bottom - 40f ? 1f : 0f)
+                    : grid.Wall(cell) ? 0f : MathF.Min(exposure[at], grid.ExposureShown(cell));
+                uint pixel = rawPixels[at], next = (pixel & ~255u) | Byte(open);
                 if (pixel == next) continue;
                 rawPixels[at] = next; changed = true;
                 if (((pixel & 255) == 0) != ((next & 255) == 0)) exposureColumns[x] = true;
@@ -295,10 +299,8 @@ internal sealed class WeatherViewField
         Height = Align(checked((int)MathF.Ceiling(view.Top / texel)) + Border - firstY);
         Bounds = new WeatherRect(firstX * texel, firstY * texel, (firstX + Width) * texel, (firstY + Height) * texel);
         int count = checked(Width * Height);
-        if (Pixels.Length != count) { Pixels = new uint[count]; rawPixels = new uint[count]; exposure = new float[count]; }
-        else { Array.Clear(Pixels); Array.Clear(rawPixels); }
-        if (columns.Length != Width) { columns = new Column[Width]; exposureColumns = new bool[Width]; }
-        for (int i = 0; i < columns.Length; i++) { columns[i].FirstDrift = Height; columns[i].EndDrift = 0; }
+        Array.Clear(Pixels, 0, count); Array.Clear(rawPixels, 0, count);
+        for (int i = 0; i < Width; i++) { columns[i].FirstDrift = Height; columns[i].EndDrift = 0; }
         dirtyLeft = dirtyTop = 0; dirtyRight = Width; dirtyBottom = Height;
         return true;
     }
@@ -327,11 +329,12 @@ internal sealed class WeatherViewField
     private void Ground(SnowField snow)
     {
         float reach = snow.MaximumDepth + 4 + grid.Cell;
-        surfaces.Clear();
-        Span<int> hits = stackalloc int[64];
+        Span<int> hits = stackalloc int[MaxFacesPerColumn];
         for (int x = 0; x < Width; x++)
         {
-            candidates.Clear();
+            ref Column column = ref columns[x];
+            column.First = x * MaxFacesPerColumn;
+            column.Count = 0;
             float wx = Bounds.Left + (x + .5f) * texel;
             int highest = grid.HighestSurface(grid.Index(wx, (grid.Bounds.Bottom + grid.Bounds.Top) * .5f));
             int chainCount = snow.Topology.QueryChainsX(wx - 0.08f, wx + 0.08f, hits);
@@ -346,13 +349,16 @@ internal sealed class WeatherViewField
                 if (wx < ground.LeftX - 0.04f || wx > ground.RightX + 0.04f) continue;
                 float floor = ground.GroundAt(wx);
                 if (floor > Bounds.Top + grid.Cell || floor < Bounds.Bottom + grid.Cell - reach) continue;
-                candidates.Add(new Surface { Id = id, Order = i, Floor = floor });
+                // Stable insertion by height, preserving QueryChainsX tie order.
+                int k = column.First + column.Count++;
+                while (k > column.First && surfaces[k - 1].Floor < floor)
+                {
+                    surfaces[k] = surfaces[k - 1];
+                    k--;
+                }
+                surfaces[k] = new Surface { Id = id, Floor = floor };
             }
-            candidates.Sort(ByHeight.Instance);
-            ref Column column = ref columns[x];
-            column.First = surfaces.Count; column.Count = candidates.Count;
             column.Ceiling = highest < 0 ? float.NegativeInfinity : grid.SurfaceY(highest) + reach;
-            surfaces.AddRange(candidates);
         }
         GroundBuilds++;
     }
@@ -362,7 +368,6 @@ internal sealed class WeatherViewField
         GustWidth = (Width + GustStride - 1) / GustStride + 1;
         GustHeight = (Height + GustStride - 1) / GustStride + 1;
         int count = GustWidth * GustHeight;
-        if (GustPixels.Length != count) GustPixels = new float[count];
         float spacing = texel * GustStride, left = Bounds.Left + texel * .5f - spacing * .5f, top = Bounds.Top - texel * .5f + spacing * .5f;
         GustBounds = new WeatherRect(left, top - GustHeight * spacing, left + GustWidth * spacing, top);
         bool changed = placed;

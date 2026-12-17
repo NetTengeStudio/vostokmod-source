@@ -31,7 +31,7 @@ internal static class WheeledDiagnostics
         if (contacts.IsEmpty || item.body.FarseerBody.BodyType != FarseerPhysics.BodyType.Dynamic) return " axles=unavailable";
         var text = new StringBuilder(180);
         for (int i = 0; i < contacts.Length; i++)
-            text.Append(FormattableString.Invariant($" axle{i}=(compression:{contacts[i].Compression:F3}m normal:{contacts[i].Load:F0}N traction:{contacts[i].Impulse*60:F0}N surface:{contacts[i].Surface})"));
+            text.Append(FormattableString.Invariant($" axle{i}=(compression:{contacts[i].Compression:F3}m normal:{contacts[i].Load:F0}N traction:{contacts[i].TractionForce:F0}N snow:{contacts[i].SnowForce:F0}N sink:{contacts[i].SnowSinkage:F4}m slip:{contacts[i].SlipRatio:F3} surface:{contacts[i].Surface})"));
         return text.ToString();
     }
 
@@ -74,7 +74,7 @@ internal static class WheeledDiagnostics
             {
                 ref readonly WheelContact contact = ref actual[i];
                 GUI.DrawLine(batch, Screen(contact.Point + frame), Screen(contact.Point + frame + contact.Normal * .5f), Color.Yellow, width: 2);
-                GUI.DrawLine(batch, Screen(contact.Point + frame), Screen(contact.Point + frame + contact.Tangent * (contact.Impulse * 60 / MathF.Max(1, contact.Load))), Color.Magenta, width: 2);
+                GUI.DrawLine(batch, Screen(contact.Point + frame), Screen(contact.Point + frame + contact.Tangent * (contact.TractionForce / MathF.Max(1, contact.Load))), Color.Magenta, width: 2);
             }
         }
     }

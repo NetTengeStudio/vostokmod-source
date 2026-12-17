@@ -229,6 +229,13 @@ namespace Vostok.Cinematics {
 
         internal static List<Character> PassengerCandidates() {
             var result = new List<Character>();
+            CollectPassengers(result, new List<Character>());
+            return result;
+        }
+
+        internal static void CollectPassengers(List<Character> result, List<Character> crew) {
+            result.Clear();
+            crew.Clear();
 #if SERVER
             if (GameMain.Server != null)
                 foreach (Client client in GameMain.Server.ConnectedClients)
@@ -239,7 +246,6 @@ namespace Vostok.Cinematics {
 #else
             if (Character.Controlled is { IsDead: false, Removed: false } controlled) result.Add(controlled);
 #endif
-            var crew = new List<Character>();
             foreach (Character character in Character.CharacterList) {
 #if SERVER
                 if (character is AICharacter { IsDead: false, Removed: false, IsHuman: true, IsIncapacitated: false, ClientDisconnected: false, IsRemotePlayer: false } &&
@@ -253,7 +259,6 @@ namespace Vostok.Cinematics {
             }
             crew.Sort((a, b) => a.ID.CompareTo(b.ID));
             result.AddRange(crew);
-            return result;
         }
     }
 }

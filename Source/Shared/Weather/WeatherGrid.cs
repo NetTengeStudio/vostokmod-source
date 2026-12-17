@@ -41,17 +41,23 @@ namespace Vostok.Weather
         private readonly byte[] flags, distance, previousDistance;
         private readonly ushort[] faceSpan, airExposure, shownExposure;
         private readonly CellSolid[] cellSolid;
-        private readonly Dictionary<int, int> cellGates = new(256);
-        private readonly Dictionary<int, ushort> gateClosedCounts = new(256);
-        private readonly Dictionary<int, int> fadeSlots = new(128);
+        private readonly Dictionary<int,(int Gate,int Slot)> cellGates = new(256);
+        private int[] gateSlots = new int[256];
+        private ushort[] gateClosedCounts = new ushort[256];
+        private int[] fadePages = Array.Empty<int>(), fadeSlots = Array.Empty<int>();
         private readonly int[] surfaceSlots, surfaceRows, topSurfaces, columnStarts;
         private readonly float[] columnCeiling;
         private readonly float[] lut = new float[Far + 1];
         private readonly ushort[] lutQ = new ushort[Far + 1];
-        private readonly int[][] buckets = new int[Far + 1][];
+        private const int PageSize = 64, PageStride = PageSize + 1;
+        private readonly int[] head = new int[Far+1], tail = new int[Far+1];
+        private int[] pages = new int[(Far+1)*PageStride];
+        private int pageEnd, freePage = -1;
+        private bool building;
         private readonly int[] bucketCount = new int[Far + 1];
-        private readonly ulong[] gateDirtyBits, boundaryBits, queuedBits;
-        private readonly List<int> editedPaths = new List<int>();
+        private readonly ulong[] gateDirtyBits, listedBits, boundaryBits, queuedBits;
+        private int[] editedPaths = Array.Empty<int>();
+        private int editedCount;
         private readonly List<WeatherRect> hullRects = new();
         private readonly List<WeatherRect> roomRects = new();
         internal ReadOnlySpan<WeatherRect> SnowHulls => CollectionsMarshal.AsSpan(roomRects);
@@ -69,7 +75,7 @@ namespace Vostok.Weather
         private bool[] gateOpened = new bool[16], gateHorizontal = new bool[16];
         private float[] gateOpenFractions = new float[16];
         private WeatherRect[] gateRects = new WeatherRect[16];
-        private int[] dirtyGateCells = new int[64], boundaryCells = new int[256];
+        private int[] dirtyGateCells = new int[256], boundaryCells = new int[256];
         private int dirtyGateCount, boundaryCount, gateCellCount, gateCount;
         private bool gatesDirty;
 
@@ -138,11 +144,15 @@ namespace Vostok.Weather
             gateCells=live.gateCells;
             gateRects=live.gateRects;
             gateCount=live.gateCount; gateCellCount=live.gateCellCount;
-            gateClosedCounts=new(live.gateClosedCounts);
+            gateSlots = live.gateSlots;
+            gateClosedCounts = (ushort[])live.gateClosedCounts.Clone();
+            fadePages = live.fadePages;
+            fadeSlots = new int[live.fadeSlots.Length];
             cellGates=live.cellGates;
             gateHorizontal=(bool[])live.gateHorizontal.Clone();
             gateOpened=(bool[])live.gateOpened.Clone();
             gateOpenFractions=(float[])live.gateOpenFractions.Clone();
+            ReserveGateWork(live.editedPaths.Length);
             Array.Copy(live.attenuatedTiles,attenuatedTiles,attenuatedTiles.Length);
             penetration=-1;
             SetPenetration(live.Penetration);
@@ -178,6 +188,7 @@ namespace Vostok.Weather
 
             int bitWords = (n + 63) >> 6;
             gateDirtyBits = new ulong[bitWords];
+            listedBits = new ulong[bitWords];
             boundaryBits = new ulong[bitWords];
             queuedBits = new ulong[bitWords];
 
@@ -194,7 +205,6 @@ namespace Vostok.Weather
             Array.Fill(topSurfaces, -1);
             columnStarts = new int[Width + 1];
             columnCeiling = new float[Width];
-            for (int i = 0; i < buckets.Length; i++) buckets[i] = new int[64];
             SetPenetration(PenetrationLength(0));
         }
 
@@ -211,9 +221,9 @@ namespace Vostok.Weather
             airReset = ++AirRevision;
             Array.Clear(flags);
             Array.Fill(faceSpan, EmptyFaceSpan);
-            gateClosedCounts.Clear();
+            Array.Clear(gateClosedCounts);
             cellGates.Clear();
-            fadeSlots.Clear();
+            Array.Clear(fadeSlots);
             Array.Fill(distance, (byte)Far);
             Array.Fill(cellSolid, new CellSolid(0, ushort.MaxValue));
             Array.Fill(surfaceSlots, -1);
@@ -223,12 +233,15 @@ namespace Vostok.Weather
             Array.Clear(airExposure);
             Array.Clear(shownExposure);
             Array.Clear(gateDirtyBits);
+            Array.Clear(listedBits);
             Array.Clear(boundaryBits);
             Array.Clear(queuedBits);
             Array.Clear(bucketCount);
+            freePage = -1;
+            pageEnd = 0;
             bucketBits0 = bucketBits1 = bucketBits2 = bucketBits3 = 0;
             SurfaceCount = gateCellCount = gateCount = dirtyGateCount = boundaryCount = fadeCount = 0;
-            editedPaths.Clear();
+            editedCount = 0;
             hullRects.Clear();
             roomRects.Clear();
             gatesDirty = false;
@@ -283,8 +296,8 @@ namespace Vostok.Weather
 
         public float Face(int at, bool right)
         {
-            if ((flags[at] & Gate) != 0 && cellGates.TryGetValue(at, out int g))
-                return right ? gateRects[g].Right : gateRects[g].Left;
+            if ((flags[at] & Gate) != 0 && cellGates.TryGetValue(at, out var g))
+                return right ? gateRects[g.Gate].Right : gateRects[g.Gate].Left;
             Math.DivRem(at, Width, out int x);
             float origin = Origin.X + x * Cell;
             int span = faceSpan[at], l = span & 0xFF, r = span >> 8;
@@ -453,9 +466,20 @@ namespace Vostok.Weather
                 {
                     int at = row + x;
                     if ((flags[at] & Solid) != 0) continue;
-                    gateClosedCounts[at] = (ushort)(gateClosedCounts.TryGetValue(at, out ushort cnt) ? cnt + 1 : 1);
-                    if (!cellGates.ContainsKey(at)) cellGates[at] = gateCount;
-                    if (gateCellCount == gateCells.Length) Array.Resize(ref gateCells, gateCells.Length * 2);
+                    if (gateCellCount == gateCells.Length)
+                    {
+                        Array.Resize(ref gateCells, gateCells.Length*2);
+                        Array.Resize(ref gateSlots, gateCells.Length);
+                        Array.Resize(ref gateClosedCounts, gateCells.Length);
+                        Array.Resize(ref dirtyGateCells, gateCells.Length);
+                    }
+                    if (!cellGates.TryGetValue(at,out var entry))
+                    {
+                        entry = (gateCount,cellGates.Count);
+                        cellGates.Add(at,entry);
+                    }
+                    gateSlots[gateCellCount] = entry.Slot;
+                    gateClosedCounts[entry.Slot]++;
                     flags[at] |= Gate;
                     gateCells[gateCellCount++] = at;
                 }
@@ -500,9 +524,8 @@ namespace Vostok.Weather
             {
                 int at = gateCells[i];
                 bool wasOpen = (flags[at] & GateOpen) != 0;
-                int closed = (gateClosedCounts.TryGetValue(at, out ushort curClosed) ? curClosed : 0) + delta;
-                if (closed <= 0) { closed = 0; gateClosedCounts.Remove(at); }
-                else gateClosedCounts[at] = (ushort)closed;
+                ref ushort closed = ref gateClosedCounts[gateSlots[i]];
+                closed = (ushort)Math.Max(0,closed+delta);
                 bool nowOpen = closed == 0;
                 if (wasOpen == nowOpen) continue;
                 flags[at] = (byte)(nowOpen ? flags[at] | GateOpen : flags[at] & ~GateOpen);
@@ -510,16 +533,10 @@ namespace Vostok.Weather
                 UpdateAirCellAndNeighbors(at, true);
                 int word = at >> 6;
                 ulong mask = 1UL << at;
-                if ((gateDirtyBits[word] & mask) != 0)
-                {
-                    gateDirtyBits[word] &= ~mask;
-                }
-                else
-                {
-                    gateDirtyBits[word] |= mask;
-                    if (dirtyGateCount == dirtyGateCells.Length) Array.Resize(ref dirtyGateCells, dirtyGateCount * 2);
-                    dirtyGateCells[dirtyGateCount++] = at;
-                }
+                gateDirtyBits[word] ^= mask;
+                if ((listedBits[word] & mask) != 0) continue;
+                listedBits[word] |= mask;
+                dirtyGateCells[dirtyGateCount++] = at;
             }
             gatesDirty = true;
             WeatherRect gb = gateRects[gate];
@@ -586,6 +603,21 @@ namespace Vostok.Weather
             return true;
         }
 
+        // A small outdoor pressure hull (walkway or porch) can survive
+        // IsAtmosphereHull. Use the same sealed, closed-gate flood as
+        // IsInterior rather than sparse screen samples or live zenith rays.
+        internal bool HasRoomAir(in WeatherRect hull)
+        {
+            int left = Math.Max(0, (int)MathF.Floor((hull.Left - Origin.X) * invCell));
+            int right = Math.Min(Width, (int)MathF.Ceiling((hull.Right - Origin.X) * invCell));
+            int bottom = Math.Max(0, (int)MathF.Floor((hull.Bottom - Origin.Y) * invCell));
+            int top = Math.Min(Height, (int)MathF.Ceiling((hull.Top - Origin.Y) * invCell));
+            for (int y = bottom; y < top; y++)
+                for (int x = left; x < right; x++)
+                    if (IsInterior(y * Width + x)) return true;
+            return false;
+        }
+
         public void Seal()
         {
             for (int gate = 0; gate < gateCount; gate++)
@@ -596,8 +628,6 @@ namespace Vostok.Weather
                 }
             Geometry.Seal();
             LightGeometry.Seal();
-            // Reserve path edits for the first door transition before simulation starts.
-            editedPaths.EnsureCapacity(gateCellCount);
             roomRects.Clear();
             foreach (var hull in hullRects) if (!IsAtmosphereHull(hull)) roomRects.Add(hull);
             LightRevision++;
@@ -688,6 +718,7 @@ namespace Vostok.Weather
                 topSurfaces[x] = columnStarts[x] < columnStarts[x + 1] ? columnSlots[columnStarts[x + 1] - 1] : -1;
 
             ClassifyRooms();
+            building = true;
 
             Array.Fill(distance, (byte)Far);
             for (int y = 0; y < Height; y++)
@@ -702,6 +733,8 @@ namespace Vostok.Weather
                 }
             }
             Flood(false, false);
+            building = false;
+            ReserveGateWork(GateReach());
 
             Array.Clear(attenuatedTiles);
             for (int y = 0; y < Height; y++)
@@ -716,6 +749,7 @@ namespace Vostok.Weather
 
             dirtyGateCount = 0;
             Array.Clear(gateDirtyBits);
+            Array.Clear(listedBits);
             for (int i = 0; i < gateCellCount; i++)
             {
                 int at = gateCells[i];
@@ -724,7 +758,7 @@ namespace Vostok.Weather
                 ulong mask = 1UL << at;
                 if ((gateDirtyBits[word] & mask) != 0) continue;
                 gateDirtyBits[word] |= mask;
-                if (dirtyGateCount == dirtyGateCells.Length) Array.Resize(ref dirtyGateCells, dirtyGateCount * 2);
+                listedBits[word] |= mask;
                 dirtyGateCells[dirtyGateCount++] = at;
             }
             gatesDirty = true;
@@ -811,14 +845,120 @@ namespace Vostok.Weather
             return false;
         }
 
+        private int GateReach()
+        {
+            if (gateCellCount == 0) return 0;
+            int[] queue = ArrayPool<int>.Shared.Rent(Cells);
+            int next = 0, end = 0;
+            try
+            {
+                for (int i = 0; i < gateCellCount; i++)
+                {
+                    int at = gateCells[i];
+                    ulong mask = 1UL << at;
+                    if ((boundaryBits[at >> 6] & mask) != 0) continue;
+                    boundaryBits[at >> 6] |= mask;
+                    queue[end++] = at;
+                }
+                const int horizon = (Far - 1) / Orthogonal + 2;
+                for (int layer = 0; layer < horizon && next < end; layer++)
+                {
+                    int stop = end;
+                    while (next < stop)
+                    {
+                        int at = queue[next++];
+                        if ((flags[at] & Sky) != 0) continue;
+                        int y = Math.DivRem(at, Width, out int x);
+                        int left = Math.Max(0, x-1), right = Math.Min(Width-1, x+1);
+                        for (int ny = Math.Max(0,y-1); ny <= y+1 && ny < Height; ny++)
+                        {
+                            int row = ny * Width;
+                            for (int n = row+left; n <= row+right; n++)
+                            {
+                                ulong mask = 1UL << n;
+                                if ((flags[n] & Solid) != 0 || (boundaryBits[n >> 6] & mask) != 0) continue;
+                                boundaryBits[n >> 6] |= mask;
+                                queue[end++] = n;
+                            }
+                        }
+                    }
+                }
+                fadePages = new int[boundaryBits.Length];
+                int slots = 0;
+                for (int i = 0; i < boundaryBits.Length; i++)
+                {
+                    if (boundaryBits[i] == 0) continue;
+                    fadePages[i] = slots;
+                    slots += 64;
+                }
+                fadeSlots = new int[slots];
+                return end;
+            }
+            finally
+            {
+                Array.Clear(boundaryBits);
+                ArrayPool<int>.Shared.Return(queue);
+            }
+        }
+
+        private void ReserveGateWork(int reach)
+        {
+            if (editedPaths.Length < reach) editedPaths = new int[reach];
+            int doors = cellGates.Count;
+            if (fadeCell.Length < reach)
+            {
+                Array.Resize(ref fadeCell,reach);
+                Array.Resize(ref fadeValue,reach);
+            }
+            if (dirtyGateCells.Length < doors) dirtyGateCells = new int[doors];
+            int boundary = Math.Min(Cells,checked(9*doors));
+            if (boundaryCells.Length < boundary) boundaryCells = new int[boundary];
+            int needed = checked((Far + 1 + (3*reach + PageSize-1)/PageSize) * PageStride);
+            if (pages.Length < needed) pages = new int[needed];
+            pageEnd = 0;
+            freePage = -1;
+        }
+
+        private int NewPage()
+        {
+            if (freePage >= 0)
+            {
+                int page = freePage;
+                freePage = pages[page+PageSize];
+                return page;
+            }
+            if (pageEnd == pages.Length)
+            {
+                if (!building) throw new InvalidOperationException("Weather gate propagation exceeded its sealed horizon");
+                Array.Resize(ref pages,checked(2*pages.Length));
+            }
+            int next = pageEnd;
+            pageEnd += PageStride;
+            return next;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private int NextPage(int page)
+        {
+            int after = pages[page+PageSize];
+            pages[page+PageSize] = freePage;
+            freePage = page;
+            return after;
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Push(int at, int d)
         {
-            ref int[] bucket = ref buckets[d];
-            int c = bucketCount[d];
-            if (c == bucket.Length) Array.Resize(ref bucket, c * 2);
-            bucket[c] = at;
-            bucketCount[d] = c + 1;
+            int c = bucketCount[d]++;
+            int offset = c & (PageSize-1);
+            if (offset == 0)
+            {
+                int page = NewPage();
+                if (c == 0) head[d] = page;
+                else pages[tail[d]+PageSize] = page;
+                tail[d] = page;
+            }
+            pages[tail[d]+offset] = at;
             switch (d >> 6)
             {
                 case 0: bucketBits0 |= 1UL << d; break;
@@ -869,11 +1009,13 @@ namespace Vostok.Weather
                 }
 
                 int count = bucketCount[d];
-                int[] bucket = buckets[d];
+                int page = head[d];
                 int dOrtho = d + Orthogonal, dDiag = d + Diagonal;
                 for (int k = 0; k < count; k++)
                 {
-                    int at = bucket[k];
+                    int offset = k & (PageSize-1);
+                    if (k != 0 && offset == 0) page = NextPage(page);
+                    int at = pages[page+offset];
                     if (record) queuedBits[at >> 6] &= ~(1UL << at);
                     if (distance[at] != d) continue;
                     int y = Math.DivRem(at, Width, out int x);
@@ -916,6 +1058,7 @@ namespace Vostok.Weather
                         }
                     }
                 }
+                NextPage(page);
                 bucketCount[d++] = 0;
             }
         }
@@ -981,7 +1124,6 @@ namespace Vostok.Weather
             ulong mask = 1UL << cell;
             if ((boundaryBits[word] & mask) != 0) return;
             boundaryBits[word] |= mask;
-            if (boundaryCount == boundaryCells.Length) Array.Resize(ref boundaryCells, boundaryCount * 2);
             boundaryCells[boundaryCount++] = cell;
         }
 
@@ -1028,6 +1170,7 @@ namespace Vostok.Weather
                 int at = dirtyGateCells[i];
                 int word = at >> 6;
                 ulong mask = 1UL << at;
+                listedBits[word] &= ~mask;
                 if ((gateDirtyBits[word] & mask) == 0) continue;
                 gateDirtyBits[word] &= ~mask;
                 AddBoundary(at);
@@ -1043,11 +1186,11 @@ namespace Vostok.Weather
                 int d = distance[at];
                 if (d < Far && Passable(at, true)) PushUnique(at, d);
             }
-            for (int i = 0; i < editedPaths.Count; i++) SeedNeighbors(editedPaths[i]);
+            for (int i = 0; i < editedCount; i++) SeedNeighbors(editedPaths[i]);
 
             Flood(true, true);
 
-            for (int i = 0; i < editedPaths.Count; i++)
+            for (int i = 0; i < editedCount; i++)
             {
                 int at = editedPaths[i];
                 int before = previousDistance[at], after = distance[at];
@@ -1067,7 +1210,7 @@ namespace Vostok.Weather
                 boundaryBits[at >> 6] &= ~(1UL << at);
             }
             boundaryCount = 0;
-            editedPaths.Clear();
+            editedCount = 0;
             return true;
         }
 
@@ -1077,7 +1220,7 @@ namespace Vostok.Weather
             if ((flags[at] & DistanceEdited) != 0) return;
             flags[at] |= DistanceEdited;
             previousDistance[at] = distance[at];
-            editedPaths.Add(at);
+            editedPaths[editedCount++] = at;
         }
 
         private void InvalidatePaths()
@@ -1109,11 +1252,13 @@ namespace Vostok.Weather
                 }
 
                 int count = bucketCount[d];
-                int[] bucket = buckets[d];
+                int page = head[d];
                 int sOrtho = d + Orthogonal, sDiag = d + Diagonal;
                 for (int k = 0; k < count; k++)
                 {
-                    int at = bucket[k];
+                    int offset = k & (PageSize-1);
+                    if (k != 0 && offset == 0) page = NextPage(page);
+                    int at = pages[page+offset];
                     queuedBits[at >> 6] &= ~(1UL << at);
                     if (distance[at] != d || HasShortestPredecessor(at, d)) continue;
                     RememberDistance(at);
@@ -1156,6 +1301,7 @@ namespace Vostok.Weather
                         }
                     }
                 }
+                NextPage(page);
                 bucketCount[d++] = 0;
             }
         }
@@ -1240,17 +1386,22 @@ namespace Vostok.Weather
             return false;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private ref int FadeSlot(int at) => ref fadeSlots[fadePages[at >> 6] + (at & 63)];
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private bool TryFade(int at, out int slot)
+        {
+            slot = FadeSlot(at)-1;
+            return slot >= 0;
+        }
+
         private void Hold(int at, float shown)
         {
             if ((flags[at] & Fading) != 0) return;
-            if (fadeCount == fadeCell.Length)
-            {
-                Array.Resize(ref fadeCell, fadeCount * 2);
-                Array.Resize(ref fadeValue, fadeCount * 2);
-            }
             fadeCell[fadeCount] = at;
             fadeValue[fadeCount] = shown;
-            fadeSlots[at] = fadeCount++;
+            FadeSlot(at) = ++fadeCount;
             flags[at] |= Fading;
         }
 
@@ -1261,7 +1412,7 @@ namespace Vostok.Weather
                 int at = fadeCell[i];
                 flags[at] &= unchecked((byte)~Fading);
             }
-            fadeSlots.Clear();
+            Array.Clear(fadeSlots);
             fadeCount = 0;
         }
 
@@ -1283,7 +1434,7 @@ namespace Vostok.Weather
                     continue;
                 }
                 flags[at] &= unchecked((byte)~Fading);
-                fadeSlots.Remove(at);
+                FadeSlot(at) = 0;
                 UpdateAirCellAndNeighbors(at, true);
                 int last = --fadeCount;
                 if (i != last)
@@ -1291,7 +1442,7 @@ namespace Vostok.Weather
                     int moved = fadeCell[last];
                     fadeCell[i] = moved;
                     fadeValue[i] = fadeValue[last];
-                    fadeSlots[moved] = i;
+                    FadeSlot(moved) = i+1;
                 }
             }
             return fadeCount > 0;
@@ -1302,14 +1453,14 @@ namespace Vostok.Weather
         {
             byte f = flags[at];
             if ((f & Solid) != 0 || (f & (Gate | GateOpen)) == Gate) return 0f;
-            return shown && (f & Fading) != 0 && fadeSlots.TryGetValue(at, out int slot) ? fadeValue[slot] : lut[distance[at]];
+            return shown && (f & Fading) != 0 && TryFade(at, out int slot) ? fadeValue[slot] : lut[distance[at]];
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private float ComputeCellAir(int at, bool shown)
         {
             byte f = flags[at];
-            if ((f & Solid) == 0) return shown && (f & Fading) != 0 && fadeSlots.TryGetValue(at, out int slot) ? fadeValue[slot] : lut[distance[at]];
+            if ((f & Solid) == 0) return shown && (f & Fading) != 0 && TryFade(at, out int slot) ? fadeValue[slot] : lut[distance[at]];
             Math.DivRem(at, Width, out int x);
             float best = 0f;
             if (x > 0) best = MathF.Max(best, ComputeCellLevel(at - 1, shown));
@@ -1371,7 +1522,7 @@ namespace Vostok.Weather
             {
                 ushort baseQ = (f & (Gate | GateOpen)) == Gate ? (ushort)0 : lutQ[distance[at]];
                 airExposure[at] = baseQ;
-                shownExposure[at] = (f & Fading) != 0 && fadeSlots.TryGetValue(at, out int slot) ? QuantizeUnit(fadeValue[slot]) : baseQ;
+                shownExposure[at] = (f & Fading) != 0 && TryFade(at, out int slot) ? QuantizeUnit(fadeValue[slot]) : baseQ;
             }
             else
             {
@@ -1392,7 +1543,7 @@ namespace Vostok.Weather
             if ((f & Solid) != 0 || (f & (Gate | GateOpen)) == Gate) return;
             ushort a = lutQ[distance[at]];
             if (a > bestAir) bestAir = a;
-            ushort s = (f & Fading) != 0 && fadeSlots.TryGetValue(at, out int slot) ? QuantizeUnit(fadeValue[slot]) : a;
+            ushort s = (f & Fading) != 0 && TryFade(at, out int slot) ? QuantizeUnit(fadeValue[slot]) : a;
             if (s > bestShown) bestShown = s;
         }
 
@@ -1431,7 +1582,7 @@ namespace Vostok.Weather
             if (at < 0) return 0f;
             byte f = flags[at];
             if ((f & Solid) != 0 || (f & (Gate | GateOpen)) == Gate) return 0f;
-            return shown && (f & Fading) != 0 && fadeSlots.TryGetValue(at, out int slot) ? fadeValue[slot] : lut[distance[at]];
+            return shown && (f & Fading) != 0 && TryFade(at, out int slot) ? fadeValue[slot] : lut[distance[at]];
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

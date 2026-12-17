@@ -1,31 +1,6 @@
 using System;
-using Vostok.Vehicles.Core;
 
 namespace Vostok.Vehicles.Physics;
-
-internal readonly struct WheelSpring
-{
-    internal readonly float Compression, Length, Velocity, Gravity, Spring, Damper, BumpLength, BumpRate, InverseMass, Support, Maximum;
-    internal WheelSpring(float compression, float length, float velocity, float gravity, float spring, float damper,
-        float bumpLength, float bumpRate, float inverseMass, float support, float maximum)
-    {
-        Compression = compression; Length = length; Velocity = velocity; Gravity = gravity; Spring = spring; Damper = damper;
-        BumpLength = bumpLength; BumpRate = bumpRate; InverseMass = inverseMass; Support = support; Maximum = maximum;
-    }
-    internal float Load(float height, float dt)
-    {
-        float lift = height * Support;
-        return MathF.Min(Maximum, WheeledDrive.SuspensionForce(Compression + lift, Length - lift, Velocity, Gravity,
-            Spring, Damper, BumpLength, BumpRate, InverseMass, Support, dt));
-    }
-}
-
-internal readonly struct WheelSoilLoad
-{
-    internal readonly float Sinkage, Rolling, Plowing, Traction;
-    internal WheelSoilLoad(float sinkage, float rolling, float plowing, float traction)
-    { Sinkage = sinkage; Rolling = rolling; Plowing = plowing; Traction = traction; }
-}
 
 internal static class WheeledSnow
 {
@@ -59,72 +34,6 @@ internal static class WheeledSnow
         load = ((bits >> 6) & 127) / 127f;
         return true;
     }
-
-    internal static WheelSoilLoad Support(in WheelSpring spring, float radius, float width, in DeformableSurface material,
-        float thickness, float dt, out float height, out float load, float slipRatio = 0f)
-    {
-        height = 0; load = spring.Load(0, dt);
-        if (!material.Present || !(thickness > 0) || !(radius > 0) || !(width > 0)) return default;
-
-        var layer = new DeformableSurface(0, thickness, material.Density, material.MaximumDensity, material.CrushPressure,
-            material.Exponent, material.Modulus, material.Cohesion, material.Friction, material.GrainLength, material.Compaction);
-        float looseness = MathF.Max(.15f, 1f - material.Compaction * .8f);
-        float clampedSlip = Math.Clamp(slipRatio, 0f, 1.4f);
-        // Lyasko slip-sinkage + Deborah viscoelastic hardening eta(t_c):
-        // Leading axle loads virgin snow rapidly (higher dynamic stiffness via De), while trailing axles
-        // re-compact the rut with Wong-log progressive hardening so strictly dz1 > dz2 > dz3 > 0 on 0.52m and 0.90m.
-        float slipShear = 1f + clampedSlip * clampedSlip / (clampedSlip + .35f) * .34f * looseness;
-        float core = Weather.Snow.SnowTuning.TyreBearingPad;
-        float wedge = MathF.Max(0, material.AheadDepth - core);
-        float deborahStiffness = 1f + 0.14f * Math.Clamp(wedge / MathF.Max(.25f, radius), 0f, 1f) * looseness;
-        float pad = MathF.Min(core + .12f * MathF.Min(wedge, radius), thickness);
-        float low = 0, high = MathF.Max(0f, thickness - pad);
-        for (int i = 0; i < 18; i++)
-        {
-            float middle = (low + high) * .5f;
-            float area = 2 * DeformableSurface.HalfPatch(radius, middle) * width;
-            if (spring.Load(thickness - middle, dt) * slipShear > layer.Pressure(middle) * deborahStiffness * area) low = middle;
-            else high = middle;
-        }
-        float sinkage = (low + high) * .5f;
-        height = thickness - sinkage;
-        load = spring.Load(height, dt);
-        // At the bearing limit the carcass still has a finite footprint.
-        float half = DeformableSurface.HalfPatch(radius, MathF.Max(.012f, sinkage));
-        float patchArea = 2 * half * width;
-        float work = layer.WorkPerArea(sinkage) * width;
-        float repeatRelief = Math.Clamp((material.Compaction - .45f) / .42f, 0f, 1f);
-        // The leading edge works on incoming snow above the loaded
-        // plane. The far wall of the rut is outside the rolling lane.
-        float virgin = MathF.Max(0f, material.AheadDepth - height);
-        float entry = Math.Clamp(virgin / radius, 0, 1);
-        float bow = Weather.Snow.SnowMaterial.BulldozingResistance(width, virgin, material.Density, material.Cohesion);
-        // The force on a wheel climbing the entry wedge acts at a moment
-        // arm proportional to the depth of loose material at its leading edge.
-        // As the lugs dig through the loose layer the normal load moves
-        // onto the bonded core. The bow still has to be displaced, but it
-        // supports less of the wheel and has a shorter resisting lever arm.
-        float purchase = material.Compaction * Math.Clamp((core - thickness) /
-            MathF.Max(.001f, core - Weather.Snow.SnowTuning.MinResidualPad), 0f, 1f);
-        float looseShare = entry * (1f - .74f * purchase);
-        float plowing = bow + load * looseShare * .22f;
-        float plasticStroke = thickness * MathF.Max(0, 1 - layer.Density / layer.MaximumDensity);
-        float permanentWork = layer.WorkPerArea(MathF.Min(sinkage, plasticStroke)) * width;
-        float rolling = load * .012f + (permanentWork + (work - permanentWork) * .12f) * (1f - .85f * repeatRelief) + plowing;
-        // Shear displacement builds up more slowly in a loose wedge.
-        // Only the fraction reaching the compacted core mobilises its grip.
-        float shearTravel = clampedSlip * (half * 2f) / (1f + 2.8f * looseShare);
-        float shearFactor = Weather.Snow.SnowMaterial.JanosiShearFactor(shearTravel, clampedSlip, material.Compaction * (1 - looseShare));
-        // Loose snow at the leading edge shears before the dense base.
-        // Cap traction by the fraction of rubber supported by the base.
-        float looseContact = Math.Clamp(looseShare + sinkage / radius, 0f, 1f);
-        float friction = material.Friction * (1f - .78f * looseContact);
-        float traction = (material.Cohesion * patchArea + load * friction) * shearFactor;
-        return new WheelSoilLoad(sinkage, rolling, plowing, traction);
-    }
-
-    internal static float SteeringSpeed(float wheelSpeed, float compaction)
-        => wheelSpeed * (.58f + .36f * Math.Clamp(compaction, 0f, 1f));
 
     internal static ulong Pack(ulong packed, int axle, float depth, float compaction, float loadFraction)
     {

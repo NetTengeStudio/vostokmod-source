@@ -87,35 +87,13 @@ internal readonly struct FootStage1Telemetry
     }
 }
 
-internal static class SnowContacts
+internal static partial class SnowContacts
 {
     internal static readonly object SupportMarker = new();
     internal const Category PassengerCategories = Physics.CollisionCharacter | Physics.CollisionItem | Physics.CollisionItemBlocking;
 
     private const double ChunkExpireSeconds = 5.0;
     private const float NominalBootLength = 0.25f;
-
-    internal struct ProneLanding
-    {
-        internal bool Supported { get; private set; }
-        private float detachedTime, peakDownSpeed;
-
-        internal float Sample(bool touching, float clearance, float downSpeed, float impulseSpeed, float dt)
-        {
-            const float releaseHeight = 0.06f;
-            if (!touching)
-            {
-                detachedTime = clearance > releaseHeight ? detachedTime + dt : 0f;
-                if (detachedTime >= MathF.Sqrt(2f * releaseHeight / SnowMaterial.Gravity)) Supported = false;
-                if (!Supported) peakDownSpeed = MathF.Max(peakDownSpeed, downSpeed);
-                return 0f;
-            }
-            float speed = Supported ? 0f : MathF.Max(peakDownSpeed, MathF.Max(downSpeed, impulseSpeed));
-            Supported = true;
-            detachedTime = peakDownSpeed = 0f;
-            return speed >= 0.8f ? speed : 0f;
-        }
-    }
 
     private readonly record struct ChunkKey(Submarine Frame, int Bucket);
     private readonly record struct NativeImpulse(float Normal, Vector2 Tangent);
@@ -138,158 +116,12 @@ internal static class SnowContacts
         internal Vector2 LastFrameOffset;
     }
 
-    // A new stamp requires unloading. A brief velocity spike, a seam in the
-    // support fixtures or animation jitter must not advance the contact centre.
-    internal enum BootPhase : byte { Airborne, Touchdown, Planted, LiftOff }
-
-    // One state per anatomical foot. A new polygon or an unloaded sample is
-    // never a new step. All durations are in simulation seconds, distances in m.
-    internal struct BootSupport
-    {
-        internal BootPhase Phase;
-        internal float AnchorX;
-        internal int Contacts, Prints;
-        internal bool Stamp;
-        internal readonly bool Planted => Phase is BootPhase.Touchdown or BootPhase.Planted;
-        private float sincePrint, lastPrintX, flightTime, peakDescent;
-        private bool swing;
-        internal float ImpactSpeed;
-        internal Vec2 Plant, Axis;
-        internal float Duration, Remaining, Load;
-
-        internal void BeginLoading(Vec2 plant, Vec2 axis, float load, float packing)
-        {
-            Plant = plant;
-            Axis = axis;
-            Load = Math.Clamp(load, .1f, 1);
-            Duration = Remaining = Math.Clamp(.075f + .020f * packing - .015f * ImpactSpeed, .05f, .10f);
-        }
-
-        internal float Integrate(SnowField field, float vx, float dt, bool predicted)
-        {
-            float step = MathF.Min(Remaining, dt);
-            if (!(step > 0) || !Planted) return 0;
-            Remaining -= step;
-            return field.StampFootContinuous(Plant, Plant, Plant - Axis, Plant + Axis,
-                Load, ImpactSpeed, vx, step, predicted, byte.MaxValue, Duration / 3f);
-        }
-
-        internal bool Sample(float x, float clearance, float vx, float vy, bool grounded,
-            bool inBand, bool raised, bool impact, bool braking, float dt = 1f / 60f)
-        {
-            Stamp = false;
-            sincePrint += dt;
-            if (!grounded) flightTime += dt;
-            else if (flightTime < .05f) flightTime = peakDescent = 0;
-            float speed = MathF.Abs(vx);
-            bool clear = raised || clearance > .085f || flightTime >= .05f;
-            bool unloading = !grounded || !inBand || clear || vy > .30f || (speed > 1.85f && !braking);
-            if (Planted)
-            {
-                if (!unloading)
-                {
-                    Phase = BootPhase.Planted;
-                    return true;
-                }
-                Remaining = 0;
-                Phase = BootPhase.LiftOff;
-                swing = clear;
-                if (!grounded) peakDescent = MathF.Max(0, -vy);
-                return false;
-            }
-
-            // Require a true swing before rearming. Sliding along a flat deck,
-            // a single missing column or a toe rocking in its cavity cannot arm it.
-            swing |= clear || (vy > .22f && clearance > .045f);
-            if (!grounded) peakDescent = MathF.Max(peakDescent, -vy);
-            if (Phase == BootPhase.LiftOff && swing) Phase = BootPhase.Airborne;
-            if (Phase != BootPhase.Airborne || !grounded || !inBand || raised ||
-                clearance > .052f || vy > .16f || (speed > 1.45f && !impact && !braking))
-                return false;
-
-            Phase = BootPhase.Touchdown;
-            AnchorX = x;
-            Contacts++;
-            ImpactSpeed = MathF.Max(-vy, peakDescent);
-            bool jump = flightTime > .105f && ImpactSpeed > .80f;
-            float soleSpan = SnowTuning.FootKernelHalfWidth * 2.65f; // geometric footprint clearance (~0.345m)
-            float minSwingInterval = 0.20f; // minimum biomechanical gait swing period
-            bool separated = MathF.Abs(lastPrintX - x) >= soleSpan || jump;
-            Stamp = Prints == 0 || (sincePrint >= minSwingInterval && separated);
-            if (Stamp)
-            {
-                Prints++;
-                lastPrintX = x;
-                sincePrint = 0;
-            }
-            flightTime = peakDescent = 0;
-            swing = false;
-            return true;
-        }
-    }
-
-    private struct FootTrack
-    {
-        internal bool Valid, Loaded, OnGround;
-        internal BootSupport Support;
-        internal SnowPayload Carry;
-        internal float StanceWeight, Sinkage, GroundY, BearingY, HBack, HTread, HFront;
-        internal Vec2 Sole, PrevSole, Heel, Toe, LastVelocity;
-        internal SnowFooting Footing;
-    }
-
-    private sealed class CharacterState
-    {
-        internal FootTrack Left, Right;
-        internal float AvgSinkage, PrevDir;
-        internal bool WasOnGround;
-        internal ProneLanding Landing;
-
-        internal void Reset()
-        {
-            Left = default;
-            Right = default;
-            AvgSinkage = 0f;
-            PrevDir = 0f;
-            WasOnGround = false;
-            Landing = default;
-        }
-    }
-
-    private readonly struct PronePatch
-    {
-        internal readonly Vec2 Sole;
-        internal readonly float Half, Area, Vx;
-        internal PronePatch(Vec2 sole, float half, float area, float vx) { Sole = sole; Half = half; Area = area; Vx = vx; }
-    }
-
     private static World boundWorld;
     private static readonly Dictionary<ChunkKey, BearingChunk> chunks = new(32);
     private static readonly List<ChunkKey> expiredChunks = new(16);
-    private static readonly Dictionary<Body, NativeImpulse> contactForces = new(128);
-    private static readonly Dictionary<Character, CharacterState> characters = new(64);
-    private static readonly Stack<CharacterState> characterPool = new(64);
-    private static readonly List<Character> staleCharacters = new(32);
-
-    static SnowContacts()
-    {
-        for (int i = 0; i < 32; i++) characterPool.Push(new CharacterState());
-    }
-
-    private static CharacterState RentCharacterState() =>
-        characterPool.Count > 0 ? characterPool.Pop() : new CharacterState();
-
-    private static void ReturnCharacterState(CharacterState state)
-    {
-        if (state == null) return;
-        state.Reset();
-        if (characterPool.Count < 64) characterPool.Push(state);
-    }
-
-    private static void RemoveCharacter(Character c)
-    {
-        if (characters.Remove(c, out CharacterState st)) ReturnCharacterState(st);
-    }
+    private static readonly Dictionary<Body, NativeImpulse> contactForces = new(1024);
+    private static readonly Dictionary<Character, CharacterState> characters = new(256);
+    private static readonly List<Character> staleCharacters = new(256);
 
     internal static long SupportBuilds { get; private set; }
     internal static int NativeLoadedBodies => contactForces.Count;
@@ -301,7 +133,7 @@ internal static class SnowContacts
     internal static bool OwnsSupportBody(Body body) => body != null && ReferenceEquals(body.UserData, SupportMarker);
 
     internal static bool ExemptCharacter(Character character, AnimController anim) =>
-        anim == null || anim.IsClimbing || anim.InWater || WeatherBov.IsSeated(character) ||
+        anim == null || anim.Frozen || anim.IsClimbing || anim.InWater || WeatherBov.IsSeated(character) ||
         character?.SelectedItem?.GetComponent<Controller>()?.IsAttachedUser(character) == true ||
         character?.SelectedSecondaryItem?.GetComponent<Controller>()?.IsAttachedUser(character) == true;
 
@@ -330,27 +162,12 @@ internal static class SnowContacts
 
     internal static void ClearCharacters()
     {
-        foreach (CharacterState st in characters.Values) ReturnCharacterState(st);
         characters.Clear();
         staleCharacters.Clear();
+#if CLIENT
+        SnowFootVisuals.Clear();
+#endif
     }
-
-    internal static void ScaleMovementInDeepSnow(Character __instance, ref Vector2 __result)
-    {
-        if (__instance == null || __instance.Removed || !__instance.IsHumanoid || !WeatherService.Active || !SnowRuntime.Ready) return;
-        if (MathF.Abs(__result.X) < 0.05f) return;
-        AnimController anim = __instance.AnimController;
-        if (anim == null || !anim.OnGround || anim.InWater || anim.IsClimbing || anim.Stairs != null || ExemptCharacter(__instance, anim)) return;
-        SnowField field = SnowRuntime.Field;
-        if (field == null) return;
-
-        Vec2 localFoot = WeatherMap.Local(WeatherService.FootPoint(__instance));
-        if (!field.SampleUnderfoot(localFoot, 0.55f, out _, out float tread, out float comp, out _, out _)) return;
-        __result.X *= TrailSpeedScale(tread, comp);
-    }
-
-    internal static float TrailSpeedScale(float tread, float compaction) =>
-        Math.Clamp(1f - 0.40f * MathF.Max(0f, tread - 0.14f) * Math.Clamp(1f - 0.74f * compaction, 0.22f, 1f), 0.56f, 1f);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void ResolveBodyOwner(Body body, out Character character, out Limb limb, out Item item)
@@ -541,33 +358,18 @@ internal static class SnowContacts
 #endif
                 ;
 
-            if (!c.IsKnockedDownOrRagdolled && c.CanMove &&
-                c.AnimController is { InWater: false, IsClimbing: false, Stairs: null, Collider.FarseerBody: { Enabled: true } colBody } anim)
+            if (!localControl || !c.IsHumanoid) continue;
+            AnimController anim = c.AnimController;
+            if (anim.Stairs != null) continue;
+            if (anim.Collider?.FarseerBody is { Enabled: true } && !c.IsKnockedDownOrRagdolled && c.CanMove)
             {
-                float colBottomLocalY = (ConvertUnits.ToDisplayUnits(anim.GetColliderBottom().Y) + frameOffset.Y) * invUpm;
-                if (SnowBearingProfile.TrySampleBearingAt(field, localPos.X, colBottomLocalY, out float bearingY, out float gy, out float bearThick))
-                {
-                    float animFloorLocalY = (ConvertUnits.ToDisplayUnits(anim.FloorY) + frameOffset.Y) * invUpm;
-                    bool approachingLanding = !anim.OnGround && colBottomLocalY <= bearingY + 0.38f && colBottomLocalY >= gy - 0.25f;
-                    if (anyRebuilt || approachingLanding || (bearThick >= SnowBearingProfile.MinActiveBearingHeight && MathF.Abs(bearingY - animFloorLocalY) > 0.045f))
-                        anim.ForceRefreshFloorY();
-
-                    float buried = bearingY - colBottomLocalY;
-                    bool genuineTunnel = (!anim.OnGround && bearThick >= 0.34f && buried > 0.30f) || (bearThick >= 0.48f && buried > 0.42f);
-                    if (localControl && genuineTunnel && colBottomLocalY >= gy - 0.28f)
-                    {
-                        float liftMetres = MathF.Min(MathF.Max(0f, buried - 0.12f), 0.08f);
-                        if (liftMetres > 0.005f)
-                        {
-                            float liftSim = ConvertUnits.ToSimUnits(liftMetres * upm);
-                            colBody.Position = new Vector2(colBody.Position.X, colBody.Position.Y + liftSim);
-                            if (colBody.LinearVelocity.Y < 0f)
-                                colBody.LinearVelocity = new Vector2(colBody.LinearVelocity.X, 0f);
-                            anim.ForceRefreshFloorY();
-                        }
-                    }
-                }
+                float bottom = (ConvertUnits.ToDisplayUnits(anim.GetColliderBottom().Y) + frameOffset.Y) * invUpm;
+                float floor = (ConvertUnits.ToDisplayUnits(anim.FloorY) + frameOffset.Y) * invUpm;
+                int id = field.ContactColumn(new Vec2(localPos.X, bottom), .38f, !WeatherService.Authority);
+                if (anyRebuilt || (id >= 0 && MathF.Abs(field.GroundAt(id, localPos.X) + field.BearingDepth(id) - floor) > .045f))
+                    anim.ForceRefreshFloorY();
             }
+            ResistMotion(field, c, frameOffset, upm, dt, !WeatherService.Authority);
         }
 
         IReadOnlyList<Item> entities = Item.ItemList;
@@ -632,7 +434,7 @@ internal static class SnowContacts
             return false;
         }
 
-        Span<Vec2> runPoints = stackalloc Vec2[256];
+        Span<Vec2> runPoints = stackalloc Vec2[768];
         Span<int> runStarts = stackalloc int[32];
         Span<int> runCounts = stackalloc int[32];
         Span<bool> runOneWay = stackalloc bool[32];
@@ -867,7 +669,7 @@ internal static class SnowContacts
         if (!TryGetFootTrack(character, limbType, out FootTrack track)) return false;
         stanceWeight = track.StanceWeight;
         sinkage = track.Sinkage;
-        phase = track.Valid ? track.Support.Phase.ToString() : "Invalid";
+        phase = track.Valid ? track.Support.Name : "Invalid";
         gaitSteps = track.Support.Contacts;
         registeredSteps = track.Support.Prints;
         return track.Valid;
@@ -884,9 +686,10 @@ internal static class SnowContacts
         heel = track.Heel;
         toe = track.Toe;
         vel = track.LastVelocity;
-        forceN = track.StanceWeight * 900f;
+        forceN = track.NormalForce;
+        shearN = track.ShearForce;
         sinkage = track.Sinkage;
-        phase = track.Support.Phase.ToString();
+        phase = track.Support.Name;
         return true;
     }
 
@@ -912,20 +715,19 @@ internal static class SnowContacts
             Character c = list[i];
             if (c.Removed || !c.Enabled || !c.IsHumanoid || ExemptCharacter(c, c.AnimController) || !WeatherService.InZone(c.WorldPosition))
             {
-                RemoveCharacter(c);
+                characters.Remove(c);
                 continue;
             }
 #if CLIENT
             if (localOnly && !ReferenceEquals(c, Character.Controlled) && GameMain.GameScreen?.Cam is { } cam &&
                 Vector2.DistanceSquared(c.WorldPosition, cam.Position) > 2400f * 2400f)
             {
-                RemoveCharacter(c);
+                characters.Remove(c);
                 continue;
             }
 #endif
-            ref CharacterState st = ref CollectionsMarshal.GetValueRefOrAddDefault(characters, c, out bool exists);
-            if (!exists) st = RentCharacterState();
-            StepCharacter(field, c, st, dt, upm, localOnly);
+            ref CharacterState st = ref CollectionsMarshal.GetValueRefOrAddDefault(characters, c, out _);
+            StepCharacter(field, c, ref st, dt, upm, localOnly);
         }
 
         if (!localOnly) StepDynamicItems(field, dt, upm);
@@ -934,300 +736,7 @@ internal static class SnowContacts
         foreach (KeyValuePair<Character, CharacterState> kv in characters)
             if (kv.Key.Removed || !kv.Key.Enabled) staleCharacters.Add(kv.Key);
         for (int i = 0; i < staleCharacters.Count; i++)
-            RemoveCharacter(staleCharacters[i]);
-    }
-
-    private static void StepCharacter(SnowField field, Character c, CharacterState st, float dt, float upm, bool localOnly)
-    {
-        AnimController anim = c.AnimController;
-        if (anim == null) return;
-
-        Vector2 offset = (c.Submarine?.Position ?? Vector2.Zero) - WeatherMap.Frame;
-        Vector2 subVel = c.Submarine?.Velocity ?? Vector2.Zero;
-
-        Limb torsoLimb = null, leftFoot = null, rightFoot = null;
-        Limb[] limbs = anim.Limbs;
-        if (limbs == null) return;
-        for (int i = 0; i < limbs.Length; i++)
-        {
-            Limb l = limbs[i];
-            if (l == null) continue;
-            switch (l.type)
-            {
-                case LimbType.Torso: torsoLimb = l; break;
-                case LimbType.LeftFoot: leftFoot = l; break;
-                case LimbType.RightFoot: rightFoot = l; break;
-            }
-        }
-
-        Body torso = torsoLimb?.body?.FarseerBody;
-        bool horizontal = torso != null && MathF.Abs(MathF.Sin(torso.Rotation)) > 0.85f;
-        if (c.IsKnockedDownOrRagdolled || c.IsRagdolled || !c.CanMove || c.IsDead || horizontal)
-        {
-            st.Left = st.Right = default;
-            ProcessProneBody(field, limbs, st, offset, subVel, dt, upm, localOnly);
-            st.WasOnGround = st.Landing.Supported;
-            st.PrevDir = anim.Dir;
-            return;
-        }
-
-        st.Landing.Sample(anim.OnGround, float.PositiveInfinity,
-            MathF.Max(0f, -(anim.Collider?.LinearVelocity.Y ?? 0f)), 0f, dt);
-
-        bool dirFlipped = st.PrevDir != 0f && MathF.Sign(anim.Dir) != MathF.Sign(st.PrevDir);
-        bool landedNow = !st.WasOnGround && anim.OnGround;
-        float colliderVx = anim.Collider?.LinearVelocity.X ?? 0f;
-        bool brakingOrTurning = dirFlipped || (MathF.Abs(colliderVx) > 0.85f &&
-            (MathF.Abs(anim.TargetMovement.X) < 0.05f || MathF.Sign(anim.TargetMovement.X) != MathF.Sign(colliderVx)));
-
-        bool hasLeft = TryReadLimbSole(leftFoot, offset, upm, out Vec2 lSole, out Vec2 lHeel, out Vec2 lToe);
-        bool hasRight = TryReadLimbSole(rightFoot, offset, upm, out Vec2 rSole, out Vec2 rHeel, out Vec2 rToe);
-
-        ProcessFootContinuous(field, c, anim, leftFoot, ref st.Left,
-            hasLeft, lSole, lHeel, lToe, hasRight, rSole.Y,
-            colliderVx, brakingOrTurning, landedNow, subVel, dt, localOnly);
-
-        ProcessFootContinuous(field, c, anim, rightFoot, ref st.Right,
-            hasRight, rSole, rHeel, rToe, hasLeft, lSole.Y,
-            colliderVx, brakingOrTurning, landedNow, subVel, dt, localOnly);
-
-        st.PrevDir = anim.Dir;
-        st.WasOnGround = anim.OnGround;
-
-        float sink = MathF.Max(st.Left.Loaded ? st.Left.Sinkage : 0f, st.Right.Loaded ? st.Right.Sinkage : 0f);
-        float sinkRate = sink > st.AvgSinkage ? 16f : 7.5f;
-        st.AvgSinkage += (sink - st.AvgSinkage) * (1f - MathF.Exp(-dt * sinkRate));
-    }
-
-    private static bool TryReadLimbSole(Limb foot, Vector2 offset, float upm, out Vec2 sole, out Vec2 heel, out Vec2 toe)
-    {
-        sole = heel = toe = default;
-        if (foot == null || foot.Removed || foot.IsSevered || foot.body?.FarseerBody is not { Enabled: true } body) return false;
-        return ReadBodySole(body, offset, upm, out sole, out heel, out toe, out _);
-    }
-
-    private static bool ProcessFootContinuous(
-        SnowField field, Character c, AnimController anim, Limb foot, ref FootTrack track,
-        bool hasSole, Vec2 sole, Vec2 heel, Vec2 toe, bool hasOtherFoot, float otherFootY,
-        float colliderVx, bool brakingOrTurning, bool landedNow, Vector2 subVel, float dt, bool localOnly)
-    {
-        if (!hasSole || foot?.body?.FarseerBody is not { Enabled: true } body)
-        {
-            track = default;
-            return false;
-        }
-
-        Vector2 vSim = body.LinearVelocity + subVel;
-        Vec2 prevSole = track.Valid ? track.Sole : sole;
-        Vec2 footVel = track.Valid && (sole - prevSole).LengthSquared() < 0.16f
-            ? (sole - prevSole) / dt : new Vec2(vSim.X, vSim.Y);
-        float downSpeed = MathF.Max(0f, -footVel.Y);
-
-        bool hasField = field.SampleUnderfoot(sole, 0.55f, out float fBaseDepth, out float fTreadDepth, out float fComp, out float fGroundY, out _);
-        if (!hasField || fBaseDepth < SnowField.MinRenderDepth)
-        {
-            BootSupport missing = track.Support;
-            missing.Sample(sole.X, 0, footVel.X, footVel.Y, anim.OnGround, false,
-                hasOtherFoot && sole.Y > otherFootY + .08f, false, false, dt);
-            track = new FootTrack
-            {
-                Support = missing,
-                Valid = true,
-                PrevSole = prevSole,
-                Sole = sole,
-                Heel = heel,
-                Toe = toe,
-                LastVelocity = footVel,
-                GroundY = fGroundY,
-                BearingY = fGroundY,
-                OnGround = anim.OnGround,
-                Footing = SnowFooting.Bare
-            };
-#if CLIENT
-#if CLIENT && SNOW_RD
-            using (Diagnostics.FrameCosts.SnowAudio.Measure())
-#endif
-            FootAudioObserver?.Invoke(c, foot, sole, 0f, 0f, 0f, 0f, colliderVx, downSpeed, false, false);
-#endif
-            return false;
-        }
-
-        float bankTopY = fGroundY + fBaseDepth;
-        float bearingY = SnowBearingProfile.TrySampleBearingAt(field, sole.X, sole.Y, out float macroBearY, out _, out _)
-            ? macroBearY : fGroundY + SnowBearingProfile.RawBearingThickness(fBaseDepth, fTreadDepth, fComp);
-
-        // Separate airborne swing phase from true stance support using sole height vs H_bearing, vy, and contact hysteresis.
-        float clearance = sole.Y - bearingY;
-        float absVx = MathF.Abs(footVel.X);
-        float absColliderVx = MathF.Abs(colliderVx);
-        bool inSnowBand = sole.Y <= bankTopY + 0.04f && sole.Y >= fGroundY - 0.18f;
-        BootSupport support = track.Support;
-        bool wasLocked = support.Planted;
-        bool hardLanding = landedNow && downSpeed > .75f;
-        bool raised = hasOtherFoot && absColliderVx > .32f &&
-            otherFootY < sole.Y - (wasLocked ? .078f : .052f);
-        bool stanceLocked = support.Sample(sole.X, clearance, footVel.X, footVel.Y,
-            anim.OnGround, inSnowBand, raised, hardLanding, brakingOrTurning, dt);
-        hardLanding = support.Stamp && (hardLanding || support.ImpactSpeed > 1.65f);
-
-        float wSlip = 1f - SmoothStep(SnowTuning.StanceSlipLow, SnowTuning.StanceSlipHigh, absVx);
-        if (hardLanding || downSpeed > 0.80f) wSlip = MathF.Max(wSlip, Math.Clamp(0.75f + downSpeed * 0.15f, 0.75f, 1f));
-        if (brakingOrTurning) wSlip = MathF.Max(wSlip, 0.85f);
-
-        float wLow = hasOtherFoot ? SmoothStep(-0.04f, 0.03f, otherFootY - sole.Y) : 1f;
-        float moveFactor = SmoothStep(0.15f, 0.60f, absColliderVx);
-        float stanceWeight = stanceLocked
-            ? Math.Clamp(MathF.Max(0.46f, wSlip * (1f + (wLow - 1f) * moveFactor)), 0f, 1f)
-            : 0f;
-
-        if (support.Stamp)
-        {
-            // Capture the sole once. Subsequent samples integrate pressure about this anchor.
-            // There is no moving stamp during stance, even at low frame rates.
-            float half = SnowTuning.FootKernelHalfWidth;
-            float pitch = MathF.Abs(toe.X - heel.X) > .03f
-                ? Math.Clamp((toe.Y - heel.Y) / (toe.X - heel.X), -.14f, .14f) : 0f;
-            Vec2 axis = new(half, pitch * half);
-            float speed = MathF.Max(downSpeed, support.ImpactSpeed);
-            float load = hardLanding ? 1f : .76f + .19f * stanceWeight;
-            Vec2 plant = new(support.AnchorX, MathF.Min(sole.Y, bearingY));
-            support.BeginLoading(plant, axis, load, fComp);
-            if (hardLanding || absColliderVx > .18f || speed > .38f)
-            {
-                float side = MathF.Abs(pitch) > .035f ? -MathF.Sign(pitch) : -MathF.Sign(colliderVx);
-                field.EmitBootImpact(plant + axis * side, colliderVx, speed, fComp, hardLanding);
-            }
-        }
-        bool predictLocal = localOnly
-#if CLIENT
-            && ReferenceEquals(c, Character.Controlled)
-#endif
-            ;
-        SnowPayload carry = track.Carry;
-        if ((!localOnly || predictLocal) && support.Remaining > 0 && stanceLocked)
-        {
-            float drop = support.Integrate(field, colliderVx, dt, predicted: predictLocal);
-            if (!localOnly && drop > 0) Intro.IntroDirectorServer.RecordTread(c, drop);
-            field.SampleUnderfoot(sole, .55f, out fBaseDepth, out fTreadDepth, out fComp, out fGroundY, out _);
-            bankTopY = fGroundY + fBaseDepth;
-        }
-        // Deep-snow swept-volume excavation & forward carry during immersed swing/push (zero false air trenches)
-        if ((!localOnly || predictLocal) && track.Valid && inSnowBand && anim.OnGround &&
-            (fBaseDepth >= 0.22f || carry.Mass > 0.0) && sole.Y < bankTopY - 0.035f)
-        {
-            field.SweepFootCarry(prevSole, sole, footVel, dt, ref carry, predicted: predictLocal);
-        }
-        else if (carry.Mass > 0.0)
-        {
-            // Foot cleared the drift: release any residual snow cleanly at toe (or clear local predicted carry budget)
-            if (!localOnly)
-                field.DepositPayload(sole, 0.26f, ref carry, -1, 0.16f);
-            else
-                carry = default;
-        }
-
-        float fFrontDepth = fTreadDepth + (fBaseDepth - fTreadDepth) * SnowTuning.FrontLipRatio;
-        float sinkage = Math.Clamp(bankTopY - sole.Y, 0f, MathF.Max(0f, fBaseDepth));
-
-        if (SnowLiveTrace.SampleStep && (!localOnly
-#if CLIENT
-            || ReferenceEquals(c, Character.Controlled)
-#endif
-            ))
-        {
-            SnowLiveTrace.Write("limb.contact",
-                $"actor={c.ID} limb={foot.type} sw={stanceWeight:F2} lock={stanceLocked} soleY={sole.Y:F3} bearY={bearingY:F3} diff={clearance:F3} hB={fBaseDepth:F3} hT={fTreadDepth:F3} hF={fFrontDepth:F3} onG={anim.OnGround}");
-        }
-
-        track = new FootTrack
-        {
-            Valid = true,
-            Loaded = inSnowBand && stanceLocked,
-            Support = support,
-            Carry = carry,
-            StanceWeight = stanceWeight,
-            Sinkage = sinkage,
-            PrevSole = prevSole,
-            Sole = sole,
-            Heel = heel,
-            Toe = toe,
-            LastVelocity = footVel,
-            GroundY = fGroundY,
-            BearingY = bearingY,
-            HBack = fBaseDepth,
-            HTread = fTreadDepth,
-            HFront = fFrontDepth,
-            OnGround = anim.OnGround,
-            Footing = new SnowFooting(fBaseDepth, fComp, fBaseDepth * (1f - fComp), sinkage)
-        };
-#if CLIENT
-#if CLIENT && SNOW_RD
-        using (Diagnostics.FrameCosts.SnowAudio.Measure())
-#endif
-        FootAudioObserver?.Invoke(c, foot, sole, stanceWeight, fBaseDepth, fComp, sinkage, colliderVx, downSpeed, inSnowBand, landedNow);
-#endif
-        return inSnowBand && stanceWeight > 0.25f;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static float ProneLimbWidth(LimbType type) => type switch
-    {
-        LimbType.Head => 0.19f,
-        LimbType.Torso => 0.34f,
-        LimbType.Waist => 0.30f,
-        LimbType.LeftThigh or LimbType.RightThigh => 0.16f,
-        LimbType.LeftLeg or LimbType.RightLeg => 0.12f,
-        LimbType.LeftArm or LimbType.RightArm => 0.11f,
-        LimbType.LeftFoot or LimbType.RightFoot => 0.10f,
-        _ => 0f
-    };
-
-    private static void ProcessProneBody(
-        SnowField field, Limb[] limbs, CharacterState st, Vector2 offset, Vector2 subVel,
-        float dt, float upm, bool localOnly)
-    {
-        Span<PronePatch> patches = stackalloc PronePatch[12];
-        int count = 0, largest = 0;
-        float area = 0f, mass = 0f, momentumY = 0f, normalImpulse = 0f;
-        float clearance = float.PositiveInfinity;
-
-        for (int i = 0; i < limbs.Length; i++)
-        {
-            Limb limb = limbs[i];
-            if (limb == null || limb.Removed || limb.IsSevered || limb.body?.FarseerBody is not { Enabled: true } body) continue;
-            mass += body.Mass;
-            momentumY += body.Mass * body.LinearVelocity.Y;
-
-            float width = ProneLimbWidth(limb.type);
-            if (width <= 0f || count >= patches.Length) continue;
-            if (!ReadBodySole(body, offset, upm, out Vec2 sole, out _, out _, out float span, clampToBoot: false)) continue;
-            if (!field.SampleUnderfoot(sole, 0.35f, out float fBase, out float fTread, out _, out float fGy, out _)) continue;
-
-            float topY = fGy + MathF.Max(fTread, fBase);
-            if (fBase >= SnowField.MinRenderDepth) clearance = MathF.Min(clearance, sole.Y - topY);
-            if (fBase < SnowField.MinRenderDepth || sole.Y > topY + 0.025f || sole.Y < fGy - 0.06f) continue;
-
-            float patchArea = span * width * (MathF.PI * 0.25f);
-            patches[count] = new PronePatch(sole, span * 0.5f, patchArea, body.LinearVelocity.X + subVel.X);
-            if (patchArea > patches[largest].Area) largest = count;
-            count++;
-            area += patchArea;
-            if (contactForces.TryGetValue(body, out NativeImpulse impulse)) normalImpulse += impulse.Normal;
-        }
-
-        if (!(mass > 0f)) return;
-        float down = MathF.Max(0f, -momentumY / mass);
-        float impactSpeed = st.Landing.Sample(count != 0, clearance, down, normalImpulse / mass - SnowMaterial.Gravity * dt, dt);
-        if (count == 0) return;
-
-        float pressure = mass * SnowMaterial.Gravity / area;
-        float impulsePerArea = mass * impactSpeed / area;
-        for (int i = 0; i < count; i++)
-        {
-            PronePatch patch = patches[(largest + i) % count];
-            field.StampProne(patch.Sole, patch.Half, pressure, impulsePerArea, patch.Vx, dt, localOnly, i == 0);
-        }
-        st.AvgSinkage = field.SampleUnderfoot(patches[largest].Sole, 0.35f, out float back, out float tread, out _, out _, out _) ? back - tread : 0f;
+            characters.Remove(staleCharacters[i]);
     }
 
     private static void StepDynamicItems(SnowField field, float dt, float upm)
@@ -1368,9 +877,11 @@ internal static class SnowContacts
             load.Slip + load.ShearWork + load.Travel + load.PlowWork + load.Normal.Y) ||
             load.Sinkage <= 0f || load.Force <= 0f || load.Seconds <= 0f)
             return false;
-        float half = MathF.Max(0.06f, load.HalfLength * Math.Clamp(load.Normal.Y, 0.25f, 1f));
+        // Resolved tyres carry arc length and normal force, not an X-axis
+        // projection. Only the displacement is projected into the field.
+        float half = load.ResolvedTyre ? load.HalfLength : MathF.Max(0.06f, load.HalfLength * Math.Clamp(load.Normal.Y, 0.25f, 1f));
         float horizontalTravel = load.Travel * (float.IsFinite(load.TangentX) ? load.TangentX : Math.Clamp(load.Normal.Y, 0f, 1f));
-        float velX = horizontalTravel / MathF.Max(0.008f, load.Seconds);
+        float velX = horizontalTravel / load.Seconds;
         return field.StampWheel(ground, half, load.Width, load.Force, velX, load.TangentX < 0f ? -load.Slip : load.Slip, load.Sinkage, load.Seconds,
             tracked: false, predicted: prediction, out pickup,
             plowWork: load.PlowWork, shearWork: load.ShearWork, resolvedTyre: load.ResolvedTyre, tyreRadius: load.TyreRadius) > 0f;

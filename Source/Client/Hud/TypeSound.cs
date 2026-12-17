@@ -3,12 +3,16 @@ using Vostok.Core;
 
 namespace Vostok.Hud {
     internal static class TypeSound {
-        private const string Path = "Content/Sound/type_click.ogg";
+        private static Barotrauma.Sounds.SoundManager owner;
         private static TypeClickBudget budget;
         private static Sound sound;
         private static SoundChannel voice;
 
-        public static void Warm() => sound = SoundStore.File(Path);
+        public static void Warm() {
+            if (!SoundStore.Ready || ReferenceEquals(owner, Barotrauma.GameMain.SoundManager) && sound?.Disposed != true) return;
+            owner = Barotrauma.GameMain.SoundManager;
+            sound = SoundStore.Optional(Intro.IntroResources.LocalClick);
+        }
 
         public static void Present(ref TypeClickCursor cursor, TypeText text, int limit, float age, float visibility, double now) {
             bool due = cursor.Advance(text, limit, age);
@@ -24,6 +28,7 @@ namespace Vostok.Hud {
         public static void Release() {
             voice?.Dispose();
             voice = null;
+            owner = null;
             sound = null;
             budget = default;
         }

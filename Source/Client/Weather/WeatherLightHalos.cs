@@ -21,10 +21,10 @@ internal static class WeatherLightHalos
         internal float Duration;
     }
 
-    private static readonly List<Item> trackedItems = new(32);
-    private static readonly HashSet<Item> trackedSet = new();
+    private static readonly List<Item> trackedItems = new(256);
+    private static readonly HashSet<Item> trackedSet = new(256);
     private static readonly Identifier Truck = "bovc4310".ToIdentifier();
-    private static readonly HashSet<LightSource> burners = new(64);
+    private static readonly HashSet<LightSource> burners = new(256);
     private static readonly List<Item> trucks = new(32);
     internal static ReadOnlySpan<Item> Trucks => CollectionsMarshal.AsSpan(trucks);
     internal static bool IsBurner(LightSource source) => burners.Contains(source);
@@ -38,8 +38,8 @@ internal static class WeatherLightHalos
     // Same compact radial kernel as the local-light shader.
     internal static float Falloff(float radiusSquared)
     {
-        float t = Math.Clamp(1f - radiusSquared / .9025f, 0, 1);
-        return t * t / (1 + 4.2f * radiusSquared);
+        float t = Math.Clamp(1f - radiusSquared, 0, 1);
+        return t / MathF.Sqrt(1 + 9f * radiusSquared);
     }
 
     internal static void PushTransientFlash(Vec2 stationLocalPos, float radiusMetres, Vector3 rgb, float durationSec)
@@ -102,14 +102,19 @@ internal static class WeatherLightHalos
             }
             if (item.GetComponent<LightComponent>() is not { } component) continue;
             bool fire = item.Prefab.Identifier == Barrel;
-            if (fire && component.Light != null) burners.Add(component.Light);
             if (!component.IsOn || item.InWater || item.Condition <= 0 ||
                 (!fire && component.Light is { Range: > 1, Color.A: > 0 })) continue;
             Vec2 p = WeatherMap.Local(item.WorldPosition);
             if (fire) {
                 float tilt = item.body?.DrawRotation ?? 0;
                 p += new Vec2(-MathF.Sin(tilt), MathF.Cos(tilt)) * (.5f * item.Rect.Height / WeatherService.UnitsPerMetre + .09f);
-                lights.Emit(p, 3.85f, new Vector3(.84f, .34f, .068f) * (Fire.BarrelFire.Radiance(item) * VisualSettings.BarrelLight));
+                // Only suppress the matching native lamp once its replacement
+                // has actually entered this frame's finite emitter batch.
+                LightSource source = component.Light;
+                if (source != null && !lights.CanReplace(p.X, p.Y,
+                    MathF.Max(3.85f, MathF.Max(source.TextureRange, source.Range) / WeatherService.UnitsPerMetre))) continue;
+                if (lights.Emit(p, 3.85f, new Vector3(.84f, .34f, .068f) * (Fire.BarrelFire.Radiance(item) * VisualSettings.BarrelLight))
+                    && source != null) burners.Add(source);
             } else lights.Emit(p, 2.65f, new Vector3(.40f, .18f, .072f));
         }
         for (int i = flashCount - 1; i >= 0; i--) {
