@@ -10,7 +10,9 @@ namespace Vostok.Weather;
 internal sealed class VostokWeatherWake
 {
     internal const int Capacity = 768;
-    private readonly Vec2[] previous = new Vec2[Capacity], position = new Vec2[Capacity], velocity = new Vec2[Capacity];
+    private readonly double[] fromX = new double[Capacity], fromY = new double[Capacity], x = new double[Capacity], y = new double[Capacity];
+    private readonly Vec2[] velocity = new Vec2[Capacity];
+    private readonly uint[] generation = new uint[Capacity];
     private readonly float[] age = new float[Capacity], duration = new float[Capacity], size = new float[Capacity], strength = new float[Capacity];
     private int cursor, count;
     private uint sequence;
@@ -40,11 +42,12 @@ internal sealed class VostokWeatherWake
         float supply = Math.Clamp(depth / .095f, 0, 1) * Math.Clamp(load * 4f, 0, 1) * (1f - .74f * Math.Clamp(compact, 0, 1));
         float density = supply * energy;
         if (!(density > .003f) || !float.IsFinite(density + speed + seconds)) return false;
-        if (!ReferenceEquals(owner, field)) { Clear(); owner = field; }
+        owner = field; // an airborne trajectory survives a station rebase
         fraction += seconds * density * (82f + 12f * MathF.Min(7f, speed));
         int emit = Math.Min(18, (int)fraction);
         fraction -= MathF.Floor(fraction);
         Vec2 aft = tangent * -MathF.Sign(slip);
+        var (ox, oy) = WeatherClient.AbsoluteMetres(WeatherMap.Frame);
         for (int k = 0; k < emit; k++)
         {
             uint h = WeatherNoise.Hash(++sequence);
@@ -58,10 +61,13 @@ internal sealed class VostokWeatherWake
                 || field.VisualBack(node) <= SnowField.MinRenderDepth) continue;
             point = new Vec2(point.X, MathF.Max(point.Y, top + .018f + .045f * b));
             if (!field.Grid.SegmentClear(point, point)) continue;
+            // Back pressure, not a visible replacement when the pool is full.
+            if (count == Capacity) break;
+            while (duration[cursor] > 0) cursor = (cursor + 1) % Capacity;
             int slot = cursor;
             cursor = (cursor + 1) % Capacity;
-            if (duration[slot] <= 0) count++;
-            previous[slot] = position[slot] = point;
+            count++; generation[slot] = sequence;
+            fromX[slot] = x[slot] = ox + point.X; fromY[slot] = y[slot] = oy + point.Y;
             float launch = MathF.Min(7.5f, .8f + .66f * sliding) * (.44f + .60f * c);
             velocity[slot] = (aft * cos + normal * sin) * launch + tangent * (.24f * ground);
             size[slot] = .0035f + .0045f * b;
@@ -75,7 +81,9 @@ internal sealed class VostokWeatherWake
     internal void Step(float seconds, in WeatherState weather, SnowField snow, WeatherAirflow flow)
     {
         if (count == 0) return;
-        if (!ReferenceEquals(owner, snow) || !SnowTuning.EnableContactParticles) { Clear(); return; }
+        if (snow == null || !SnowTuning.EnableContactParticles) { Clear(); return; }
+        owner = snow;
+        var (ox, oy) = WeatherClient.AbsoluteMetres(WeatherMap.Frame);
         lastStep = seconds;
         // Exact exponential drag and air-relative settling. No Euler overshoot
         // or crossing a thin wall on a long frame.
@@ -85,22 +93,24 @@ internal sealed class VostokWeatherWake
         {
             if (duration[i] <= 0) continue;
             age[i] += seconds;
-            Vec2 p = position[i];
+            Vec2 p = new((float)(x[i] - ox), (float)(y[i] - oy));
             Vec2 wind = flow is { Placed: true } ? flow.Sample(p) : weather.Wind * snow.Grid.ExposureAt(p.X, p.Y);
             Vec2 target = wind * (.14f + .68f * WeatherNoise.Smooth(age[i] / .50f)) - Vec2.UnitY * .48f;
             Vec2 delta = velocity[i] - target;
-            Vec2 next = p + target * seconds + delta * (tau * (1 - decay));
+            Vec2 motion = target * seconds + delta * (tau * (1 - decay));
+            Vec2 next = p + motion;
             if (age[i] >= duration[i] || !snow.Grid.SegmentClear(p, next) || snow.InSnow(next))
             {
                 duration[i] = 0;
                 count--;
                 continue;
             }
-            previous[i] = p; position[i] = next; velocity[i] = target + delta * decay;
+            fromX[i] = x[i]; fromY[i] = y[i];
+            x[i] += motion.X; y[i] += motion.Y; velocity[i] = target + delta * decay;
         }
     }
 
-    internal int Collect(in WeatherRect view, SnowField field, float interpolation, Span<SnowParticle> output)
+    internal int Collect(in WeatherRect view, SnowField field, float interpolation, Span<SnowParticle> output, double drawX, double drawY)
     {
         if (count == 0 || !ReferenceEquals(field, owner) || !SnowTuning.EnableContactParticles) return 0;
         Vec2 centre = new(view.Left + .5f * (view.Right - view.Left), view.Bottom + .5f * (view.Top - view.Bottom));
@@ -108,13 +118,16 @@ internal sealed class VostokWeatherWake
         for (int i = 0; i < Capacity && n < output.Length; i++)
         {
             if (duration[i] <= 0) continue;
-            Vec2 point = Vec2.Lerp(previous[i], position[i], interpolation);
+            double wx = fromX[i] + interpolation*(x[i] - fromX[i]), wy = fromY[i] + interpolation*(y[i] - fromY[i]);
+            Vec2 point = new((float)(wx - drawX), (float)(wy - drawY));
             if (!view.Contains(point.X, point.Y)) continue;
             float life = Math.Clamp((age[i] - lastStep * (1 - interpolation)) / duration[i], 0, 1);
             float alpha = WeatherParticles.Exposure(field, point) * strength[i] * (1 - WeatherNoise.Smooth(life));
             if (alpha <= .003f) continue;
             Vec2 streak = velocity[i] * (.0012f + .001f * life);
             output[n++] = new SnowParticle {
+                StableId = unchecked((long)(0xa000000000000000UL | generation[i])),
+                WorldX = wx, WorldY = wy, WorldVx = velocity[i].X, WorldVy = velocity[i].Y,
                 Slot = WeatherParticles.DrawBudget + i, Position = point, Previous = point - streak,
                 Relative = point - centre, ShutterVector = streak, Size = size[i] * (1 + life * .25f),
                 Alpha = alpha, Layer = 4, Variant = (byte)(6 + (i & 1))

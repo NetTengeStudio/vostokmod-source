@@ -105,6 +105,9 @@ namespace Vostok.Core {
         internal static bool SnowBloomFilter { get; private set; } = true;
         internal static float WeatherHaloBloom { get; private set; } = 1f;
         internal static float SkyLightIntensity { get; private set; } = 1f;
+        // Client-local manual power stops. Applied once after native lighting;
+        // not an auto-exposure, sky-camera gain, scene multiplier or network setting.
+        internal static float SupplementalLightEV { get; private set; }
         internal static float VehicleGlowBloom { get; private set; } = 1f;
         internal static float ExplosionBloom { get; private set; } = 1f;
         internal static bool MotionBlurEnabled { get; private set; } = true;
@@ -121,8 +124,8 @@ namespace Vostok.Core {
                 }
             });
             if (settings == null) return;
-            RegBool(settings, "bloomEnabled", true, v => { BloomEnabled = v; Weather.SnowBloomBridge.ReconsiderPrimaryBloom(); });
-            RegFloat(settings, "bloomIntensity", 1f, 0f, 2f, 0.05f, v => { BloomIntensity = v; Weather.SnowBloomBridge.ReconsiderPrimaryBloom(); });
+            RegBool(settings, "bloomEnabled", true, v => BloomEnabled = v);
+            RegFloat(settings, "bloomIntensity", 1f, 0f, 2f, 0.05f, v => BloomIntensity = v);
             RegFloat(settings, "bloomThreshold", 1f, 0f, 2f, 0.05f, v => BloomThreshold = v);
             RegFloat(settings, "bloomRadius", 1f, 0.25f, 2f, 0.05f, v => BloomRadius = v);
             RegFloat(settings, "barrelBloom", 1f, 0f, 2f, 0.05f, v => BarrelBloom = v);
@@ -132,6 +135,8 @@ namespace Vostok.Core {
             RegBool(settings, "snowBloomFilter", true, v => SnowBloomFilter = v);
             RegFloat(settings, "weatherHaloBloom", 1f, 0f, 2f, 0.05f, v => WeatherHaloBloom = v);
             RegFloat(settings, "skyLightIntensity", 1f, 0.25f, 2f, 0.05f, v => SkyLightIntensity = v);
+            RegFloat(settings, "supplementalLightEV", 0f, -4f, 4f, .125f, v => SupplementalLightEV = v,
+                "Supplemental light exposure (EV)");
             RegFloat(settings, "vehicleGlowBloom", 1f, 0f, 2f, 0.05f, v => VehicleGlowBloom = v);
             RegFloat(settings, "explosionBloom", 1f, 0f, 2f, 0.05f, v => ExplosionBloom = v);
             RegBool(settings, "motionBlurEnabled", true, v => { MotionBlurEnabled = v; MotionBlur.Enabled = v; });
@@ -139,19 +144,21 @@ namespace Vostok.Core {
 
         internal static void Release() => ResetDefaults();
 
-        private static LocalizedString Label(string name) =>
-            TextManager.Get($"vostok.visual.{name}").Fallback(TextManager.Get($"config.vostokmod.{name}.name").Fallback(name));
+        private static LocalizedString Label(string name, string fallback = null) =>
+            TextManager.Get($"vostok.visual.{name}").Fallback(TextManager.Get($"config.vostokmod.{name}.name").Fallback(fallback ?? name));
 
         private static void RegBool(ISettingsService s, string name, bool def, Action<bool> apply) {
             var setting = new WatchedBool(name.ToIdentifier(), def, Label(name), apply);
             s.RegisterSetting(setting);
-            apply(def);
+            apply(setting.Value);
         }
 
-        private static void RegFloat(ISettingsService s, string name, float def, float min, float max, float step, Action<float> apply) {
-            var setting = new WatchedFloat(name.ToIdentifier(), def, min, max, step, Label(name), apply);
+        private static void RegFloat(ISettingsService s, string name, float def, float min, float max, float step, Action<float> apply, string fallback = null) {
+            var setting = new WatchedFloat(name.ToIdentifier(), def, min, max, step, Label(name, fallback), apply);
             s.RegisterSetting(setting);
-            apply(def);
+            // Register may synchronously load a saved local value. Do not
+            // immediately replace the user's EV with the slider default.
+            apply(float.IsFinite(setting.Value) ? Math.Clamp(setting.Value, min, max) : def);
         }
 
         private static void ResetDefaults() {
@@ -166,6 +173,7 @@ namespace Vostok.Core {
             SnowBloomFilter = true;
             WeatherHaloBloom = 1f;
             SkyLightIntensity = 1f;
+            SupplementalLightEV = 0f;
             VehicleGlowBloom = 1f;
             ExplosionBloom = 1f;
             MotionBlurEnabled = true;

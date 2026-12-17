@@ -47,6 +47,16 @@ namespace Vostok.Weather {
         internal uint Revision { get; private set; }
         public Vec2 Origin { get; private set; }
         public bool Placed { get; private set; }
+        internal WeatherGrid Domain => maskGrid;
+        internal WeatherRect SimulationBounds => maskGrid.Bounds;
+
+        // The physical pressure patch is anchored to the station, not the
+        // observer. Outside the MAC patch retain the full grid shelter model.
+        internal void PlaceStation(WeatherGrid grid, Vec2 wind) {
+            var bounds = grid.Bounds;
+            Place(grid, new Vec2(bounds.Left + .5f*(bounds.Right-bounds.Left),
+                bounds.Bottom + .5f*(bounds.Top-bounds.Bottom)), wind);
+        }
         public Func<Vec2, Vec2> ExternalWind { get; set; }
 
         public bool ExternalWindConcurrent { get; set; }
@@ -500,7 +510,10 @@ namespace Vostok.Weather {
             Vec2 external = ExternalWind?.Invoke(world) ?? default;
             if (!Placed) return ambient + external;
             float x = (world.X - Origin.X) / Cell - .5f, y = (world.Y - Origin.Y) / Cell - .5f;
-            if (x < 0 || y < 0 || x > Width - 1 || y > Height - 1) return ambient + external;
+            if (x < 0 || y < 0 || x > Width - 1 || y > Height - 1) {
+                int at = maskGrid.Index(world.X, world.Y);
+                return ambient * (at < 0 ? 1f : maskGrid.Exposure(at)) + external;
+            }
             Vec2 flow = projected
                 ? new Vec2(Interpolate(faceU, x - .5f, y), Interpolate(faceV, x, y - .5f))
                 : Bilinear(u, v, x, y);

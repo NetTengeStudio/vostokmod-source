@@ -10,6 +10,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def extract(name, work):
     effect = (ROOT / 'Shaders' / (name + '.fx')).read_text(encoding='utf-8-sig')
+    # These are versioned source ABI markers; parsing them does NOT load a baked MGFX.
+    required = {'sky': {'MeteredBackdrop','Atmosphere'}, 'weather': {'ColumnOver','ApertureFlakes'}}
+    if name in required:
+        techniques = set(re.findall(r'\btechnique\s+(\w+)\s*\{', effect))
+        if not required[name].issubset(techniques):
+            raise RuntimeError(f'{name}: missing current source techniques: {required[name] - techniques}')
     entries = set(re.findall(r'compile\s+(VS|PS)_PROFILE\s+(\w+)\s*\(', effect))
     if not entries:
         raise RuntimeError(f'{name}: no entry points')
@@ -39,7 +45,7 @@ if __name__ == '__main__':
     validator = sys.argv[1] if len(sys.argv) > 1 else 'glslangValidator'
     count = 0
     with tempfile.TemporaryDirectory() as work:
-        for name in ('skylight', 'weather', 'snow', 'vostok_post'):
+        for name in ('sky', 'skylight', 'weather', 'snow', 'vostok_post'):
             src, entries = extract(name, work)
             for opengl in (0, 1):
                 for stage, entry in sorted(entries):

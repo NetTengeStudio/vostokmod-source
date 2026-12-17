@@ -75,7 +75,7 @@ internal static class WheeledDynamics
         float scale = ConvertUnits.ToSimUnits(itemScale);
         Vector2 forward = new(-MathF.Cos(body.Rotation) * direction, -MathF.Sin(body.Rotation) * direction);
         Vector2 up = new(-MathF.Sin(body.Rotation), MathF.Cos(body.Rotation));
-        Vector2 gravity = world.Gravity * body.GravityScale;
+        Vector2 gravity = WheelSupportSolver.Gravity(body, world.Gravity);
         float inertia = BodyInertia.Centroidal(body.Inertia, body.Mass, body.LocalCenter);
         if (!(inertia > 0) || !float.IsFinite(inertia))
         {
@@ -106,6 +106,8 @@ internal static class WheeledDynamics
             ref WheelContact c = ref contacts[i];
             c.Axle = new TruckAxleFrame(body.Position, up, station, direction * projection, spec.Suspension.RestLength,
                 staticCompression, TruckAxleFrame.RockerOffset(i, state.BogieArticulation), dt);
+            c.RadiusRatio = TyreRadius(spec.Wheeled, damage.Tyres(i));
+            c.RadiusMetres = wheelRadius * c.RadiusRatio;
             c.Compression = c.Axle.FreeCompression; // even a completely unloaded axle has a pose
         }
         float stiffnessScale = Math.Clamp(damage.SuspensionStiffness, .1f, 1);
@@ -141,7 +143,7 @@ internal static class WheeledDynamics
                     suspension.FrequencyHz, stiffnessScale, suspension.CompressionDampingRatio,
                     suspension.ReboundDampingRatio, suspension.BumpStopMultiplier, gravity.Length(), suspension.MaxLoadFactor);
 
-                float radius = wheelRadius * TyreRadius(spec.Wheeled, damage.Tyres(i));
+                float radius = contacts[i].RadiusMetres;
                 spring.Radius = radius;
                 Vector2 anchor = contacts[i].Axle.Anchor;
                 // Sweep through the snow, never against a proxy support
@@ -153,8 +155,7 @@ internal static class WheeledDynamics
                 probed[i] = new ProbeResult { Hit = true, Length = length, Point = point, Normal = normal,
                     SurfaceVelocity = probe.SurfaceVelocity, SurfacePoint = probe.SurfacePoint };
                 Vector2 relative = body.GetLinearVelocityFromWorldPoint(point) - probe.SurfaceVelocity;
-                Vector2 surfaceGravity = probe.SurfaceBody.BodyType == BodyType.Dynamic
-                    ? world.Gravity * probe.SurfaceBody.GravityScale : Vector2.Zero;
+                Vector2 surfaceGravity = WheelSupportSolver.Gravity(probe.SurfaceBody, world.Gravity);
                 spring.Length = length;
                 spring.Support = Vector2.Dot(normal, up);
                 spring.FreeVelocity = Vector2.Dot(relative + (acceleration - surfaceGravity) * dt, normal)
@@ -239,8 +240,7 @@ internal static class WheeledDynamics
                     SnowForce = soil.SnowLoad, HalfPatch = soil.HalfLength, SnowDepth = soil.Height + soil.Sinkage,
                     SnowCompaction = soil.Compaction, SnowSinkage = soil.Sinkage, SnowDensity = soil.Density, SnowCohesion = soil.Cohesion,
                     GroundSpeed = longitudinal, SoilResistance = soil.Rolling + soil.Plowing, PlowResistance = soil.Plowing,
-                    RadiusRatio = TyreRadius(spec.Wheeled, tyreHealth),
-                    SurfaceInverseMass = Response(surface, hit.SurfacePoint, tangent, hit.SurfacePoint, tangent)
+                    RadiusRatio = contacts[i].RadiusRatio, RadiusMetres = spring.Radius, LoadLimit = spring.Maximum
                 };
                 mask |= (byte)(1 << i);
                 totalLoad += load;
@@ -250,12 +250,23 @@ internal static class WheeledDynamics
                 telemetry.WheelSnow = WheeledSnow.Pack(telemetry.WheelSnow, i, soil.Sinkage, soil.Compaction, load / spring.Maximum);
             }
         }
+        // Relative tangential and normal reactions on a moving deck must all
+        // use the SAME solved normals, anchors and support identities.
+        if (mask != 0)
+            WheelSupportSolver.BuildSupportRows(contacts, probe.WheelSupports, probe.WheelSupportPoints, world.Gravity, dt);
         for (int i = 0; i < count; ++i)
             telemetry.PackedCompressions |= (ulong)TruckAxleFrame.LegacyByte(contacts[i].Compression, spec.Suspension.RestLength) << (i * 8);
         float speed = totalLoad > 0 ? weightedSpeed / totalLoad : Vector2.Dot(body.LinearVelocity, forward);
         WheeledDrive.Step(ref state, in spec.Drivetrain, spec.Wheeled, contacts, mask, throttle, brake, engineRunning && activeTyres,
             damage.EngineOutput, damage.TransmissionEfficiency, projection, body.Mass, inertia,
             body.LinearVelocity, body.AngularVelocity, acceleration, speed, dt, damage.BrakeCapacity);
+        // Angular speed follows the rotating driveline, not chassis translation.
+        // Store effective rim travel even if this axle has just gone airborne.
+        for (int i = 0; i < count; ++i) contacts[i].RimSpeed = state.Wheels[i].Speed * contacts[i].RadiusRatio;
+#if CLIENT && SNOW_RD
+        contacts[0].InspectionFrame = frameOffset; contacts[0].InspectionCenter = body.WorldCenter;
+        contacts[0].InspectionMass = body.Mass;
+#endif
         if (state.WheelContacts != null) contacts.CopyTo(state.WheelContacts);
         // 3. Commit equal/opposite forces once, and only then mutate snow.
         Span<SnowPayload> tirePickups = stackalloc SnowPayload[count];
@@ -446,6 +457,6 @@ internal static class WheeledDynamics
         float inertia = BodyInertia.Centroidal(body.Inertia, body.Mass, body.LocalCenter);
         float torqueA = WheeledDrive.Cross(a - body.WorldCenter, axisA);
         float torqueB = WheeledDrive.Cross(b - body.WorldCenter, axisB);
-        return Vector2.Dot(axisA, axisB) / body.Mass + (inertia > 0 ? torqueA * torqueB / inertia : 0);
+        return Vector2.Dot(axisA, axisB) / body.Mass + (!body.FixedRotation && inertia > 0 ? torqueA * torqueB / inertia : 0);
     }
 }

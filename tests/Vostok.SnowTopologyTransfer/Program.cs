@@ -35,8 +35,10 @@ internal static class TopologyTransferChecks
             f.ActiveCompaction[i]=.32f; f.Crust[i]=.15f; f.Stain[i]=.61f; f.MeltFilm[i]=.12f;
         }
     }
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if(args.Length==2 && args[0]=="--weather-capture"){WeatherAcceptance.Run(args[1]);return;}
+        if(args.Length!=0)throw new ArgumentException("Expected no args or --weather-capture OUT.json");
         float halfTie=0.4599999785423279f;
         Check(SnowTopology.SegmentColumns(halfTie,1)==11 &&
               (int)MathF.Round(halfTie/SnowTopology.NodeSpacing)==12,"half-tie atlas regression");

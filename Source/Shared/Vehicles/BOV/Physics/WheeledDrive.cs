@@ -7,6 +7,17 @@ namespace Vostok.Vehicles.Physics;
 internal struct WheelContact
 {
     internal Vector2 Ground, Point, Arm, Normal, Tangent, SurfaceVelocity;
+    // Per-step, non-wire support Jacobian (1/kg) and velocity changes (m/s).
+    // Do not store Body references here: contact scratch is stack allocated.
+    internal Vector3 SupportTangentRow;
+    internal Vector2 SurfaceFreeDelta;
+    internal float SupportNormalDelta;
+    internal float RadiusMetres, RimSpeed, LoadLimit, ContactSlipWork;
+#if CLIENT && SNOW_RD
+    // First row only; same absolute frame origin, COM and mass as the solve.
+    internal Vector2 InspectionFrame, InspectionCenter;
+    internal float InspectionMass;
+#endif
     internal TruckAxleFrame Axle;
     internal readonly Vector2 Hub => Axle.Hub(Compression);
     internal float Load, Grip, Rolling, Compression, SurfaceInverseMass, Impulse, RadiusRatio;
@@ -52,9 +63,26 @@ internal static class WheeledDrive
         internal float Long, Side, Mixed, InvDet, HoldInvDet, LongImpulse, SideImpulse;
     }
 
-    private static float TangentVelocity(in WheelContact c, Vector2 velocity, float spin) =>
-        Vector2.Dot(velocity + new Vector2(-c.Arm.Y, c.Arm.X) * spin - c.SurfaceVelocity, c.Tangent) +
-        (c.Impulse + c.ResistanceImpulse) * c.SurfaceInverseMass;
+    private static float InitialTangent(in WheelContact c, Vector2 velocity, float spin) =>
+        Vector2.Dot(velocity + new Vector2(-c.Arm.Y, c.Arm.X) * spin - c.SurfaceVelocity, c.Tangent);
+
+    // Chassis velocity/spin supplied here already include chassis-side impulses.
+    // Trial impulses are accumulated in the rows; include the diagonal once
+    // (not once here and again via SurfaceInverseMass). Static and kinematic
+    // supports retain their measured point velocity without a solver response.
+    internal static float RelativeTangent(ReadOnlySpan<WheelContact> rows, int i, Vector2 chassisVelocity, float chassisSpin)
+    {
+        ref readonly WheelContact c = ref rows[i];
+        float relative = InitialTangent(in c, chassisVelocity, chassisSpin);
+        if (!(c.SurfaceInverseMass > 0)) return relative;
+        relative += c.SupportNormalDelta - Vector2.Dot(c.SurfaceFreeDelta, c.Tangent);
+        for (int j = 0; j < rows.Length; ++j)
+        {
+            float s = j == 0 ? c.SupportTangentRow.X : j == 1 ? c.SupportTangentRow.Y : c.SupportTangentRow.Z;
+            relative += s * (rows[j].Impulse + rows[j].ResistanceImpulse);
+        }
+        return relative;
+    }
 
     internal static void Step(ref TrackedDriveState state, in DrivetrainSpec drivetrain, WheeledSpec spec,
         Span<WheelContact> contacts, byte contactMask, float throttle, float brake, bool running,
@@ -85,7 +113,7 @@ internal static class WheeledDrive
         for (int i = 0; i < contacts.Length; i++)
         {
             ref WheelContact contact = ref contacts[i];
-            contact.Impulse = contact.ResistanceImpulse = contact.ShearWork = contact.SlipSpeed = contact.Travel = contact.PlowWork = 0;
+            contact.Impulse = contact.ResistanceImpulse = contact.ContactSlipWork = contact.ShearWork = contact.SlipSpeed = contact.Travel = contact.PlowWork = 0;
             if ((contactMask & (1 << i)) == 0) { state.Wheels[i].Deflection = 0; continue; }
             Vector2 impulse = contact.Normal * (contact.Load * dt);
             predicted += impulse / mass;
@@ -96,9 +124,14 @@ internal static class WheeledDrive
             gradeLoad += contact.Load * Vector2.Dot(gravity, contact.Tangent);
         }
         float opposition = rolling - (supportLoad > 0 ? direction * mass * gradeLoad / supportLoad : 0);
-        bool reversing = direction != 0 && (direction * groundSpeed < -.06f ||
-            direction * state.BeltSpeed < -.25f && state.Gear == 0 && MathF.Abs(groundSpeed) < .45f ||
-            direction * state.Gear < 0 || direction * state.PendingGear < 0);
+        // A driver requesting the opposite GEAR must brake before reversing.
+        // But an already selected uphill gear can legitimately be turning
+        // backwards until clutch torque exceeds gravity. Re-neutralizing it
+        // on the first centimetres of rollback prevents a hill start forever.
+        bool neutral = state.Gear == 0 && state.PendingGear == 0;
+        bool reversing = direction != 0 && (direction * state.Gear < 0 || direction * state.PendingGear < 0 ||
+            neutral && (direction * groundSpeed < -.06f ||
+                direction * state.BeltSpeed < -.25f && MathF.Abs(groundSpeed) < .45f));
         if (reversing)
         {
             brake = MathF.Max(brake, request);
@@ -252,7 +285,7 @@ internal static class WheeledDrive
             q.Limit = c.Grip * c.Load * dt;
             if (!(q.Limit > 0)) { state.Wheels[i].Deflection = 0; continue; }
 
-            float x = TangentVelocity(in c, velocity, spin);
+            float x = InitialTangent(in c, velocity, spin);
             float longitudinal = along * x + across * depthSpeed;
             q.InitialSlip = state.Wheels[i].Speed * q.Radius - longitudinal;
             q.InitialSide = -across * x + along * depthSpeed;
@@ -304,7 +337,7 @@ internal static class WheeledDrive
                 ref WheelDriveState wheel = ref state.Wheels[i];
                 if (q.Limit > 0)
                 {
-                    float x = TangentVelocity(in c, predicted, predictedSpin);
+                    float x = RelativeTangent(contacts, i, predicted, predictedSpin);
                     float slip = wheel.Speed * q.Radius - (along * x + across * depthSpeed);
                     float side = -across * x + along * depthSpeed;
                     float residual = slip + q.Memory * wheel.Deflection / dt - q.LongImpulse * q.Softness;
@@ -342,7 +375,7 @@ internal static class WheeledDrive
                 }
                 if (c.SoilResistance > 0)
                 {
-                    float x = TangentVelocity(in c, predicted, predictedSpin);
+                    float x = RelativeTangent(contacts, i, predicted, predictedSpin);
                     float limit = c.SoilResistance * dt;
                     float next = Math.Clamp(c.ResistanceImpulse - x / q.ResistanceInverse, -limit, limit);
                     float dx = next - c.ResistanceImpulse;
@@ -391,8 +424,8 @@ internal static class WheeledDrive
             if ((contactMask & (1 << i)) == 0) continue;
             ref WheelContact c = ref contacts[i];
             ref readonly WheelConstraint q = ref constraints[i];
-            float oldX = Vector2.Dot(velocity + new Vector2(-c.Arm.Y, c.Arm.X) * spin - c.SurfaceVelocity, c.Tangent);
-            float newX = TangentVelocity(in c, predicted, predictedSpin);
+            float oldX = InitialTangent(in c, velocity, spin);
+            float newX = RelativeTangent(contacts, i, predicted, predictedSpin);
             float longitudinal = along * newX + across * depthSpeed;
             float meanX = .5f * (oldX + newX);
             c.GroundSpeed = along * meanX + across * .5f * (state.DepthSpeed + depthSpeed);
@@ -406,6 +439,7 @@ internal static class WheeledDrive
             float elasticChange = .5f * q.Stiffness * (deflection * deflection - state.Wheels[i].Deflection * state.Wheels[i].Deflection);
             float meanSide = .5f * (q.InitialSide - across * newX + along * depthSpeed);
             float loss = MathF.Max(0, q.LongImpulse * c.SlipSpeed - q.SideImpulse * meanSide - elasticChange);
+            c.ContactSlipWork = loss; // J at all materials; only snow's fraction deforms snow
             c.ShearWork = loss * Math.Clamp(c.SnowForce / c.Load, 0, 1);
             c.TractionForce = c.Impulse / dt;
             state.Wheels[i].Deflection = deflection;

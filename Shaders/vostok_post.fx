@@ -9,6 +9,7 @@
 
 float2 TexelSize;
 float ScaleWeight;
+float BloomRoundoff; // Normalized reconstruction error bound for this mip chain and storage format.
 float4 BloomParams; // x = Threshold, y = Knee, z = Intensity, w = Radius
 
 texture SceneTexture;
@@ -140,11 +141,16 @@ float4 CompositePS(QuadOutput v) : COLOR0
     // broad snow field or a white card must not brighten with mip count.
     // No second global tone curve: disabled/zero bloom is an identity.
     float3 own = SoftThreshold(scene.rgb, BloomParams.x, BloomParams.y);
-    float3 halo = max(0, spread - own) * BloomParams.z;
-    float peak = max(halo.r, max(halo.g, halo.b));
+    float3 delta = max(0, spread - own);
+    float contrast = max(delta.r, max(delta.g, delta.b));
     float room = saturate(1 - max(scene.r, max(scene.g, scene.b)));
-    float gain = room / max(room + peak, 1e-6);
-    return float4(scene.rgb + halo * gain, scene.a);
+    // On Color/FP16 mips a uniform bright card need not round to the same
+    // value as the full-res expression. Such roundoff is NOT an emitter.
+    // Keep a common gain across RGB; never spend the source pixel's alpha.
+    if (room <= 0 || contrast <= BloomRoundoff || BloomParams.z <= 0) return scene;
+    float peak = (contrast - BloomRoundoff) * BloomParams.z;
+    float contribution = room * (peak / (room + peak));
+    return float4(scene.rgb + delta * (contribution / contrast), scene.a);
 }
 
 technique Prefilter

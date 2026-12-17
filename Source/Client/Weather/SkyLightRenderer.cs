@@ -43,13 +43,16 @@ public sealed class SkyLightRenderer : IDisposable
         device = graphics;
         try {
             effect = new Effect(graphics, shader);
-            // BackdropRadiance is an ABI marker: never use the old room-masked
-            // Background technique or its native-light replacement resolve.
+            // These are also ABI markers: old effects lack either a safe backdrop
+            // or the optional-power-only resolve. Never substitute those binaries.
             foreach (string key in new[] { "MatrixTransform", "Direction", "Pixel", "CrossTerms", "GroundAxis",
-                "Cell", "Window", "SkyU", "SkyV", "DisplayRange", "RoomAmbient", "StationX", "StationY",
+                "Cell", "Window", "SkyU", "SkyV", "DisplayRange", "ExposureEV", "RoomAmbient", "StationX", "StationY",
                 "ZoneBounds", "Extinction", "Reach", "Sky", "Sun", "Moon",
                 "InputTexture", "Lamps", "Emitters", "Materials", "RadialDepth" })
                 if (effect.Parameters[key] == null) throw new InvalidOperationException("Missing skylight parameter: " + key);
+            if (effect.Parameters["ExposureEV"].ParameterClass != EffectParameterClass.Scalar ||
+                effect.Parameters["ExposureEV"].ParameterType != EffectParameterType.Single)
+                throw new InvalidOperationException("Skylight ExposureEV must be scalar float.");
             foreach (string key in new[] { "Shadow", "Barrier", "Solid", "Contact", "LampBatch", "Integrate",
                 "Scatter", "Disc", "Visibility", "Resolve", "Copy", "BackdropRadiance" })
                 if (effect.Techniques[key] == null || effect.Techniques[key].Passes.Count == 0)
@@ -289,8 +292,10 @@ public sealed class SkyLightRenderer : IDisposable
             Target(discOrResolve, BlendState.Opaque);
             effect.Parameters["Lamps"].SetValue(map);
             effect.Parameters["Emitters"].SetValue(lampPower);
-            const float neutral = 1f / WeatherPainter.LightMapGain;
-            effect.Parameters["DisplayRange"].SetValue(new Vector2(.56f * neutral, .97f * neutral));
+            // These are *map* amplitudes (.56 and .97 after native 2x), not
+            // display-space powers. The shader scales the knee with native headroom.
+            effect.Parameters["DisplayRange"].SetValue(new Vector2(.28f, .485f));
+            effect.Parameters["ExposureEV"].SetValue(VisualSettings.SupplementalLightEV);
             // Resolve attenuates the room contribution by .34. Keep the configured
             // floor in LightMap units, independent of the exterior engine clear.
             float floor = WeatherService.Config?.IndoorDarkFloor ?? .002f;

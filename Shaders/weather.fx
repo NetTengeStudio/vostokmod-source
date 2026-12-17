@@ -77,6 +77,14 @@ Output VS(Input input) {
 float2 MapUV(float2 p, float4 bounds, float2 active, float halfTexel) {
     return clamp((p - bounds.xy) * bounds.zw, halfTexel, active - halfTexel);
 }
+// Preserve the distinction between fractional exposure in open air and
+// zero permeability in a closed receiver. Filtering can borrow density
+// from a neighbour, but may not turn a solid/sheltered texel into fog.
+float ReceiverAir(float2 uv, float filtered) {
+    float pitch = 2 * FlakeProfile.z;
+    float2 centre = (floor(uv / pitch) + .5) * pitch;
+    return min(filtered, tex2D(TextureSampler, centre).r);
+}
 float ZoneWeight(float2 p) {
     float2 d = min(p - ZoneWindow.xy, ZoneWindow.zw - p);
     return smoothstep(0, .35, min(d.x, d.y));
@@ -138,7 +146,7 @@ float4 FlakePS(Projected input) : COLOR0 {
     float4 texel = tex2D(FlakeSampler, input.Uv);
     float weight = ZoneWeight(input.Field.xy);
     float2 maskUV = MapUV(input.Field.xy, MaskBounds, FieldExtent.xy, FlakeProfile.z);
-    float open = tex2D(TextureSampler, maskUV).r;
+    float open = ReceiverAir(maskUV, tex2D(TextureSampler, maskUV).r);
     // The CPU already integrated fractional exposure at the centre. This
     // per-fragment aperture gate just trims the quad at solid walls.
     float path = tex2D(SceneSampler, input.Field.zw).a;
@@ -170,7 +178,9 @@ float4 PS(Output input) : COLOR0 {
     float2 screenUV = CameraSettings.xy + input.Uv * LightScreen.xy;
     float4 incident = tex2D(SceneSampler, screenUV);
     float4 local = min(65504, tex2D(AirSampler, screenUV)) * (resolved * ParticleTint.w);
-    float4 mask = tex2D(TextureSampler, MapUV(p, MaskBounds, FieldExtent.xy, FlakeProfile.z));
+    float2 maskUV = MapUV(p, MaskBounds, FieldExtent.xy, FlakeProfile.z);
+    float4 mask = tex2D(TextureSampler, maskUV);
+    mask.r = ReceiverAir(maskUV, mask.r);
     float gust = tex2D(GustSampler, MapUV(p, GustBounds, FieldExtent.zw, FlakeProfile.w)).r;
     gust = lerp(.5, gust, zone);
     // Native alpha outside the custom solve is not an air mask.
@@ -238,9 +248,9 @@ float4 PS(Output input) : COLOR0 {
     return float4(saturate(albedo * radiance) * alpha, alpha);
 }
 
-technique Weather {
+technique ColumnOver {
     pass P0 { VertexShader = compile VS_PROFILE VS(); PixelShader = compile PS_PROFILE PS(); }
 }
-technique Flakes {
+technique ApertureFlakes {
     pass P0 { VertexShader = compile VS_PROFILE FlakeVS(); PixelShader = compile PS_PROFILE FlakePS(); }
 }

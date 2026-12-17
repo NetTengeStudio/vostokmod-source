@@ -45,7 +45,8 @@ internal static class LifecycleChecks
                     if ((string)args[0] == "console.fault") throw new InvalidOperationException("command fault");
                     break;
                 case "DeregisterCommand": commands.Remove((string)args[0]); break;
-                case "ThrowError": logged.Add((string)args[0]); break;
+                case "ThrowError": logged.Add("ERROR: " + args[0]); break;
+                case "AddWarning": logged.Add("WARN: " + args[0]); break;
             }
             return null;
         }
@@ -87,10 +88,15 @@ internal static class LifecycleChecks
         var expected = plan.Select(s => s.Id).ToArray();
         int Index(string id) => Array.IndexOf(expected, id);
 #if CLIENT
-        Require(plan.Length == 35 && Index("menu") > Index("assets") && Index("assets") >= 0, "client plan");
+#if SNOW_RD
+        Require(plan.Length == 36 && Index("inspect") >= 0, "debug-only inspector missing");
+#else
+        Require(plan.Length == 35 && Index("inspect") == -1, "inspector leaked into retail client");
+#endif
+        Require(Index("menu") > Index("assets") && Index("assets") >= 0, "client plan");
         var wrong = ModuleSide.Server;
 #else
-        Require(plan.Length == 26 && Index("menu") == -1 && Index("assets") == -1, "server plan");
+        Require(plan.Length == 26 && Index("menu") == -1 && Index("assets") == -1 && Index("inspect") == -1, "server plan");
         var wrong = ModuleSide.Client;
 #endif
         Require(Index("documents") < Index("paper") && Index("documents") < Index("computer") &&
@@ -171,14 +177,14 @@ internal static class LifecycleChecks
         {
             int value = -1;
             try { Prefix(ref value); }
-            catch (Exception error) { PatchGuard.Contain(error, target); }
+            catch (Exception error) { Require(ReferenceEquals(PatchGuard.Contain(error, target),error),"observer swallowed or replaced exception"); }
         }
         for (int i = 0; i < FaultPolicy.TripLimit; i++)
         {
-            try { throw new InvalidOperationException("unknown owner"); }
-            catch (Exception error) { PatchGuard.Contain(error, target); }
+            try { _ = Array.Empty<int>().Single(); } // originating throw site is framework code, not this assembly
+            catch (Exception error) { Require(ReferenceEquals(PatchGuard.Contain(error, target),error),"observer swallowed or replaced exception"); }
         }
-        Require(PatchGuard.Tripped == initial + 2, "guard did not inspect both faults");
+        Require(PatchGuard.Tripped == initial + 1, "observer ignored a local failure or attributed a foreign exception to the mod");
     }
 
     private static void Register(string name)
@@ -270,8 +276,8 @@ internal static class LifecycleChecks
         }
         var info = Harmony.GetPatchInfo(target);
         int actual = Ping(0);
-        Require(actual == names.Length + 1 && info.Prefixes.Count == names.Length && info.Finalizers.Count == names.Length &&
-            names.All(n => info.Prefixes.Any(p => p.owner == "vostok." + n) && info.Finalizers.Any(p => p.owner == "vostok." + n)), "wrong patch owners");
+        Require(actual == names.Length + 1 && info.Prefixes.Count == names.Length && info.Finalizers.Count == 0 &&
+            names.All(n => info.Prefixes.Any(p => p.owner == "vostok." + n)), "wrong patch owners");
         Console.WriteLine($"PASS committed owners={names.Length} prefixes={actual-1} guards={info.Finalizers.Count} routes={routes.RegisteredChannelCount}");
     }
 
@@ -378,6 +384,115 @@ internal static class LifecycleChecks
         Empty();
         GameMain.Server = null;
         Console.WriteLine("PASS 2 and 16 players, late join, disconnected and replaced body excluded, session swap with reused id");
+    }
+#endif
+
+    private sealed class Nested : IModule
+    {
+        internal bool failParent;
+        public void Attach(Harmony parent)
+        {
+            ModCommands.Register("outer", "fixture", _ => calls++);
+            ModuleHost.AttachOptional(parent, "bad", child => {
+                ModuleHost.Patch(child, target, prefix: new HarmonyMethod(typeof(LifecycleChecks), nameof(Prefix)));
+                ModCommands.Register("bad.inner", "fixture", _ => calls++);
+                throw new InvalidOperationException("unknown map test layout");
+            });
+            ModuleHost.AttachOptional(parent, "good", child => {
+                ModuleHost.Patch(child, AccessTools.Method(typeof(LifecycleChecks), nameof(Later)),
+                    prefix: new HarmonyMethod(typeof(LifecycleChecks), nameof(Prefix)));
+                ModCommands.Register("good.inner", "fixture", _ => calls++);
+            });
+            int before = calls;
+            commands["good.inner"]([]);
+            Require(calls == before && !commands.ContainsKey("bad.inner"), "child active before outer publication");
+            if (failParent) throw new InvalidOperationException("parent rollback after accepted child");
+        }
+        public void RoundStart() { }
+        public void Release() { }
+    }
+
+    private static void Optional()
+    {
+        logged.Clear();
+        var foreign = new Harmony("fixture.foreign");
+        foreign.Patch(target, prefix: new HarmonyMethod(typeof(LifecycleChecks), nameof(Prefix)));
+        using var root = new VostokPlugin();
+        var nest = new Nested(); fixture = [new(0, "nest", nest)];
+        try {
+            root.Init();
+            Require(logged.Count(line => line.Contains("unknown map test layout")) == 1 &&
+                logged.Single(line => line.Contains("unknown map test layout")).StartsWith("WARN:"), "optional not one warning");
+            Require(!Harmony.HasAnyPatches("vostok.nest.bad") && Harmony.HasAnyPatches("vostok.nest.good") &&
+                Harmony.HasAnyPatches("fixture.foreign") && Ping(0) == 2 && Later(0) == 2, "wrong patch retained/removed");
+            int before=calls; commands["good.inner"]([]); commands["outer"]([]); Require(calls==before+2,"nested commands not committed");
+            root.Dispose();
+            Require(!commands.ContainsKey("good.inner") && !Harmony.HasAnyPatches("vostok.nest.good") && Ping(0) == 2 && Later(0)==1,"nested cleanup");
+            nest.failParent = true; root.Init();
+            Require(!commands.ContainsKey("outer") && !commands.ContainsKey("good.inner") && !Harmony.HasAnyPatches("vostok.nest.good"), "parent rollback leaks child");
+            root.Dispose();
+            try { throw new Exception("native failure"); }
+            catch(Exception original) {Require(ReferenceEquals(PatchGuard.Contain(original,target),original), "exception silently swallowed");}
+        } finally { foreign.UnpatchSelf(); root.Dispose(); }
+        Console.WriteLine("PASS child unpublished until parent commit, own rollback on unsupported layout, one nonmodal warning, parent-fault cleanup, foreign patch retained, exception identity");
+    }
+
+#if CLIENT && SNOW_RD
+    private sealed class SceneOnly : IModule
+    {
+        public void Attach(Harmony owner) => Vostok.Weather.WeatherClient.Attach(owner);
+        public void RoundStart() { }
+        public void Release() { }
+    }
+    private static IEnumerable<CodeInstruction> DifferentScene(IEnumerable<CodeInstruction> source)
+    {
+        foreach (var original in source) {
+            if (original.opcode==System.Reflection.Emit.OpCodes.Ldstr && Equals(original.operand,"LosShader"))
+                yield return new CodeInstruction(original) { operand="Fixture.Unknown.Scene" };
+            else yield return original;
+        }
+    }
+
+    private static void NativeSceneLease()
+    {
+        var drawMap = AccessTools.DeclaredMethod(typeof(GameScreen), nameof(GameScreen.DrawMap));
+        using var root = new VostokPlugin();
+        fixture = [new(0, "testbed", new SceneOnly())];
+        root.Init();
+        Require(Harmony.HasAnyPatches("vostok.testbed.scene") && commands.ContainsKey("vostok_snow_draw"), "actual weather scene refused: "+string.Join(";",ModuleHost.Failures));
+        root.Dispose(); Empty(); Require(!Harmony.HasAnyPatches("vostok.testbed.scene"),"actual scene lease leaked");
+        var other = new Harmony("fixture.other.scene");
+        try {
+            other.Patch(drawMap, transpiler: new HarmonyMethod(typeof(LifecycleChecks),nameof(DifferentScene)));
+            logged.Clear(); root.Init();
+            Require(ModuleHost.AttachedCount==1 && ModuleHost.Failures.Single().Contains("testbed.scene"), "unexpected failure scope: "+string.Join(";",ModuleHost.Failures));
+            Require(logged.Count(line=>line.StartsWith("WARN: testbed.scene"))==1 && !commands.ContainsKey("vostok_snow_draw") &&
+                    !Harmony.HasAnyPatches("vostok.testbed.scene") && Harmony.HasAnyPatches("fixture.other.scene"),"rejected actual scene leaked/removed foreign owner");
+            root.Dispose(); Empty(); Require(Harmony.HasAnyPatches("fixture.other.scene"),"foreign world hook removed");
+        } finally { other.UnpatchSelf(); root.Dispose(); }
+        Console.WriteLine("PASS actual optional WeatherClient.Install -> two render adapters with native Harmony JIT and complete owned teardown; unknown foreign layout -> one optional warning, parent and foreign owner retained");
+    }
+
+    private static void Inspect()
+    {
+        fixture = [new(0, "inspect", new Vostok.Diagnostics.InspectorModule())];
+        using var root = new VostokPlugin();
+        root.Init();
+        Require(commands.ContainsKey("vostok_inspect") && Harmony.HasAnyPatches("vostok.inspect"),"Inspector not installed: "+string.Join(";",ModuleHost.Failures));
+        var draw = AccessTools.DeclaredMethod(typeof(GameScreen), nameof(GameScreen.Draw));
+        var map = AccessTools.DeclaredMethod(typeof(GameScreen), nameof(GameScreen.DrawMap));
+        Require(Harmony.GetPatchInfo(draw)?.Owners.Contains("vostok.inspect") == true && Harmony.GetPatchInfo(map)?.Owners.Contains("vostok.inspect") == true,"HUD/map not both owned");
+        var before = Vostok.Contracts.SceneInspection.Sink;
+        commands["vostok_inspect"](["on"]);
+        Require(before==null && Vostok.Contracts.SceneInspection.Sink==null,"out-of-round sink was exposed");
+        root.Dispose(); Empty();
+        Require(!Harmony.HasAnyPatches("vostok.inspect"), "inspector patch remains");
+        bool key=false;
+        Require(Vostok.Diagnostics.InspectorModule.KeyEdge(ref key,true) && !Vostok.Diagnostics.InspectorModule.KeyEdge(ref key,true) &&
+                !Vostok.Diagnostics.InspectorModule.KeyEdge(ref key,false) && Vostok.Diagnostics.InspectorModule.KeyEdge(ref key,true),"F8 not edge triggered");
+        var l = new Microsoft.Xna.Framework.Vector2(-20,10); var r = new Microsoft.Xna.Framework.Vector2(80,10);
+        Require(Vostok.Diagnostics.InspectorRenderer.Clip(ref l,ref r,20,20) && l.X==0 && r.X==19, "viewport clipping");
+        Console.WriteLine("PASS debug command + real native JIT patch/unpatch, local out-of-round rejection, F8 edges, viewport clipping. Separate InspectAcceptance exercises frame/metrics/allocation.");
     }
 #endif
 
@@ -537,6 +652,11 @@ internal static class LifecycleChecks
 #if SERVER
             Patch(typeof(PeopleHost), "Attach", nameof(NoStorage));
             Profiles();
+#endif
+            Optional();
+#if CLIENT && SNOW_RD
+            NativeSceneLease();
+            Inspect();
 #endif
             Occupied();
             Exercise();

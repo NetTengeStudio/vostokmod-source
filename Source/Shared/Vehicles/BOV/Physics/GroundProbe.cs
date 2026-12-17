@@ -31,6 +31,10 @@ internal sealed class GroundProbe
     private readonly Fixture[] supportFixtures = new Fixture[TrackedLayout.MaxRoadWheels];
     internal readonly Vostok.Weather.Snow.TyreColumn[] TyreColumns =
         new Vostok.Weather.Snow.TyreColumn[WheelDriveline.Axles * Vostok.Weather.Snow.TyreColumn.Capacity];
+    // Transient spans: body references and contact points live in the support's
+    // own Farseer frame. They are never cached by the driveline or transmitted.
+    internal ReadOnlySpan<Body> WheelSupports => supportBodies;
+    internal ReadOnlySpan<Vector2> WheelSupportPoints => supportPoints;
     internal Body SupportBody(int index) => supportBodies[index];
     internal Fixture SupportFixture(int index) => supportFixtures[index];
     internal Vector2 SurfacePoint => surfacePoint;

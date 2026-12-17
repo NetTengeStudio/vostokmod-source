@@ -63,7 +63,8 @@ internal sealed class TruckVisualPose
             float target = sampled ? Offset(i, solved, packed) : 0f;
             previousOffsets[i] = reset ? target : offsets[i];
             offsets[i] = shownOffsets[i] = MathHelper.Lerp(previousOffsets[i], target, blend);
-            increments[i] = motion.WheelSpeed(i) * spinScale;
+            increments[i] = i < solved.Length && solved[i].Axle.Valid && solved[i].RadiusMetres > 0
+                ? -dt * solved[i].RimSpeed / solved[i].RadiusMetres : motion.WheelSpeed(i) * spinScale;
             angles[i] = shownAngles[i] = MathHelper.WrapAngle(angles[i] + increments[i]);
         }
     }
@@ -88,7 +89,9 @@ internal sealed class TruckVisualPose
             for (int i = 0; i < WheelDriveline.Axles; ++i)
             {
                 shownOffsets[i] = Offset(i, solved, latest.PackedCompressions);
-                shownAngles[i] = angles[i] + alpha * WheelDriveline.Speed(latest.WheelSpeeds, i) * spinScale;
+                float nominalSpeed = i < solved.Length && solved[i].Axle.Valid && solved[i].RadiusRatio > 0
+                    ? solved[i].RimSpeed / solved[i].RadiusRatio : WheelDriveline.Speed(latest.WheelSpeeds, i);
+                shownAngles[i] = angles[i] + alpha * nominalSpeed * spinScale;
                 if (i >= solved.Length || (latest.ContactMask & 1 << i) == 0) continue;
                 ref readonly WheelContact contact = ref solved[i];
                 if (!contact.Axle.Valid || !(contact.Load > 0)) continue;

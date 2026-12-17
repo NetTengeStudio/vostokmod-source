@@ -22,10 +22,20 @@ namespace Vostok.Core {
     }
 
     public static class ModuleHost {
+        // Registrations made by a feature during attach/content publication are a lease, not
+        // global services. During teardown ingress is quiesced first, then leases unwind LIFO.
         private sealed class Entry(ModuleSpec spec, Harmony owner) {
+            internal readonly List<Action> Undo = new();
+            internal readonly List<Entry> Children = new();
             internal readonly ModuleSpec Spec = spec;
             internal readonly Harmony Owner = owner;
             internal bool Started, Closed;
+        }
+
+        private sealed class OptionalHooks(Action<Harmony> install) : IModule {
+            public void Attach(Harmony owner) => install(owner);
+            public void RoundStart() { }
+            public void Release() { } // only scoped registrations; parent owns shared simulation
         }
 
         private static readonly List<Entry> modules = new();
@@ -41,10 +51,15 @@ namespace Vostok.Core {
         public static int AttachedCount => live.Count;
 
         public static void ReportFailure(string feature, Exception error) {
-            string detail = error.InnerException != null ? $"{error.Message} ({error.InnerException.GetType().Name}: {error.InnerException.Message})" : error.Message;
+            Exception cause = error.GetBaseException();
+            string detail = ReferenceEquals(cause, error) ? error.Message :
+                $"{error.Message} ({cause.GetType().Name}: {cause.Message})";
             string message = feature + ": " + detail;
-            if (!failures.Contains(message)) failures.Add(message);
-            try { ModLog.Error(message); }
+            if (failures.Contains(message)) return;
+            failures.Add(message);
+            // An optional capability declining an unknown ABI is not a loader error.
+            // 1.15.40 AddWarning -> NewMessage(isError:false), not ThrowError/MessageHandler.
+            try { ModLog.Warning(message); }
             catch (Exception loggerError) {
                 string unavailable = "diagnostics unavailable: " + loggerError.Message;
                 if (!failures.Contains(unavailable)) failures.Add(unavailable);
@@ -55,20 +70,48 @@ namespace Vostok.Core {
             new HarmonyMethod(AccessTools.Method(owner, name) ?? throw new MissingMethodException(owner.FullName, name));
 
         internal static MethodInfo ResolveItemLoad() {
-            MethodInfo exact = AccessTools.Method(typeof(Item), nameof(Item.Load),
+            MethodInfo target = AccessTools.DeclaredMethod(typeof(Item), nameof(Item.Load),
                 new[] { typeof(ContentXElement), typeof(Submarine), typeof(IdRemap), typeof(bool), typeof(bool) });
-            if (exact != null) return exact;
-            foreach (MethodInfo method in typeof(Item).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)) {
-                if (method.Name != nameof(Item.Load) || method.ReturnType != typeof(Item)) continue;
-                ParameterInfo[] parameters = method.GetParameters();
-                if (parameters.Length >= 3 &&
-                    parameters[0].ParameterType == typeof(ContentXElement) &&
-                    parameters[1].ParameterType == typeof(Submarine) &&
-                    parameters[2].ParameterType == typeof(IdRemap)) {
-                    return method;
-                }
+            // A three-argument prefix is not an ABI. Never select the first nearly matching overload.
+            return target is { IsStatic: true } && target.ReturnType == typeof(Item) ? target : null;
+        }
+
+        internal static void OnRelease(Action undo) => registering?.Undo.Add(undo);
+
+        // Owned methods are unwound in reverse registration order. Harmony's owner
+        // filter is essential when several mods use the same target or even patch body.
+        // Also works in the standalone adapter fixture, outside a plugin transaction.
+        internal static void Patch(Harmony owner, MethodBase target, HarmonyMethod prefix = null,
+            HarmonyMethod postfix = null, HarmonyMethod transpiler = null, HarmonyMethod finalizer = null) {
+            ArgumentNullException.ThrowIfNull(owner);
+            ArgumentNullException.ThrowIfNull(target);
+            if (registering != null && !ReferenceEquals(registering.Owner, owner))
+                throw new InvalidOperationException("patch owner differs from active registration");
+            OnRelease(() => RemoveOwned(owner, target));
+            owner.Patch(target, prefix, postfix, transpiler, finalizer, null);
+        }
+
+        // Separate lease for optional presentation adapters. A rejected scene layout must
+        // never tear down weather networking/physics, the parent or an unrelated owner.
+        internal static bool AttachOptional(Harmony parent, string suffix, Action<Harmony> install) {
+            ArgumentNullException.ThrowIfNull(install);
+            Entry outer = registering;
+            if (outer == null || !ReferenceEquals(outer.Owner, parent) || string.IsNullOrEmpty(suffix) || suffix.Contains('.'))
+                throw new InvalidOperationException("optional hooks require a unique local name and a mounting owner");
+            string id = outer.Spec.Id + "." + suffix;
+            string harmonyId = parent.Id + "." + suffix;
+            if (outer.Children.Exists(child => child.Spec.Id == id))
+                throw new InvalidOperationException("duplicate optional feature: " + id);
+            if (Harmony.HasAnyPatches(harmonyId)) {
+                ReportFailure(id, new InvalidOperationException("existing patch owner retained"));
+                return false;
             }
-            return null;
+            var child = new Entry(new ModuleSpec(0, id, new OptionalHooks(install)), new Harmony(harmonyId));
+            outer.Children.Add(child);
+            outer.Undo.Add(() => Close(child));
+            if (Enter(child, false)) return true;
+            Close(child);
+            return false;
         }
 
         internal static void CheckOwners(ModuleSpec[] plan) {
@@ -101,8 +144,6 @@ namespace Vostok.Core {
                 if (Enter(entry, false)) live.Add(spec.Id);
                 else Close(entry);
             }
-            PatchGuard.Cover(hostHarmony);
-            PatchGuard.WatchOverrides(hostHarmony);
         }
 
         private static bool Blocked(ModuleSpec spec) {
@@ -116,21 +157,33 @@ namespace Vostok.Core {
         }
 
         private static bool Enter(Entry entry, bool content) {
+            Entry previous = registering;
             registering = entry;
             try {
                 if (content) ((IContentModule)entry.Spec.Module).OnContentLoaded(entry.Owner);
                 else entry.Spec.Module.Attach(entry.Owner);
-                PatchGuard.Cover(entry.Owner);
-                VostokNet.CommitRoutes(entry);
-                ModCommands.Commit(entry);
+                // A successfully installed child is still unpublished until its enclosing
+                // attach completes. No command or route can enter a half-initialised module.
+                if (previous == null) Publish(entry);
                 return true;
             } catch (Exception error) {
-                Cleanup(entry.Spec.Id, () => VostokNet.RemoveRoutes(entry));
-                ModCommands.Remove(entry);
                 ReportFailure(entry.Spec.Id + (content ? " content" : " attach"), error);
                 return false;
             } finally {
-                registering = null;
+                registering = previous;
+            }
+        }
+
+        private static void Publish(Entry entry) {
+            VostokNet.CommitRoutes(entry);
+            ModCommands.Commit(entry);
+            foreach (var child in entry.Children) {
+                if (child.Closed) continue;
+                try { Publish(child); }
+                catch (Exception error) {
+                    ReportFailure(child.Spec.Id + " publication", error);
+                    Close(child);
+                }
             }
         }
 
@@ -197,11 +250,32 @@ namespace Vostok.Core {
             }
         }
 
+        private static void RemoveOwned(Harmony owner, MethodBase target) {
+            var info = Harmony.GetPatchInfo(target);
+            if (info == null) return;
+            foreach (string id in info.Owners) {
+                if (!string.Equals(id, owner.Id, StringComparison.Ordinal)) continue;
+                owner.Unpatch(target, HarmonyPatchType.All, owner.Id);
+                return;
+            }
+        }
+
         private static void Unpatch(Harmony owner) {
             Cleanup(owner.Id, () => {
-                foreach (var target in owner.GetPatchedMethods().ToArray())
-                    Cleanup(owner.Id, () => owner.Unpatch(target, HarmonyPatchType.All, owner.Id));
+                // Older callers install directly through Harmony. Release the remaining
+                // owned targets, never Harmony.UnpatchAll() or another mod's callbacks.
+                var targets = owner.GetPatchedMethods().ToArray();
+                for (int i = targets.Length - 1; i >= 0; --i) {
+                    MethodBase target = targets[i];
+                    Cleanup(owner.Id, () => RemoveOwned(owner, target));
+                }
             });
+        }
+
+        private static void Silence(Entry entry) {
+            ModCommands.Quiesce(entry);
+            Cleanup(entry.Spec.Id, () => VostokNet.RemoveRoutes(entry));
+            foreach (var child in entry.Children) if (!child.Closed) Silence(child);
         }
 
         private static void Close(Entry entry) {
@@ -209,9 +283,12 @@ namespace Vostok.Core {
             entry.Closed = true;
             string id = entry.Spec.Id;
             live.Remove(id);
-            Cleanup(id, () => VostokNet.RemoveRoutes(entry));
-            ModCommands.Remove(entry);
+            Silence(entry);
             End(entry);
+            for (int i = entry.Undo.Count - 1; i >= 0; i--) Cleanup(id, entry.Undo[i]);
+            entry.Undo.Clear();
+            entry.Children.Clear();
+            ModCommands.Remove(entry);
             Unpatch(entry.Owner);
             PatchGuard.Forget(entry.Owner);
             Cleanup(id, entry.Spec.Module.Release);
@@ -221,7 +298,7 @@ namespace Vostok.Core {
             if (hostHarmony == null) return;
             var binding = rounds;
             rounds = null;
-            binding?.Dispose();
+            if (binding != null) Cleanup("round binding", binding.Dispose);
             for (int i = modules.Count - 1; i >= 0; i--) Close(modules[i]);
             modules.Clear();
             live.Clear();
@@ -237,10 +314,14 @@ namespace Vostok.Core {
         private sealed class RoundBinding(ISimpleHookService hooks) {
             private GameSession session;
             private Level level;
-            private bool ready, active;
+            private bool ready, active, startAttempted, stopAttempted;
 
             internal void Attach() {
+                // A service may throw after installing; attempt deregistration only
+                // for callbacks we actually submitted. Stale callbacks observe rounds != this.
+                startAttempted = true;
                 hooks.RegisterHook((PluginRoundStartedDelegate)Start);
+                stopAttempted = true;
                 hooks.RegisterHook((PluginRoundEndedDelegate)Stop);
             }
 
@@ -273,8 +354,9 @@ namespace Vostok.Core {
             }
 
             internal void Dispose() {
-                Cleanup("round end hook", () => hooks.DeregisterHook((PluginRoundEndedDelegate)Stop));
-                Cleanup("round start hook", () => hooks.DeregisterHook((PluginRoundStartedDelegate)Start));
+                if (stopAttempted) Cleanup("round end hook", () => hooks.DeregisterHook((PluginRoundEndedDelegate)Stop));
+                if (startAttempted) Cleanup("round start hook", () => hooks.DeregisterHook((PluginRoundStartedDelegate)Start));
+                stopAttempted = startAttempted = ready = false;
                 Finish();
             }
         }

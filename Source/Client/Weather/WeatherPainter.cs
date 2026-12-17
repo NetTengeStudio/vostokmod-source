@@ -63,10 +63,22 @@ namespace Vostok.Weather {
         internal int VisibleFlakes => weatherBatch?.Count ?? 0;
         private Vector3 skyTint = Vector3.One;
         private readonly SnowSurfaceRenderer cover;
-        private double visualAge, windTravel, verticalTravel;
+        private double visualAge, windTravel, verticalTravel, drawOriginX, drawOriginY;
         private readonly SnowParticle[] flakeBuffer = new SnowParticle[BatchCapacity];
         private readonly VostokWeatherBatch weatherBatch;
         private bool preparedFlakes;
+#if CLIENT && SNOW_RD
+        // At most one successful DrawMap can lend its actual atmospheric
+        // sample slice to the inspector. No material/device is read back.
+        private int submittedSamples = -1;
+        internal void BeginInspectionFrame() => submittedSamples = -1;
+        internal bool TakeInspection(out ReadOnlySpan<SnowParticle> sample) {
+            sample = submittedSamples < 0 ? default : flakeBuffer.AsSpan(0, submittedSamples);
+            bool available = submittedSamples >= 0;
+            submittedSamples = -1;
+            return available;
+        }
+#endif
         private Vector2 batchCentre;
 
         public WeatherPainter(GraphicsDevice device, int maskWidth, int maskHeight, byte[] shader, byte[] skyBytes, byte[] snowBytes, uint seed, float altitudeMetres, float latitudeDegrees, float skyScale = 1) {
@@ -114,13 +126,13 @@ namespace Vostok.Weather {
                     SnowFlake.MinimumPixels(2), SnowFlake.MinimumPixels(3)));
                 flakeAtlasParam.SetValue(flakeAtlas);
                 weatherPhase = Param(fog, "WeatherPhase"); weatherCycle = Param(fog, "WeatherCycle");
-                weatherTech = fog.Techniques["Weather"] ?? throw new InvalidOperationException("Weather MGFX technique missing");
-                flakeTech = fog.Techniques["Flakes"] ?? throw new InvalidOperationException("Flakes MGFX technique missing");
+                weatherTech = fog.Techniques["ColumnOver"] ?? throw new InvalidOperationException("Weather MGFX missing ColumnOver");
+                flakeTech = fog.Techniques["ApertureFlakes"] ?? throw new InvalidOperationException("Weather MGFX missing ApertureFlakes");
                 fog.CurrentTechnique = weatherTech;
                 skyShader = new Effect(device, skyBytes);
                 skyTransform = Param(skyShader, "MatrixTransform"); sunMoon = Param(skyShader, "SunMoon"); rayleigh = Param(skyShader, "Rayleigh"); mie = Param(skyShader, "Mie"); observer = Param(skyShader, "Observer");
                 conditions = Param(skyShader, "Conditions"); motion = Param(skyShader, "Motion"); skyCrystals = Param(skyShader, "Crystals"); emission = Param(skyShader, "Emission"); ambient = Param(skyShader, "Ambient"); sunlight = Param(skyShader, "Sunlight"); skyView = Param(skyShader, "View"); ozone = Param(skyShader, "Ozone"); skyHaze = Param(skyShader, "Haze");
-                skyShader.CurrentTechnique = skyShader.Techniques["Sky"] ?? throw new InvalidOperationException("Sky MGFX technique missing");
+                skyShader.CurrentTechnique = skyShader.Techniques["MeteredBackdrop"] ?? throw new InvalidOperationException("Sky MGFX missing MeteredBackdrop");
                 if (skyShader.Techniques["Atmosphere"] != null) {
                     atmosphere = new RenderTarget2D(device, 1024, 128, false, SurfaceFormat.HalfVector4, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
                     Param(skyShader, "AtmosphereSize").SetValue(new Vector2(atmosphere.Width, atmosphere.Height));
@@ -145,9 +157,11 @@ namespace Vostok.Weather {
             // Fog and flakes use the same fixed-step clock and integrated
             // displacement. Redrawing (including the bloom mask), changing
             // quality or correcting the server clock cannot advance them.
-            visualAge = pool?.PresentationTime ?? seconds;
-            windTravel = pool?.WindTravel ?? 0;
-            verticalTravel = pool?.VerticalTravel ?? 0;
+            (drawOriginX, drawOriginY) = WeatherClient.AbsoluteMetres(WeatherMap.DrawFrame);
+            var optical = pool ?? WeatherClient.AtmosphericParticles;
+            visualAge = optical?.PresentationTime ?? 0;
+            windTravel = optical?.WindTravel ?? 0;
+            verticalTravel = optical?.VerticalTravel ?? 0;
             RenderSky(cameraView, state, sun, seconds, day, dayOfYear, sceneLight);
             if (hasMask && field != null && field.Width > 0) Upload(field);
             else { maskArea = default; gustArea = default; fieldExtent = Vector4.One; }
@@ -236,6 +250,9 @@ namespace Vostok.Weather {
         }
         private static float SmoothStep(float e0, float e1, float x) { float t = Math.Clamp((x - e0) / (e1 - e0), 0f, 1f); return t * t * (3f - 2f * t); }
         private void Reset(object sender, EventArgs e) {
+#if CLIENT && SNOW_RD
+            submittedSamples = -1;
+#endif
             uploadedField = null; cachedSun = float.NaN; skyDrawnAt = double.NaN;
             restoreTextures = true;
             preparedFlakes = false;
@@ -288,7 +305,12 @@ namespace Vostok.Weather {
                 ozone.SetValue(new Vector4(PolarAtmosphere.OzoneR, PolarAtmosphere.OzoneG, PolarAtmosphere.OzoneB, 0));
                 skyView.SetValue(new Vector4(horizontal, vertical, elevation, centreAzimuth));
                 conditions.SetValue(new Vector4(state.Cloud, 1 - sun.Twilight, activity, state.Drifting));
-                motion.SetValue(new Vector4((float)(seconds % 20000), Phase(windTravel * .0018, 1024.0), Phase(verticalTravel * .0012, 1024.0), sun.MoonPhase));
+                // Sky FBM uses non-integral frequencies and has no shared
+                // 1024 m period. Never fold a signed trajectory before those
+                // scales. Sky animation uses the local optical clock; the
+                // calendar and astronomical ephemeris stay server-owned.
+                motion.SetValue(new Vector4((float)visualAge, (float)(windTravel * .0018),
+                    (float)(verticalTravel * .0012), sun.MoonPhase));
                 skyCrystals.SetValue(new Vector4(PolarSky.DiamondDust(state), state.Snowfall, StarScale, 0));
                 float drift = state.Drifting / MathF.Max(.05f, state.Drifting + state.Snowfall + state.Cloud * .5f);
                 float hazeScale = WeatherService.Config?.HazeStrength ?? .72f;
@@ -309,7 +331,7 @@ namespace Vostok.Weather {
                     screenBatch.Draw(white, new Rectangle(0, 0, 1, 1), Color.White); screenBatch.End();
                     AtmosphereUpdates++;
                 }
-                device.SetRenderTarget(sky); skyShader.CurrentTechnique = skyShader.Techniques["Sky"];
+                device.SetRenderTarget(sky); skyShader.CurrentTechnique = skyShader.Techniques["MeteredBackdrop"];
                 screenBatch.Begin(SpriteSortMode.Immediate, BlendState.Opaque, SamplerState.LinearClamp, DepthStencilState.None, RasterizerState.CullNone, skyShader);
                 screenBatch.Draw(atmosphere ?? white, new Rectangle(0, 0, 1, 1), Color.White);
                 screenBatch.End();
@@ -398,12 +420,15 @@ namespace Vostok.Weather {
                 WeatherRect bounds = skyRegion.Right > skyRegion.Left && skyRegion.Top > skyRegion.Bottom ? skyRegion : view;
                 batchCentre = new Vector2(bounds.Left + .5f * (bounds.Right - bounds.Left),
                     bounds.Bottom + .5f * (bounds.Top - bounds.Bottom));
-                int flakes = pool.Collect(state, bounds, active, flakeBuffer.AsSpan(0, WeatherParticles.DrawBudget));
+                int flakes = pool.Collect(state, bounds, active, flakeBuffer.AsSpan(0, WeatherParticles.DrawBudget), drawOriginX, drawOriginY);
+#if CLIENT && SNOW_RD
+                if (!mask) submittedSamples = flakes;
+#endif
 #if SNOW_RD
                 if (!mask) Diagnostics.InEngineDiagHost.SnowSeries.Flakes(flakeBuffer.AsSpan(0, flakes));
 #endif
                 if (snow != null && cover.Particles is { } contacts) {
-                    int wake = contacts.Wake.Collect(bounds, snow, contacts.RenderFraction, flakeBuffer.AsSpan(flakes));
+                    int wake = contacts.Wake.Collect(bounds, snow, contacts.RenderFraction, flakeBuffer.AsSpan(flakes), drawOriginX, drawOriginY);
 #if SNOW_RD
                     if (!mask) for (int i = 0; i < wake; i++)
                         Diagnostics.InEngineDiagHost.SnowSeries.Point(3, flakeBuffer[flakes + i].Position);
@@ -411,7 +436,7 @@ namespace Vostok.Weather {
                     flakes += wake;
                     float tick = contacts.Debris.Interval;
                     float fraction = contacts.RenderFraction;
-                    int grains = contacts.Debris.Collect(bounds, snow, fraction, flakeBuffer.AsSpan(flakes));
+                    int grains = contacts.Debris.Collect(bounds, snow, fraction, flakeBuffer.AsSpan(flakes), drawOriginX, drawOriginY);
                     debrisPhase.SetValue(new Vector4(fraction, .5f * Snow.SnowMaterial.Gravity * tick * tick * fraction * (1-fraction),
                         SnowVolume.Shutter / MathF.Max(.001f,tick), .48f));
 #if SNOW_RD
@@ -427,6 +452,8 @@ namespace Vostok.Weather {
                 Diagnostics.SnowLiveTrace.Write("weather.flakes.draw", $"particles={weatherBatch.Count} budget={active} pixelMetres={1 / MathF.Max(1, pixelsPerMetre):F4}");
             if (weatherBatch.Count > 0) DrawPreparedFlakes(state, world, units, pixelsPerMetre, mask);
         }
+
+
 
         private void DrawPreparedFlakes(in WeatherState state, in Matrix world, float units, float pixelsPerMetre, bool mask) {
             Viewport target = device.Viewport;
@@ -526,10 +553,10 @@ namespace Vostok.Weather {
                     // Camera-relative texture coordinates with double phase
                     // reduction. Non-integer velocity scales precede modulo.
                     weatherPhase.SetValue(new Vector4(
-                        SnowWindTile.Phase(centre.X - windTravel * SnowWindTile.ColumnTransport, SnowWindTile.CoarseHz),
-                        SnowWindTile.Phase(centre.Y - verticalTravel * SnowWindTile.ColumnTransport, SnowWindTile.CoarseHz),
-                        SnowWindTile.Phase(centre.X - windTravel * SnowWindTile.SurfaceTransport, SnowWindTile.FineHz),
-                        SnowWindTile.Phase(centre.Y - verticalTravel * SnowWindTile.SurfaceTransport, SnowWindTile.FineHz)));
+                        SnowWindTile.Phase(drawOriginX + centre.X - windTravel * SnowWindTile.ColumnTransport, SnowWindTile.CoarseHz),
+                        SnowWindTile.Phase(drawOriginY + centre.Y - verticalTravel * SnowWindTile.ColumnTransport, SnowWindTile.CoarseHz),
+                        SnowWindTile.Phase(drawOriginX + centre.X - windTravel * SnowWindTile.SurfaceTransport, SnowWindTile.FineHz),
+                        SnowWindTile.Phase(drawOriginY + centre.Y - verticalTravel * SnowWindTile.SurfaceTransport, SnowWindTile.FineHz)));
                     weatherCycle.SetValue(new Vector2(Phase(visualAge, 200) * (MathF.Tau / 200), 0));
                     crystals.SetValue(new Vector4(PolarSky.DiamondDust(state), sunDirection.X, sunDirection.Y,
                         Math.Clamp(sunDirection.Y * 4 + .5f, 0, 1)));

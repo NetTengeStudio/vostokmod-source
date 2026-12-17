@@ -1,4 +1,8 @@
 using System;
+using FarseerPhysics;
+using FarseerPhysics.Dynamics;
+using Microsoft.Xna.Framework;
+using Vostok.Vehicles.Core;
 using Vostok.Weather.Snow;
 
 namespace Vostok.Vehicles.Physics;
@@ -45,6 +49,54 @@ internal struct WheelSupport
 
 internal static class WheelSupportSolver
 {
+    // Relative tangent velocity of row i changes when ANY tyre on the same
+    // dynamic support pushes that support. r is measured from its own COM,
+    // in the support's Farseer frame (not the truck or submarine frame).
+    // For opposite forces the support contribution to v_chassis - v_support
+    // is positive: t_i·t_j/m_s + (r_i×t_i)(r_j×t_j)/I_s.
+    internal static void BuildSupportRows(Span<WheelContact> contacts, ReadOnlySpan<Body> supports,
+        ReadOnlySpan<Vector2> surfacePoints, Vector2 worldGravity, float dt)
+    {
+        int count = contacts.Length;
+        if (count > WheelDriveline.Axles || supports.Length < count || surfacePoints.Length < count)
+            throw new ArgumentException("Expected up to three matched axle/support/point rows.");
+        Span<float> row = stackalloc float[WheelDriveline.Axles];
+        for (int i = 0; i < count; ++i)
+        {
+            ref WheelContact c = ref contacts[i];
+            c.SupportTangentRow = default;
+            c.SupportNormalDelta = c.SurfaceInverseMass = 0;
+            c.SurfaceFreeDelta = default;
+            Body deck = supports[i];
+            if (!(c.Load > 0) || deck is not { Enabled: true, BodyType: BodyType.Dynamic, Mass: > 0 }) continue;
+
+            float invM = 1f / deck.Mass;
+            float inertia = BodyInertia.Centroidal(deck.Inertia, deck.Mass, deck.LocalCenter);
+            float invI = !deck.FixedRotation && inertia > 0 ? 1f / inertia : 0f;
+            Vector2 origin = deck.WorldCenter;
+            float armI = WheeledDrive.Cross(surfacePoints[i] - origin, c.Tangent);
+            float angular = armI * invI;
+            row.Clear();
+            for (int j = 0; j < count; ++j)
+            {
+                ref readonly WheelContact other = ref contacts[j];
+                if (!(other.Load > 0) || !ReferenceEquals(deck, supports[j])) continue;
+                Vector2 armJ = surfacePoints[j] - origin;
+                row[j] = Vector2.Dot(c.Tangent, other.Tangent) * invM + angular * WheeledDrive.Cross(armJ, other.Tangent);
+                // The normal solve is already finished. This includes j == i:
+                // orthogonal directions at one point can still couple via pitch.
+                float normal = Vector2.Dot(c.Tangent, other.Normal) * invM + angular * WheeledDrive.Cross(armJ, other.Normal);
+                c.SupportNormalDelta += normal * (other.Load * dt);
+            }
+            c.SupportTangentRow = new Vector3(row[0], row[1], row[2]);
+            c.SurfaceInverseMass = row[i]; // local Jacobian denominator only
+            c.SurfaceFreeDelta = Gravity(deck, worldGravity) * dt;
+        }
+    }
+
+    internal static Vector2 Gravity(Body body, Vector2 worldGravity) =>
+        body is { BodyType: BodyType.Dynamic, IgnoreGravity: false } ? worldGravity * body.GravityScale : Vector2.Zero;
+
     // One front axle, symmetric rear beam. Fractions satisfy both sum F=mg
     // and sum moments=0 while the centre of mass lies within the wheelbase.
     internal static float AxleShare(ReadOnlySpan<float> axles, float center, int axle)

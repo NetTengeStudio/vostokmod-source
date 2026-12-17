@@ -3,6 +3,9 @@ using System.Text;
 using Barotrauma;
 using Vostok.Vehicles.Core;
 using Microsoft.Xna.Framework;
+#if CLIENT && SNOW_RD
+using Vostok.Contracts;
+#endif
 #if CLIENT
 using Microsoft.Xna.Framework.Graphics;
 using FarseerPhysics;
@@ -37,7 +40,7 @@ internal static class WheeledDiagnostics
         if (!havePose && GameMain.NetworkMember != null && VehiclePresentationChannel.TryGet(item.ID, out VehiclePresentationState remote))
         { packed = remote.PackedCompressions; mask = remote.ContactMask; }
 #endif
-        text.Append(havePose ? " axles=local/preStep" : " axles=legacy/unsigned");
+        text.Append(havePose ? " axles=local/preStep" : " axles=legacy/unsigned (estimated, clipped to 0..rest)");
         for (int i = 0; i < tracked.Spec.Geometry.RoadWheelCount; i++)
         {
             float wire = TruckAxleFrame.LegacyCompression(packed, i, tracked.Spec.Suspension.RestLength);
@@ -55,9 +58,50 @@ internal static class WheeledDiagnostics
     }
 
 #if CLIENT && SNOW_RD
+    // Existing Item.Draw callback inside DrawMap. Read the observer once,
+    // before collecting anything. A remote legacy byte cannot produce an
+    // observed force vector and is deliberately not substituted here.
+    private static void Inspect(IDebugVisualLayer observer, Item item)
+    {
+        if (observer == null || GameMain.NetworkMember != null) return;
+        bool truck = observer.Wants(InspectLayer.Truck), camera = observer.Wants(InspectLayer.Camera);
+        if ((!truck && !camera) || item?.Prefab.Identifier != "bovc4310") return;
+        if (camera) TruckRoadCamera.Inspect(observer, item);
+        if (!truck) return;
+        ReadOnlySpan<WheelContact> solved = Plugin.TruckContacts(item.ID);
+        if (solved.IsEmpty || !(solved[0].InspectionMass > 0) || !solved[0].Axle.Valid) return;
+        long key = ((long)item.ID << 8);
+        Vector2 frame = solved[0].InspectionFrame, center = solved[0].InspectionCenter + frame;
+        float mass = solved[0].InspectionMass;
+        Emit(InspectMark.CenterOfMass, key, center - new Vector2(.16f, 0), center + new Vector2(.16f, 0), mass);
+        Emit(InspectMark.CenterOfMass, key, center - new Vector2(0, .16f), center + new Vector2(0, .16f), mass);
+        for (int i = 0; i < solved.Length; ++i)
+        {
+            ref readonly WheelContact c = ref solved[i];
+            if (!c.Axle.Valid) continue;
+            long axle = key | (uint)i;
+            Vector2 hub = c.Hub + frame;
+            Vector2 normal = c.Load > 0 ? c.Normal : c.Axle.Up;
+            Emit(InspectMark.Strut, axle, c.Axle.Anchor + frame, hub, c.Compression);
+            Emit(InspectMark.WheelRadius, axle, hub, hub - normal * c.RadiusMetres, c.RadiusMetres);
+            if (!(c.Load > 0)) continue;
+            Vector2 point = c.Point + frame;
+            // Plot scale: 40 kN per metre, clipped only for display. Value
+            // always retains the actual signed force in N, never plot metres.
+            Emit(InspectMark.NormalForce, axle, point, point + normal * MathF.Min(2.5f, c.Load / 40000f), c.Load);
+            Emit(InspectMark.Traction, axle, point, point + c.Tangent * Math.Clamp(c.TractionForce / 40000f, -2.5f, 2.5f), c.TractionForce);
+        }
+        void Emit(InspectMark mark, long id, Vector2 a, Vector2 b, float value)
+        {
+            var line = new InspectLine(mark, id, a.X, a.Y, b.X, b.Y, value);
+            observer.Line(in line);
+        }
+    }
+
     internal static void Draw(SpriteBatch batch, Item item)
     {
-        if (!DrawEnabled || item.GetComponent<VostokVehicleComponent>()?.Spec.Wheeled == null || item.body == null) return;
+        Inspect(SceneInspection.Sink, item);
+        if (!DrawEnabled || GameMain.NetworkMember != null || item.GetComponent<VostokVehicleComponent>()?.Spec.Wheeled == null || item.body == null) return;
         var body = item.body.FarseerBody;
         Vector2 frame = item.Submarine?.SimPosition ?? Vector2.Zero;
         foreach (var fixture in body.FixtureList)
@@ -73,9 +117,6 @@ internal static class WheeledDiagnostics
         if (!Plugin.TryGetVehicleTelemetry(item.ID, out telemetry)) return;
         VostokVehicleComponent tracked = item.GetComponent<VostokVehicleComponent>();
         ReadOnlySpan<WheelContact> actual = Plugin.TruckContacts(item.ID);
-        bool hasPose = !actual.IsEmpty && actual[0].Axle.Valid;
-        if (!hasPose && GameMain.NetworkMember != null && VehiclePresentationChannel.TryGet(item.ID, out VehiclePresentationState remote))
-        { telemetry.ContactMask = remote.ContactMask; telemetry.PackedCompressions = remote.PackedCompressions; }
         float sag = TruckAxleFrame.StaticSag(GameMain.World.Gravity.Length() * MathF.Abs(body.GravityScale),
             tracked.Spec.Suspension.FrequencyHz);
         float scale = ConvertUnits.ToSimUnits(item.Scale);

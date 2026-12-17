@@ -131,7 +131,23 @@ float3 Scatter(float3 rd, float3 sd, out float3 transmit) {
     return Mie.w * (sumR * Rayleigh.xyz * phaseR + sumM * Mie.x * phaseM);
 }
 float square(float x) { return x * x; }
-float3 Expose(float3 radiance) { return pow(saturate(1 - exp(-radiance * Observer.y)), 1.0 / 2.2); }
+// Only the distant backdrop is metered here. Keep the sky LUT in power
+// through the distant weather column; don't clip each wavelength, apply a
+// gamma/shoulder and then square that display colour to do transport.
+float3 BackdropAmplitude(float3 skyPower, float transmission) {
+    float3 lit = max(0, skyPower * Observer.y);
+    return sqrt(lerp(Haze.yzw * Haze.yzw, lit, transmission));
+}
+float3 EncodeBackdrop(float3 layers, float3 transmit, float discFraction) {
+    // Fractional visible solar area contributes POWER once, through the
+    // same LUT visibility. The disc doesn't bypass the shoulder on DX11.
+    float3 solar = max(0, transmit) * float3(1,.987,.930) * (Mie.w * Observer.y * saturate(discFraction));
+    float3 a = sqrt(max(0, layers * layers + solar)) * max(0, Emission.rgb);
+    float peak = max(a.r, max(a.g, a.b));
+    if (peak <= .68) return a;
+    float tail = peak - .68;
+    return (a / peak) * (.68 + .30 * tail / (.30 + tail));
+}
 
 float4 AtmospherePS(Output input) : COLOR0 {
     float halfWidth = AtmosphereSize.x * 0.5;
@@ -196,13 +212,10 @@ float4 PS(Output input) : COLOR0 {
     sky = lerp(sky,overcast,above*(1-through));
     sky = lerp(sky,Ambient.rgb * float3(.6,.66,.74),smoothstep(0,.25,-el));
     float haze = BackgroundTransmission();
-    float3 encoded = Expose(sky);
-    float3 color = sqrt(max(0, lerp(Haze.yzw*Haze.yzw,encoded*encoded,haze)));
+    float3 color = BackdropAmplitude(sky, haze);
 
     float clear = above * through * haze;
-    float3 core = transmit * float3(1,.987,.930);
-    core /= max(.035,max(core.r,max(core.g,core.b)));
-    color = lerp(color,core,clear*(1-smoothstep(.000017,.000034,sun2)));
+    float discLight = clear * (1-smoothstep(.000017,.000034,sun2)) * smoothstep(0,.01,sd.y);
     float halo = exp(-square((sun2-.1456)*94)) + .7 * exp(-abs(az-SunMoon.x)*145-abs(el-SunMoon.y)*10);
     color += float3(1,.89,.73) * (.095 * Crystals.x * halo * clear * saturate(25*sd.y));
 
@@ -229,10 +242,7 @@ float4 PS(Output input) : COLOR0 {
     float moon = phase * (1-smoothstep(.000014,.000026,moon2));
     color += night * clear * (moon + .04 * Motion.w * exp(-moon2*145)) * float3(.85,.89,1);
     color += night * float3(.015,.021,.045) * (1-.6*cloud);
-    float3 lit = max(0,color*Emission.rgb);
-    float peak = max(.0001,max(lit.x,max(lit.y,lit.z)));
-    float tail = max(0,peak-.68);
-    float3 mapped = lit * ((min(.68,peak) + .30*tail/(.30+tail))/peak);
+    float3 mapped = EncodeBackdrop(color, transmit, discLight);
     float dither = frac(52.9829189 * frac(dot(floor(input.Uv * float2(1920,1080)),float2(.06711056,.00583715))));
     return float4(saturate(mapped + (dither-.5)/255),1);
 }
@@ -295,8 +305,7 @@ float4 PS(Output input) : COLOR0 {
     float veil = 1 - BackgroundTransmission();
     // Haze carries encoded ambient amplitude. Mix scattered light and
     // transmitted sky as power rather than averaging display values.
-    float3 backdrop = Expose(radiance);
-    float3 color = sqrt(max(0,lerp(backdrop*backdrop, Haze.yzw*Haze.yzw, saturate(veil))));
+    float3 color = BackdropAmplitude(radiance, 1 - veil);
     if (el > 0) {
         // Thin high-altitude ice veils, stretched across the wind.
         float2 ice = float2(az * 2.4 + Motion.y * .28, el * 17 + Motion.z * .16);
@@ -353,14 +362,7 @@ float4 PS(Output input) : COLOR0 {
         color += float3(0.35, 0.42, 0.6) * exp(-moonAngle * 9.0) * 0.08 * Motion.w * moonUp * night * (1 - cloud * 0.5);
     }
     color += (float3(0.012, 0.018, 0.04) + float3(0.02, 0.035, 0.03) * exp(-max(el, 0.0) * 8.0)) * night * (1 - cloud * 0.6);
-    float3 lifted = color * Emission.rgb;
-    float peak = max(max(lifted.r, lifted.g), max(lifted.b, 1e-4));
-    float excess = max(0, peak - .68);
-    color = lifted * ((min(peak,.68) + .30 * excess / (.30 + excess)) / peak);
-    // The solar disc shares the veil but retains a luminous centre.
-    float3 sunSpectrum = transmit * float3(1,.987,.930);
-    float3 core = sunSpectrum / max(.035, max(sunSpectrum.r,max(sunSpectrum.g,sunSpectrum.b)));
-    color = lerp(color, core, discLight * (1 - saturate(veil)));
+    color = EncodeBackdrop(color, transmit, discLight * (1 - veil));
     // Gjol (GDC 2016) exact inverse-CDF T-PDF IGN dithering eliminates 8-bit polar twilight banding
     float2 skyPx = floor(uv * float2(1920.0, 1080.0));
     float dU = frac(52.9829189 * frac(dot(skyPx, float2(0.06711056, 0.00583715))));
@@ -368,7 +370,7 @@ float4 PS(Output input) : COLOR0 {
     return float4(saturate(color + dTri * (1.0 / 255.0)), 1.0);
 }
 #endif
-technique Sky {
+technique MeteredBackdrop {
     pass P0 { VertexShader = compile VS_PROFILE VS(); PixelShader = compile PS_PROFILE PS(); }
 }
 technique Atmosphere { pass P0 { VertexShader = compile VS_PROFILE VS(); PixelShader = compile PS_PROFILE AtmospherePS(); } }

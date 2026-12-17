@@ -1,4 +1,6 @@
 using System;
+using Barotrauma;
+using Vostok.Vehicles.Core;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Vostok.Weather;
@@ -46,13 +48,26 @@ internal static class TruckPlumes
     {
         float speed = MathF.Min(12, MathF.Abs(sample.Ground)), slip = MathF.Min(10, MathF.Abs(sample.Slip));
         float loose = surface switch { VehicleSurfaceKind.Sand => 1, VehicleSurfaceKind.Dirt => .76f, _ => .12f };
-        float flux = loose * quality * (.062f * speed + .095f * slip);
+        // A spinning, hanging or barely touching axle cannot throw a loaded
+        // tyre's mineral plume. Sliding is driven by dissipated contact work,
+        // not absolute chassis speed or an input key.
+        float bearing = Math.Clamp(4 * sample.Bearing, 0, 1);
+        float flux = loose * quality * bearing * (.062f * speed + .095f * slip * sample.DryShear);
         if (!(flux > .01f)) return;
         Vector2 up = new(normal.X, normal.Y);
         Vector2 along = new Vector2(tangent.X, tangent.Y) * -MathF.Sign(slip > .2f * speed ? sample.Slip : sample.Ground);
         Vector2 source = hub + (along * .35f - up * .89f) * (radius * WeatherService.UnitsPerMetre);
         Vector2 jet = along * (22 + 15 * speed + 32 * slip) + up * (35 + 8 * speed + 12 * slip);
         Feed(key, Medium.Dust, source, jet, flux, offset: source - hub);
+    }
+
+    internal static bool Combustion(float rack, ref float flux, ref float soot)
+    {
+        if (!(rack > 0) || !float.IsFinite(rack)) { flux = soot = 0; return false; }
+        float burn = MathF.Sqrt(MathF.Min(1, rack));
+        flux *= .25f + .75f * burn;
+        soot *= .40f + .60f * burn;
+        return flux > .01f;
     }
 
     internal static void Anchor(uint key, Vector2 drawHub)
@@ -71,6 +86,17 @@ internal static class TruckPlumes
     internal static void Feed(uint id, Medium kind, Vector2 p, Vector2 v, float mass, float soot = 0, Vector2 offset = default)
     {
         if (!(mass > .01f) || !float.IsFinite(p.X + p.Y + v.X + v.Y + mass + soot)) return;
+        // The existing exhaust producer supplies solved engine power / RPM,
+        // authored emitter position, the point velocity and exhaust jet. The
+        // fuel rack distinguishes actual combustion from an unfuelled spinning
+        // shaft, which can retain substantial RPM after switch-off.
+        if (kind == Medium.Exhaust && GameMain.GameSession != null && (id & 3u) == 3u &&
+            Entity.FindEntityByID((ushort)(id >> 2)) is Item { Removed: false } truck &&
+            truck.Prefab.Identifier == "bovc4310" && truck.GetComponent<VostokVehicleVisualComponent>() is { } visual)
+        {
+            float fuel = WheelDriveline.Fuel(visual.MeshMotion.Powertrain);
+            if (!Combustion(fuel, ref mass, ref soot)) return;
+        }
         int slot = -1;
         for (int i = 0; i < Streams; i++)
         {

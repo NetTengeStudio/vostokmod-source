@@ -91,7 +91,8 @@ internal sealed class StationLights : IDisposable
         int n = 0;
         foreach (Item truck in WeatherLightHalos.Trucks) {
             var tracked = truck.GetComponent<VostokVehicleComponent>();
-            if (tracked == null || !tracked.IgnitionOn || truck.Condition <= 0 || truck.InWater) continue;
+            if (tracked == null || !tracked.IgnitionOn || truck.Condition <= 0 || truck.InWater ||
+                WeatherLightHalos.NativeOwns(truck, out _)) continue;
             float power = Math.Clamp(tracked.Modules.Health(VehicleModuleId.Electrical) * 2f, 0, 1);
             if (power <= 0) continue;
             truck.body.UpdateDrawPosition();
@@ -156,6 +157,8 @@ internal sealed class StationLights : IDisposable
 
     internal bool Emit(Vec2 centre, float radius, Vector3 colour, Vector2 beam = default)
     {
+        // Squaring a negative input channel must not manufacture emission.
+        colour = Vector3.Max(Vector3.Zero, colour);
         if (count >= Capacity || radius <= .02f || colour.LengthSquared() < .000001f ||
             !float.IsFinite(centre.X + centre.Y + radius + colour.LengthSquared() + beam.X + beam.Y) ||
             centre.X + radius < visible.Left || centre.X - radius > visible.Right ||
@@ -168,8 +171,9 @@ internal sealed class StationLights : IDisposable
         var bounds = new WeatherRect(centre.X - radius, centre.Y - radius, centre.X + radius, centre.Y + radius);
         Vector4 previous = circles[slot];
         circles[slot] = new Vector4(origin, radius, (slot + .5f) / Capacity);
-        // Keep the entire batch finite under 256-way FP16 additive overlap,
-        // including the near-field cone spill (1.04). No per-channel clipping.
+        // Bound 256-way FP16 accumulation even with the near-field spill (1.04)
+        // and a worst-case round up of half a binary16 ULP below 65504 (16).
+        // 256 * (15^2 * 1.04 + 16) = 64000. Rescale hue, don't clip channels.
         float peak = MathF.Max(colour.X, MathF.Max(colour.Y, colour.Z));
         if (peak > 15) colour *= 15 / peak;
         colours[slot] = new Vector4(colour, beam == Vector2.Zero ? 0f : 1f);

@@ -75,6 +75,22 @@ var renderOriginal = PatchProcessor.GetOriginalInstructions(render);
 Require(renderOriginal.Count(i => Is(i,"LightSource","DrawLightVolume")) == 2,
     "Native LightManager layout changed; confirm both volume paths");
 Console.WriteLine("PASS native RenderLightMap: two native light volumes, no mod transpiler suppressing them");
+// The local road-camera adapter may observe the current vanilla target and
+// bias only the follow term. No new game state write, external simulation or
+// damage path is exercised by this IL compatibility check.
+var camMethod = Find(game, "Barotrauma.Camera", "MoveCamera");
+var roadBind = Find(mod, "Vostok.Vehicles.TruckRoadCamera", "Bind");
+var camCode = PatchProcessor.GetOriginalInstructions(camMethod);
+var camOld = camCode.Select(Key).ToArray();
+var afterCam = Run(roadBind,camCode);
+int observe = afterCam.FindIndex(i=>Is(i,"TruckRoadCamera","Observe"));
+int bias = afterCam.FindIndex(i=>Is(i,"TruckRoadCamera","Bias"));
+Require(observe>=4 && bias>observe && afterCam.Count==camOld.Length+7 &&
+    afterCam.Count(i=>Is(i,"TruckRoadCamera","Observe"))==1 && afterCam.Count(i=>Is(i,"TruckRoadCamera","Bias"))==1,
+    "civilian camera adapter missing/duplicate");
+var filtered=afterCam.Where((_,index)=>!(index>=observe-4 && index<=observe || index>=bias-1 && index<=bias));
+Require(filtered.Select(Key).SequenceEqual(camOld),"camera adapter changed an existing native instruction");
+Console.WriteLine($"PASS camera MoveCamera {camCode.Count}->{afterCam.Count} IL: one sample and one follow bias; all native instructions, labels and blocks retained.");
 CheckStep(game.Location,args[0]);
 CheckStep(Path.Combine(AppContext.BaseDirectory, "DedicatedServer.dll"),args[1]);
 

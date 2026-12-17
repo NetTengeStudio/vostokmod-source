@@ -7,7 +7,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECK = Path('tests/Vostok.CompileCheck')
-VERSIONS = ('1.15.33.2', '1.15.38.1')
+VERSIONS = ('1.15.33.2', '1.15.38.1', '1.15.40.0')
 
 
 def run(*args):
@@ -17,7 +17,7 @@ def run(*args):
 
 def build(project, version, side, diagnostic=False):
     mode = ['-p:ExtraSymbols=SNOW_RD'] if diagnostic else []
-    run('dotnet', 'build', project, '-c', 'Release', '-warnaserror', '--nologo',
+    run('dotnet', 'build', project, '-c', 'Release', '-warnaserror', '--nologo', '-m:1',
         '-p:UseSharedCompilation=false', f'-p:GameVersion={version}', f'-p:BuildTarget={side}', *mode)
     path = project / 'bin' / 'Release' / version / side
     if diagnostic:

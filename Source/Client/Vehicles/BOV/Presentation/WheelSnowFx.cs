@@ -8,7 +8,7 @@ using Vostok.Weather.Snow;
 namespace Vostok.Vehicles;
 
 internal readonly record struct WheelSnowSample(float Depth, float Compact, float Load, float Coating, float Rim,
-    float Ground, float Slip, float Plow, float Shear)
+    float Ground, float Slip, float Plow, float Shear, float Bearing, float DryShear)
 {
     internal static WheelSnowSample Read(int axle, bool loaded, ulong snow, ulong tread, float rim, float ground,
         in WheelContact contact, bool local, float dt)
@@ -17,20 +17,28 @@ internal readonly record struct WheelSnowSample(float Depth, float Compact, floa
         if (!WheeledSnow.UnpackTread(tread, axle, out float ratio, out float coating))
             ratio = WheeledSnow.SlipRatio(rim, ground);
         float slip = ratio * MathF.Max(.45f, MathF.Max(MathF.Abs(rim), MathF.Abs(ground)));
-        float plow = .5f, shear = .75f;
+        // Remote work is not on the wire. Estimate from the received material,
+        // axle loading and slip; never advertise this as an observed work sample.
+        float bearing = loaded ? load : 0;
+        float dryShear = Math.Clamp(MathF.Abs(ratio), 0, 1);
+        float plow = depth > 0 ? depth / (.09f + depth) * (.55f + .45f * compact) : 0;
+        float shear = dryShear;
         if (local)
         {
-            loaded &= contact.Load > 0 && contact.SnowForce > 0;
+            loaded &= contact.Load > 0;
+            bearing = loaded ? contact.LoadLimit > 0 ? Math.Clamp(contact.Load / contact.LoadLimit, 0, 1) : load : 0;
             depth = contact.SnowSinkage;
             compact = contact.SnowCompaction;
             ground = contact.GroundSpeed;
             slip = contact.SlipSpeed;
-            load *= Math.Clamp(contact.SnowForce / MathF.Max(1f, contact.Load), 0, 1);
+            load = bearing * Math.Clamp(contact.SnowForce / MathF.Max(1f, contact.Load), 0, 1);
+            dryShear = Work(contact.ContactSlipWork - contact.ShearWork,
+                .09f * MathF.Max(0, contact.Load - contact.SnowForce) * MathF.Abs(slip) * dt);
             plow = Work(contact.PlowWork, .008f * contact.SnowForce * MathF.Abs(contact.Travel));
             shear = Work(contact.ShearWork, .09f * contact.SnowForce * MathF.Abs(slip) * dt);
         }
         if (!loaded || !(load > 0)) depth = 0;
-        return new(depth, compact, load, coating, rim, ground, slip, plow, shear);
+        return new(depth, compact, loaded ? load : 0, coating, rim, ground, slip, plow, shear, bearing, dryShear);
     }
 
     private static float Work(float joules, float scale) => joules > 0 ? joules / (joules + scale) : 0;

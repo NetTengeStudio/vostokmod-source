@@ -1,0 +1,11 @@
+<Project DefaultTargets="VSTest">
+  <!-- This is a real test entry point, not dotnet test on a non-test library.
+       A failed numerical assertion/compile propagates the process exit code. -->
+  <PropertyGroup>
+    <Python Condition="'$(Python)'=='' And '$(OS)'=='Windows_NT'">python</Python>
+    <Python Condition="'$(Python)'==''">python3</Python>
+  </PropertyGroup>
+  <Target Name="VSTest">
+    <Exec Command="&quot;$(Python)&quot; &quot;$(MSBuildThisFileDirectory)run.py&quot;"/>
+  </Target>
+</Project>

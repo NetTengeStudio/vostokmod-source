@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <BuildTarget>Server</BuildTarget><OutputType>Exe</OutputType>
+    <StartupObject>TruckAcceptance</StartupObject><TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <Import Project="../Vostok.CompileCheck/Vostok.CompileCheck.csproj"/>
+  <ItemGroup>
+    <!-- Existing synthetic civilian three-axle mass/geometry. NOT a prefab. -->
+    <Compile Include="TruckAcceptance.cs;../SnowDrive/Program.cs"/>
+    <Reference Update="@(Reference)" Private="true"/>
+  </ItemGroup>
+</Project>

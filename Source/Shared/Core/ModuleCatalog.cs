@@ -80,6 +80,9 @@ internal static class ModuleCatalog
         new(33, "gunfire.audio", new GunfireAcoustics()),
 #if CLIENT
         new(34, "menu", new MenuRuntime(), ModuleSide.Client, After: ["assets"]),
+#if SNOW_RD
+        new(35, "inspect", new Diagnostics.InspectorModule(), ModuleSide.Client),
+#endif
 #endif
     ]);
 

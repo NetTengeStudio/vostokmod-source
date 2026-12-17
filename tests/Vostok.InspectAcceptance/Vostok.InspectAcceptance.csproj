@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType>
+    <GameVersion Condition="'$(GameVersion)'==''">1.15.40.0</GameVersion><TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants>$(DefineConstants);CLIENT;SNOW_RD</DefineConstants>
+    <SourceRootPath Condition="'$(SourceRootPath)'==''">$(MSBuildProjectDirectory)/../../Source</SourceRootPath>
+    <CameraSourceRoot Condition="'$(CameraSourceRoot)'==''">$(SourceRootPath)</CameraSourceRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SharpDX.Direct3D11" Version="[4.2.0]" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all"/>
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/XNATypes.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/MonoGame.Framework.Windows.NetStandard.dll"/>
+    <Compile Include="$(SourceRootPath)/Shared/Contracts/SceneInspection.cs;$(SourceRootPath)/Client/Diagnostics/InspectorFrame.cs;$(SourceRootPath)/Client/Diagnostics/InspectorMetrics.cs;$(CameraSourceRoot)/Client/Vehicles/BOV/Presentation/TruckRideLead.cs"/>
+  </ItemGroup>
+</Project>
