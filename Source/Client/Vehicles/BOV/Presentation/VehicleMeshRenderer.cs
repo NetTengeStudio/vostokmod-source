@@ -1003,6 +1003,7 @@ internal static partial class VehicleMeshRenderer
     private static PreparedModelData PrepareModelCpu(string file, VehicleGeometry geometry)
     {
         PreparedModelData data = new();
+        C4310Attachments attachments = geometry.Name == "c4310" && Path.GetFileName(file) is "model.bovmesh" or "model_lod.bovmesh" ? new() : null;
         string texDir = Path.GetDirectoryName(geometry.MeshFile);
         using (BinaryReader reader = new(File.OpenRead(file)))
         {
@@ -1051,7 +1052,7 @@ internal static partial class VehicleMeshRenderer
                     if (keepSource) { ComputeBounds(part.Pivot, span, out part.Min, out part.Max, out part.WheelRadius); part.Source = buffer; }
                     else if (part.Kind == SectionKind && geometry.Rotorcraft?.Sections is { Length: > 0 } sections) PartitionCpu(data.Parts, part, span, sections);
                     else if (part.Kind == MeshArticulation.RotorBlade && geometry.Rotorcraft is { } rotorcraft) PartitionBladesCpu(data.Parts, part, span, rotorcraft);
-                    else IndexCpu(data.Parts, part, span);
+                    else if (attachments?.Index(data.Parts, part, span) != true) IndexCpu(data.Parts, part, span);
                 }
                 finally { if (rented != null) ArrayPool<MeshVertex>.Shared.Return(rented); }
             }

@@ -20,19 +20,19 @@ internal sealed class VehicleWorldClearance
     private readonly float skin;
     private Item visibleEndpoint;
     private Item visibleOrigin;
-    private PolygonShape envelope;
-    private Vector2 halfExtent;
+    private PolygonShape envelope, panel, queryShape;
+    private Vector2 halfExtent, panelSize;
     private Submarine frame;
     private Transform queryTransform;
     private bool blocked;
     internal object Blocker { get; private set; }
     private readonly Func<Fixture, bool> overlapCallback, startCallback;
-    private readonly Func<Fixture, Vector2, Vector2, float, float> rayCallback;
+    private readonly Func<Fixture, Vector2, Vector2, float, float> rayCallback, floorCallback;
 
     internal VehicleWorldClearance(Character character, Item ignoredVehicle = null, float skin = 0)
     {
         this.skin = skin;
-        overlapCallback = CheckOverlap; startCallback = CheckRayStart; rayCallback = CheckRay;
+        overlapCallback = CheckOverlap; startCallback = CheckRayStart; rayCallback = CheckRay; floorCallback = CheckFloor;
         this.character = character;
         this.ignoredVehicle = ignoredVehicle;
         if (character == null) return;
@@ -47,12 +47,13 @@ internal sealed class VehicleWorldClearance
         Vector2 current = VehicleEnvelopeMath.HalfExtent(collider.Width, collider.Height, collider.Radius, skin);
         if (envelope != null && current == halfExtent) return;
         halfExtent = current;
-        envelope = new PolygonShape(new Vertices(4)
-        {
-            new(-halfExtent.X, -halfExtent.Y), new(halfExtent.X, -halfExtent.Y),
-            new(halfExtent.X, halfExtent.Y), new(-halfExtent.X, halfExtent.Y)
-        }, 0f);
+        envelope = Box(current);
     }
+
+    private static PolygonShape Box(Vector2 h) => new(new Vertices(4)
+    {
+        new(-h.X, -h.Y), new(h.X, -h.Y), new(h.X, h.Y), new(-h.X, h.Y)
+    }, 0f);
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private static object Unwrap(object data) => data is PhysicsBody pb ? pb.UserData : data;
@@ -79,8 +80,22 @@ internal sealed class VehicleWorldClearance
     internal bool Fits(Vector2 worldDisplay, float rotation = 0, int colliderIndex = -1)
     {
         RefreshEnvelope(colliderIndex);
+        return FitsBox(worldDisplay, rotation, halfExtent, envelope);
+    }
+
+    internal bool FitsPanel(Vector2 worldDisplay, float rotation, Vector2 halfExtentSim)
+    {
+        if (!float.IsFinite(worldDisplay.X) || !float.IsFinite(worldDisplay.Y) || !float.IsFinite(rotation) ||
+            !float.IsFinite(halfExtentSim.X) || !float.IsFinite(halfExtentSim.Y) || halfExtentSim.X <= 0 || halfExtentSim.Y <= 0) return false;
+        if (panel == null || panelSize != halfExtentSim) panel = Box(panelSize = halfExtentSim);
+        return FitsBox(worldDisplay, rotation, panelSize, panel);
+    }
+
+    private bool FitsBox(Vector2 worldDisplay, float rotation, Vector2 extent, PolygonShape shape)
+    {
+        queryShape = shape;
         Vector2 position = ConvertUnits.ToSimUnits(worldDisplay);
-        Vector2 rotatedExtent = VehicleEnvelopeMath.RotatedBounds(halfExtent, rotation);
+        Vector2 rotatedExtent = VehicleEnvelopeMath.RotatedBounds(extent, rotation);
         blocked = false;
         for (int i = -1; i < Submarine.Loaded.Count && !blocked; i++)
         {
@@ -108,7 +123,7 @@ internal sealed class VehicleWorldClearance
         fixture.Body.GetTransform(out Transform target);
         for (int child = 0; child < fixture.Shape.ChildCount; child++)
         {
-            if (!FarseerPhysics.Collision.Collision.TestOverlap(envelope, 0, fixture.Shape, child,
+            if (!FarseerPhysics.Collision.Collision.TestOverlap(queryShape, 0, fixture.Shape, child,
                 ref queryTransform, ref target)) continue;
             blocked = true; Blocker = Unwrap(fixture.Body.UserData);
             return false;
@@ -151,7 +166,7 @@ internal sealed class VehicleWorldClearance
             if (i >= 0 && !VehicleFrames.Reaches(i, from, to)) continue;
             frame = i < 0 ? null : Submarine.Loaded[i];
             Vector2 offset = frame?.SimPosition ?? Vector2.Zero;
-            GameMain.World.RayCast(CheckFloor, from - offset, to - offset, Obstacles);
+            GameMain.World.RayCast(floorCallback, from - offset, to - offset, Obstacles);
         }
         fraction = floorFraction;
         return floorFraction < 1f;

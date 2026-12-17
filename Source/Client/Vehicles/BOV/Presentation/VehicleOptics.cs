@@ -334,6 +334,7 @@ internal static class VehicleOptics
     internal static void UpdateInput()
     {
         VehicleCrewScreen.UpdateOwner();
+        C4310HatchInput.Update();
         VehicleSeatInputSender.Update();
         if (!TryGetActiveSeat(out Item vehicle, out int role))
         {
@@ -1030,44 +1031,8 @@ internal static class VehicleOptics
         }
     }
 
-    private static bool TryResolveSeat(Character character, out Item vehicle, out int role)
-    {
-        vehicle = null;
-        role = -1;
-        if (character is not { IsDead: false, Removed: false }) { return false; }
-        if (VostokVehicleRiderComponent.TryGetSeat(character, out vehicle, out role))
-        {
-            return true;
-        }
-        if (activeVehicle is { Removed: false } current && current.body is { Enabled: true })
-        {
-            for (int seat = 0; seat < Core.VehicleGeometry.For(current).SeatCount; seat++)
-            {
-                if (!ReferenceEquals(VostokVehicleRiderComponent.Occupant(current, seat), character)) { continue; }
-                vehicle = current;
-                role = seat;
-                return true;
-            }
-        }
-        for (int i = 0, count = Plugin.VehicleSlotCount; i < count; i++)
-        {
-            Item candidate = Plugin.VehicleAt(i);
-            if (candidate == null || candidate.Removed || !candidate.HasTag(Plugin.VehicleTagId) ||
-                candidate.body is not { Enabled: true })
-            {
-                continue;
-            }
-
-            for (int seat = 0; seat < Core.VehicleGeometry.For(candidate).SeatCount; seat++)
-            {
-                if (!ReferenceEquals(VostokVehicleRiderComponent.Occupant(candidate, seat), character)) { continue; }
-                vehicle = candidate;
-                role = seat;
-                return true;
-            }
-        }
-        return false;
-    }
+    private static bool TryResolveSeat(Character character, out Item vehicle, out int role) =>
+        VostokVehicleRiderComponent.TryGetSeat(character, out vehicle, out role);
 
     private static bool TryGetActiveSeat(out Item vehicle, out int role)
     {

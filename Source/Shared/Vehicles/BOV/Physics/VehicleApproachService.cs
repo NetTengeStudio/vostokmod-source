@@ -46,9 +46,13 @@ internal static class VehicleApproachService
         Array.Clear(Sessions);
     }
 
-    internal static bool IsApproaching(Character worker)
+    internal static bool IsApproaching(Character worker) => TryGetVehicle(worker, out _);
+
+    internal static bool TryGetVehicle(Character worker, out Item vehicle)
     {
-        for (int i = 0; i < Sessions.Length; i++) if (Sessions[i].Active && Sessions[i].Worker == worker) return true;
+        for (int i = 0; i < Sessions.Length; i++)
+            if (Sessions[i].Active && Sessions[i].Worker == worker) { vehicle = Sessions[i].Vehicle; return true; }
+        vehicle = null;
         return false;
     }
 

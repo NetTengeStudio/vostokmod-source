@@ -20,7 +20,7 @@ internal static class VehicleCabinAmbience
             VostokVehicleRiderComponent.TryGetSeat(listener, out Item vehicle, out _) && !VostokVehicleRiderComponent.Exposed(listener) &&
             vehicle.GetComponent<VostokVehicleComponent>() is { } tracked)
         {
-            bool running = tracked.IgnitionOn;
+            bool running = tracked.Ignition.Manual ? tracked.Ignition.State == VehicleIgnitionState.Running : tracked.IgnitionOn;
             target = (VehicleCabinAcoustics.Sealed ? SealedGain : OpenGain) * (running ? 1f + RunningBoost : 1f) *
                 VehicleClientSettings.EnvironmentVolume * VehicleCabinAcoustics.Listener.Hearing;
             pitch = running ? .92f + .2f * Math.Clamp(MathF.Abs(vehicle.body?.LinearVelocity.X ?? 0) / 10f, 0f, 1f) : .85f;

@@ -113,13 +113,11 @@ internal static class VehicleSeatChannel
             previous.Character = characterId; previous.Sequence = sequence; previous.Received = true;
             bool wasSeated = VostokVehicleRiderComponent.TryGetSeat(user, out Item previousVehicle, out _) && previousVehicle.ID == itemId;
             if (seat == Core.VehicleSeats.Deck) Plugin.BeginBoarding(user, itemId, Core.VehicleSeats.Deck);
-            else if (seat == Core.VehicleSeats.Exit) exited = Plugin.AcceptSeatCommand(client, itemId, Core.VehicleSeats.Exit) && wasSeated;
+            else if (seat == Core.VehicleSeats.Exit) exited = Plugin.AcceptSeatCommand(client, itemId, Core.VehicleSeats.Exit) && wasSeated && !VehicleBoardingService.IsEmerging(user);
             else Plugin.AcceptSeatCommand(client, itemId, seat);
         }
-        byte actual = Core.VehicleSeats.Exit;
-        if (client.Character != null && Entity.FindEntityByID(itemId) is Item vehicle && vehicle.HasTag(Plugin.VehicleTagId))
-            for (int i = 0; i < Core.VehicleGeometry.For(vehicle).SeatCount; i++)
-                if (VostokVehicleRiderComponent.ControllerForSeat(vehicle, i)?.User == client.Character) { actual = (byte)i; break; }
+        byte actual = VostokVehicleRiderComponent.TryGetSeat(user, out Item ride, out int occupied) && ride.ID == itemId
+            ? (byte)occupied : Core.VehicleSeats.Exit;
         IWriteMessage reply = VostokNet.StartFrame();
         if (!Plugin.CaptureCrew(itemId, out uint revision, out Core.VehicleCrewRoster roster))
         {
@@ -170,8 +168,6 @@ internal static class VehicleSeatChannel
         if (!VehicleCrewStateChannel.AcceptSnapshot(itemId, revision, in roster) &&
             !VehicleCrewStateChannel.NewerSnapshotConfirmsSeat(itemId, revision, characterId, seat)) return;
         hasRequest = false;
-        if (seated) character.SelectedItem = vehicle;
-        else if (character.SelectedItem == vehicle) character.SelectedItem = null;
         if (exited == 1) VostokVehicleRiderComponent.ApplyServerExit(character, exitPosition, exitVelocity);
     }
 

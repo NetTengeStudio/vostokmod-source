@@ -16,12 +16,14 @@ internal static class VehicleSeatInputSender
     private static byte NextCrewSeat(Item vehicle, int current)
     {
         Core.VehicleGeometry geometry = Core.VehicleGeometry.For(vehicle);
-        int extra = geometry.SeatCount - Core.VehicleSeats.Stations;
-        int start = current >= Core.VehicleSeats.Stations ? current - Core.VehicleSeats.Stations + 1 : 0;
+        int first = C4310Passage.IsTruck(vehicle) ? 2 : Core.VehicleSeats.Stations;
+        int extra = geometry.SeatCount - first;
+        int start = current >= first ? current - first + 1 : 0;
         for (int i = 0; i < extra; i++)
         {
-            int seat = Core.VehicleSeats.Stations + (start + i) % extra;
-            if (seat != current && VostokVehicleRiderComponent.Occupant(vehicle, seat) == null) return (byte)seat;
+            int seat = first + (start + i) % extra;
+            if (seat != current && VostokVehicleRiderComponent.Occupant(vehicle, seat) == null &&
+                VehicleBoardingService.AvailableTo(vehicle, seat, null)) return (byte)seat;
         }
         return Core.VehicleSeats.Max;
     }
@@ -55,7 +57,7 @@ internal static class VehicleSeatInputSender
             bool edge = intent && !previousStartIntent;
             previousStartIntent = intent;
             if ((pressed & 16) != 0) VehicleIgnitionChannel.Request(ignitionVehicle, !tracked.IgnitionOn);
-            else if (!tracked.IgnitionOn && edge) VehicleIgnitionChannel.Request(ignitionVehicle, true);
+            else if (!tracked.Ignition.Manual && !tracked.IgnitionOn && edge) VehicleIgnitionChannel.Request(ignitionVehicle, true);
         }
         else { startIntentOwner = null; previousStartIntent = false; }
         pressed &= 47;
@@ -69,7 +71,8 @@ internal static class VehicleSeatInputSender
         else { seat = Core.VehicleSeats.Stations; }
 
         Item vehicle = null;
-        if (seat == Core.VehicleSeats.Exit && VehicleBoardingService.TryGetVehicle(character, out Item climbingVehicle)) vehicle = climbingVehicle;
+        if (seat == Core.VehicleSeats.Exit && !VehicleBoardingService.TryGetVehicle(character, out vehicle))
+            VehicleApproachService.TryGetVehicle(character, out vehicle);
         if (VostokVehicleRiderComponent.TryGetSeat(character, out Item seatedVehicle, out int currentRole))
         {
             vehicle = seatedVehicle;

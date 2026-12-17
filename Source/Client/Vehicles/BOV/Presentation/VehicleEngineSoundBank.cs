@@ -8,13 +8,13 @@ namespace Vostok.Vehicles;
 internal sealed class VehicleEngineSoundBank : IDisposable
 {
     internal readonly Sound[] Loops = new Sound[VehicleAudioProfile.LoopCount];
-    internal readonly Sound StartExterior, StartInterior, TyreSlip;
+    internal readonly Sound Crank, StartExterior, StartInterior, TyreSlip;
     internal readonly float TyreSlipRange;
     internal readonly EngineRpmBand[] EngineBands;
     internal readonly Sound[] EngineTonal, EngineTexture;
     private readonly System.Collections.Generic.Dictionary<string, Sound[]> oneShots = new(StringComparer.Ordinal);
     private uint pick = 0x9e3779b9;
-    internal VehicleEngineSoundBank(VehicleAudioProfile profile)
+    internal VehicleEngineSoundBank(VehicleAudioProfile profile, bool truck = false)
     {
         EngineBands = profile.EngineBands;
         EngineTonal = new Sound[EngineBands.Length]; EngineTexture = new Sound[EngineBands.Length];
@@ -23,7 +23,8 @@ internal sealed class VehicleEngineSoundBank : IDisposable
             for (int i = 0; i < EngineBands.Length; i++)
             { EngineTonal[i] = Load(profile.EngineTonal[i]); EngineTexture[i] = Load(profile.EngineTexture[i]); }
             for (int i = 0; i < Loops.Length; i++) Loops[i] = Load(profile.Loops[i]);
-            StartExterior = Load(profile.StartExterior);
+            if (truck) TruckStarterSound.Load(profile.StartExterior, out Crank, out StartExterior);
+            else StartExterior = Load(profile.StartExterior);
             StartInterior = Load(profile.StartInterior);
             TyreSlip = Load(profile.TyreSlip);
             TyreSlipRange = profile.TyreSlipRange;
@@ -51,7 +52,7 @@ internal sealed class VehicleEngineSoundBank : IDisposable
         foreach (Sound sound in Loops) sound?.Dispose();
         foreach (Sound sound in EngineTonal) sound?.Dispose();
         foreach (Sound sound in EngineTexture) sound?.Dispose();
-        StartExterior?.Dispose(); StartInterior?.Dispose(); TyreSlip?.Dispose();
+        Crank?.Dispose(); StartExterior?.Dispose(); StartInterior?.Dispose(); TyreSlip?.Dispose();
         foreach (Sound[] sounds in oneShots.Values) foreach (Sound sound in sounds) sound?.Dispose();
         oneShots.Clear();
     }
