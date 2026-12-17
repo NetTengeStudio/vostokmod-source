@@ -80,12 +80,16 @@ float SampleSnowBinVS(int idx)
 {
     // Caller bounds the angular coordinate to one revolution.
     int r = (int)floor(idx * .25), c = idx - r * 4;
+#if OPENGL
+    float4 v = WheelSnowBins[r];
+#else
     float4 v = WheelSnowBins[0];
     if (r == 1) v = WheelSnowBins[1];
     else if (r == 2) v = WheelSnowBins[2];
     else if (r == 3) v = WheelSnowBins[3];
     else if (r == 4) v = WheelSnowBins[4];
     else if (r == 5) v = WheelSnowBins[5];
+#endif
     return c == 0 ? v.x : c == 1 ? v.y : c == 2 ? v.z : v.w;
 }
 Input Articulate(Input v)
@@ -149,7 +153,11 @@ Output SurfaceVS(Input v)
     v = Articulate(v);
     Output o;
     float3 rawN = mul(v.Normal, (float3x3)World);
+#if OPENGL
+    o.Normal = rawN * rsqrt(max(1e-8, dot(rawN, rawN)));
+#else
     o.Normal = dot(rawN, rawN) > 1e-8 ? normalize(rawN) : float3(0, 1, 0);
+#endif
     float4 pos = SnowCapOffset(v, o.Normal);
     float4 p = mul(pos, World);
     o.Position = mul(pos, WorldViewProjection);
@@ -161,15 +169,28 @@ Output SurfaceVS(Input v)
     o.PlatePosition = float4(v.Position.xyz, v.BeltIndex < -.5 ? -1 - exposure : 0);
     return o;
 }
+void Cutout(float value)
+{
+#if OPENGL
+    clip(value * float4(1, .5, .25, .125));
+#else
+    clip(value);
+#endif
+}
 float PlateEdge(float2 p)
 {
     float edge = 1;
+#if OPENGL
+    [unroll] for (int i = 0; i < 32; i++)
+    if (i < DamageCount)
+#else
     [loop] for (int i = 0; i < DamageCount; i++)
+#endif
     {
         float4 hole = DamageHoles[i];
         edge = min(edge, length(p - hole.xy) / hole.z - 1);
     }
-    clip(edge);
+    Cutout(edge);
     return edge;
 }
 float3 Burnt(float3 paint, float2 plate, float side, float grain)
@@ -328,7 +349,7 @@ float4 RotorPixel(Output v, float3 ambient, float2 footprint)
     float radial = smoothstep(.10, .23, r) * (1 - smoothstep(1 - tipFade, 1, r));
     float spanFalloff = lerp(1.0, .74, smoothstep(.25, .96, r) * continuousRatio);
     float alpha = saturate(covered * spanFalloff * (tail ? 1.45 : 1.38)) * radial * RotorBlur.w;
-    clip(alpha - .002);
+    Cutout(alpha - .002);
     if (Thermal > .5) return float4(ThermalColor, alpha * .65);
     float3 normal = normalize(v.Normal);
     float3 view = normalize(EyePosition - v.WorldPosition);
@@ -369,15 +390,15 @@ float4 RotorPixel(Output v, float3 ambient, float2 footprint)
 
 float4 SurfacePS(Output v) : COLOR0
 {
-    clip(v.WorldPosition.z - DepthSlice.x);
-    clip(DepthSlice.y > v.WorldPosition.z ? 1 : -1);
+    Cutout(v.WorldPosition.z - DepthSlice.x);
+    Cutout(DepthSlice.y > v.WorldPosition.z ? 1 : -1);
     float2 footprint = fwidth(v.UV);
 #if !OPENGL
     [branch]
 #endif
     if (RotorBlur.w > .005) return RotorPixel(v, (SkyAmbient + GroundBounce) * .48, footprint);
     float4 texel = tex2D(AlbedoSampler, v.UV);
-    clip(texel.a * Tint.a - .015);
+    Cutout(texel.a * Tint.a - .015);
     float edge = PlateEdge(v.PlatePosition.xy);
     if (Thermal > .5) return float4(ThermalColor, texel.a * Tint.a);
     float3 worldN = dot(v.Normal, v.Normal) > 1e-8 ? normalize(v.Normal) : float3(0, 1, 0);
@@ -650,7 +671,7 @@ DepthOutput DepthVS(Input v)
 }
 float4 DepthPS(DepthOutput v) : COLOR0
 {
-    clip(tex2D(AlbedoSampler, v.UV).a - .5);
+    Cutout(tex2D(AlbedoSampler, v.UV).a - .5);
     PlateEdge(v.PlatePosition);
     return float4(v.Depth, v.Depth, v.Depth, 1);
 }
