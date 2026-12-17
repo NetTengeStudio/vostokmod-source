@@ -10,6 +10,7 @@
     <PlatformName Condition="'$(PlatformName)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">MacOS</PlatformName>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="SharpDX.Direct3D11" Version="[4.2.0]" Condition="'$(PlatformName)' == 'Windows'" />
     <Compile Include="../../Source/Client/Vehicles/BOV/Presentation/VehicleTextureMips.cs" />
     <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
     <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/XNATypes.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/MonoGame.Framework.$(PlatformName).NetStandard.dll" />

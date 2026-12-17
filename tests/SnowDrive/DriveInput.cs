@@ -55,7 +55,14 @@ static class DriveInput {
         Set(seat,"item",item);
         var seated=(Dictionary<Character,VostokVehicleRiderComponent>)AccessTools.Field(typeof(VostokVehicleRiderComponent),"seatOwner").GetValue(null);
         seated[driver]=seat;
-        ((Dictionary<ushort,Controller[]>)AccessTools.Field(typeof(VostokVehicleRiderComponent),"controllerCache").GetValue(null))[item.ID]=[controller,controller];
+        Set(seat,"rider",driver);
+        Set(seat,"controller",controller);
+        Set(controller,"item",item);
+        Set(item,"components",new List<ItemComponent>{tracked,seat,controller});
+        var body=new FarseerPhysics.Dynamics.Body { BodyType=FarseerPhysics.BodyType.Kinematic };
+        GameMain.World.Add(body,false);
+        item.body=new PhysicsBody(body);
+        item.body.UserData=item;
         Set(typeof(GUI),"KeyboardDispatcher",Blank<EventInput.KeyboardDispatcher>());
         Set(typeof(Screen),"Selected",Blank<GameScreen>());
         Set(typeof(GameMain),"GameScreen",Screen.Selected);

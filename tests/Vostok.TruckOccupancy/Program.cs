@@ -60,7 +60,7 @@ internal static class OccupancyChecks
         Set(typeof(VehicleModelCatalog), "prefabs", new Dictionary<Identifier, VehicleGeometry> { { prefab.Identifier, g } });
         Set(typeof(VehicleModelCatalog), "models", new Dictionary<string, VehicleGeometry> { { "c4310", g } });
         Set(truck, "item", item); Set(truck, "Steering", new VehicleSteeringState());
-        var xml = XDocument.Load(System.IO.Path.Combine(folder, "Data/C4310.definition.xml")).Descendants("Vehicle").Single(x => (string)x.Attribute("prefab") == "bovc4310");
+        var xml = XDocument.Load(System.IO.Path.Combine(folder, "Data/VehicleDefinitions.xml")).Descendants("Vehicle").Single(x => (string)x.Attribute("prefab") == "bovc4310");
         var prefabXml = XDocument.Load(System.IO.Path.Combine(folder, "Items/C4310.xml")).Descendants("Item").Single();
         var spec = VehicleSpec.FromXml(new ContentXElement(null, xml));
         Needs(VehicleProjectileCatalog.TryParseVehicle(xml, out definition), "parse truck");
