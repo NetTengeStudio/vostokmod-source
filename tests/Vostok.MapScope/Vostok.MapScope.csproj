@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <MapModuleSource Condition="'$(MapModuleSource)' == ''">$(MSBuildProjectDirectory)/../../Source/Shared/World/MapModule.cs</MapModuleSource>
+    <GameVersion Condition="'$(GameVersion)' == ''">1.15.40.0</GameVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="HarmonyX" Version="[2.16.0]" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/XNATypes.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Farseer.NetStandard.dll" />
+    <Compile Include="$(MapModuleSource)" Link="MapModule.cs" />
+  </ItemGroup>
+</Project>

@@ -13,8 +13,12 @@ internal static class SnowRuntime
 {
     internal static SnowTopology Topology { get; private set; }
     internal static SnowField Field { get; private set; }
+    // Field belongs to simulation/readers. A new baseline is written only to
+    // ReplicaTarget until all legacy blocks or the hybrid replay are complete.
+    internal static SnowField ReplicaTarget { get; private set; }
+    private static bool hasPublishedCover;
     internal static bool Ready => Field != null && Topology != null && (WeatherService.Authority || WeatherNetwork.SnowReady);
-    internal static bool RenderReady => Field != null && Topology != null && WeatherService.Active;
+    internal static bool RenderReady => Field != null && hasPublishedCover && WeatherService.Active;
 
     private static readonly List<WeatherRect> rotorWake = new(4);
     private static readonly List<SnowJournal.WakeSource> journalWakeSources = new(4);
@@ -75,14 +79,14 @@ internal static class SnowRuntime
             grid.SetPenetration(savedPen > 3f ? 0.6f : 6.0f);
             grid.SetPenetration(1.8f);
         }
-        Topology = SnowTopology.Build(grid);
+        var nextTopology = SnowTopology.Build(grid);
         if (multiplayer && savedPen > 0f)
         {
             grid.SetPenetration(savedPen > 3f ? 0.6f : 6.0f);
             grid.SetPenetration(savedPen);
         }
-        var nextField = new SnowField(Topology, config);
-        bool sameLayout = prevTopo != null && prevTopo.LayoutHash == Topology.LayoutHash && prevTopo.Nodes.Length == Topology.Nodes.Length;
+        var nextField = new SnowField(nextTopology, config);
+        bool sameLayout = nextTopology.SameSupports(prevTopo);
 
 #if SERVER
         if (!sameLayout) WeatherNetwork.RetirePublisher();
@@ -104,16 +108,35 @@ internal static class SnowRuntime
         {
             SnowContacts.ReleaseSupport();
             SnowContacts.ClearCharacters();
-            if (prevField != null && sameLayout)
-                nextField.TransferFrom(prevField, Vec2.Zero);
-            else
-                nextField.SeedEquilibrium(config.InitialDepth, WeatherService.Current.Wind.X, config.InitialDensity);
+            // Keep surviving covers at their last committed values. First join
+            // stays bare; never show an invented equilibrium, or a half-page.
+            if (prevField != null && hasPublishedCover)
+                nextField.TransferFrom(prevField, fixedMovement);
         }
 
         nextField.ExternalWind = multiplayer ? journalWakeSampler : WeatherBov.RotorWind;
         nextField.CharacterFallHit = multiplayer ? null : CheckCharacterFallHit;
-        Field = nextField;
+        Topology = nextTopology;
+        Field = ReplicaTarget = nextField;
+        if (WeatherService.Authority) hasPublishedCover = true;
         return sameLayout;
+    }
+
+    // Called on the game thread once per new network generation, including
+    // same-layout recovery. Retain the last public field until CommitReplica.
+    internal static SnowField BeginReplica()
+    {
+        if (Topology == null) return null;
+        return ReplicaTarget = new SnowField(Topology, Field.Config) { ExternalWind = journalWakeSampler };
+    }
+
+    internal static bool CommitReplica(SnowField candidate)
+    {
+        if (candidate == null || candidate != ReplicaTarget || candidate.Topology != Topology) return false;
+        candidate.RefreshGateFrontMasks();
+        Field = candidate;
+        hasPublishedCover = true;
+        return true;
     }
 
     private static (bool Hit, Vec2 Point, Vec2 Normal) CheckCharacterFallHit(Vec2 start, Vec2 end)
@@ -181,7 +204,8 @@ internal static class SnowRuntime
         rotorWake.Clear();
         journalWakeSources.Clear();
         Field?.Flights.Clear();
-        Field = null;
+        Field = ReplicaTarget = null;
+        hasPublishedCover = false;
         Topology = null;
     }
 

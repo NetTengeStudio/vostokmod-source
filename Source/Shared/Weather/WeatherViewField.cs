@@ -273,8 +273,9 @@ internal sealed class WeatherViewField
                 // A shutter/gate is an impermeable boundary, not a fog pixel.
                 float wx = Bounds.Left + (x + .5f) * texel, wy = Bounds.Top - (y + .5f) * texel;
                 int cell = grid.Index(wx, wy);
-                float open = cell < 0 ? (wy >= grid.Bounds.Bottom - 40f ? 1f : 0f)
-                    : grid.Wall(cell) ? 0f : MathF.Min(exposure[at], grid.ExposureShown(cell));
+                // This atlas describes the authored air volume, not weather on
+                // neighbouring maps. Guard texels outside its grid are neutral.
+                float open = cell < 0 || grid.Wall(cell) ? 0f : MathF.Min(exposure[at], grid.ExposureShown(cell));
                 uint pixel = rawPixels[at], next = (pixel & ~255u) | Byte(open);
                 if (pixel == next) continue;
                 rawPixels[at] = next; changed = true;
@@ -287,9 +288,9 @@ internal sealed class WeatherViewField
     {
         float width = view.Right - view.Left, height = view.Top - view.Bottom;
         if (!(width > 0 && height > 0) || !float.IsFinite(width + height) || targetWidth <= 0) throw new ArgumentOutOfRangeException(nameof(view));
-        float nextTexel = snow.Grid.Cell * MathF.Max(.5f, MathF.Pow(2, MathF.Ceiling(MathF.Log2(width / (targetWidth * snow.Grid.Cell)))));
-        while (MathF.Ceiling(MathF.Max(width, height) / nextTexel) + Border * 2 + 2 > MaximumSide) nextTexel *= 2;
-        if (ReferenceEquals(source, snow) && ReferenceEquals(topology, snow.Topology) && ReferenceEquals(grid, snow.Grid) && texel == nextTexel &&
+        bool sameGrid = ReferenceEquals(source, snow) && ReferenceEquals(topology, snow.Topology) && ReferenceEquals(grid, snow.Grid);
+        float nextTexel = OpticalTexel(snow.Grid.Cell, width, height, targetWidth, sameGrid ? texel : 0);
+        if (sameGrid && texel == nextTexel &&
             view.Left >= Bounds.Left + texel * 2 && view.Right <= Bounds.Right - texel * 2 &&
             view.Bottom >= Bounds.Bottom + texel * 2 && view.Top <= Bounds.Top - texel * 2) return false;
         texel = nextTexel; source = snow; topology = snow.Topology; grid = snow.Grid;
@@ -303,6 +304,19 @@ internal sealed class WeatherViewField
         for (int i = 0; i < Width; i++) { columns[i].FirstDrift = Height; columns[i].EndDrift = 0; }
         dirtyLeft = dirtyTop = 0; dirtyRight = Width; dirtyBottom = Height;
         return true;
+    }
+
+    // Fixed world lattice with a dead band when zoom or dynamic resolution
+    // hovers near a power of two. This is presentation only, never snow mass.
+    internal static float OpticalTexel(float cell, float width, float height, int targetWidth, float previous)
+    {
+        float axis = MathF.Max(width, height);
+        float desired = MathF.Max(.5f * cell, MathF.Max(width / targetWidth,
+            axis / (MaximumSide - 2 * Border - 2)));
+        float step = previous > 0 && desired >= .45f * previous && desired <= 1.12f * previous
+            ? previous : cell * MathF.Pow(2, MathF.Ceiling(MathF.Log2(desired / cell)));
+        while (MathF.Ceiling(axis / step) + 2 * Border + 2 > MaximumSide) step *= 2;
+        return step;
     }
 
     private void Dirty(int x, int y)

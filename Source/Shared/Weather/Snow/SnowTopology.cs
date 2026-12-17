@@ -1440,7 +1440,7 @@ public sealed class SnowTopology
             SnowChainSegment seg = segments[s];
             float spanX = seg.B.X - seg.A.X;
             if (spanX <= GeometryEps) continue;
-            int steps = Math.Max(segCount == 1 ? 2 : 1, (int)MathF.Round(spanX * InvNodeSpacing));
+            int steps = SegmentColumns(spanX, segCount);
             float stepX = spanX / steps;
             float segArc = seg.ArcLength;
             float stepArc = segArc / steps;
@@ -1673,6 +1673,31 @@ public sealed class SnowTopology
     {
         ref readonly SnowChain c = ref Chains[chainId];
         return Nodes.AsSpan(c.NodeStart, c.NodeCount);
+    }
+
+    // Geometry, conservative remeshing, and the GPU atlas must agree even at
+    // half-integer boundaries: x / .04f and x * 25f can round differently.
+    internal static int SegmentColumns(float spanX, int count) =>
+        Math.Max(count == 1 ? 2 : 1, (int)MathF.Round(spanX * InvNodeSpacing));
+
+    // LayoutHash is the existing wire fingerprint of chain endpoints/counts.
+    // It is NOT evidence that each fixture/segment at a given index survived.
+    internal bool SameSupports(SnowTopology other)
+    {
+        if (other == null || LayoutHash != other.LayoutHash || Nodes.Length != other.Nodes.Length ||
+            Segments.Length != other.Segments.Length || Chains.Length != other.Chains.Length) return false;
+        for (int c = 0; c < Chains.Length; c++)
+            if (Chains[c].SegmentCount != other.Chains[c].SegmentCount || Chains[c].NodeCount != other.Chains[c].NodeCount)
+                return false;
+        for (int i = 0; i < Segments.Length; i++)
+        {
+            ref readonly var a = ref Segments[i];
+            ref readonly var b = ref other.Segments[i];
+            if (a.A.X != b.A.X || a.A.Y != b.A.Y || a.B.X != b.B.X || a.B.Y != b.B.Y ||
+                a.Flags != b.Flags || Grid.Geometry.SnowOwner(a.Shape) != other.Grid.Geometry.SnowOwner(b.Shape) ||
+                Grid.Geometry.SnowSurfaceId(a.Shape) != other.Grid.Geometry.SnowSurfaceId(b.Shape)) return false;
+        }
+        return true;
     }
 
     public int QueryChainsX(float leftX, float rightX, Span<int> output) =>

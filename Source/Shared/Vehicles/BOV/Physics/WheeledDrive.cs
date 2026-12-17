@@ -6,7 +6,9 @@ namespace Vostok.Vehicles.Physics;
 
 internal struct WheelContact
 {
-    internal Vector2 Ground, Point, Hub, Arm, Normal, Tangent, SurfaceVelocity;
+    internal Vector2 Ground, Point, Arm, Normal, Tangent, SurfaceVelocity;
+    internal TruckAxleFrame Axle;
+    internal readonly Vector2 Hub => Axle.Hub(Compression);
     internal float Load, Grip, Rolling, Compression, SurfaceInverseMass, Impulse, RadiusRatio;
     internal float SnowDepth, SnowCompaction, SnowSinkage, SnowDensity, SnowCohesion;
     internal float SlipRatio, SlipSpeed, GroundSpeed, ShearWork, Travel, PlowWork;

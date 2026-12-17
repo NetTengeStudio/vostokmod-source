@@ -346,7 +346,12 @@ float4 ChainCoverPS(ChainVertexOut v) : COLOR0 {
     float pack = material.x;
     float loose = (1-pack)*(1-.67*state.x);
     float edgeNoise = fold * (.007 + .024*loose) * saturate(17*surface);
-    sd -= edgeNoise;
+    // edgeNoise is measured vertically in metres. sd is normal distance:
+    // applying it unscaled amplified the outline by sqrt(1+slope^2) at a rut.
+    sd -= edgeNoise * inv;
+    // Keep pixel AA and bevels, but never render a finger of material above
+    // the sampled profile just because the neighbouring column is steep.
+    clip(surface + abs(edgeNoise) + max(.001, PixelMetres) - y);
     float cover = saturate(.5-sd*v.Slope.w);
     alpha *= cover*cover*(3-2*cover) * saturate((y+.016-.004*fold)*90.91);
     clip((float4)(alpha-.015));

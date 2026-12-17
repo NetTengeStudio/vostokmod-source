@@ -13,12 +13,11 @@ float4 Cell, Window, Source, Flux, SkyU, SkyV;
 float2 DisplayRange;
 float3 RoomAmbient;
 float4 StationX, StationY, ZoneBounds;
-float3 NativeClear;
 float Extinction;
 float Reach;
 float3 Sky, Sun, Moon;
 
-texture InputTexture, Lamps, Emitters, Materials, VisibilityMap, RadialDepth;
+texture InputTexture, Lamps, Emitters, Materials, RadialDepth;
 sampler Image : register(s0) = sampler_state {
     Texture=<InputTexture>; MinFilter=LINEAR; MagFilter=LINEAR; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
 };
@@ -30,9 +29,6 @@ sampler Local : register(s2) = sampler_state {
 };
 sampler Surface : register(s3) = sampler_state {
     Texture=<Materials>; MinFilter=POINT; MagFilter=POINT; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
-};
-sampler Visible : register(s4) = sampler_state {
-    Texture=<VisibilityMap>; MinFilter=LINEAR; MagFilter=LINEAR; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
 };
 sampler Horizon : register(s5) = sampler_state {
     Texture=<RadialDepth>; MinFilter=POINT; MagFilter=POINT; MipFilter=NONE; AddressU=WRAP; AddressV=CLAMP;
@@ -295,31 +291,30 @@ float4 ResolvePS(Varying i) : COLOR0 {
                    + .10 * (tex2D(Surface,i.uv+2*tangent).a + tex2D(Surface,i.uv-2*tangent).a);
     sky *= 1 - .62 * contact;
 
-    // Retain the engine clear colour beyond the station;
-    // remove only the known exterior pedestal inside. Hull-authored room
-    // colours and background sprites are never added a second time.
-    float3 native = max(0, original.rgb - NativeClear * (1-room) * (1-wall));
+    // Preserve native RGB, including hull-authored colors, gap glow and all lamps.
+    // Only the optional contribution uses the shoulder. Reserve neutral headroom
+    // (LightMap is multiplied by two) without shifting the hue of bright native lamps.
     float3 indoors = clamp(.34 * RoomAmbient, 0, .048) * room;
-    float3 basePower = max(indoors * indoors, sky + native * native);
-
+    float3 extra = EncodeLightMap(max(indoors * indoors, sky) + localPower);
+    float nativePeak = max(original.r, max(original.g, original.b));
+    float headroom = saturate(1 - 2 * nativePeak);
     // This alpha controls the optical path, NOT the visibility of the
     // player or destination coverage. Fully enclosed receivers have no fog.
     float exterior = max(zenith, smoothstep(.012,.43,v.r));
     float roomAir = saturate(.18 * v.r + .08 * transfer + .10 * zenith);
     float air = lerp(exterior, roomAir, room) * (1 - wall);
-    float4 result = float4(EncodeLightMap(basePower + localPower), air);
-    return lerp(original, result, ZoneWeight(i.uv));
+    float weight = ZoneWeight(i.uv);
+    // Private packed map: RGB alone inherits native lighting. A is always
+    // optical permeability, never the engine's unrelated native alpha.
+    return float4(original.rgb + extra * (headroom * weight), lerp(1, air, weight));
 }
 
-float4 BackgroundPS(Varying i) : COLOR0 {
+// A radiance layer, not a coverage mask. Native safe background geometry is drawn
+// over it before either the world copy or LosShader.xTexture can see the target.
+float4 BackdropPS(Varying i) : COLOR0 {
     float3 p = float3(i.uv, 1);
     float2 uv = float2(dot(p, SkyU.xyz), dot(p, SkyV.xyz));
-    float3 sky = tex2D(Image, uv).rgb;
-    float4 m = tex2D(Surface, i.uv);
-    float4 v = tex2D(Visible, i.uv);
-    float horizon = max(m.b, smoothstep(.002, .060, v.a));
-    float3 rock = float3(.029,.049,.078);
-    return float4(lerp(rock, sky, horizon * (1 - m.r) * (1 - m.g)), 1);
+    return float4(tex2D(Image, uv).rgb, 1);
 }
 
 technique Response { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE ResponsePS(); } }
@@ -335,4 +330,4 @@ technique Disc { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelSh
 technique Visibility { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE VisibilityPS(); } }
 technique Resolve { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE ResolvePS(); } }
 technique Copy { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE CopyPS(); } }
-technique Background { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE BackgroundPS(); } }
+technique BackdropRadiance { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE BackdropPS(); } }

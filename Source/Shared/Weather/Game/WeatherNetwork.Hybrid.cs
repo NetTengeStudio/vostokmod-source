@@ -318,7 +318,7 @@ internal static partial class WeatherNetwork
 
     private static void ReceiveSnow(ReadOnlySpan<byte> payload)
     {
-        if(!hybridEnabled || !Ready || !WeatherService.Active || SnowRuntime.Field is not { } field) return;
+        if(!hybridEnabled || !Ready || !WeatherService.Active || SnowRuntime.ReplicaTarget is not { } field) return;
         var r=new WireReader(payload);
         var kind=(SnowMessage)r.U8(); uint epoch=r.U32(),gen=r.U32(),tick=r.U32(),id=r.U32();
         if(r.Failed || epoch!=WeatherService.Epoch || gen==0 || kind is not
@@ -330,7 +330,7 @@ internal static partial class WeatherNetwork
             latestGeneration=gen; requestFull=false;
             snapshotParts=snapshotTotal=0;
             snowLink=new SnowLink(epoch,gen);
-            clientReplicaField=field;
+            clientReplicaField=field=SnowRuntime.BeginReplica();
             clientFieldHash=field.Topology.LayoutHash; clientFieldGen=gen;
             replica=new SnowReplica(field);
         }
@@ -348,7 +348,11 @@ internal static partial class WeatherNetwork
                 presentationOrder.Enqueue((tick,cmd.Index));
                 if(presentationOrder.Count>8192) presented.Remove(presentationOrder.Dequeue());
                 if(firstStamp==0) firstStamp=System.Diagnostics.Stopwatch.GetTimestamp();
-                field.Present(cmd,tick); FastStamps++;
+                // A HOT preview is presentation, not an input to the first
+                // full baseline. Never derive a correction against empty
+                // staging heights (it would survive Adopt as a false rut).
+                if (clientFieldSynced) { field.Present(cmd,tick); FastStamps++; }
+                else if (SnowRuntime.RenderReady) { SnowRuntime.Field.Present(cmd,tick); FastStamps++; }
             }
             return;
         }
@@ -384,7 +388,7 @@ internal static partial class WeatherNetwork
     }
     private static void ProcessBackground()
     {
-        if(replica==null || clientReplicaField!=SnowRuntime.Field || !WeatherService.Active) return;
+        if(replica==null || clientReplicaField!=SnowRuntime.ReplicaTarget || !WeatherService.Active) return;
         try
         {
             int drained=0;
@@ -447,13 +451,13 @@ internal static partial class WeatherNetwork
         if(!WeatherService.Clock.Frozen && now-lastPacket>silenceLimit) { RestartSnow(); return; }
         // Loading and minimised clients can have no drawing callbacks.
         if(!clientFieldSynced || now-lastDrawTime>.10) ProcessBackground();
-        if(replica==null || !replica.Loaded || clientReplicaField!=SnowRuntime.Field) return;
+        if(replica==null || !replica.Loaded || clientReplicaField!=SnowRuntime.ReplicaTarget) return;
         if(adoptPending && !replica.Replaying && !replica.Waiting && replica.Tick>=joinTarget)
         {
             // The synchronized clock already includes half the measured RTT.
             float lagSeconds = (float)Math.Clamp(WeatherService.Clock.Seconds - replica.Seconds, 0.0, .25);
             clientReplicaField.Adopt(replica.Confirmed,clientFieldSynced,replica.Tick,lagSeconds);
-            adoptPending=false; clientFieldSynced=true;
+            adoptPending=false; clientFieldSynced=clientFieldSynced || SnowRuntime.CommitReplica(clientReplicaField);
         }
         if(clientFieldSynced && now>=nextReady)
         {

@@ -184,6 +184,10 @@ internal static partial class InEngineDiagHost
     internal static bool FilterGameScreenUpdate(ref double deltaTime)
     {
         if (!running) return true;
+#if SNOW_RD
+        // Count admitted local GameScreen.Update entries, not server/network ticks.
+        if (!diagPaused || diagStepFrames > 0) ++AdmittedUpdate;
+#endif
         if (diagPaused)
         {
             if (diagStepFrames > 0)
@@ -198,6 +202,11 @@ internal static partial class InEngineDiagHost
             deltaTime *= diagTimeScale;
         return true;
     }
+
+#if SNOW_RD
+    internal static long AdmittedUpdate { get; private set; }
+    internal static bool ScenePaused => running && diagPaused && diagStepFrames == 0;
+#endif
 
     internal static bool ShouldAutoEnable()
     {
@@ -658,10 +667,13 @@ internal static partial class InEngineDiagHost
         long captureTick = seq.GlobalTick;
         string frameTag = $"frame_{frameIdx:D3}";
         seq.WaitingForProbe = true;
-        bool armed = GpuPipelineProbe.ArmForDiag(seq.Dir, frameTag, seq.FullStages, (dir, stageCount, ok) =>
+        // Full-stage filenames are stable stage IDs. Never reuse their directory for another frame.
+        string frameDir = seq.FullStages && !seq.Stage1Diag ? Path.Combine(seq.Dir, frameTag) : seq.Dir;
+        bool armed = GpuPipelineProbe.ArmForDiag(frameDir, frameTag, seq.FullStages, (dir, stageCount, ok) =>
         {
             try
             {
+                if (!ok) throw new IOException("Frame readback failed.");
                 if (seq.Stage1Diag)
                 {
                     seq.Files.Add(Path.Combine(dir, frameTag + "_clean.png"));
@@ -677,7 +689,12 @@ internal static partial class InEngineDiagHost
                     seq.Files.Add(Path.Combine(dir, (seq.FullStages ? "10_backbuffer_final" : frameTag) + ".png"));
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                activeSeq = null;
+                seq.Completion.TrySetResult((500, JsonSerializer.Serialize(new { ok = false, frameIdx, error = ex.Message }, JsonOpts)));
+                return;
+            }
             seq.Captured++;
             seq.WaitingForProbe = false;
             if (seq.Captured >= seq.TotalFrames)
@@ -695,20 +712,20 @@ internal static partial class InEngineDiagHost
                         "frame,tick,time_s,charX,charY,onGround,crouching,ragdolled,leftFootX,leftSoleY,leftBearingY,leftBearingDeltaAtSameX,leftSoleMinusBearing,leftHBack,leftHTread,leftHFront,leftStanceWeight,rightFootX,rightSoleY,rightBearingY,rightBearingDeltaAtSameX,rightSoleMinusBearing,rightHBack,rightHTread,rightHFront,rightStanceWeight,pass1BootPixels,torsoX,torsoY,torsoSpeed,torsoNode,torsoHBack,torsoHTread,torsoHFront,torsoFrontMask,nodeMass,zoom,weatherDrawMs,contactParticles,truckId,truckX,coverFrontM,coverMidM,coverRearM,pass1FrontM,pass1MidM,pass1RearM"
                     };
                     csvLines.AddRange(seq.TelemetryRows);
-                    File.WriteAllLines(Path.Combine(dir, "telemetry.csv"), csvLines);
+                    File.WriteAllLines(Path.Combine(seq.Dir, "telemetry.csv"), csvLines);
                 }
                 var audit = DiagnosticAudit.Run();
-                File.WriteAllText(Path.Combine(dir, "sequence_audit.json"), JsonSerializer.Serialize(audit, JsonOpts));
+                File.WriteAllText(Path.Combine(seq.Dir, "sequence_audit.json"), JsonSerializer.Serialize(audit, JsonOpts));
                 seq.Completion.TrySetResult((200, JsonSerializer.Serialize(new
                 {
                     ok = true,
-                    dir,
+                    dir = seq.Dir,
                     captured = seq.Captured,
                     files = seq.Files,
                     overlayFiles = seq.OverlayFiles,
                     macroCleanFiles = seq.MacroCleanFiles,
                     macroPass1Files = seq.MacroPass1Files,
-                    telemetryCsv = seq.Stage1Diag ? Path.Combine(dir, "telemetry.csv") : null,
+                    telemetryCsv = seq.Stage1Diag ? Path.Combine(seq.Dir, "telemetry.csv") : null,
                     auditPassed = audit.Passed,
                     auditErrors = audit.ErrorCount,
                     auditWarnings = audit.WarningCount

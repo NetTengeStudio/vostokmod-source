@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compile just the map adapter against the unmodified stock game API, not a shipping plugin. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants>MAP_SCOPE_REAL_API</DefineConstants>
+    <GameVersion Condition="'$(GameVersion)' == ''">1.15.40.0</GameVersion>
+    <Side Condition="'$(Side)' == ''">Client</Side>
+    <OutputPath>bin/$(Configuration)/$(GameVersion)/$(Side)/</OutputPath>
+    <IntermediateOutputPath>obj/$(Configuration)/$(GameVersion)/$(Side)/</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
+    <PackageReference Include="HarmonyX" Version="[2.16.0]" />
+    <PackageReference Include="System.Collections.Immutable" Version="[9.0.0]" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Windows/BarotraumaCore.dll" Private="false" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Windows/Barotrauma.dll" Condition="'$(Side)' == 'Client'" Private="false" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Windows/DedicatedServer.dll" Condition="'$(Side)' == 'Server'" Private="false" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/XNATypes.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Farseer.NetStandard.dll" Private="false" />
+    <Compile Include="../../Source/Shared/World/MapModule.cs;../Vostok.MapScope/Host.cs" />
+  </ItemGroup>
+</Project>

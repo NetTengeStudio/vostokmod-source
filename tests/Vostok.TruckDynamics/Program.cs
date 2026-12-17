@@ -8,7 +8,7 @@ using Vostok.Vehicles.Core;
 using Vostok.Vehicles.Physics;
 using Vostok.Weather.Snow;
 
-internal static class Program
+internal static partial class Program
 {
     private const float Step = 1f / 60, G = 9.81f, Radius = .596f, Width = .72f;
     private static int checks;
@@ -23,6 +23,7 @@ internal static class Program
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         Snow();
         Driving();
+        TruckPose();
         Console.WriteLine($"PASS {checks} checks. Farseer assembly: {typeof(World).Assembly.GetName().Version}");
     }
 
@@ -163,7 +164,11 @@ internal static class Program
                     BumpLength = .17f + bias * state.BogieArticulation, Width = Width };
                 WheelSupportSolver.SetRates(ref q, state.WheeledEmptyMass * WheelSupportSolver.AxleShare(Stations, state.WheeledEmptyCenter.X, i),
                     body.Mass * WheelSupportSolver.AxleShare(Stations, body.LocalCenter.X, i), Frequency, 1, .6f, .78f, 3.5f, G, 4);
-                Vector2 anchor = body.GetWorldPoint(new Vector2(Stations[i], Radius - 1.45f + Rest - sag));
+                var pose = new TruckAxleFrame(body.Position, up, new Vector2(Stations[i], Radius - 1.45f), projection,
+                    Rest, sag, TruckAxleFrame.RockerOffset(i, state.BogieArticulation), Step);
+                contacts[i].Axle = pose;
+                contacts[i].Compression = pose.FreeCompression;
+                Vector2 anchor = pose.Anchor;
                 Vector2 p = default, n = default;
                 float length = float.PositiveInfinity;
                 Vector2 bump = i == 0 ? obstacle * normal : Vector2.Zero;
@@ -171,9 +176,9 @@ internal static class Program
                 q.Length = length; q.Support = Vector2.Dot(n, up);
                 q.FreeVelocity = Vector2.Dot(body.GetLinearVelocityFromWorldPoint(p) + world.Gravity * Step, n) -
                     bias * state.BogieRate * q.Support;
-                contacts[i] = new WheelContact { Ground = p, Point = p, Hub = p + n * Radius, Arm = p - body.WorldCenter,
+                contacts[i] = new WheelContact { Axle = pose, Ground = p, Point = p, Arm = p - body.WorldCenter,
                     Normal = n, Tangent = -lane, RadiusRatio = 1, SurfaceVelocity = Vector2.Zero, SurfaceInverseMass = 0,
-                    Compression = q.Rest - length, Grip = friction, Rolling = .016f, Surface = 0,
+                    Compression = Rest - length, Grip = friction, Rolling = .016f, Surface = 0,
                     HalfPatch = 0, SnowDepth = 0, SnowCompaction = 0, SnowDensity = 0, SnowCohesion = 0,
                     SnowSinkage = 0, SnowForce = 0, SoilResistance = 0, PlowResistance = 0 };
             }

@@ -35,7 +35,9 @@ sampler TextureSampler = sampler_state {
 static const float EarthRadius = 6360.0;
 static const float AtmosphereRadius = 6420.0;
 static const float PI = 3.14159265;
-static const float GroundFade = 0.12;
+// This is an authored *background weather layer* along orthographic Z.
+// Direction-dependent molecular extinction is already integrated in Scatter.
+float BackgroundTransmission() { return exp(-max(0, Haze.x)); }
 
 float3 Direction(float azimuth, float elevation) { return float3(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation)); }
 
@@ -193,7 +195,7 @@ float4 PS(Output input) : COLOR0 {
         Sunlight.rgb * max(0,sd.y) * (.05 + forward*(1-cloud)) * exp(-.28*tau);
     sky = lerp(sky,overcast,above*(1-through));
     sky = lerp(sky,Ambient.rgb * float3(.6,.66,.74),smoothstep(0,.25,-el));
-    float haze = exp(-Haze.x / max(.25,.25+4*rd.y));
+    float haze = BackgroundTransmission();
     float3 encoded = Expose(sky);
     float3 color = sqrt(max(0, lerp(Haze.yzw*Haze.yzw,encoded*encoded,haze)));
 
@@ -259,7 +261,7 @@ float4 PS(Output input) : COLOR0 {
         float3 cloudy = 0;
         [branch] if (cover > 0.005) {
             float height = 3.0 / max(sin(el), 0.035);
-            float2 cp = float2(rd.x, rd.z) / max(rd.y, 0.035) * 3.0 + float2(Motion.y + View.w * 0.45, Motion.z);
+            float2 cp = float2(rd.x, rd.z) / max(rd.y, 0.035) * 3.0 + Motion.yz;
             float2 warp = float2(fbm(cp * 0.11 + 3.1), fbm(cp * 0.11 + 7.7)) * 4.0;
             float layer = fbm(cp * 0.18 + warp);
             float streaks = fbm(float2(cp.x * 0.06, cp.y * 0.6) + warp * 0.3);
@@ -290,8 +292,7 @@ float4 PS(Output input) : COLOR0 {
         float3 halo = (float3(1.0, 0.82, 0.62) * inner + float3(0.85, 0.95, 1.0) * ring + float3(1.0, 0.9, 0.78) * dogs * 2.5 + float3(1.0, 0.85, 0.65) * pillar * 1.5) * sunLight * 0.004 * dust;
         radiance = lerp(radiance, cloudy, alpha) + halo;
     }
-    float airMass = el > 0 ? 1.0 / max(sin(el) * 4.0 + 0.25, 0.25) : lerp(4.0, 1.0, smoothstep(0.0, GroundFade, -el));
-    float veil = 1 - exp(-Haze.x * airMass);
+    float veil = 1 - BackgroundTransmission();
     // Haze carries encoded ambient amplitude. Mix scattered light and
     // transmitted sky as power rather than averaging display values.
     float3 backdrop = Expose(radiance);

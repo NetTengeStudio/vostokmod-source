@@ -17,7 +17,7 @@ var draw = Find(game, "Barotrauma.GameScreen", "DrawMap");
 var render = Find(game, "Barotrauma.Lights.LightManager", "RenderLightMap");
 var weather = Find(mod, "Vostok.Weather.WeatherScenePipeline", "Inject");
 var vehicle = Find(mod, "Vostok.Vehicles.VehicleScenePostProcess", "Rewire");
-var lighting = Find(mod, "Vostok.Weather.WeatherLight", "InsertComposite");
+var backdrop = Find(mod, "Vostok.Weather.WeatherBackdropContract", "Inject");
 Console.WriteLine($"Windows {game.GetName().Version}; HarmonyX {typeof(Harmony).Assembly.GetName().Version}");
 Console.WriteLine($"Native IL: DrawMap={HashBody(draw)} RenderLightMap={HashBody(render)}");
 string[]? firstOrder = null;
@@ -48,18 +48,33 @@ foreach (var order in new [] {new[] {weather, vehicle}, new[] {vehicle, weather}
     firstOrder = actual;
     Console.WriteLine($"PASS {order[0].Name}/{order[1].Name}: {original.Length}->{code.Count} IL, atmosphere=1, apply=1, native LOS unchanged ({losEnd-los+1} IL), disabled branch preserved, Compose=2 Present=1");
 }
-var src = PatchProcessor.GetOriginalInstructions(render);
-var before = src.Select(Key).ToArray();
-int ambient = src.Count(i => i.operand is FieldInfo {Name:"AmbientLight", DeclaringType.Name:"LightManager"});
-var lightMap = Run(lighting, src);
-Require(lightMap.Count == before.Length && lightMap.Where((i,n) => Key(i) != before[n]).Count() == 4, "Unexpected RenderLightMap edits");
-Require(lightMap.Count(i => Is(i,"WeatherLight","IgnoreNativeGapGlow")) == 1
-    && lightMap.Count(i => Is(i,"WeatherLight","CollectVolume")) == 2
-    && lightMap.Count(i => Is(i,"WeatherLight","NativeAmbient")) == 1, "Wrong lighting replacements");
-int clear = lightMap.FindIndex(i => Is(i,"WeatherLight","NativeAmbient"));
-Require(Is(lightMap[clear+1],"GraphicsDevice","Clear") && lightMap.Count(i => i.operand is FieldInfo
-    {Name:"AmbientLight", DeclaringType.Name:"LightManager"}) == ambient-1, "Non-clear ambient reads changed");
-Console.WriteLine($"PASS RenderLightMap: {before.Length} IL, exactly 4 edits: 2 volumes, 1 gap, 1 of {ambient} AmbientLight reads (Clear only)");
+// The backdrop adapter must prove that it paints into the actual early
+// background RT. It must not move any vanilla instruction or touch the post-LOS draw.
+var backdropSrc = PatchProcessor.GetOriginalInstructions(draw);
+var backdropBefore = backdropSrc.Select(InstructionKey).ToArray();
+var backdropApplied = Run(backdrop, backdropSrc);
+int activate = backdropApplied.FindIndex(i => Is(i, "WeatherClient", "ActivateBackdrop"));
+Require(activate >= 3 && backdropApplied.Count == backdropBefore.Length + 4
+    && backdropApplied.Count(i => Is(i, "WeatherClient", "ActivateBackdrop")) == 1, "Expected one early backdrop hook");
+Require(backdropApplied[activate - 3].opcode == OpCodes.Ldarg_2 &&
+    backdropApplied[activate - 2].opcode == OpCodes.Ldarg_0 &&
+    backdropApplied[activate - 1].opcode == OpCodes.Ldfld &&
+    backdropApplied[activate - 1].operand is FieldInfo {Name:"renderTargetBackground",DeclaringType.Name:"GameScreen"},
+    "Backdrop has no safe background RT");
+Require(backdropApplied.Skip(activate + 1).Take(12).Any(i => Is(i,"Submarine","DrawBack")),
+    "Backdrop is not anchored to native foreground-safe DrawBack");
+Require(backdropApplied.Take(activate - 3).Concat(backdropApplied.Skip(activate + 1))
+    .Select(InstructionKey).SequenceEqual(backdropBefore), "Backdrop changes native instructions");
+Console.WriteLine("PASS early backdrop: one background RT hook, original instruction sequence still intact");
+
+var owners = mod.GetType("Vostok.Weather.WeatherLight", true)!;
+Require(!owners.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+    .Any(m => m.Name is "InsertComposite" or "CollectVolume" or "IgnoreNativeGapGlow"),
+    "WeatherLight must not suppress or replace native lamps");
+var renderOriginal = PatchProcessor.GetOriginalInstructions(render);
+Require(renderOriginal.Count(i => Is(i,"LightSource","DrawLightVolume")) == 2,
+    "Native LightManager layout changed; confirm both volume paths");
+Console.WriteLine("PASS native RenderLightMap: two native light volumes, no mod transpiler suppressing them");
 CheckStep(game.Location,args[0]);
 CheckStep(Path.Combine(AppContext.BaseDirectory, "DedicatedServer.dll"),args[1]);
 
@@ -69,6 +84,9 @@ static MethodInfo Find(Assembly a,string t,string n) => a.GetType(t,true)!.GetMe
 static List<CodeInstruction> Run(MethodInfo method,List<CodeInstruction> input) => ((IEnumerable<CodeInstruction>) method.Invoke(null,[input])!).ToList();
 static bool Is(CodeInstruction i,string type,string method) => i.operand is MethodInfo m && m.Name == method && m.DeclaringType?.Name == type
     && (i.opcode == OpCodes.Call || i.opcode == OpCodes.Callvirt);
+// Compare opcodes and operands without labels: the real adapter may move
+// entrance labels to its own prefix in order to preserve vanilla branching.
+static string InstructionKey(CodeInstruction i) => Key(new CodeInstruction(i.opcode, i.operand));
 static string Key(CodeInstruction i)
 {
     string? operand = i.operand switch {

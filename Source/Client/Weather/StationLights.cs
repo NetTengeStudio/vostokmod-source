@@ -106,52 +106,25 @@ internal sealed class StationLights : IDisposable
                 lamp.Position = truck.body.DrawPosition + Vector2.TransformNormal(new Vector2(p.X, p.Y) * truck.Scale, tilt);
                 lamp.Rotation = MathF.Atan2(aim.Y, aim.X);
                 lamp.Color = new Color(1f, .853f, .645f, power * .53f);
-                Collect(lamp, native: false);
+                CollectSupplemental(lamp);
             }
         }
     }
 
     private void Reserve(int size) => hits = new int[size];
 
-    internal bool Collect(LightSource light, bool native = true)
+    // These are unregistered Vostok emitters only. Vanilla lamp volumes never
+    // enter this solver; they retain native scheduling, direction and occlusion.
+    private void CollectSupplemental(LightSource light)
     {
-        if (WeatherLightHalos.IsBurner(light)) return true;
-        if (light.Range < 1 || light.Color.A == 0 || count == Capacity) return false;
+        if (light.Range < 1 || light.Color.A == 0 || count == Capacity) return;
         Vector2 world = light.Position + (light.ParentSub?.DrawPosition ?? Vector2.Zero);
         Vector2 p = (world - WeatherMap.DrawFrame) / WeatherService.UnitsPerMetre;
         float range = MathF.Max(light.TextureRange, light.Range) / WeatherService.UnitsPerMetre;
-        // A non-station sub has its own moving blockers. Likewise, only the
-        // engine can shade a footprint that crosses our lighting boundary.
-        // Leave those sources untouched, even if the camera is fully inside.
-        if (native && ((light.ParentSub != null && light.ParentSub != Submarine.MainSub) ||
-            !CanReplace(p.X, p.Y, range) || (light.OverrideLightTexture != null && !light.LightSourceParams.Directional))) return false;
-        Vector2 beam = Vector2.Zero;
-        if (light.LightSourceParams.Directional) {
-            float angle = light.Rotation - light.LightSourceParams.RotationRad;
-            beam = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
-            // Holdable in a head slot keeps the item's own physics body.
-            // A Wearable light can instead be parented directly to a limb.
-            Character wearer = light.ParentBody?.UserData switch {
-                Item torch when torch.Prefab.Identifier == "flashlight" &&
-                    torch.ParentInventory?.Owner is Character c && c.Inventory.IsInLimbSlot(torch, InvSlotType.Head) => c,
-                Limb { type: LimbType.Head } head when
-                    head.character.Inventory?.GetItemInLimbSlot(InvSlotType.Head)?.Prefab.Identifier == "flashlight" => head.character,
-                _ => null
-            };
-            if (wearer is { IsDead: false, IsIncapacitated: false }) {
-                // Both local pointer and network aim must be in the same
-                // interpolated frame as the actual lamp, even in a moving sub.
-                Vector2 aimPoint = wearer == Character.Controlled ? wearer.CursorPosition : wearer.SmoothedCursorPosition;
-                Vector2 target = aimPoint + (wearer.AnimController?.CurrentHull?.Submarine?.DrawPosition ?? Vector2.Zero);
-                Vector2 gaze = target - world;
-                float along = Vector2.Dot(beam, gaze);
-                float pitch = MathF.Atan2(beam.X * gaze.Y - beam.Y * gaze.X, MathF.Max(22, along));
-                pitch = Math.Clamp(pitch, -1.36f, 1.36f) * Math.Clamp((along + 65) / 65, 0, 1);
-                beam = Vector2.TransformNormal(beam, Matrix.CreateRotationZ(pitch));
-            }
-        }
+        float angle = light.Rotation - light.LightSourceParams.RotationRad;
+        Vector2 beam = new(MathF.Cos(angle), MathF.Sin(angle));
         float gain = light.CurrentBrightness * (light.Color.A / 255f);
-        return Emit(new Vec2(p.X, p.Y), range, light.Color.ToVector3() * gain, beam);
+        Emit(new Vec2(p.X, p.Y), range, light.Color.ToVector3() * gain, beam);
     }
 
     internal bool CanReplace(float x, float y, float radius)
