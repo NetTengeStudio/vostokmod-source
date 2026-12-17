@@ -205,7 +205,7 @@ public sealed class VostokVehicleComponent : ItemComponent
             throw new InvalidOperationException($"VOSTOK_VEHICLES_MODEL missing '{owned.Name}' definition for '{item.Prefab.Identifier}'; refusing to substitute another vehicle profile. See VOSTOK_VEHICLES_DATA diagnostics.");
         ContentXElement source = hasDefinition ? new ContentXElement(element.ContentPackage, definition.Source) : element;
         Spec = hasDefinition ? VehicleSpec.FromXml(source) : VehicleSpec.Tank;
-        Ignition.Configure(Spec.Geometry.StartSeconds);
+        Ignition.Configure(Spec.Geometry.StartSeconds, Spec.Geometry.Name == "c4310");
         if (Spec.Geometry.Rotorcraft is { } rotorcraft)
         {
             Rotor = new Rotorcraft.RotorcraftRuntime(rotorcraft, (uint)item.ID * 2654435761u) { GearDown = savedGearDown };

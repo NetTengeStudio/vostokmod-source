@@ -11,13 +11,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace Vostok.Core {
 
     public static class VanillaWorldHighlights {
-        private static Harmony attachedHarmony;
-        private static bool externalHalosPatched;
-
         public static void Attach(Harmony harmony) {
-            attachedHarmony = harmony;
-            externalHalosPatched = false;
-
             MethodInfo updateHighlights = AccessTools.Method(
                 typeof(LightManager),
                 "UpdateHighlights",
@@ -58,38 +52,30 @@ namespace Vostok.Core {
                         prefix: ModuleHost.Bind(typeof(VanillaWorldHighlights), nameof(DrawHaloPrefix)));
                 }
             }
-
-            OnModsLoaded();
         }
 
-        public static void OnModsLoaded() {
-            if (externalHalosPatched || attachedHarmony == null) { return; }
+        internal static void OnModsLoaded(Harmony owner) {
             foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies()) {
                 Type lightLos = assembly.GetType("IEngine.Render.LightLosFeature", throwOnError: false);
                 if (lightLos == null) { continue; }
-                bool patchedAny = false;
                 MethodInfo drawHalo = AccessTools.Method(lightLos, "DrawHalo");
                 if (drawHalo != null) {
-                    attachedHarmony.Patch(
+                    owner.Patch(
                         drawHalo,
                         prefix: ModuleHost.Bind(typeof(VanillaWorldHighlights), nameof(DrawHaloPrefix)));
-                    patchedAny = true;
                 }
                 MethodInfo renderPrefix = AccessTools.Method(lightLos, "RenderLightMapPrefix");
                 if (renderPrefix != null) {
-                    attachedHarmony.Patch(
+                    owner.Patch(
                         renderPrefix,
                         transpiler: ModuleHost.Bind(typeof(VanillaWorldHighlights), nameof(RenderLightMapTranspiler)));
-                    patchedAny = true;
                 }
                 MethodInfo drawGapGlows = AccessTools.Method(lightLos, "DrawGapGlows");
                 if (drawGapGlows != null) {
-                    attachedHarmony.Patch(
+                    owner.Patch(
                         drawGapGlows,
                         transpiler: ModuleHost.Bind(typeof(Weather.WeatherLight), nameof(Weather.WeatherLight.FilterExternalGapGlow)));
-                    patchedAny = true;
                 }
-                externalHalosPatched = patchedAny;
                 break;
             }
         }

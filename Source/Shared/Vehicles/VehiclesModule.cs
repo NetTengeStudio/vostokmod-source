@@ -1,40 +1,30 @@
 using System;
-using Barotrauma;
 using HarmonyLib;
 using Vostok.Core;
 
 namespace Vostok.Vehicles;
 
-internal sealed class VehiclesModule : IModule
+internal sealed class VehiclesModule : IModule, IContentModule, IRoundEnd
 {
     private Plugin plugin;
 
     public void Attach(Harmony harmony)
     {
         if (ModAssets.Package == null)
-            throw new InvalidOperationException("Vostok vehicle content package is unavailable");
+            throw new InvalidOperationException("vehicle content package unavailable");
         plugin = new Plugin();
-        try
-        {
-            plugin.PreInitPatching();
-            plugin.Initialize();
-            ModLog.Message("Vostok vehicles: C-4310 and Mi-8AMTSh-VN runtime active");
-        }
-        catch { Release(); throw; }
+        plugin.PreInitPatching(harmony);
+        plugin.Initialize();
     }
 
-    internal void OnContentLoaded()
-    {
-        if (plugin == null) return;
-        plugin.OnLoadCompleted();
-        if (GameMain.GameSession?.IsRunning == true) plugin.OnRoundStart();
-    }
-
-    public void RoundStart() { }
+    public void OnContentLoaded(Harmony owner) => plugin.OnLoadCompleted();
+    public void RoundStart() => plugin.OnRoundStart();
+    public void RoundEnd() => plugin.OnRoundEnd();
 
     public void Release()
     {
-        plugin?.Dispose();
+        var current = plugin;
         plugin = null;
+        current?.Dispose();
     }
 }

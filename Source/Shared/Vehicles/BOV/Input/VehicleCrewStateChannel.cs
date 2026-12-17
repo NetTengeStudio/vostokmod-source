@@ -1,7 +1,6 @@
 using Vostok.Core;
 using System;
 using Barotrauma;
-using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Vostok.Vehicles.Core;
 using Vostok.Vehicles.Physics;
@@ -16,6 +15,9 @@ internal static class VehicleCrewStateChannel
         internal ushort Item;
         internal uint Revision;
         internal VehicleCrewRoster Roster;
+#if CLIENT
+        internal VehicleCrewRoster Visible;
+#endif
     }
     private static Crew[] States = new Crew[VehicleStore.InitialCapacity];
     private static bool active;
@@ -176,8 +178,9 @@ internal static class VehicleCrewStateChannel
         if (!active || item == 0 || revision == 0 || !roster.Valid()) return false;
         int slot = Find(item);
         if (slot < 0 || States[slot].Revision != 0 && unchecked((int)(revision - States[slot].Revision)) < 0) return false;
-        if (States[slot].Revision == revision && !States[slot].Roster.Equals(roster)) return false;
-        States[slot] = new Crew { Item = item, Revision = revision, Roster = roster };
+        if (States[slot].Revision != revision)
+            States[slot] = new Crew { Item = item, Revision = revision, Roster = roster, Visible = roster };
+        else if (!States[slot].Roster.Equals(roster)) return false;
         Apply(slot);
         return true;
     }
@@ -187,7 +190,7 @@ internal static class VehicleCrewStateChannel
         {
             ref Crew state = ref States[i];
             if (state.Item != item || unchecked((int)(state.Revision - revision)) <= 0) continue;
-            return seat < state.Roster.Count ? state.Roster[seat] == character : !state.Roster.Contains(character);
+            return seat < state.Visible.Count ? state.Visible[seat] == character : !state.Visible.Contains(character);
         }
         return false;
     }
@@ -211,21 +214,18 @@ internal static class VehicleCrewStateChannel
         if (state.Item == 0 || Entity.FindEntityByID(state.Item) is not Item { Removed: false } item ||
             !item.HasTag(Plugin.VehicleTagId)) return;
         SeenItems[index] = item;
-        for (int seat = 0; seat < state.Roster.Count; seat++)
-        {
-            Controller controller = VostokVehicleRiderComponent.ControllerForSeat(item, seat);
-            if (controller == null) continue;
-            ushort id = state.Roster[seat];
-            Character occupant = id == 0 ? null : Entity.FindEntityByID(id) as Character;
-            if (id != 0 && occupant == null) continue;
-            if (occupant is { Removed: true } || occupant is { IsDead: true }) occupant = null;
-            if (controller.User != occupant)
-            {
-                if (controller.User != null) controller.CancelUsing(controller.User);
-                controller.User = occupant;
-            }
-            controller.IsActive = occupant != null;
-        }
+        VostokVehicleRiderComponent.ApplyRoster(item, in state.Visible);
+    }
+    internal static bool ConfirmsSeat(ushort item, ushort worker, byte seat)
+    {
+        for (int i = 0; i < States.Length; i++)
+            if (States[i].Item == item) return States[i].Visible[seat] == worker;
+        return false;
+    }
+    internal static void Landed(ushort item, ushort worker, byte seat)
+    {
+        for (int i = 0; i < States.Length; i++)
+            if (States[i].Item == item && States[i].Visible[seat] == worker) States[i].Visible[seat] = 0;
     }
     internal static void ApplyPending()
     {

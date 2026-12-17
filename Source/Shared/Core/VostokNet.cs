@@ -302,7 +302,8 @@ internal sealed class ChannelRouter
     }
 
     private readonly object writeGate = new();
-    private readonly Dictionary<ushort, string> idOwners = new();
+    private readonly Dictionary<ushort, (string Id, object Owner)> idOwners = new();
+    private object staging;
     private readonly Dictionary<ushort, WordEntry> words = new();
     private readonly Dictionary<ushort, PayloadEntry> payloads = new();
     private readonly Dictionary<ushort, FrameEntry> frames = new();
@@ -328,7 +329,8 @@ internal sealed class ChannelRouter
             if (remove)
             {
                 ushort key = VostokNetProtocol.HashChannel(id);
-                if (key == 0 || !idOwners.TryGetValue(key, out string existing) || !string.Equals(existing, id, StringComparison.Ordinal)) return;
+                if (key == 0 || !idOwners.TryGetValue(key, out var existing) || !string.Equals(existing.Id, id, StringComparison.Ordinal)
+                    || !ReferenceEquals(existing.Owner, ModuleHost.Registration)) return;
                 if (!frames.Remove(key)) return;
                 if (!words.ContainsKey(key) && !payloads.ContainsKey(key)) idOwners.Remove(key);
                 PublishLocked(false, false, true);
@@ -339,22 +341,62 @@ internal sealed class ChannelRouter
         }
     }
 
+    internal void Commit(object owner)
+    {
+        lock (writeGate)
+        {
+            if (owner == null || !ReferenceEquals(staging, owner)) return;
+            staging = null;
+            PublishLocked(true, true, true);
+        }
+    }
+
+    internal void Remove(object owner)
+    {
+        if (owner == null) return;
+        lock (writeGate)
+        {
+            bool changed = false;
+            foreach (var (key, claim) in idOwners)
+            {
+                if (!ReferenceEquals(claim.Owner, owner)) continue;
+                words.Remove(key);
+                payloads.Remove(key);
+                frames.Remove(key);
+                idOwners.Remove(key);
+                changed = true;
+            }
+            if (ReferenceEquals(staging, owner)) staging = null;
+            if (changed) PublishLocked(true, true, true);
+        }
+    }
+
     internal void Clear()
     {
-        lock (writeGate) { idOwners.Clear(); words.Clear(); payloads.Clear(); frames.Clear(); current = RouteSnapshot.Empty; }
+        lock (writeGate) { staging = null; idOwners.Clear(); words.Clear(); payloads.Clear(); frames.Clear(); current = RouteSnapshot.Empty; }
     }
 
     private ushort ClaimLocked(string id)
     {
         ushort key = VostokNetProtocol.HashChannel(id);
-        if (idOwners.TryGetValue(key, out string existing) && !string.Equals(existing, id, StringComparison.Ordinal))
-            throw new InvalidOperationException($"channel hash collision {existing} and {id} {key}");
-        idOwners[key] = id;
+        object owner = ModuleHost.Registration;
+        if (staging != null && !ReferenceEquals(staging, owner))
+            throw new InvalidOperationException("route registration in progress");
+        if (idOwners.TryGetValue(key, out var existing))
+        {
+            if (!string.Equals(existing.Id, id, StringComparison.Ordinal))
+                throw new InvalidOperationException($"channel hash collision {existing.Id} and {id} {key}");
+            if (!ReferenceEquals(existing.Owner, owner))
+                throw new InvalidOperationException("channel already owned: " + id);
+        }
+        idOwners[key] = (id, owner);
+        staging = owner;
         return key;
     }
 
     private void PublishLocked(bool rebuildWords, bool rebuildPayloads, bool rebuildFrames)
     {
+        if (staging != null) return;
         RouteSnapshot prev = current;
         current = new RouteSnapshot(
             rebuildWords ? BuildTable(words) : prev.Words,
@@ -781,6 +823,9 @@ public static partial class VostokNet
 
     private static readonly object lifecycleLock = new();
     private static readonly ChannelRouter router = new();
+    internal static void CommitRoutes(object owner) => router.Commit(owner);
+    internal static void RemoveRoutes(object owner) => router.Remove(owner);
+    internal static void CloseRoutes() => router.Clear();
     private static volatile MountedContext activeContext;
     private static long mountGeneration;
     private static bool commandRegistered;

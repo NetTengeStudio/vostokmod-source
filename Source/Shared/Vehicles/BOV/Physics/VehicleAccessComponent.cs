@@ -35,7 +35,7 @@ public sealed class VostokVehicleAccessComponent : ItemComponent
         if (VehicleBoardingService.IsBoarding(character)) return false;
         bool onDeck = VehicleAccessGeometry.OnDeck(character, item);
         byte seat = NearestFreeEntry(character, onDeck ? VehicleEntryKind.Hatch : VehicleEntryKind.Door);
-        if (!onDeck && seat == VehicleSeats.Exit && !VehicleGeometry.For(item).IsRotorcraft) seat = VehicleSeats.Deck;
+        if (!onDeck && seat == VehicleSeats.Exit && !VehicleGeometry.For(item).IsRotorcraft && !C4310Passage.IsTruck(item)) seat = VehicleSeats.Deck;
         if (seat == VehicleSeats.Exit)
             return VehicleBoardingService.Deny(character, item, 0, VehicleAccessFailure.Occupied);
 #if CLIENT
@@ -65,7 +65,8 @@ public sealed class VostokVehicleAccessComponent : ItemComponent
         bool turretGone = item.GetComponent<VostokVehicleComponent>()?.TurretDetached == true;
         for (byte i = 0; i < geometry.SeatCount; i++)
         {
-            if (geometry.Seats[i].Entry != entry || turretGone && geometry.Seats[i].Turret || VostokVehicleRiderComponent.Occupant(item, i) != null) continue;
+            if (geometry.Seats[i].Entry != entry || turretGone && geometry.Seats[i].Turret || VostokVehicleRiderComponent.Occupant(item, i) != null ||
+                !VehicleBoardingService.AvailableTo(item, i, character) || !C4310Hatches.CanTraverse(item, i)) continue;
             float distance = MathF.Abs(local.X - VehicleAccessGeometry.HatchLocal(item, i).X);
             if (distance < closest) { closest = distance; seat = i; }
         }

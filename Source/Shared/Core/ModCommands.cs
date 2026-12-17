@@ -5,34 +5,74 @@ using HarmonyLib;
 
 namespace Vostok.Core {
     public static class ModCommands {
-        private static readonly List<string> registered = new();
+        private sealed class Command(string name, object owner) {
+            internal readonly string Name = name;
+            internal readonly object Owner = owner;
+            internal volatile bool Active;
+        }
+
+        private static readonly List<Command> registered = new();
 
 #if CLIENT
         internal static void Attach(Harmony harmony) { }
+        private const CommandFlags DefaultFlags = CommandFlags.DoNotRelayToServer;
+#else
+        private const CommandFlags DefaultFlags = CommandFlags.None;
 #endif
 
         public static void Register(string name, string help, Action<string[]> onExecute) {
-            if (string.IsNullOrWhiteSpace(name) || onExecute == null) throw new ArgumentException("A command requires a name and handler");
-            for (int i = 0; i < registered.Count; i++)
-                if (string.Equals(registered[i], name, StringComparison.OrdinalIgnoreCase)) return;
+            ArgumentNullException.ThrowIfNull(onExecute);
+            Register(name, help, DefaultFlags, args => onExecute(args));
+        }
+
+        internal static void Register(string name, string help, CommandFlags flags, IDebugConsole.OnCommandExecutedDelegate execute,
+#if SERVER
+            IDebugConsole.OnCommandExecutedByClientDelegate remote = null,
+#endif
+            Func<string[][]> complete = null) {
+            if (string.IsNullOrWhiteSpace(name) || execute == null) throw new ArgumentException("command name and handler required");
             IDebugConsole console = VostokServices.Console;
             if (console == null) return;
-#if CLIENT
-            console.RegisterCommand(name, help, CommandFlags.DoNotRelayToServer, args => onExecute(args));
-#else
-            console.RegisterCommand(name, help, CommandFlags.None, args => onExecute(args));
+            object owner = ModuleHost.Registration;
+            foreach (var existing in registered) {
+                if (!string.Equals(existing.Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+                if (ReferenceEquals(existing.Owner, owner)) return;
+                throw new InvalidOperationException("command already owned: " + name);
+            }
+            var command = new Command(name, owner);
+            registered.Add(command);
+            try {
+                console.RegisterCommand(name, help, flags, args => { if (command.Active) execute(args); },
+#if SERVER
+                    remote == null ? null : (client, cursor, args) => { if (command.Active) remote(client, cursor, args); },
 #endif
-            registered.Add(name);
+                    complete == null ? null : () => command.Active ? complete() : Array.Empty<string[]>());
+                command.Active = owner == null;
+            } catch {
+                Revoke(command);
+                throw;
+            }
+        }
+
+        internal static void Commit(object owner) {
+            foreach (var command in registered)
+                if (ReferenceEquals(command.Owner, owner)) command.Active = true;
+        }
+
+        private static void Revoke(Command command) {
+            command.Active = false;
+            registered.Remove(command);
+            ModuleHost.Cleanup(command.Name, () => VostokServices.Console?.DeregisterCommand(command.Name));
+        }
+
+        internal static void Remove(object owner) {
+            if (owner == null) return;
+            for (int i = registered.Count - 1; i >= 0; i--)
+                if (ReferenceEquals(registered[i].Owner, owner)) Revoke(registered[i]);
         }
 
         public static void Release() {
-            IDebugConsole console = VostokServices.Console;
-            if (console != null) {
-                for (int i = registered.Count - 1; i >= 0; i--) {
-                    try { console.DeregisterCommand(registered[i]); } catch { }
-                }
-            }
-            registered.Clear();
+            while (registered.Count > 0) Revoke(registered[^1]);
         }
     }
 }

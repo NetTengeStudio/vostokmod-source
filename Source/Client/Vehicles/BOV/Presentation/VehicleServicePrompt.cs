@@ -33,6 +33,7 @@ internal static class VehicleServicePrompt
             VostokVehicleRiderComponent.IsSeated(worker) || VehicleBoardingService.IsBoarding(worker) ||
             worker.FocusedItem is not { Removed: false } vehicle || !vehicle.HasTag(Plugin.VehicleTagId)) return null;
         bool ru = VehicleClientSettings.Russian;
+        if (C4310HatchInput.Hint(worker, vehicle, ru) is { } hint) return hint;
         string key = GameSettings.CurrentConfig.KeyMap.KeyBindText(InputType.Select).Value;
         if (VehicleTowService.InHand(worker) != null)
             return "[" + key + "] " + (ru ? "Зацепить трос (затем второй танк)" : "Hook cable (then the second vehicle)");
@@ -41,6 +42,8 @@ internal static class VehicleServicePrompt
                 (VehicleSupplyRules.AtHatch(supply.Kind, vehicle) ? ru ? " — у люка командира" : " — at commander hatch" : string.Empty);
         if (VehicleRepairService.HasWrench(worker))
             return "[" + key + "] " + (ru ? "Открыть панель ремонта" : "Open repair panel");
+        if (worker.SelectedItem != vehicle && C4310Passage.IsTruck(vehicle) && VehicleCargoAccess.CanOpen(worker, vehicle))
+            return "[" + key + "] " + (ru ? "Открыть грузовой отсек" : "Open cargo bay");
         return null;
     }
 

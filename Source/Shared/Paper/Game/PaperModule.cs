@@ -3,7 +3,6 @@ using System.Xml.Linq;
 using Barotrauma;
 using HarmonyLib;
 using Vostok.Core;
-using Vostok.Docs;
 
 namespace Vostok.Paper {
     public sealed class PaperModule : IModule, IRoundEnd {
@@ -12,7 +11,6 @@ namespace Vostok.Paper {
         public static readonly Identifier StampTag = "vostok_stamp".ToIdentifier();
 
         public void Attach(Harmony harmony) {
-            DocNet.Register(PaperRules.Type());
             LoadStamps();
 #if SERVER
             PaperHost.Attach();

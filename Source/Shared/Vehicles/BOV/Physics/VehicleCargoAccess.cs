@@ -13,10 +13,12 @@ internal static class VehicleCargoAccess
         if (character is not { Removed: false, IsDead: false, IsIncapacitated: false, CanInteract: true } ||
             vehicle is not { Removed: false, body: { Enabled: true } body } || VostokVehicleRiderComponent.IsSeated(character)) return false;
         VehicleGeometry geometry = VehicleGeometry.For(vehicle);
-        if (geometry.CargoReach <= 0f) return false;
+        if (geometry.CargoReach <= 0f || VehicleBoardingService.IsBoarding(character) || VehicleApproachService.IsApproaching(character)) return false;
         bool otherService = VehicleTowService.InHand(character) != null || VehicleSupplyService.InHand(character) != null || VehicleRepairService.HasWrench(character);
         bool stationary = body.LinearVelocity.LengthSquared() <= StationarySpeedSquared && MathF.Abs(body.AngularVelocity) <= StationarySpin;
-        return VehicleCargoZone.Opens(VehicleAccessGeometry.Local(vehicle, character.WorldPosition).X, geometry.RearExtent, geometry.CargoReach,
-            !VehicleAccessGeometry.OnDeck(character, vehicle), otherService, stationary);
+        if (!VehicleCargoZone.Opens(VehicleAccessGeometry.Local(vehicle, character.WorldPosition).X, geometry.RearExtent, geometry.CargoReach,
+            !VehicleAccessGeometry.OnDeck(character, vehicle), otherService, stationary)) return false;
+        return !C4310Passage.IsTruck(vehicle) || vehicle.GetComponent<VostokVehicleComponent>()?.Steering.Aligned == true &&
+            VehicleAccessGeometry.CanReach(character, vehicle, out _);
     }
 }

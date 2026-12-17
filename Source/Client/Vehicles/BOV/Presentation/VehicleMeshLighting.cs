@@ -819,6 +819,10 @@ internal static partial class VehicleMeshRenderer
         {
             frame.VehicleIcing = Math.Clamp(ctx.Aircraft.RotorIcing, 0f, 1f);
         }
+        else if (ctx.Geometry.Name == "c4310")
+        {
+            frame.VehicleIcing = ctx.Visual?.TruckRime ?? 0f;
+        }
         else if (WeatherService.Active)
         {
             WeatherState ws = WeatherService.Current;
@@ -917,6 +921,8 @@ internal static partial class VehicleMeshRenderer
             | ((ulong)(uint)Math.Clamp((int)MathF.Round((frame.BodySnow.Y + 1f) * 8f), 0, 16) << 16)
             | ((ulong)(uint)Math.Clamp((int)MathF.Round(frame.BodySnow.Z * 8f), 0, 8) << 8)
             | (uint)Math.Clamp((int)MathF.Round(MathF.Max(frame.EngineMelt, frame.BarrelMelt) * 8f), 0, 8));
+
+        if (frame.Geometry?.Name == "c4310") h = Mix(h, (uint)Math.Clamp((int)MathF.Round(frame.BodySnow.W * 12f), 0, 12));
 
         if (frame.Snow != null)
         {

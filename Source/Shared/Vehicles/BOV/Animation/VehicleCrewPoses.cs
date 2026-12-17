@@ -14,6 +14,20 @@ internal static class VehicleCrewPoses
     internal static void Seated(HumanoidSkeleton skeleton, Character character, Item vehicle, Vector2 seatWorld, float facing, ref HumanoidPose pose)
     {
         float rotation = vehicle.body.Rotation;
+        if (VehicleGeometry.For(vehicle).Name == "c4310" &&
+            VostokVehicleRiderComponent.TryGetSeat(character, out Item owner, out int index) && owner == vehicle &&
+            VehicleClimbPlan.IsCab(VehicleGeometry.For(vehicle), index))
+        {
+            Vector2 local = VostokVehicleRiderComponent.SeatLocal(vehicle, index);
+            var cab = new C4310CabMotion(local, local, VehicleClimbPlan.MeasureHeight(vehicle, character), vehicle.Scale / 100f);
+            float head = character.AnimController?.GetLimb(LimbType.Head)?.body is { } body ? body.Height * .5f + body.Radius : .2f;
+            cab.Pose(skeleton, C4310CabMotion.Finish, false, Matrix.Identity, VehicleClimbPlan.Yaw(vehicle), 0,
+                vehicle.body.Dir, rotation, ConvertUnits.ToSimUnits(vehicle.WorldPosition), head, ref pose);
+            pose.ColliderIndex = 0;
+            pose.Velocity = PointVelocity(vehicle, seatWorld, character);
+            pose.AngularVelocity = vehicle.body.AngularVelocity;
+            return;
+        }
         Vector2 up = Up(rotation), forward = new Vector2(up.Y, -up.X) * facing;
         Vector2 seat = ConvertUnits.ToSimUnits(seatWorld);
         pose = default;

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GameVersion Condition="'$(GameVersion)' == ''">1.15.40.2</GameVersion>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PlatformTarget>x64</PlatformTarget>
+    <PlatformName Condition="'$(PlatformName)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">Windows</PlatformName>
+    <PlatformName Condition="'$(PlatformName)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">Linux</PlatformName>
+    <PlatformName Condition="'$(PlatformName)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">MacOS</PlatformName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Source/Client/Vehicles/BOV/Presentation/VehicleTextureMips.cs" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/XNATypes.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/MonoGame.Framework.$(PlatformName).NetStandard.dll" />
+  </ItemGroup>
+</Project>

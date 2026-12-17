@@ -18,7 +18,8 @@ internal static class VehicleIgnitionChannel
     private struct Recipient { internal Client Client; internal uint[] Sent; }
     private static readonly Recipient[] Recipients = new Recipient[64];
 #else
-    private static ushort sequence;
+    private static ushort sequence, previewVehicle, previewDriver;
+    private static double previewUntil;
 #endif
     internal static void Initialize()
     {
@@ -30,11 +31,12 @@ internal static class VehicleIgnitionChannel
 #if SERVER
         Array.Clear(Requests); Array.Clear(Recipients); nextBaseline = nextRefresh = 0;
 #else
-        sequence = 0;
+        sequence = previewVehicle = previewDriver = 0; previewUntil = 0;
 #endif
     }
     internal static void Dispose() { active = false; Reset(); }
 #if SERVER
+    internal static void Changed() => nextBaseline = 0;
     internal static void SendFleet(VehicleFleet fleet)
     {
         if (!active || GameMain.Server == null || Timing.TotalTime < nextBaseline) return;
@@ -63,11 +65,15 @@ internal static class VehicleIgnitionChannel
                 uint state = (uint)vehicle.ID << 8 | (uint)(component.Ignition.State + 1);
                 if (sent != null && sent[v] == state && !refresh) continue;
                 if (sent != null) sent[v] = state;
-                IWriteMessage message = VostokNet.StartFrame();
-                message.WriteUInt16(vehicle.ID); message.WriteByte((byte)component.Ignition.State);
-                VostokNet.SendFrame(Id, message, client.Connection);
+                SendState(client, vehicle.ID, component.Ignition.State);
             }
         }
+    }
+    private static void SendState(Client client, ushort vehicle, VehicleIgnitionState state)
+    {
+        IWriteMessage message = VostokNet.StartFrame();
+        message.WriteUInt16(vehicle); message.WriteByte((byte)state);
+        VostokNet.SendFrame(Id, message, client.Connection);
     }
     private static void Receive(IReadMessage message, Client client)
     {
@@ -90,7 +96,9 @@ internal static class VehicleIgnitionChannel
         ref Request request = ref Requests[slot];
         if (Timing.TotalTime < request.At || request.Character == character && !VehicleSeatChannel.IsNewer(incoming, request.Sequence)) return;
         request.Character = character; request.Sequence = incoming; request.At = Timing.TotalTime + .15;
-        VehicleIgnition.Command(worker, vehicle, start != 0);
+        if (!VehicleIgnition.Command(worker, vehicle, start != 0) && VostokVehicleRiderComponent.Occupant(vehicle, 0) == worker &&
+            vehicle.GetComponent<VostokVehicleComponent>()?.Ignition is { Manual: true } key)
+            SendState(client, vehicleId, key.State);
         nextBaseline = 0;
     }
     private static bool ContainsClient(System.Collections.Generic.IReadOnlyList<Client> clients, Client target)
@@ -99,12 +107,31 @@ internal static class VehicleIgnitionChannel
         return false;
     }
 #else
+    internal static VehicleIgnitionState Presentation(Item vehicle, VehicleIgnition ignition)
+    {
+        if (GameMain.NetworkMember == null) return ignition.State;
+        if (!active || !VehicleConfigChannel.IsReady || !VostokNet.IsClientConnected || ignition.Expired)
+            return VehicleIgnitionState.Off;
+        if (!ignition.Requested && previewVehicle == vehicle.ID && Timing.TotalTime < previewUntil &&
+            Character.Controlled is { Removed: false, IsDead: false } driver && driver.ID == previewDriver &&
+            VostokVehicleRiderComponent.Occupant(vehicle, 0) == driver) return VehicleIgnitionState.Starting;
+        return ignition.State;
+    }
     internal static void Request(Item vehicle, bool start)
     {
         Character worker = Character.Controlled;
         if (vehicle == null || worker == null) return;
         if (GameMain.NetworkMember == null) { VehicleIgnition.Command(worker, vehicle, start); return; }
         if (!active || !VehicleConfigChannel.IsReady || !VostokNet.IsClientConnected) return;
+        if (start && vehicle.GetComponent<VostokVehicleComponent>()?.Ignition is { Manual: true, Requested: false } &&
+            VostokVehicleRiderComponent.Occupant(vehicle, 0) == worker && !VehicleMotionChannel.IsBurning(vehicle) &&
+            (!VehiclePresentationChannel.TryGet(vehicle.ID, out var power) || power.FuelPercent > 0) &&
+            (!VehicleModuleChannel.TryGet(vehicle.ID, out var modules) ||
+             modules.Health(VehicleModuleId.Engine) > .08f && modules.Health(VehicleModuleId.Electrical) > .08f))
+        {
+            if (previewVehicle == vehicle.ID && previewDriver == worker.ID && Timing.TotalTime < previewUntil) return;
+            previewVehicle = vehicle.ID; previewDriver = worker.ID; previewUntil = Timing.TotalTime + 1.25;
+        }
         IWriteMessage message = VostokNet.StartFrame();
         message.WriteUInt16(vehicle.ID); message.WriteUInt16(worker.ID); message.WriteUInt16(++sequence); message.WriteByte(start ? (byte)1 : (byte)0);
         VostokNet.SendFrame(Id, message);
@@ -115,6 +142,7 @@ internal static class VehicleIgnitionChannel
         ushort id = message.ReadUInt16(); byte state = message.ReadByte();
         if (state > (byte)VehicleIgnitionState.Running || Entity.FindEntityByID(id) is not Item { Removed: false } vehicle ||
             !vehicle.HasTag(Plugin.VehicleTagId)) return;
+        if (id == previewVehicle) previewUntil = 0;
         vehicle.GetComponent<VostokVehicleComponent>()?.Ignition.Remote((VehicleIgnitionState)state);
     }
 #endif

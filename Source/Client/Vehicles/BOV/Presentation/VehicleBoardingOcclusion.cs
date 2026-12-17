@@ -51,7 +51,7 @@ internal static class VehicleBoardingOcclusion
         // including held items, before consulting last tick's limb pose.
         bool exitingCabin = VehicleBoardingService.IsEmerging(character)
             && VehicleBoardingService.TryGetVehicle(character, out vehicle)
-            && Core.VehicleGeometry.For(vehicle).IsRotorcraft;
+            && (Core.VehicleGeometry.For(vehicle).IsRotorcraft || C4310Passage.IsTruck(vehicle));
         if (exitingCabin)
         {
             if (!VehicleBoardingService.DoorOccupied(character)) return default;

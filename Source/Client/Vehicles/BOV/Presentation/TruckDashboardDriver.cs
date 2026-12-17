@@ -19,6 +19,8 @@ internal sealed class TruckDashboardDriver : IDisposable
     private bool failed;
     private Truck4310Motion needles;
     private object captionFont;
+    private KeyOrMouse ignitionKey;
+    private string startLabel, retryLabel, stopLabel;
     private bool captionRu;
     private int captionWidth;
     private float captionScale, gearAdvance;
@@ -126,19 +128,26 @@ internal sealed class TruckDashboardDriver : IDisposable
         float night = TruckDashboardCalibration.Night(WeatherService.Active, WeatherService.Sun.Altitude);
         if (Live(face, batch.GraphicsDevice) && Live(hands, batch.GraphicsDevice))
             TruckDashboard4310.Draw(batch, face, hands, dock, in shown, night, reveal, raw.LowFuel, raw.Hot);
-        DrawStatus(batch, dock, in raw, russian, reveal);
+        DrawStatus(batch, dock, in raw, russian, reveal, owner, tracked);
     }
 
     // Game feedback, deliberately outside the reproduction. "Brake" denotes an
     // applied service brake, never the (P) parking-brake or pneumatic lamps.
-    private void DrawStatus(SpriteBatch batch, Rectangle dock, in Truck4310Signals raw, bool ru, float reveal)
+    private void DrawStatus(SpriteBatch batch, Rectangle dock, in Truck4310Signals raw, bool ru, float reveal,
+        Item item, VostokVehicleComponent truck)
     {
         var font = GameSmallFont.Instance;
         // Recompute only when the actual HUD font or layout changes. Native
         // font sizes vary with DPI, even for the same instrument-panel width.
-        if (captionWidth != dock.Width || captionRu != ru || !ReferenceEquals(GUIStyle.SmallFont.Value, captionFont))
+        var key = VehicleClientSettings.Ignition.Value;
+        if (captionWidth != dock.Width || captionRu != ru || !ReferenceEquals(ignitionKey, key) ||
+            !ReferenceEquals(GUIStyle.SmallFont.Value, captionFont))
         {
             captionWidth = dock.Width; captionRu = ru; captionFont = GUIStyle.SmallFont.Value;
+            ignitionKey = key;
+            startLabel = (ru ? "Пуск: " : "Start: ") + key;
+            retryLabel = (ru ? "Повторить пуск: " : "Retry: ") + key;
+            stopLabel = (ru ? "Заглушить: " : "Stop: ") + key;
             Vector2 gear = font.Measure(ru ? "КПП" : "GEAR", 1f);
             Vector2 brake = font.Measure(ru ? "Тормоз" : "Brake", 1f);
             Vector2 engine = font.Measure(ru ? "Двигатель" : "Engine fault", 1f);
@@ -148,6 +157,7 @@ internal sealed class TruckDashboardDriver : IDisposable
             gearAdvance = gear.X + line * .45f;
             float widest = MathF.Max((gearAdvance + font.Measure("16", 1f).X) / .17f,
                 MathF.Max(MathF.Max(brake.X / .17f, engine.X / .20f), MathF.Max(fire.X / .14f, missing.X / .21f)));
+            widest = MathF.Max(widest, MathF.Max(font.Measure(retryLabel, 1f).X, font.Measure(ru ? "Нет топлива" : "No fuel", 1f).X) / .36f);
             captionScale = MathF.Min(TruckDashboardCalibration.CaptionScale(dock.Width),
                 MathF.Min(dock.Width / MathF.Max(widest, 1f), (TruckDashboardCalibration.CaptionHeight(dock.Width) - 3) / line));
         }
@@ -162,6 +172,19 @@ internal sealed class TruckDashboardDriver : IDisposable
         }
         if (raw.Brake) Label(batch, font, at + new Vector2(.19f * dock.Width, 0), ru ? "Тормоз" : "Brake", text, scale);
         if (raw.Engine) Label(batch, font, at + new Vector2(.38f * dock.Width, 0), ru ? "Двигатель" : "Engine fault", alert, scale);
+        else if (!raw.Fire && !raw.Stale)
+        {
+            var state = VehicleIgnitionChannel.Presentation(item, truck.Ignition);
+            var modules = GameMain.NetworkMember == null ? truck.Modules :
+                VehicleModuleChannel.TryGet(item.ID, out var remote) ? remote : null;
+            bool dead = modules?.Health(VehicleModuleId.Electrical) <= .08f;
+            string label = state == VehicleIgnitionState.Running ? stopLabel :
+                state == VehicleIgnitionState.Starting ? ru ? "Стартер…" : "Cranking…" :
+                raw.Fuel == 0 ? ru ? "Нет топлива" : "No fuel" :
+                dead ? ru ? "Нет питания" : "No power" : truck.Ignition.Retry ? retryLabel : startLabel;
+            Label(batch, font, at + new Vector2(.38f * dock.Width, 0), label,
+                dead || raw.Fuel == 0 || truck.Ignition.Retry ? alert : text, scale);
+        }
         if (raw.Fire) Label(batch, font, at + new Vector2(.60f * dock.Width, 0), ru ? "Пожар" : "Fire", alert, scale);
         if (raw.Stale || !raw.Rpm.HasValue || !raw.Temperature.HasValue || !raw.Fuel.HasValue || !raw.Speed.HasValue)
             Label(batch, font, at + new Vector2(.76f * dock.Width, 0), ru ? "Нет данных" : "Data missing", alert, scale);

@@ -38,7 +38,7 @@ internal struct VehicleEngineAudio
     private static VehicleEngineSoundBank GetBank(Core.VehicleGeometry geometry)
     {
         if (Banks.TryGetValue(geometry, out VehicleEngineSoundBank bank)) return bank;
-        bank = new VehicleEngineSoundBank(geometry.Audio);
+        bank = new VehicleEngineSoundBank(geometry.Audio, geometry.Name == "c4310");
         Banks.Add(geometry, bank);
         return bank;
     }
@@ -47,7 +47,7 @@ internal struct VehicleEngineAudio
 
     internal void Update(Item item, in TrackVisualMotion motion, bool occupied, float deltaTime)
     {
-        if (item?.body is not { Enabled: true } || GameMain.SoundManager == null || GameMain.SoundManager.Disabled)
+        if (item is not { Removed: false, body.Enabled: true } || GameMain.SoundManager == null || GameMain.SoundManager.Disabled)
         { Stop(); return; }
         if (!float.IsFinite(deltaTime) || deltaTime <= 0) return;
         Vector3 listener = GameMain.SoundManager.ListenerPosition;
@@ -140,33 +140,45 @@ internal struct VehicleEngineAudio
             Math.Clamp(.6f + trackSpeed * .035f, .6f, 1.35f), in cabin, dt);
         bool burning = VehicleMotionChannel.IsBurning(item) && !item.InWater;
         UpdateLoop(8, position, burning ? .32f : 0, 1f, in cabin, dt);
-        VehicleIgnitionState ignitionState = source?.Ignition.State ?? VehicleIgnitionState.Off;
-        if (previousIgnitionState == VehicleIgnitionState.Running && ignitionState == VehicleIgnitionState.Off && bank.OneShot("shutdown") is { } shutdown)
+        UpdateIgnition(item, source?.Ignition, bank, position, inside, in cabin);
+        initialized = true;
+    }
+
+    internal void UpdateIgnition(Item item, VehicleIgnition ignition, VehicleEngineSoundBank sounds,
+        Vector2 position, bool inside, in SoundOrigin cabin)
+    {
+        bool truck = ignition?.Manual == true;
+        VehicleIgnitionState ignitionState = truck ? VehicleIgnitionChannel.Presentation(item, ignition) :
+            ignition?.State ?? VehicleIgnitionState.Off;
+        if (previousIgnitionState == VehicleIgnitionState.Running && ignition?.State == VehicleIgnitionState.Off && sounds.OneShot("shutdown") is { } shutdown)
             VehicleVoicePool.Play(shutdown, position, .65f * VehicleClientSettings.EngineVolume, Range, 1,
                 VoicePriority.Detail, SoundOrigin.Open);
-        if (ignitionState == VehicleIgnitionState.Starting)
+        float gain = .9f * VehicleClientSettings.EngineVolume;
+        if (truck && ignitionState == VehicleIgnitionState.Starting)
         {
-            if (previousIgnitionState != VehicleIgnitionState.Starting)
+            if (previousIgnitionState != VehicleIgnitionState.Starting) VehicleVoicePool.Stop(ref starterChannel);
+            starterInside = false;
+            VehicleVoicePool.Sustain(ref starterChannel, sounds.Crank, position, gain, Range, 1f, VoicePriority.Impact, SoundOrigin.Open);
+        }
+        else if (ignitionState != previousIgnitionState)
+        {
+            if (ignitionState != VehicleIgnitionState.Running || truck) VehicleVoicePool.Stop(ref starterChannel);
+            if (ignitionState == VehicleIgnitionState.Starting ||
+                truck && previousIgnitionState == VehicleIgnitionState.Starting && ignitionState == VehicleIgnitionState.Running)
             {
-                VehicleVoicePool.Stop(ref starterChannel);
-                starterInside = inside && bank.StartInterior != null;
-                Sound startSound = inside ? (bank.StartInterior ?? bank.StartExterior) : (bank.StartExterior ?? bank.StartInterior);
-                if (startSound != null) starterChannel = VehicleVoicePool.Play(startSound, position, .9f * VehicleClientSettings.EngineVolume, Range, 1f,
+                starterInside = !truck && inside && sounds.StartInterior != null;
+                Sound sound = starterInside ? sounds.StartInterior : sounds.StartExterior ?? sounds.StartInterior;
+                starterChannel = VehicleVoicePool.Play(sound, position, gain, Range, 1f,
                     VoicePriority.Impact, starterInside ? cabin : SoundOrigin.Open);
             }
-        }
-        else if (ignitionState == VehicleIgnitionState.Off && starterChannel != null)
-        {
-            VehicleVoicePool.Stop(ref starterChannel);
-            starterChannel = null;
         }
         if (starterChannel?.IsPlaying == true)
         {
             starterChannel.Position = new Vector3(position, 0);
-            VehicleCabinAcoustics.Apply(starterChannel, .9f * VehicleClientSettings.EngineVolume, starterInside ? cabin : SoundOrigin.Open);
+            VehicleCabinAcoustics.Apply(starterChannel, gain, starterInside ? cabin : SoundOrigin.Open);
         }
+        else VehicleVoicePool.Stop(ref starterChannel);
         previousIgnitionState = ignitionState;
-        initialized = true;
     }
 
     private void UpdateLoop(int index, Vector2 position, float targetGain, float pitch, in SoundOrigin cabin, float dt)
@@ -189,7 +201,8 @@ internal struct VehicleEngineAudio
     {
         int count = bank.EngineBands.Length;
         engineChannels ??= new SoundChannel[count * 2]; engineGains ??= new float[count * 2];
-        EngineBlend mix = EngineSoundscape.Evaluate(bank.EngineBands, motion.EngineRpm, WheelDriveline.Fuel(motion.Powertrain),
+        float engineRpm = source?.Ignition is { Manual: true, State: not VehicleIgnitionState.Running } ? 0 : motion.EngineRpm;
+        EngineBlend mix = EngineSoundscape.Evaluate(bank.EngineBands, engineRpm, WheelDriveline.Fuel(motion.Powertrain),
             WheelDriveline.Load(motion.Powertrain), source?.Modules.Health(VehicleModuleId.Engine) ?? 1);
         Vector2 engine = source?.EngineDamageEmitter ?? Vector2.Zero;
         Vector2 rear = new(MathF.Cos(item.body.Rotation) * item.body.Dir, MathF.Sin(item.body.Rotation) * item.body.Dir);

@@ -15,7 +15,6 @@ namespace Vostok.Vehicles;
 
 internal sealed class VehicleGmCommands
 {
-    private readonly IDebugConsole console;
     private readonly Dictionary<object, Pending> pending = new();
     private readonly object localConsole = new();
     private sealed record Pending(bool Delete, Item[] Items, double Expires);
@@ -24,31 +23,30 @@ internal sealed class VehicleGmCommands
 
     internal VehicleGmCommands()
     {
-        console = VostokServices.Console;
-        if (console == null) return;
+        if (VostokServices.Console == null) return;
         Register("deletetank", true);
         Register("repairtank", false);
 #if CLIENT
-        console.RegisterCommand(TeleportCommand, TeleportCommand + " [id]: перенести технику в точку курсора вместе с экипажем.", CommandFlags.IsCheat,
+        ModCommands.Register(TeleportCommand, TeleportCommand + " [id]: перенести технику в точку курсора вместе с экипажем.", CommandFlags.IsCheat,
             args => Teleport(args, LocalCursor(), text => ModLog.Message(text, Color.Yellow)));
-        console.RegisterCommand(DiagnosticsCommand, DiagnosticsCommand + " [stream]: состояние шасси, ротора и двигателей всех вертолётов; stream включает и выключает запись раз в две секунды.", CommandFlags.DoNotRelayToServer,
+        ModCommands.Register(DiagnosticsCommand, DiagnosticsCommand + " [stream]: состояние шасси, ротора и двигателей всех вертолётов; stream включает и выключает запись раз в две секунды.", CommandFlags.DoNotRelayToServer,
             args => Diagnostics(args, text => ModLog.Message(text, Color.Yellow)), () => [["stream"]]);
-        console.RegisterCommand(TruckDiagnosticsCommand, "bovtruckdiag [stream|draw]: масса, центр масс, двигатель, сцепление и контакты грузовиков; draw показывает коллайдеры и ход подвески.", CommandFlags.DoNotRelayToServer,
+        ModCommands.Register(TruckDiagnosticsCommand, "bovtruckdiag [stream|draw]: масса, центр масс, двигатель, сцепление и контакты грузовиков; draw показывает коллайдеры и ход подвески.", CommandFlags.DoNotRelayToServer,
             args => TruckDiagnostics(args), () => [["stream", "draw"]]);
-        console.RegisterCommand("spawntank", "spawntank [модель] [ally/enemy/neutral]: создать машину под курсором (" + string.Join("/", VehicleModelCatalog.Names()) + ").", CommandFlags.IsCheat,
+        ModCommands.Register("spawntank", "spawntank [модель] [ally/enemy/neutral]: создать машину под курсором (" + string.Join("/", VehicleModelCatalog.Names()) + ").", CommandFlags.IsCheat,
             args => Spawn(args, LocalCursor(), Character.Controlled?.TeamID ?? CharacterTeamType.Team1, text => ModLog.Message(text, Color.Yellow)),
             () => [VehicleModelCatalog.Names(), ["ally", "enemy", "neutral"]]);
 #else
-        console.RegisterCommand(TeleportCommand, TeleportCommand + " [id]: перенести технику в точку курсора вместе с экипажем.", CommandFlags.IsCheat,
+        ModCommands.Register(TeleportCommand, TeleportCommand + " [id]: перенести технику в точку курсора вместе с экипажем.", CommandFlags.IsCheat,
             args => Teleport(args, LocalCursor(), text => ModLog.Message(text, Color.Yellow)),
             (client, cursor, args) => { if (!Permitted(client)) return; Teleport(args, cursor, text => GameMain.Server.SendConsoleMessage(text, client, Color.Yellow)); });
-        console.RegisterCommand(DiagnosticsCommand, DiagnosticsCommand + " [stream]: состояние шасси, ротора и двигателей всех вертолётов; stream включает и выключает запись раз в две секунды.", CommandFlags.None,
+        ModCommands.Register(DiagnosticsCommand, DiagnosticsCommand + " [stream]: состояние шасси, ротора и двигателей всех вертолётов; stream включает и выключает запись раз в две секунды.", CommandFlags.None,
             args => Diagnostics(args, text => ModLog.Message(text, Color.Yellow)),
             (client, _, args) => { if (!Permitted(client)) return; Diagnostics(args, text => GameMain.Server.SendConsoleMessage(text, client, Color.Yellow)); },
             () => [["stream"]]);
-        console.RegisterCommand(TruckDiagnosticsCommand, "bovtruckdiag [stream|draw]: масса, центр масс, двигатель, сцепление и контакты грузовиков; draw показывает коллайдеры и ход подвески.", CommandFlags.None,
+        ModCommands.Register(TruckDiagnosticsCommand, "bovtruckdiag [stream|draw]: масса, центр масс, двигатель, сцепление и контакты грузовиков; draw показывает коллайдеры и ход подвески.", CommandFlags.None,
             args => TruckDiagnostics(args), null, () => [["stream", "draw"]]);
-        console.RegisterCommand("spawntank", "spawntank [модель] [ally/enemy/neutral]: создать машину под курсором (" + string.Join("/", VehicleModelCatalog.Names()) + ").", CommandFlags.IsCheat,
+        ModCommands.Register("spawntank", "spawntank [модель] [ally/enemy/neutral]: создать машину под курсором (" + string.Join("/", VehicleModelCatalog.Names()) + ").", CommandFlags.IsCheat,
             args => Spawn(args, LocalCursor(), CharacterTeamType.Team1, text => ModLog.Message(text, Color.Yellow)),
             (client, cursor, args) => { if (!Permitted(client)) return; Spawn(args, cursor, client.Character?.TeamID ?? CharacterTeamType.Team1, text => GameMain.Server.SendConsoleMessage(text, client, Color.Yellow)); },
             () => [VehicleModelCatalog.Names(), ["ally", "enemy", "neutral"]]);
@@ -162,10 +160,10 @@ internal sealed class VehicleGmCommands
     private void Register(string name, bool delete)
     {
 #if CLIENT
-        console.RegisterCommand(name, name + " [all/cursor]: управление техникой; all требует ДА/НЕТ.", CommandFlags.IsCheat,
+        ModCommands.Register(name, name + " [all/cursor]: управление техникой; all требует ДА/НЕТ.", CommandFlags.IsCheat,
             args => Local(delete, args), () => [["all", "cursor"], ["ДА", "НЕТ"]]);
 #else
-        console.RegisterCommand(name, name + " [all/cursor]: управление техникой; all требует ДА/НЕТ.", CommandFlags.IsCheat,
+        ModCommands.Register(name, name + " [all/cursor]: управление техникой; all требует ДА/НЕТ.", CommandFlags.IsCheat,
             args => Local(delete, args),
             (client, cursor, args) =>
             {
@@ -258,17 +256,5 @@ internal sealed class VehicleGmCommands
     {
         pending.Clear();
         WheeledDiagnostics.Streaming = WheeledDiagnostics.DrawEnabled = false;
-    }
-
-    internal void Dispose()
-    {
-        Reset();
-        if (console == null) return;
-        console.DeregisterCommand("deletetank");
-        console.DeregisterCommand("repairtank");
-        console.DeregisterCommand("spawntank");
-        console.DeregisterCommand(TeleportCommand);
-        console.DeregisterCommand(DiagnosticsCommand);
-        console.DeregisterCommand(TruckDiagnosticsCommand);
     }
 }
