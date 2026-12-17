@@ -228,6 +228,8 @@ internal sealed class VehicleFleet
         {
             hot.Drive.WheelContacts ??= new WheelContact[WheelDriveline.Axles];
             component.TreadSnow ??= new TreadSnowState();
+            if (hot.Spec.Geometry.Name == "c4310" && hot.Spec.Geometry.SeatCount == 10 && item.Prefab.Identifier == "bovc4310")
+                component.Interaction.Hatches = new C4310Hatches(item, component);
         }
         if (refs.Weapon != null)
         {
@@ -304,6 +306,7 @@ internal sealed class VehicleFleet
 
             ref HotVehicleStepState hot = ref store.Hot[i];
             if (refs.Tracked.Rotor is { } rotorFrame) rotorFrame.SyncWorldScale(vehicle.Scale, hot.Spec.Geometry.NominalScale);
+            refs.Tracked.Interaction.Hatches?.Step(fixedDeltaTime);
             if (VehicleFleetStore.IsAuthoritative) refs.Tracked.Tactical.Step(fixedDeltaTime);
             else refs.Tracked.Tactical.PredictPose(fixedDeltaTime);
             VehicleBodySystem.EnsureCollisionGeometry(vehicle, ref hot, ref store.Cold[i]);
@@ -324,22 +327,9 @@ internal sealed class VehicleFleet
                 RotorcraftSectionSystem.Observe(vehicle, refs.Tracked, rotor, modules, ref store.Cold[i]);
                 if (VehicleFleetStore.IsAuthoritative) RotorcraftContacts.SyncBlades(rotor, modules);
             }
-            Controller controller = CanDrive(refs.Driver?.User, modules) ? refs.Driver : null;
+            Controller controller = CanDrive(VostokVehicleRiderComponent.Occupant(vehicle, 0), modules) ? refs.Driver : null;
             ushort driverId = controller?.User?.ID ?? (ushort)0;
-            if (driverId != hot.LastDriverId)
-            {
-#if SERVER
-                refs.InputOwner = null;
-#endif
-                refs.Tracked.Steering.CancelAutomatic();
-                store.Vehicles.ResetNetworkInput(i);
-                store.Vehicles.ClearDirectInput(i);
-#if CLIENT
-                store.PresentationMask.Remove(i);
-                hot.LastPresentationSequence = 0;
-#endif
-                hot.LastDriverId = driverId;
-            }
+            if (driverId != hot.LastDriverId) ResetDriver(i, driverId);
 
             refs.Gunner = VostokVehicleRiderComponent.WeaponController(vehicle);
             ushort gunnerId = refs.Gunner?.User?.ID ?? (ushort)0;
@@ -495,8 +485,33 @@ internal sealed class VehicleFleet
         character is { Removed: false, IsDead: false, IsIncapacitated: false, CanInteract: true, Stun: <= 0 } &&
         (modules == null || modules.Condition(VehicleModuleId.Driver) < VehicleModuleCondition.Disabled);
 
-    internal ushort DriverAt(int index) => CanDrive(store.Refs[index].Driver?.User, store.Modules[index])
-        ? store.Refs[index].Driver.User.ID : (ushort)0;
+    internal void ResetDriver(Item vehicle, ushort driverId)
+    {
+        if (!store.Vehicles.TryGetHandle(vehicle.ID, out uint handle)) return;
+        int index = VehicleFleetStore.SlotFromHandle(handle);
+        if (store.Refs[index].Item == vehicle) ResetDriver(index, driverId);
+    }
+
+    private void ResetDriver(int index, ushort driverId)
+    {
+        ref VehicleSlotRefs refs = ref store.Refs[index];
+        refs.Tracked?.Steering?.CancelAutomatic();
+        store.Vehicles.ResetNetworkInput(index);
+        store.Vehicles.ClearDirectInput(index);
+#if SERVER
+        refs.InputOwner = null;
+#else
+        store.PresentationMask.Remove(index);
+        store.Hot[index].LastPresentationSequence = 0;
+#endif
+        store.Hot[index].LastDriverId = driverId;
+    }
+
+    internal ushort DriverAt(int index)
+    {
+        Character driver = VostokVehicleRiderComponent.Occupant(store.Refs[index].Item, 0);
+        return CanDrive(driver, store.Modules[index]) ? driver.ID : (ushort)0;
+    }
     internal byte InputAckAt(int index) => store.Vehicles.InputAck(index);
 
 #if SERVER
@@ -511,15 +526,14 @@ internal sealed class VehicleFleet
         int index = VehicleFleetStore.SlotFromHandle(handle);
         ref VehicleSlotRefs refs = ref store.Refs[index];
         Item item = refs.Item;
-        if (item is not { Removed: false, Condition: > 0, body: { Enabled: true } } || refs.Driver?.User != character ||
+        if (refs.InputOwner != null && !VehicleCharacterOwnership.StillControls(refs.InputOwner, refs.Driver?.User))
+            ResetDriver(index, 0);
+        if (item is not { Removed: false, Condition: > 0, body: { Enabled: true } } || VostokVehicleRiderComponent.Occupant(item, 0) != character ||
             !CanDrive(character, store.Modules[index]) || !VehicleCharacterOwnership.StillControls(client, character)) return false;
         ref HotVehicleStepState hot = ref store.Hot[index];
         if (hot.LastDriverId != character.ID || !ReferenceEquals(refs.InputOwner, client))
         {
-            refs.Tracked.Steering.CancelAutomatic();
-            store.Vehicles.ResetNetworkInput(index);
-            store.Vehicles.ClearDirectInput(index);
-            hot.LastDriverId = character.ID;
+            ResetDriver(index, character.ID);
             refs.InputOwner = client;
         }
         bool accepted = store.Vehicles.SetNetworkInput(handle, packet.Sequence, packet.Throttle, packet.Brake, store.Tick, packet.Steering);
@@ -626,6 +640,7 @@ internal sealed class VehicleFleet
         ref HotVehicleStepState hot = ref store.Hot[index];
         ref ColdVehicleBindingState cold = ref store.Cold[index];
         Item item = refs.Item;
+        if (refs.Tracked != null) refs.Tracked.Interaction.Hatches = null;
 #if CLIENT
         item?.GetComponent<VostokVehicleVisualComponent>()?.StopPresentation();
 #endif

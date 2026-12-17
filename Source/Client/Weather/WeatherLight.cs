@@ -79,10 +79,12 @@ namespace Vostok.Weather {
                     renderer = null;
                 }
                 renderer ??= new SkyLightRenderer(graphics, WeatherClient.LoadEffect("skylight", OperatingSystem.IsWindows() ? "dx11" : "opengl"));
-                frameLight = WeatherLighting.Environment(WeatherService.Current, WeatherService.Sun, WeatherService.OutdoorLight)
+                WeatherConfig cfg = WeatherService.Config;
+                frameLight = WeatherLighting.Environment(WeatherService.Current, WeatherService.Sun, WeatherService.OutdoorLight,
+                    cfg?.SunContrast ?? 1.14f, cfg?.MoonlessShare ?? WeatherLighting.MoonlessShare)
                     .WithIntensity(Core.VisualSettings.SkyLightIntensity);
                 renderer.Stage(map, grid, view, LightTransform(cam, map), WeatherService.UnitsPerMetre,
-                    frameLight, WeatherService.Current.Extinction);
+                    frameLight, WeatherService.Current.Extinction * (cfg?.HazeStrength ?? .72f));
                 staged = true;
             } catch (Exception failure) when (failure is not (OutOfMemoryException or StackOverflowException or AccessViolationException)) {
                 Disable(graphics, failure);

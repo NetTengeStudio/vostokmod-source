@@ -74,6 +74,14 @@ namespace Vostok.Core {
             }
         }
 
+        internal static void Forget(Harmony owner) {
+            foreach (var pair in covers) {
+                if (!pair.Value.Remove(owner)) continue;
+                Covered--;
+                if (pair.Value.Count == 0) covers.Remove(pair.Key);
+            }
+        }
+
         public static void Reset() {
             covers.Clear();
             breaker.Reset();
@@ -122,10 +130,14 @@ namespace Vostok.Core {
 
         private static void Trip(MethodBase method, string key, MethodInfo culprit, Harmony culpritOwner) {
             Tripped++;
-            if (method == null || !covers.TryGetValue(method, out List<Harmony> owners)) { return; }
-            // Surgical isolation: unpatch ONLY the faulting patch method so sibling hooks (e.g. DrawSky) and
-            // unrelated modules sharing Submarine.DrawBack / Submarine.DrawFront / World.Step keep running intact.
-            if (culprit != null && culpritOwner != null) {
+            if (method == null || !covers.ContainsKey(method)) return;
+            if (culprit != null && culpritOwner != null && Harmony.GetPatchInfo(method) is { } info) {
+                bool Shared(Patch patch) => patch.PatchMethod == culprit && patch.owner != culpritOwner.Id;
+                if (info.Prefixes.Any(Shared) || info.Postfixes.Any(Shared) || info.Finalizers.Any(Shared) ||
+                    info.Transpilers.Any(Shared) || info.ILManipulators.Any(Shared)) {
+                    ModLog.Error("shared patch has no unique owner: " + key);
+                    return;
+                }
                 try {
                     culpritOwner.Unpatch(method, culprit);
                     ModLog.Error(key + " patch " + FaultPolicy.KeyOf(culprit) + " failed " + FaultPolicy.TripLimit + " times; only that patch is removed and other hooks keep running");
@@ -134,12 +146,7 @@ namespace Vostok.Core {
                     ModLog.Error("patch guard cannot surgically unpatch " + key + " -> " + FaultPolicy.KeyOf(culprit) + ": " + error.Message);
                 }
             }
-            for (int i = 0; i < owners.Count; i++) {
-                try { owners[i].Unpatch(method, HarmonyPatchType.All, owners[i].Id); }
-                catch (Exception error) { ModLog.Error("patch guard cannot unpatch " + key + ": " + error.Message); }
-            }
-            covers.Remove(method);
-            ModLog.Error(key + " failed " + FaultPolicy.TripLimit + " times; the mod's hooks on it are removed and the game keeps running");
+            ModLog.Error("patch owner not isolated, retaining other hooks: " + key);
         }
     }
 }

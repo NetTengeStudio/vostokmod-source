@@ -22,6 +22,11 @@ internal static partial class VehicleMeshRenderer
             case 6 when (uint)part.Wheel < (uint)layout.SeatCount:
             {
                 VehicleSeatSpec seat = layout.Seats[part.Wheel];
+                if (tracked?.Interaction?.Hatches is { } doors && (uint)part.Wheel < C4310Leaf.Count)
+                {
+                    if (item.Condition > 0) articulation = MeshArticulation.Hatch(shape, doors.Opening(part.Wheel), seat.Hinge);
+                    break;
+                }
                 float opening = part.Wheel == 2 && tracked?.Spec.Geometry.Tactical.CommanderGun != false ? tracked?.Tactical.HatchFraction ?? 1 : 0;
                 // Side-view boarding uses the camera-facing door, including
                 // passengers assigned a seat on the other side of the cab.

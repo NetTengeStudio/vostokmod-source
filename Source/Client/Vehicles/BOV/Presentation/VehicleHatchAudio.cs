@@ -12,10 +12,11 @@ internal struct VehicleHatchAudio
 
     internal void Update(Item item)
     {
-        int seats = Math.Min(64, VehicleGeometry.For(item).SeatCount);
+        var doors = C4310Hatches.For(item);
+        int seats = doors == null ? Math.Min(64, VehicleGeometry.For(item).SeatCount) : C4310Leaf.Count;
         ulong now = 0;
         for (int seat = 0; seat < seats; seat++)
-            if (VehicleBoardingService.HatchOpening(item, seat) > Opened) now |= 1UL << seat;
+            if ((doors?.Opening(seat) ?? VehicleBoardingService.HatchOpening(item, seat)) > Opened) now |= 1UL << seat;
         ulong changed = now ^ open;
         open = now;
         if (changed == 0) return;

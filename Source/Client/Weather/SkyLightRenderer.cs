@@ -300,7 +300,10 @@ public sealed class SkyLightRenderer : IDisposable
             effect.Parameters["Emitters"].SetValue(lampPower);
             const float neutral = 1f / WeatherPainter.LightMapGain;
             effect.Parameters["DisplayRange"].SetValue(new Vector2(.56f * neutral, .97f * neutral));
-            effect.Parameters["RoomAmbient"].SetValue(nativeAmbient.ToVector3());
+            // Resolve attenuates the room contribution by .34. Keep the configured
+            // floor in LightMap units, independent of the exterior engine clear.
+            float floor = WeatherService.Config?.IndoorDarkFloor ?? .002f;
+            effect.Parameters["RoomAmbient"].SetValue(new Vector3(.85f, .96f, 1.15f) * (floor / .34f));
             effect.Parameters["NativeClear"].SetValue(nativeAmbient.ToVector3());
             effect.Parameters["Materials"].SetValue(material);
             // Environment decomposes one metered exterior amplitude into

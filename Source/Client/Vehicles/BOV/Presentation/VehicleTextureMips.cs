@@ -55,7 +55,7 @@ internal static class VehicleTextureMips
         Texture2D result = new(graphics, prepared.Width, prepared.Height, mipMap, SurfaceFormat.Color);
         int levels = Math.Min(result.LevelCount, prepared.Mips.Length);
         for (int i = 0; i < levels; i++)
-            result.SetData(i, null, prepared.Mips[i], 0, prepared.Mips[i].Length);
+            SetLevel(result, i, prepared.Mips[i]);
         return result;
     }
 
@@ -66,7 +66,7 @@ internal static class VehicleTextureMips
         Color[] level = new Color[width * height];
         source.GetData(level);
         Texture2D result = new(graphics, width, height, true, SurfaceFormat.Color);
-        result.SetData(0, null, level, 0, level.Length);
+        SetLevel(result, 0, level);
         for (int index = 1; width > 1 || height > 1; index++)
         {
             int nextWidth = Math.Max(1, width / 2), nextHeight = Math.Max(1, height / 2);
@@ -79,11 +79,17 @@ internal static class VehicleTextureMips
                     next[y * nextWidth + x] = Downsample(level[y0 * width + x0], level[y0 * width + x1],
                         level[y1 * width + x0], level[y1 * width + x1]);
                 }
-            result.SetData(index, null, next, 0, next.Length);
+            SetLevel(result, index, next);
             level = next; width = nextWidth; height = nextHeight;
         }
         source.Dispose();
         return result;
+    }
+
+    private static void SetLevel(Texture2D texture, int level, Color[] pixels)
+    {
+        Rectangle area = new(0, 0, Math.Max(1, texture.Width >> level), Math.Max(1, texture.Height >> level));
+        texture.SetData(level, area, pixels, 0, pixels.Length);
     }
 
     private static Color Downsample(Color a, Color b, Color c, Color d)

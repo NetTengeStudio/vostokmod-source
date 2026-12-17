@@ -13,7 +13,7 @@ public sealed class VostokVehicleCargoComponent : ItemContainer
     public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)
     {
         DrawInventory = character?.SelectedItem == item && VehicleCargoAccess.CanOpen(character, item);
-        base.UpdateHUDComponentSpecific(character, deltaTime, cam);
+        if (DrawInventory) base.UpdateHUDComponentSpecific(character, deltaTime, cam);
     }
 #endif
 }

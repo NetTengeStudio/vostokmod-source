@@ -57,7 +57,7 @@ internal readonly struct BloomSettings
     internal static BloomSettings FromVisualSettings()
     {
         if (!VisualSettings.BloomEnabled || VisualSettings.BloomIntensity <= 0.002f) return default;
-        float threshold = Math.Clamp(0.68f * VisualSettings.BloomThreshold, 0.15f, 1.50f);
+        float threshold = Math.Clamp(0.78f * VisualSettings.BloomThreshold, 0.15f, 1.50f);
         return new BloomSettings(
             true,
             threshold,

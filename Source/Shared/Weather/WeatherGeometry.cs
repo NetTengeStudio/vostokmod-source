@@ -274,6 +274,9 @@ namespace Vostok.Weather {
         }
         // The broad-phase bounds remain the full opening. Only the light
         // geometry changes its convex leaf, never the topology support edge.
+        // Seal fixed jambs (and the latch edge while closed) by 4 cm so 1-4 px editor seams
+        // between closed doors/hatches and adjacent floors or lintels never leak sky or sun rays.
+        private const float GateJambSeal = 0.04f;
         internal void SetLightGate(int shape, float open, bool horizontal, bool flipped)
         {
             uint prior = Revision;
@@ -284,17 +287,21 @@ namespace Vostok.Weather {
             leaf.Enabled = open < 1;
             if (!leaf.Enabled) return;
             var b = leaf.Bounds;
+            float w = b.Right - b.Left, h = b.Top - b.Bottom;
             float l = b.Left, r = b.Right, t = b.Top, bottom = b.Bottom;
+            float closeSeal = GateJambSeal * Math.Clamp(1f - open * 20f, 0f, 1f);
             if (horizontal)
             {
-                if (flipped) l += open * (r - l);
-                else r -= open * (r - l);
+                if (flipped) { l += open * w - closeSeal; r += GateJambSeal; }
+                else { l -= GateJambSeal; r -= open * w - closeSeal; }
             }
             else
             {
-                if (flipped) t -= open * (t - bottom);
-                else bottom += open * (t - bottom);
+                if (flipped) { bottom -= GateJambSeal; t -= open * h - closeSeal; }
+                else { bottom += open * h - closeSeal; t += GateJambSeal; }
             }
+            if (dirty)
+                leaf.Bounds = new WeatherRect(MathF.Min(b.Left, l), MathF.Min(b.Bottom, bottom), MathF.Max(b.Right, r), MathF.Max(b.Top, t));
             int first = leaf.First;
             vertices[first] = new(l, bottom);
             vertices[first + 1] = new(r, bottom);

@@ -256,16 +256,6 @@ internal static class VehicleCrewHud
         if (VostokVehicleRiderComponent.TryGetSeat(observer, out vehicle, out seat)) { return true; }
         if (observer.SelectedItem is { Removed: false } inspected && inspected.HasTag(Plugin.VehicleTagId) && VehicleRepairService.HasWrench(observer))
         { vehicle = inspected; seat = 2; return true; }
-        for (int i = 0; i < Plugin.VehicleSlotCount; i++)
-        {
-            Item candidate = Plugin.VehicleAt(i);
-            if (candidate is not { Removed: false } || candidate.body is not { Enabled: true }) { continue; }
-            for (int s = 0; s < 3; s++)
-            {
-                if (!ReferenceEquals(VostokVehicleRiderComponent.Occupant(candidate, s), observer)) { continue; }
-                vehicle = candidate; seat = s; return true;
-            }
-        }
         vehicle = null; seat = -1; return false;
     }
 

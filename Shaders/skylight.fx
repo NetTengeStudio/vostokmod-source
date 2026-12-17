@@ -170,26 +170,29 @@ float AngularVisibility(float index, float row, float receiver, float aperture) 
 
 float4 EmitterEnergy(float2 uv, float2 sizeRow, float4 flux, float2 axis, float airFraction) {
     float d2 = dot(uv, uv);
-    [branch] if (d2 >= 1) return 0;
-    float d = sqrt(max(d2, 1e-10));
-    float metres = d * sizeRow.x;
-    float2 ray = uv / d;
-    float rayIndex = atan2(ray.y, ray.x + (d2 < 1e-10 ? .0001 : 0)) * (1024 * .159154943);
-    // Effective luminous half-width in metres: area fixtures, torch, headlamp.
-    float aperture = lerp(.085, clamp(sizeRow.x * .004, .022, .070), flux.w);
-    float visibility = AngularVisibility(rayIndex, sizeRow.y, metres, aperture);
-    float window = saturate(1 - d2);
-    float cutoff = window * window;
-    float radial = cutoff / (1 + 9 * d2);
-    float forward = saturate(dot(ray, axis));
-    float cone = .78 * pow(forward, 26) + .22 * pow(forward, 6);
-    float spill = .04 * exp(-metres * 2.4);
-    float spot = cutoff * (cone + spill) / (1 + 5 * d2);
-    // Constant extinction along the path from the actual source to the
-    // receiver. Camera-to-receiver inscattering belongs to weather.fx.
-    float transmittance = exp(-metres * max(0, Extinction) * airFraction);
-    float3 energy = flux.rgb * flux.rgb * (visibility * transmittance * lerp(radial, spot, flux.w));
-    return float4(energy, dot(energy, float3(.2126,.7152,.0722)) * flux.w);
+    float4 result = 0;
+    [branch] if (d2 < 1) {
+        float d = sqrt(max(d2, 1e-10));
+        float metres = d * sizeRow.x;
+        float2 ray = uv / d;
+        float rayIndex = atan2(ray.y, ray.x + (d2 < 1e-10 ? .0001 : 0)) * (1024 * .159154943);
+        // Effective luminous half-width in metres: area fixtures, torch, headlamp.
+        float aperture = lerp(.085, clamp(sizeRow.x * .004, .022, .070), flux.w);
+        float visibility = AngularVisibility(rayIndex, sizeRow.y, metres, aperture);
+        float window = saturate(1 - d2);
+        float cutoff = window * window;
+        float radial = cutoff / (1 + 9 * d2);
+        float forward = saturate(dot(ray, axis));
+        float cone = .78 * pow(forward, 26) + .22 * pow(forward, 6);
+        float spill = .04 * exp(-metres * 2.4);
+        float spot = cutoff * (cone + spill) / (1 + 5 * d2);
+        // Constant extinction along the path from the actual source to the
+        // receiver. Camera-to-receiver inscattering belongs to weather.fx.
+        float transmittance = exp(-metres * max(0, Extinction) * airFraction);
+        float3 energy = flux.rgb * flux.rgb * (visibility * transmittance * lerp(radial, spot, flux.w));
+        result = float4(energy, dot(energy, float3(.2126,.7152,.0722)) * flux.w);
+    }
+    return result;
 }
 
 // Single source entry point for the optical probes. Runtime uses the

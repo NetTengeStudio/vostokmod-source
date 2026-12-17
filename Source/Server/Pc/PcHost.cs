@@ -48,8 +48,6 @@ namespace Vostok.Pc {
         private static bool migrated;
 
         public static void Attach(Harmony harmony) {
-            DocNet.Register(PcCore.Node());
-            DocNet.Register(PcCore.Dossier());
             terminals = Tagged.Watch(TerminalTag);
             printers = Tagged.Watch(PrinterTag);
             VostokNet.ReceiveBytes(PcWire.Channel, PcLimits.MaxRequest, OnRequest);

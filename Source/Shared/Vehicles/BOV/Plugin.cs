@@ -26,7 +26,6 @@ internal sealed class Plugin : IVehicleInputSink
 
     private static Plugin activeInstance;
     internal static bool CinematicAvailable => activeInstance != null;
-    private readonly Harmony harmony = new("vostok.vehicles.physics");
     private readonly VehicleFleet fleet = new();
     private readonly VehicleProjectileFlight projectileFlight = new();
     internal static bool TeleportVehicle(Item vehicle, Vector2 targetWorld) => activeInstance?.fleet.Teleport(vehicle, targetWorld) == true;
@@ -45,8 +44,6 @@ internal sealed class Plugin : IVehicleInputSink
         return travelled < 0f || spec.RealDistance(travelled) >= spec.ArmingDistanceMetres;
     }
     private VehicleGmCommands gmCommands;
-    private PluginRoundStartedDelegate onRoundStartHook;
-    private PluginRoundEndedDelegate onRoundEndHook;
 #if CLIENT
     private PluginMidRoundSyncReceiveCompletedDelegate onMidRoundSyncHook;
 #endif
@@ -85,6 +82,8 @@ internal sealed class Plugin : IVehicleInputSink
         return activeInstance?.fleet.TryGetModuleState(itemId, out state) == true;
     }
 
+    internal static void ResetDriver(Item item, ushort driver = 0) => activeInstance?.fleet.ResetDriver(item, driver);
+
     internal static void RegisterVehicle(Item item)
     {
         if (item != null && activeInstance != null)
@@ -115,10 +114,8 @@ internal sealed class Plugin : IVehicleInputSink
             : null;
     }
 
-    internal void PreInitPatching()
+    internal void PreInitPatching(Harmony harmony)
     {
-        activeInstance = this;
-        harmony.UnpatchSelf();
         VehiclePlatformMotion.Install(harmony);
         VehicleProjectileContactPolicy.Install(harmony);
         HumanoidPoseDriver.Install(harmony);
@@ -271,9 +268,8 @@ internal sealed class Plugin : IVehicleInputSink
         if (__instance is not { IsDead: false, Removed: false } || item is not { Removed: false } ||
             !item.HasTag(VehicleTagId)) return true;
 
-        for (int seat = 0; seat < Core.VehicleGeometry.For(item).SeatCount; seat++)
+        if (VostokVehicleRiderComponent.TryGetSeat(__instance, out Item ride, out _) && ride == item)
         {
-            if (VostokVehicleRiderComponent.ControllerForSeat(item, seat)?.User != __instance) continue;
             distanceToItem = 0f;
             __result = true;
             return false;
@@ -285,7 +281,9 @@ internal sealed class Plugin : IVehicleInputSink
     private static void CrewControllerUpdatePrefix(Controller __instance)
     {
         if (__instance.Item is not { Removed: false } vehicle || !vehicle.HasTag(VehicleTagId) ||
-            __instance.User is not { IsDead: false, Removed: false } character) return;
+            __instance.User is not { IsDead: false, Removed: false } character ||
+            !VostokVehicleRiderComponent.TryGetSeat(character, out Item ride, out int seat) || ride != vehicle ||
+            VostokVehicleRiderComponent.ControllerForSeat(vehicle, seat) != __instance) return;
 
         if (character.SelectedItem != vehicle) character.SelectedItem = vehicle;
     }
@@ -397,7 +395,6 @@ internal sealed class Plugin : IVehicleInputSink
     internal void Initialize()
     {
         gmCommands = new VehicleGmCommands();
-        activeInstance = this;
         VehicleConfigChannel.Initialize();
         VehicleInputChannel.Initialize(this);
         VehicleTurretInputChannel.Initialize();
@@ -425,19 +422,14 @@ internal sealed class Plugin : IVehicleInputSink
         VehicleBoardingChannel.Initialize();
         VehicleApproachService.Initialize();
         VehicleIgnitionChannel.Initialize();
+        C4310HatchChannel.Initialize();
         VehicleModuleChannel.Initialize();
         VehicleProjectileChannel.Initialize();
-        if (VostokServices.Hooks is { } hooks)
-        {
-            onRoundStartHook = _ => OnRoundStart();
-            onRoundEndHook = _ => OnRoundEnd();
-            hooks.RegisterHook(onRoundStartHook);
-            hooks.RegisterHook(onRoundEndHook);
 #if CLIENT
-            onMidRoundSyncHook = OnServerConnected;
-            hooks.RegisterHook(onMidRoundSyncHook);
+        onMidRoundSyncHook = OnServerConnected;
+        VostokServices.Hooks.RegisterHook(onMidRoundSyncHook);
 #endif
-        }
+        activeInstance = this;
     }
 
     private static void ResetModules()
@@ -453,6 +445,7 @@ internal sealed class Plugin : IVehicleInputSink
         VehicleMaintenanceChannel.Reset();
         VehicleSupplyChannel.Reset();
         VehicleIgnitionChannel.Reset();
+        C4310HatchChannel.Reset();
         VehicleSeatChannel.ResetRound();
         VehicleCrewStateChannel.ResetRound();
         VostokVehicleRiderComponent.ResetAll();
@@ -538,7 +531,7 @@ internal sealed class Plugin : IVehicleInputSink
     {
         bool accepted = activeInstance?.SelectSeat(character, itemId, Core.VehicleSeats.Exit) == true;
 #if SERVER
-        if (activeInstance != null) VehicleCrewStateChannel.SendFleet(activeInstance.fleet, true);
+        if (accepted && activeInstance != null) VehicleCrewStateChannel.SendFleet(activeInstance.fleet, false);
 #endif
         return accepted;
     }
@@ -550,7 +543,7 @@ internal sealed class Plugin : IVehicleInputSink
             VostokVehicleRiderComponent.IsSeated(character) || VostokVehicleRiderComponent.ControllerForSeat(vehicle, seat) is not { } target ||
             target.User is { Removed: false } || VehicleBoardingService.IsBoarding(character)) return false;
         VehicleApproachService.Cancel(character);
-        instance.MountSeat(character, vehicle, target, null);
+        if (!MountSeat(character, vehicle, target)) return false;
 #if SERVER
         VehicleCrewStateChannel.SendFleet(instance.fleet, true);
 #endif
@@ -570,7 +563,7 @@ internal sealed class Plugin : IVehicleInputSink
     {
         bool accepted = activeInstance?.SelectSeat(character, itemId, seat, true) == true;
 #if SERVER
-        if (activeInstance != null) VehicleCrewStateChannel.SendFleet(activeInstance.fleet, true);
+        if (accepted && activeInstance != null) VehicleCrewStateChannel.SendFleet(activeInstance.fleet, false);
 #endif
         return accepted;
     }
@@ -595,22 +588,17 @@ internal sealed class Plugin : IVehicleInputSink
             }
         }
         if (seat < Core.VehicleSeats.Max && seat >= Core.VehicleGeometry.For(vehicle).SeatCount) return false;
-        Controller current = null;
-        for (int i = 0; i < Core.VehicleGeometry.For(vehicle).SeatCount; i++)
-        {
-            Controller candidate = VostokVehicleRiderComponent.ControllerForSeat(vehicle, i);
-            if (candidate?.User == character) { current = candidate; break; }
-        }
-        bool alreadyInside = current != null;
+        bool alreadyInside = VostokVehicleRiderComponent.TryGetSeat(character, out Item ride, out int current);
+        if (alreadyInside && ride != vehicle) return false;
         if (VehicleApproachService.IsApproaching(character))
         {
             VehicleApproachService.Cancel(character);
             if (seat == Core.VehicleSeats.Exit) return true;
         }
-        if (seat == Core.VehicleSeats.Exit && VehicleBoardingService.IsBoarding(character))
-        { VehicleBoardingService.Cancel(character); if (character.SelectedItem == vehicle) character.SelectedItem = null; return true; }
-        if (!alreadyInside && VostokVehicleRiderComponent.TryGetSeat(character, out Item otherVehicle, out _) &&
-            otherVehicle != vehicle) return false;
+        if (!completedBoarding && VehicleBoardingService.IsBoarding(character))
+            return seat == Core.VehicleSeats.Exit && VehicleBoardingService.RequestExit(character, vehicle);
+        if (seat == Core.VehicleSeats.Exit) return alreadyInside && VostokVehicleRiderComponent.TryExit(vehicle, character);
+        if (alreadyInside && seat == Core.VehicleSeats.Deck) return false;
         if (!alreadyInside && !character.CanInteract) return false;
         if (!alreadyInside &&
             Vector2.DistanceSquared(character.WorldPosition, vehicle.WorldPosition) > 950f * 950f)
@@ -624,20 +612,6 @@ internal sealed class Plugin : IVehicleInputSink
             bool los = new VehicleWorldClearance(character, vehicle).HasLineOfSight(character.WorldPosition, hatch) ||
                        new VehicleWorldClearance(character, vehicle).HasLineOfSight(character.WorldPosition, vehicle.WorldPosition);
             if (!los) return VehicleBoardingService.Deny(character, vehicle, seat, VehicleAccessFailure.Obstructed);
-        }
-        if (seat == Core.VehicleSeats.Exit)
-        {
-            if (current == null) ModLog.Message("BOV_EXIT no seat controller for character #" + character.ID + " on vehicle #" + vehicle.ID + ", exit is not started", Microsoft.Xna.Framework.Color.Orange);
-            if (current != null && !VostokVehicleRiderComponent.PrepareExit(vehicle, character)) { ModLog.Message("BOV_EXIT no clear exit position for character #" + character.ID + " on vehicle #" + vehicle.ID + " (door or line of sight)", Microsoft.Xna.Framework.Color.Orange); return false; }
-            if (current != null)
-            {
-                current.CancelUsing(character);
-                current.User = null;
-                current.IsActive = false;
-                VostokVehicleRiderComponent.CompleteExit(vehicle, character);
-            }
-            if (character.SelectedItem == vehicle) { character.SelectedItem = null; }
-            return true;
         }
         if (seat == Core.VehicleSeats.Deck)
         {
@@ -655,35 +629,22 @@ internal sealed class Plugin : IVehicleInputSink
         Controller target = VostokVehicleRiderComponent.ControllerForSeat(vehicle, seat);
         if (target == null || (target.User is { Removed: false } other && other != character))
             return VehicleBoardingService.Deny(character, vehicle, seat, VehicleAccessFailure.Occupied);
-        if (current == target)
-        {
-            character.SelectedItem = vehicle;
-            return true;
-        }
+        if (alreadyInside && current == seat) return true;
         if (!alreadyInside && !completedBoarding) return VehicleBoardingService.Begin(character, vehicle, seat);
         if (!alreadyInside && !VehicleBoardingService.CanEnter(character, vehicle, seat)) return false;
-        MountSeat(character, vehicle, target, current);
-        return true;
+        return MountSeat(character, vehicle, target);
     }
 
-    private void MountSeat(Character character, Item vehicle, Controller target, Controller current)
+    private static bool MountSeat(Character character, Item vehicle, Controller target)
     {
-        if (current != null)
-        {
-            current.CancelUsing(character);
-            current.User = null;
-            current.IsActive = false;
-        }
-        target.User = character;
-        target.IsActive = true;
-        VostokVehicleRiderComponent.CommitSeat(vehicle, character);
+        if (!VostokVehicleRiderComponent.TryMount(vehicle, character, target)) return false;
         if (vehicle.body?.FarseerBody is { Awake: false } seatedBody)
         {
             seatedBody.Awake = true;
         }
 
         if (TryGetVehicleModules(vehicle.ID, out VehicleModuleState modules)) VehicleCrewModules.Refresh(vehicle, modules);
-        character.SelectedItem = vehicle;
+        return true;
     }
 
 #if SERVER
@@ -739,9 +700,16 @@ internal sealed class Plugin : IVehicleInputSink
 
     public void Dispose()
     {
+        if (ReferenceEquals(activeInstance, this)) activeInstance = null;
+#if CLIENT
+        if (onMidRoundSyncHook != null)
+        {
+            ModuleHost.Cleanup("vehicle sync", () => VostokServices.Hooks.DeregisterHook(onMidRoundSyncHook));
+            onMidRoundSyncHook = null;
+        }
+#endif
         ResetModules();
-        gmCommands?.Dispose(); gmCommands = null;
-        harmony.UnpatchSelf();
+        gmCommands?.Reset(); gmCommands = null;
         projectileFlight.Clear();
         VehicleMachineGunFlight.Reset();
         fleet.Clear();
@@ -773,26 +741,13 @@ internal sealed class Plugin : IVehicleInputSink
         VehicleBoardingChannel.Dispose();
         VehicleApproachService.Dispose();
         VehicleIgnitionChannel.Dispose();
+        C4310HatchChannel.Dispose();
         VehicleModuleChannel.Dispose();
         VehicleProjectileChannel.Dispose();
-        if (VostokServices.Hooks is { } hooks)
-        {
-            if (onRoundStartHook != null) hooks.DeregisterHook(onRoundStartHook);
-            if (onRoundEndHook != null) hooks.DeregisterHook(onRoundEndHook);
-#if CLIENT
-            if (onMidRoundSyncHook != null) hooks.DeregisterHook(onMidRoundSyncHook);
-#endif
-        }
-        onRoundStartHook = null;
-        onRoundEndHook = null;
-#if CLIENT
-        onMidRoundSyncHook = null;
-#endif
 #if CLIENT
         Vostok.Rendering.VostokPostProcess.Dispose();
         VehicleOptics.Dispose();
         VehicleCrewHud.Dispose();
-        VehicleClientSettings.Dispose();
         VehicleTacticalVisuals.Dispose();
         VehicleCrewBarks.Dispose(); VehicleAuxiliaryAudio.Dispose();
         TrackedVisualAssets.Dispose();
@@ -803,7 +758,6 @@ internal sealed class Plugin : IVehicleInputSink
         VehicleProjectileTrails.Dispose();
 #endif
         VehicleProjectileCatalog.Reset();
-        if (ReferenceEquals(activeInstance, this)) { activeInstance = null; }
     }
 }
 

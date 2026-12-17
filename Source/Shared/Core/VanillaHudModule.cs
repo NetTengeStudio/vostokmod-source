@@ -4,7 +4,7 @@ using Vostok.Hand;
 #endif
 
 namespace Vostok.Core {
-    public sealed class VanillaHudModule : IModule {
+    public sealed class VanillaHudModule : IModule, IContentModule {
         public void Attach(Harmony harmony) {
             VanillaHotbarSlots.Attach(harmony);
 #if CLIENT
@@ -16,6 +16,12 @@ namespace Vostok.Core {
             VanillaLobbyScreen.Attach(harmony);
             VanillaRespawnSettings.Attach();
             VanillaChatPalette.Attach();
+#endif
+        }
+
+        public void OnContentLoaded(Harmony owner) {
+#if CLIENT
+            VanillaWorldHighlights.OnModsLoaded(owner);
 #endif
         }
 

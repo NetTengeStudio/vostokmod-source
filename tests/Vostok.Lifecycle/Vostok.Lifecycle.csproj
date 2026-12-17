@@ -1,0 +1,20 @@
+<Project>
+ <PropertyGroup>
+  <BuildTarget Condition="'$(BuildTarget)'==''">Server</BuildTarget>
+  <OutputType>Exe</OutputType>
+  <StartupObject>Vostok.Core.LifecycleChecks</StartupObject>
+  <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+ </PropertyGroup>
+ <Import Project="../Vostok.CompileCheck/Vostok.CompileCheck.csproj"/>
+ <PropertyGroup>
+  <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+  <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
+  <PublicizerRuntimeStrategies>Unsafe;IgnoresAccessChecksTo</PublicizerRuntimeStrategies>
+ </PropertyGroup>
+ <ItemGroup>
+  <Compile Include="Program.cs"/>
+  <Reference Update="@(Reference)" Private="true"/>
+  <PackageReference Include="RestSharp" Version="[106.13.0]" PrivateAssets="all"/>
+  <PackageReference Include="Mono.Cecil" Version="[0.11.6]"/>
+ </ItemGroup>
+</Project>

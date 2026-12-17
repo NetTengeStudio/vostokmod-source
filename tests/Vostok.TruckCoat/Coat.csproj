@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GameVersion Condition="'$(GameVersion)' == ''">1.15.38.1</GameVersion>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PlatformTarget>x64</PlatformTarget>
+    <SourceRootPath Condition="'$(SourceRootPath)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../Source'))</SourceRootPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(SourceRootPath)/Client/Vehicles/BOV/Presentation/TruckSnowRoof.cs;$(SourceRootPath)/Client/Vehicles/BOV/Presentation/TruckSnowCoat.cs" />
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/XNATypes.dll" />
+  </ItemGroup>
+</Project>

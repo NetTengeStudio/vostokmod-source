@@ -3,6 +3,7 @@ namespace Vostok.Vehicles.Physics;
 
 internal sealed class VehicleInteractionState
 {
+    internal C4310Hatches Hatches;
     private int traversals;
     internal bool HasTraversal => traversals != 0;
     internal void HoldForTraversal(ref float drive, ref float turn, ref float brake, float brakeCapacity)
