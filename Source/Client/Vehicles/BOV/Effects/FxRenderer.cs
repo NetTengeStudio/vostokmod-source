@@ -12,6 +12,7 @@ internal static class FxRenderer
     private const float LightMapGain = .7f, RefractStrength = .012f, MinConcussion = .01f;
     private static readonly Vector2 SkyLight = new(-.35f, .94f);
     private static Effect effect;
+    private static EffectTechnique truckFlow;
     private static readonly EffectTechnique[] Techniques = new EffectTechnique[(int)FxShader.Haze + 1];
     private static EffectParameter transform, time, low, high, emissive, opacity, light, refract, concussion, sprite;
     private static SpriteBatch batch;
@@ -26,8 +27,9 @@ internal static class FxRenderer
 
     internal static void Install(Harmony harmony)
     {
-        harmony.Patch(AccessTools.Method(typeof(GameScreen), nameof(GameScreen.Draw)),
-            prefix: new HarmonyMethod(typeof(FxRenderer), nameof(Prepare)));
+        harmony.Patch(AccessTools.Method(typeof(GameScreen), nameof(GameScreen.DrawMap),
+            [typeof(GraphicsDevice), typeof(SpriteBatch), typeof(double)]),
+            prefix: new HarmonyMethod(typeof(FxRenderer), nameof(Prepare)) { priority = Priority.High });
         harmony.Patch(AccessTools.Method(typeof(ParticleManager), nameof(ParticleManager.Draw)),
             postfix: new HarmonyMethod(typeof(FxRenderer), nameof(Composite)));
     }
@@ -38,7 +40,7 @@ internal static class FxRenderer
     {
         alphaReady = additiveReady = distortionReady = false;
         FxParticleSystem particles = VehicleFx.Particles;
-        if (particles == null || particles.Count == 0 || Screen.Selected is not GameScreen screen || !FxCatalog.Loaded) return;
+        if (particles == null || (particles.Count == 0 && TruckPlumes.Count == 0) || Screen.Selected is not GameScreen screen || !FxCatalog.Loaded) return;
         RenderTargetSnapshot bindings = PreparedTargets;
         bindings.Capture(graphics);
         Viewport viewport = graphics.Viewport;
@@ -49,14 +51,15 @@ internal static class FxRenderer
         Texture texture = graphics.Textures[0];
         try
         {
-            EnsureResources(graphics, particles.Maximum);
+            EnsureResources(graphics, particles.Maximum + TruckPlumes.Budget);
             int width = GameMain.GraphicsWidth, height = GameMain.GraphicsHeight;
             int quality = VehicleClientSettings.EffectsQuality;
             EnsureTargets(graphics, width, height, quality);
             camera = screen.Cam.Transform;
             int quads = builder.Build(particles.Active, camera, width, height);
-            if (quads == 0) return;
-            vertexBuffer.SetData(builder.Vertices, 0, quads * 4, SetDataOptions.Discard);
+            int flow = TruckPlumes.Build(builder.Vertices.AsSpan(quads * 4), camera, width, height, Math.Clamp((float)Timing.Alpha, 0, 1));
+            if (quads + flow == 0) return;
+            vertexBuffer.SetData(builder.Vertices, 0, (quads + flow) * 4, SetDataOptions.Discard);
             graphics.SetVertexBuffer(vertexBuffer);
             graphics.Indices = indexBuffer;
             graphics.DepthStencilState = DepthStencilState.None;
@@ -69,6 +72,19 @@ internal static class FxRenderer
             refract.SetValue(RefractStrength);
             transform.SetValue(camera * Matrix.CreateOrthographicOffCenter(0, width, height, 0, 0, 1));
             alphaReady = Layer(graphics, FxLayer.Alpha, alphaTarget, Color.Transparent, straightAlpha);
+            if (flow > 0)
+            {
+                if (!alphaReady)
+                {
+                    graphics.SetRenderTarget(alphaTarget);
+                    graphics.Clear(Color.Transparent);
+                    graphics.BlendState = straightAlpha;
+                }
+                effect.CurrentTechnique = truckFlow;
+                truckFlow.Passes[0].Apply();
+                graphics.DrawIndexedPrimitives(PrimitiveType.TriangleList, quads * 4, 0, flow * 2);
+                alphaReady = true;
+            }
             additiveReady = Layer(graphics, FxLayer.Additive, additiveTarget, Color.Black, BlendState.Additive);
             distortionReady = quality > 0 && HasLayer(FxLayer.Distortion);
             frameWidth = width; frameHeight = height;
@@ -210,6 +226,7 @@ internal static class FxRenderer
             Effect program = VehicleGpuEffect.Load(graphics, VehicleFx.Directory, "vehicle_fx");
             try
             {
+                truckFlow = program.Techniques["TruckFlow"] ?? throw new InvalidOperationException("missing truck flow");
                 Techniques[(int)FxShader.Flash] = program.Techniques["Particle"];
                 Techniques[(int)FxShader.Flame] = program.Techniques["FlameParticle"];
                 Techniques[(int)FxShader.Smoke] = program.Techniques["SmokeParticle"];
@@ -286,7 +303,7 @@ internal static class FxRenderer
         alphaTarget?.Dispose(); alphaResolved?.Dispose(); additiveTarget?.Dispose(); refracted?.Dispose(); concussed?.Dispose();
         alphaTarget = alphaResolved = additiveTarget = refracted = concussed = null;
         Array.Clear(Techniques, 0, Techniques.Length);
-        effect?.Dispose(); effect = null;
+        effect?.Dispose(); effect = null; truckFlow = null;
         batch?.Dispose(); batch = null;
         straightAlpha?.Dispose(); straightAlpha = null;
         vertexBuffer?.Dispose(); vertexBuffer = null;

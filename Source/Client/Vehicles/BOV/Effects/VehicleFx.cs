@@ -42,6 +42,7 @@ internal static class VehicleFx
         if (Directory != null) return;
         FxCatalog.Load(Path.Combine(directory, "Data", "FxPresets.xml"));
         Particles = new FxParticleSystem(2048) { Collider = Solids };
+        TruckPlumes.Clear();
         Directory = directory;
     }
 
@@ -82,11 +83,17 @@ internal static class VehicleFx
         Particles.Focus = GameMain.GameScreen?.Cam?.WorldViewCenter ?? new Vector2(float.NaN);
         Particles.Update(deltaTime, (float)(Timing.TotalTime % 4096));
         FxTimeline.Update(deltaTime);
+        if (TruckPlumes.Count > 0)
+        {
+            var wind = Weather.WeatherService.Current.Wind;
+            TruckPlumes.Step(deltaTime, new Vector2(wind.X, wind.Y) * Weather.WeatherService.UnitsPerMetre, Weather.WeatherService.Grid);
+        }
     }
 
     internal static void Reset()
     {
         Particles?.Clear();
+        TruckPlumes.Clear();
         Solids.Reset();
         FxTimeline.Reset();
         FxRenderer.Reset();

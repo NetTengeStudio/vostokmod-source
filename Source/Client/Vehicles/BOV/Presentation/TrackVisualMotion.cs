@@ -2,8 +2,6 @@ using System;
 using Barotrauma;
 using Barotrauma.Items.Components;
 using Vostok.Vehicles.Core;
-using Vostok.Weather;
-using Vostok.Weather.Snow;
 using Vostok.Vehicles.Physics;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -27,12 +25,12 @@ internal struct TrackVisualMotion
     internal ulong WheelSpeeds;
     internal bool UsesLocalContacts;
     internal ushort Powertrain;
-    private Vector3 axleAngles;
-    private bool wheeled;
+    private TruckVisualPose truck;
+    private bool hasWheelSample;
     internal readonly float EngineRpm => engineRpm;
     internal readonly sbyte Gear => gear;
     internal readonly float BeltSpeed => beltSpeed;
-    internal readonly ReadOnlySpan<float> WheelOffsets => wheelOffsets == null ? ReadOnlySpan<float>.Empty : wheelOffsets;
+    internal readonly ReadOnlySpan<float> WheelOffsets => truck != null ? truck.Offsets : wheelOffsets;
     internal readonly ReadOnlySpan<float> InterWheelOffsets => interWheelOffsets == null ? ReadOnlySpan<float>.Empty : interWheelOffsets;
     private float engineRpm;
     private float beltSpeed;
@@ -44,7 +42,6 @@ internal struct TrackVisualMotion
     private float differentialPhase, differentialWheelAngle;
     private byte lastPhaseSequence;
     private float[] wheelOffsets;
-    private Vector3 suspensionVelocity, suspensionPosition;
     private float[] interWheelOffsets;
 
     internal void Update(Item item, Controller controller, Controller gunnerController, float deltaTime)
@@ -73,7 +70,9 @@ internal struct TrackVisualMotion
         if (!float.IsFinite(speed)) { return; }
         GroundSpeed = speed;
         Lean = 0f;
-        wheeled = spec.Wheeled != null;
+        bool wheeled = spec.Wheeled != null;
+        if (wheeled && spec.Geometry.RoadWheelCount == WheelDriveline.Axles) truck ??= new TruckVisualPose();
+        else truck = null;
 
         bool hasAuthoritative = VehiclePresentationChannel.TryGet(item.ID, out VehiclePresentationState authoritative);
         bool offline = GameMain.NetworkMember == null;
@@ -140,7 +139,9 @@ internal struct TrackVisualMotion
         float tensionBlend = 1f - MathF.Exp(-5f * dt);
         TrackTension += (targetTension - TrackTension) * tensionBlend;
 
-        UpdateWheelOffsets(item, in spec, compressions, hasSuspensionSample, dt);
+        hasWheelSample = hasSuspensionSample;
+        if (truck != null) truck.Update(item, in spec, in this, compressions, hasWheelSample, authoritative.Sequence, dt);
+        else UpdateWheelOffsets(item, in spec, compressions, hasSuspensionSample, dt);
         float yawRate = item.GetComponent<VostokVehicleComponent>()?.Steering.YawRate ?? 0;
         bool neutralTurn = MathF.Abs(yawRate) > .0001f && MathF.Abs(beltSpeed) < NeutralTurnSpeed;
         float differentialTravel = ConvertUnits.ToDisplayUnits(yawRate * spec.Geometry.TrackGaugeMetres * .5f) * dt / item.Scale;
@@ -164,13 +165,6 @@ internal struct TrackVisualMotion
         phaseError -= correction;
         Phase = Wrap(Phase + correction, spec.Geometry.LinkPitch);
         WheelAngle = Wrap(WheelAngle + (correction - travel) / spec.Geometry.WheelRadius, MathHelper.TwoPi);
-        if (wheeled)
-        {
-            float angleScale = -ConvertUnits.ToDisplayUnits(dt) / (item.Scale * spec.Geometry.WheelRadius);
-            axleAngles.X = Wrap(axleAngles.X + WheelSpeed(0) * angleScale, MathHelper.TwoPi);
-            axleAngles.Y = Wrap(axleAngles.Y + WheelSpeed(1) * angleScale, MathHelper.TwoPi);
-            axleAngles.Z = Wrap(axleAngles.Z + WheelSpeed(2) * angleScale, MathHelper.TwoPi);
-        }
         SprocketAngle = Wrap(SprocketAngle + (correction - travel) / spec.Geometry.EndWheelRadius, MathHelper.TwoPi);
     }
 
@@ -206,12 +200,17 @@ internal struct TrackVisualMotion
     internal readonly float PhaseForSide(bool right, VehicleGeometry geometry) =>
         Wrap(Phase + (right ? differentialPhase : -differentialPhase), geometry.LinkPitch);
     internal readonly float WheelAngleForSide(bool right) => WheelAngle + (right ? differentialWheelAngle : -differentialWheelAngle);
-    internal readonly float WheelAngleAt(int axle, bool right) => (wheeled ? axle switch { 0 => axleAngles.X, 1 => axleAngles.Y, 2 => axleAngles.Z, _ => WheelAngle } : WheelAngle) +
-        (right ? differentialWheelAngle : -differentialWheelAngle);
-    internal readonly float WheelSpeed(int axle) => wheeled && (uint)axle < WheelDriveline.Axles ? WheelDriveline.Speed(WheelSpeeds, axle) : BeltSpeed;
+    internal readonly float WheelAngleAt(int axle, bool right) => truck != null && (uint)axle < WheelDriveline.Axles
+        ? truck.Angle(axle, right) : WheelAngleForSide(right);
+    internal readonly float WheelSpeed(int axle) => truck != null && hasWheelSample && (uint)axle < WheelDriveline.Axles
+        ? WheelDriveline.Speed(WheelSpeeds, axle) : BeltSpeed;
+    internal readonly float TruckHeading(bool draw, float fallback) => truck == null ? fallback : draw ? truck.DrawHeading : truck.Heading;
+    internal readonly float WheelOffset(int axle, bool draw) => (uint)axle >= (uint)WheelOffsets.Length ? 0f :
+        draw && truck != null ? truck.DrawOffset(axle) : WheelOffsets[axle];
 
     internal void RefreshContactPose(Item item, in VehicleSpec spec, Controller driver)
     {
+        if (truck != null) return;
         if (Plugin.TryGetVehicleTelemetry(item.ID, out VehicleTelemetry local) &&
             (GameMain.NetworkMember == null || driver?.User != null && driver.User == Character.Controlled))
         {
@@ -223,41 +222,10 @@ internal struct TrackVisualMotion
         }
     }
 
-    // Body interpolation can lag the contact patch even in single player.
-    // Match only the remaining suspension travel of a loaded tyre to the
-    // same visual profile the snow atlas samples. Leave physics and snow untouched.
     internal readonly void RegisterSnowContacts(Item item, in VehicleSpec spec)
     {
-        if (SnowRuntime.Field is not { } field || wheelOffsets == null) return;
-        ulong snow = WheelSnow;
-        if (snow == 0) return;
-        (float sin, float cos) = MathF.SinCos(item.body.DrawRotation);
-        float scale = item.Scale / WeatherService.UnitsPerMetre;
-        if (cos < .8f || scale <= 0f) return;
-        Vector2 origin = (item.body.DrawPosition - WeatherMap.DrawFrame) / WeatherService.UnitsPerMetre;
-        float radius = spec.Geometry.WheelRadius * scale;
-        for (int i = 0; i < Math.Min(WheeledSnow.Axles, wheelOffsets.Length); i++)
-        {
-            WheeledSnow.Unpack(snow, i, out float depth, out _, out float load);
-            if (depth <= 0 || load <= 0) continue;
-            var wheel = spec.Geometry.Wheel(i, false);
-            float dx = wheel.X * item.body.Dir * scale;
-            float dy = (wheel.Y - wheelOffsets[i]) * scale;
-            float x = origin.X + dx * cos - dy * sin;
-            float bottom = origin.Y + dx * sin + dy * cos - radius;
-            int k = field.FindCover(new(x, bottom), .30f, includePrediction: true);
-            if (k < 0 || field.FrontMask[k] < .5f) continue;
-            float support = field.TreadYAt(k, x, includePrediction: true);
-            float crest = field.FrontHeightAtX(k, x, includePrediction: true);
-            float lip = crest - support;
-            if (lip < .06f || lip > .115f) continue;
-            // The outside radius follows the lug tips. Opaque rubber
-            // between two lugs sits a few millimetres inside that circle.
-            const float lugInset = .004f;
-            float target = MathF.Max(support, crest - SnowTuning.TyreCoverMetres - lugInset);
-            float delta = target - bottom;
-            if (MathF.Abs(delta) <= .075f) wheelOffsets[i] -= delta / (cos * scale);
-        }
+        truck?.Prepare(item);
+        WheelSnowVisuals.RegisterDrawTyres(item, in this, in spec);
     }
 
     private void UpdateWheelOffsets(Item item, in VehicleSpec spec, ulong compressions,
@@ -285,20 +253,7 @@ internal struct TrackVisualMotion
                 : TrackSuspensionPresentation.WheelOffsetDisplay(quantized, in spec.Suspension,
                     in spec.Chassis, pixelsPerMeter, item.Scale, spec.Geometry);
 
-            if (spec.Wheeled != null && i < 3)
-            {
-                // Critically damp the quantized network samples. Keep the
-                // interpolator separate from draw-time tyre contact correction.
-                ref float pos = ref (i == 0 ? ref suspensionPosition.X : ref i == 1 ? ref suspensionPosition.Y : ref suspensionPosition.Z);
-                ref float vel = ref (i == 0 ? ref suspensionVelocity.X : ref i == 1 ? ref suspensionVelocity.Y : ref suspensionVelocity.Z);
-                if (firstPose) { pos = target; vel = 0; }
-                float omega = 2 * MathF.PI * MathF.Max(4, spec.Suspension.FrequencyHz * 2);
-                float e = MathF.Exp(-omega * dt), d = pos - target, b = vel + omega * d;
-                pos = target + (d + b * dt) * e;
-                vel = (vel - omega * b * dt) * e;
-                wheelOffsets[i] = pos;
-            }
-            else if (firstPose || hasSuspensionSample) wheelOffsets[i] = target;
+            if (firstPose || hasSuspensionSample) wheelOffsets[i] = target;
             else wheelOffsets[i] += (target - wheelOffsets[i]) * blend;
         }
 
