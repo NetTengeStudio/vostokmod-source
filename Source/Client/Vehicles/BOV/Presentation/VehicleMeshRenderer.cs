@@ -2204,7 +2204,6 @@ internal static partial class VehicleMeshRenderer
         if (indices.IsEmpty) return;
         graphics.DepthStencilState = depthState;
         graphics.BlendState = blendState;
-        EffectPassCollection passes = surface.Effect.CurrentTechnique.Passes;
 
         for (int i = 0; i < indices.Length; i++)
         {
@@ -2255,6 +2254,10 @@ internal static partial class VehicleMeshRenderer
             { state.HasThermalColor = true; state.ThermalColor = cmd.ThermalColor; surface.ThermalColor.SetValue(state.ThermalColor); }
 
             SetPlateMask(frame, part);
+            // DX11 handles both paths in Surface. OpenGL uses the same cutoff in a dedicated technique.
+            EffectTechnique technique = cmd.RotorBlur.W > .005f ? surface.RotorTechnique : surface.SurfaceTechnique;
+            if (surface.Effect.CurrentTechnique != technique) surface.Effect.CurrentTechnique = technique;
+            EffectPassCollection passes = technique.Passes;
             for (int ep = 0; ep < passes.Count; ep++)
             {
                 passes[ep].Apply();

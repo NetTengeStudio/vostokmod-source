@@ -388,15 +388,24 @@ float4 RotorPixel(Output v, float3 ambient, float2 footprint)
     return float4(saturate(finalCol), saturate(alpha + vortexRing * .55));
 }
 
+#if OPENGL
+// Separate the rotor constants from SurfacePS to fit the 224 ps_3_0 registers.
+float4 RotorPS(Output v) : COLOR0
+{
+    Cutout(v.WorldPosition.z - DepthSlice.x);
+    Cutout(DepthSlice.y > v.WorldPosition.z ? 1 : -1);
+    return RotorPixel(v, (SkyAmbient + GroundBounce) * .48, fwidth(v.UV));
+}
+#endif
 float4 SurfacePS(Output v) : COLOR0
 {
     Cutout(v.WorldPosition.z - DepthSlice.x);
     Cutout(DepthSlice.y > v.WorldPosition.z ? 1 : -1);
-    float2 footprint = fwidth(v.UV);
 #if !OPENGL
+    float2 footprint = fwidth(v.UV);
     [branch]
-#endif
     if (RotorBlur.w > .005) return RotorPixel(v, (SkyAmbient + GroundBounce) * .48, footprint);
+#endif
     float4 texel = tex2D(AlbedoSampler, v.UV);
     Cutout(texel.a * Tint.a - .015);
     float edge = PlateEdge(v.PlatePosition.xy);
@@ -676,4 +685,7 @@ float4 DepthPS(DepthOutput v) : COLOR0
     return float4(v.Depth, v.Depth, v.Depth, 1);
 }
 technique Surface { pass P0 { VertexShader = compile VS_PROFILE SurfaceVS(); PixelShader = compile PS_PROFILE SurfacePS(); } }
+#if OPENGL
+technique Rotor { pass P0 { VertexShader = compile VS_PROFILE SurfaceVS(); PixelShader = compile PS_PROFILE RotorPS(); } }
+#endif
 technique Depth { pass P0 { VertexShader = compile VS_PROFILE DepthVS(); PixelShader = compile PS_PROFILE DepthPS(); } }

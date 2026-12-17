@@ -5,7 +5,7 @@ namespace Vostok.Vehicles;
 internal sealed class SurfaceBindings
 {
     internal readonly Effect Effect;
-    internal readonly EffectTechnique SurfaceTechnique, DepthTechnique;
+    internal readonly EffectTechnique SurfaceTechnique, DepthTechnique, RotorTechnique;
     internal readonly EffectParameter Albedo;
     internal readonly EffectParameter AmbientColor;
     internal readonly EffectParameter GroundBounce;
@@ -47,6 +47,7 @@ internal sealed class SurfaceBindings
         Effect = effect;
         SurfaceTechnique = effect.Techniques["Surface"];
         DepthTechnique = effect.Techniques["Depth"];
+        RotorTechnique = effect.Techniques["Rotor"] ?? SurfaceTechnique;
         Albedo = effect.Parameters["Albedo"];
         AmbientColor = effect.Parameters["AmbientColor"];
         GroundBounce = effect.Parameters["GroundBounce"];
