@@ -46,8 +46,8 @@ internal static class WheeledDrive
     private struct WheelConstraint
     {
         internal float InverseWheel, Softness, Radius, Limit, Stiffness, Drive, BrakeLimit, BrakeImpulse;
-        internal float InitialSlip, InitialSide, ResistanceInverse, Arm;
-        internal float Long, Side, Mixed, InvDet, LongImpulse, SideImpulse;
+        internal float InitialSlip, InitialSide, ResistanceInverse, Arm, Memory;
+        internal float Long, Side, Mixed, InvDet, HoldInvDet, LongImpulse, SideImpulse;
     }
 
     private static float TangentVelocity(in WheelContact c, Vector2 velocity, float spin) =>
@@ -66,14 +66,11 @@ internal static class WheeledDrive
             for (int i = 0; i < WheelDriveline.Axles; i++) state.Wheels[i].Speed = state.BeltSpeed != 0 ? state.BeltSpeed : groundSpeed;
             state.WheelsInitialized = true;
         }
-        if (!state.WheeledInitialized)
-        {
-            state.EngineRpm = running ? drivetrain.IdleRpm : 0;
-            state.WheeledInitialized = true;
-        }
+        if (running && !state.WheeledInitialized) state.EngineRpm = MathF.Max(state.EngineRpm, drivetrain.IdleRpm);
+        state.WheeledInitialized = running;
         throttle = float.IsFinite(throttle) ? Math.Clamp(throttle, -1, 1) : 0;
         brake = float.IsFinite(brake) ? Math.Clamp(brake, 0, 1) : 1;
-        if (!running) { state.Clutch = 0; state.Gear = state.PendingGear = 0; state.ShiftTimer = 0; }
+        if (!running) Neutral(ref state);
         int direction = throttle > 0 ? 1 : throttle < 0 ? -1 : 0;
         float request = MathF.Abs(throttle);
         float engineOutput = Math.Clamp(engineHealth, 0, 1);
@@ -97,6 +94,16 @@ internal static class WheeledDrive
             gradeLoad += contact.Load * Vector2.Dot(gravity, contact.Tangent);
         }
         float opposition = rolling - (supportLoad > 0 ? direction * mass * gradeLoad / supportLoad : 0);
+        bool reversing = direction != 0 && (direction * groundSpeed < -.06f ||
+            direction * state.BeltSpeed < -.25f && state.Gear == 0 && MathF.Abs(groundSpeed) < .45f ||
+            direction * state.Gear < 0 || direction * state.PendingGear < 0);
+        if (reversing)
+        {
+            brake = MathF.Max(brake, request);
+            Neutral(ref state);
+        }
+        else if (brake >= .8f && MathF.Abs(groundSpeed) < .15f)
+            Neutral(ref state);
         state.GearHoldTime = MathF.Max(0, state.GearHoldTime - dt);
         if (state.PendingGear != 0)
         {
@@ -104,12 +111,14 @@ internal static class WheeledDrive
             if (state.ShiftTimer <= drivetrain.ShiftTime * .5f) state.Gear = state.PendingGear;
             if (state.ShiftTimer == 0) { state.PendingGear = 0; state.GearHoldTime = spec.ShiftHoldSeconds; }
         }
-        bool reversing = direction != 0 && state.Gear != 0 && direction != Math.Sign(state.Gear);
-        if (reversing) brake = MathF.Max(brake, request);
-        if (running && state.PendingGear == 0)
+        if (running && !reversing && brake < .8f && state.PendingGear == 0)
         {
-            if (direction != 0 && (state.Gear == 0 || reversing) && MathF.Abs(groundSpeed) < .45f && MathF.Abs(state.BeltSpeed) < .75f)
-                Shift(ref state, (sbyte)direction, drivetrain.ShiftTime * .60f);
+            if (direction != 0 && state.Gear == 0 && MathF.Abs(groundSpeed) < .45f && MathF.Abs(state.BeltSpeed) < .75f)
+            {
+                state.Gear = (sbyte)direction;
+                state.GearHoldTime = spec.ShiftHoldSeconds;
+                state.Clutch = 0;
+            }
             else if (state.Gear == 0 && groundSpeed * direction >= .35f && state.BeltSpeed * direction >= -.2f)
             {
                 float coupledSpeed = MathF.Max(MathF.Abs(groundSpeed), MathF.Abs(state.BeltSpeed)) * drivetrain.FinalDrive / drivetrain.SprocketRadius;
@@ -121,7 +130,7 @@ internal static class WheeledDrive
                     break;
                 }
             }
-            else if (state.Gear != 0 && state.GearHoldTime == 0 && !reversing)
+            else if (state.Gear != 0 && state.GearHoldTime == 0)
             {
                 int gear = Math.Abs(state.Gear);
                 int count = state.Gear > 0 ? drivetrain.ForwardGears : drivetrain.ReverseGears;
@@ -152,7 +161,6 @@ internal static class WheeledDrive
                     MathF.Abs(state.BeltSpeed) / drivetrain.SprocketRadius * drivetrain.GearRatio(gear - 1) * drivetrain.FinalDrive < drivetrain.RedlineRpm * RadiansPerRpm)
                     Shift(ref state, (sbyte)(state.Gear - Math.Sign(state.Gear)), drivetrain.ShiftTime * .75f);
             }
-            if (brake > .8f && request == 0 && MathF.Abs(groundSpeed) < .15f) state.Gear = 0;
         }
         float demand = running && !reversing && brake < .8f && state.PendingGear == 0 ? request : 0;
         float rate = demand > state.FuelDemand ? spec.ThrottleRise : spec.ThrottleFall;
@@ -164,41 +172,53 @@ internal static class WheeledDrive
         float lossTorque = dragBase + dragRate * omega;
         float combustionCapacity = available + lossTorque;
         float governor = Math.Clamp((drivetrain.RedlineRpm - state.EngineRpm) / MathF.Max(1, drivetrain.RedlineRpm - drivetrain.RatedRpm), 0, 1);
-        float targetOmega = idle;
+        float ratio = state.Gear == 0 ? 0 : drivetrain.GearRatio(state.Gear) * drivetrain.FinalDrive /
+            drivetrain.SprocketRadius * Math.Sign(state.Gear);
+        float targetOmega = idle, launchOmega = idle, loadTorque = 0;
+        bool launching = demand > 0 && supportLoad > 0 && Math.Abs(state.Gear) == 1;
+        if (launching)
+        {
+            float launchRpm = MathF.Max(drivetrain.IdleRpm, spec.LaunchRpm);
+            float launchForce = TorqueAtRpm(launchRpm, in drivetrain) * engineOutput * MathF.Abs(ratio) * drivetrain.Efficiency;
+            float reserve = Math.Clamp(opposition / MathF.Max(1f, launchForce), 0, 1);
+            launchOmega = (launchRpm + reserve * MathF.Max(0, drivetrain.PeakTorqueRpm - launchRpm)) * RadiansPerRpm;
+            targetOmega = MathHelper.Lerp(idle, launchOmega, state.FuelDemand);
+            loadTorque = MathF.Max(0, state.ClutchTorque) * demand;
+        }
         if (state.PendingGear != 0 && MathF.Abs(state.BeltSpeed) > .3f)
         {
             float pendingRatio = drivetrain.GearRatio(state.PendingGear) * drivetrain.FinalDrive / drivetrain.SprocketRadius;
             targetOmega = Math.Clamp(MathF.Abs(state.BeltSpeed) * pendingRatio, idle, drivetrain.RatedRpm * RadiansPerRpm);
         }
-        float idleFuel = combustionCapacity > 0 ? (lossTorque +
+        float idleFuel = combustionCapacity > 0 ? (lossTorque + loadTorque +
             (targetOmega - omega) * drivetrain.EngineInertia / spec.GovernorSeconds) / combustionCapacity : 0;
         float fuel = running ? Math.Clamp(MathF.Max(state.FuelDemand, idleFuel), 0, governor) : 0;
         state.FuelRack = fuel;
         float combustionTorque = combustionCapacity * fuel;
         omega = MathF.Max(0, (omega + (combustionTorque - dragBase) * dt / drivetrain.EngineInertia) /
             (1 + dragRate * dt / drivetrain.EngineInertia));
-        float clutchTarget = running && state.Gear != 0 && state.PendingGear == 0 && (!reversing || request == 0)
+        float clutchTarget = running && state.Gear != 0 && state.PendingGear == 0 && brake < .8f
             ? Math.Clamp((state.EngineRpm - drivetrain.IdleRpm * .65f) / MathF.Max(1, spec.LaunchRpm - drivetrain.IdleRpm * .65f), 0, 1) : 0;
         if (MathF.Abs(groundSpeed) > 1.5f && clutchTarget > 0) clutchTarget = 1;
         if (request == 0 && MathF.Abs(groundSpeed) < .35f) clutchTarget = 0;
         float clutchRate = clutchTarget > state.Clutch ? drivetrain.ClutchEngageRate : drivetrain.ClutchReleaseRate;
         state.Clutch += Math.Clamp(clutchTarget - state.Clutch, -clutchRate * dt, clutchRate * dt);
-        float ratio = state.Gear == 0 ? 0 : drivetrain.GearRatio(state.Gear) * drivetrain.FinalDrive /
-            drivetrain.SprocketRadius * Math.Sign(state.Gear);
         float capacity = spec.ClutchTorque * state.Clutch * Math.Clamp(transmissionHealth, 0, 1);
-        float launch = MathF.Max(idle * .72f, spec.LaunchRpm * RadiansPerRpm * state.FuelDemand);
-        if (ratio != 0 && supportLoad > 0 && direction != 0)
+        float minimumOmega = idle * .60f;
+        if (launching)
         {
-            float lowRpmTorque = TorqueAtRpm(launch / RadiansPerRpm, in drivetrain) *
-                engineOutput * state.FuelDemand - (dragBase + dragRate * launch) * (1 - state.FuelDemand);
-            if (opposition > MathF.Max(0, lowRpmTorque) * MathF.Abs(ratio) * drivetrain.Efficiency)
-                launch = MathF.Max(launch, MathF.Min(drivetrain.PeakTorqueRpm * RadiansPerRpm, spec.LaunchRpm * RadiansPerRpm * 1.18f));
+            float target = MathHelper.Lerp(idle * .65f, launchOmega, state.FuelDemand);
+            float previous = state.EngineRpm * RadiansPerRpm;
+            minimumOmega = MathF.Max(minimumOmega, previous + (target - previous) * dt / (spec.GovernorSeconds + dt));
         }
-        float minimumOmega = MathF.Abs(groundSpeed * ratio) < launch ? idle * .65f : idle * .60f;
         float torqueHeadroom = MathF.Max(0, omega - minimumOmega) * drivetrain.EngineInertia / dt;
         float positiveCapacity = MathF.Min(capacity, torqueHeadroom);
         if (ratio != 0)
-            positiveCapacity = MathF.Min(positiveCapacity, drivetrain.MaxDriveForce / (MathF.Abs(ratio) * drivetrain.Efficiency));
+        {
+            float limit = ratio > 0 ? drivetrain.MaxSpeed : drivetrain.MaxReverseSpeed;
+            float governorMargin = Math.Clamp((limit - groundSpeed * MathF.Sign(ratio)) / .3f, 0, 1);
+            positiveCapacity = governorMargin * MathF.Min(positiveCapacity, drivetrain.MaxDriveForce / (MathF.Abs(ratio) * drivetrain.Efficiency));
+        }
         state.AppliedBrake = brake * (float.IsFinite(brakeCapacity) ? Math.Clamp(brakeCapacity, 0, 1) : 0);
         Span<WheelConstraint> constraints = stackalloc WheelConstraint[WheelDriveline.Axles];
         constraints.Clear();
@@ -241,7 +261,9 @@ internal static class WheeledDrive
             float shearTravel = spec.TireRelaxation / drivetrain.SlipGain + shearLength;
             q.Stiffness = c.Grip * c.Load / shearTravel;
             float renewal = spec.TireRelaxation + c.HalfPatch * snowFraction;
-            q.Softness = (1 + MathF.Abs(longitudinal) * dt / renewal) / (q.Stiffness * dt * dt);
+            float refresh = 1 + MathF.Abs(longitudinal) * dt / renewal;
+            q.Memory = state.AppliedBrake > 0 && MathF.Abs(longitudinal) < .45f ? 0 : 1;
+            q.Softness = refresh * q.Memory / (q.Stiffness * dt * dt);
             // Coupled 2x2 inverse effective mass of longitudinal and lateral
             // contact. Only the longitudinal row sees the rotating wheel.
             q.Long = along * along * q.ResistanceInverse + across * across * inverseDepth +
@@ -249,6 +271,7 @@ internal static class WheeledDrive
             q.Side = across * across * q.ResistanceInverse + along * along * inverseDepth;
             q.Mixed = along * across * (inverseDepth - q.ResistanceInverse);
             q.InvDet = 1f / (q.Long * q.Side - q.Mixed * q.Mixed);
+            if (ratio == 0 && q.Memory == 0) q.HoldInvDet = mass / q.ResistanceInverse;
         }
 
         for (int iteration = 0; iteration < spec.SolverIterations; iteration++)
@@ -282,9 +305,22 @@ internal static class WheeledDrive
                     float x = TangentVelocity(in c, predicted, predictedSpin);
                     float slip = wheel.Speed * q.Radius - (along * x + across * depthSpeed);
                     float side = -across * x + along * depthSpeed;
-                    float residual = slip + wheel.Deflection / dt - q.LongImpulse * q.Softness;
-                    float nextLong = q.LongImpulse + (q.Side * residual + q.Mixed * side) * q.InvDet;
-                    float nextSide = q.SideImpulse - (q.Long * side + q.Mixed * residual) * q.InvDet;
+                    float residual = slip + q.Memory * wheel.Deflection / dt - q.LongImpulse * q.Softness;
+                    float row = q.Long, invDet = q.InvDet;
+                    if (q.HoldInvDet > 0)
+                    {
+                        float lockedSlip = -(along * x + across * depthSpeed);
+                        float delta = (q.Side * lockedSlip + q.Mixed * side) * q.HoldInvDet;
+                        float hold = q.BrakeImpulse - wheel.Speed / q.InverseWheel + delta * q.Radius;
+                        if (MathF.Abs(hold) <= q.BrakeLimit)
+                        {
+                            row -= q.InverseWheel * q.Radius * q.Radius;
+                            invDet = q.HoldInvDet;
+                            residual = lockedSlip;
+                        }
+                    }
+                    float nextLong = q.LongImpulse + (q.Side * residual + q.Mixed * side) * invDet;
+                    float nextSide = q.SideImpulse - (row * side + q.Mixed * residual) * invDet;
                     float squared = nextLong * nextLong + nextSide * nextSide;
                     if (squared > q.Limit * q.Limit)
                     {
@@ -364,7 +400,7 @@ internal static class WheeledDrive
             if (c.SoilResistance > 0)
                 c.PlowWork = MathF.Max(0, -c.ResistanceImpulse * meanX) * (c.PlowResistance / c.SoilResistance);
             if (!(q.Limit > 0)) continue;
-            float deflection = q.LongImpulse / (dt * q.Stiffness);
+            float deflection = q.Memory * q.LongImpulse / (dt * q.Stiffness);
             float elasticChange = .5f * q.Stiffness * (deflection * deflection - state.Wheels[i].Deflection * state.Wheels[i].Deflection);
             float meanSide = .5f * (q.InitialSide - across * newX + along * depthSpeed);
             float loss = MathF.Max(0, q.LongImpulse * c.SlipSpeed - q.SideImpulse * meanSide - elasticChange);
@@ -383,6 +419,12 @@ internal static class WheeledDrive
     }
 
     internal static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
+
+    internal static void Neutral(ref TrackedDriveState state)
+    {
+        state.Gear = state.PendingGear = 0;
+        state.ShiftTimer = state.GearHoldTime = state.Clutch = state.FuelDemand = 0;
+    }
 
     private static void Shift(ref TrackedDriveState state, sbyte gear, float seconds)
     {

@@ -78,7 +78,7 @@ internal sealed class VehicleClientReplication
                 (hasAuthoritative ? authoritative.FuelPercent > 0 : store.Refs[index].Fuel is not { HasFuel: false });
             float turn = localSteering;
             steering.ResolveControls(ref turn, ref drive, ref stop, damage.EngineOutput * damage.TransmissionEfficiency,
-                driverId != 0, engineRunning, MathF.Abs(hot.Telemetry.AverageGroundSpeed) < .1f && MathF.Abs(hot.Drive.BeltSpeed) < .1f);
+                driverId != 0, engineRunning, in hot.Telemetry);
             store.Refs[index].Tracked.Interaction.HoldForTraversal(ref drive, ref turn, ref stop, 1);
             if (turn == 0) steering.ReleaseInput();
             if (!engineRunning) drive = 0;

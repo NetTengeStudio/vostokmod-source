@@ -9,6 +9,7 @@ internal struct WheelSpring
     internal float Length, Rest, MaxTravel, BumpLength, BumpRate, Rate, CompressionDamper, ReboundDamper;
     internal float Support, FreeVelocity, Maximum, Width, TravelX;
     internal int ColumnStart, ColumnCount;
+    internal float Radius { get; set; }
 
     // Solve F = [k(q - u dt) - c u] / s with
     // u = (v_free + invMass F dt) / s and s = dot(up,normal).
@@ -110,7 +111,7 @@ internal static class WheelSupportSolver
         {
             ref readonly WheelSpring spring = ref springs[i];
             if (result[i].SnowLoad > 0)
-                Integrate(columns.Slice(spring.ColumnStart, spring.ColumnCount), spring.Width, spring.TravelX, ref result[i]);
+                Integrate(columns.Slice(spring.ColumnStart, spring.ColumnCount), spring.Width, spring.Radius, spring.TravelX * dt, ref result[i]);
         }
     }
 
@@ -142,9 +143,12 @@ internal static class WheelSupportSolver
         return new WheelSupport { Height = height, Sinkage = ceiling - height, Load = load, SnowLoad = load };
     }
 
-    private static void Integrate(ReadOnlySpan<TyreColumn> columns, float width, float travelX, ref WheelSupport result)
+    private static void Integrate(ReadOnlySpan<TyreColumn> columns, float width, float radius, float travel, ref WheelSupport result)
     {
         float area = 0, weight = 0, leading = 0, faceDensity = 0, faceCohesion = 0;
+        if (radius <= 0)
+            radius = MathF.Max(-columns[0].Offset + .5f * columns[0].Length, columns[^1].Offset + .5f * columns[^1].Length);
+        float work = 0;
         foreach (ref readonly TyreColumn c in columns)
         {
             float pressure = c.Pressure(result.Height);
@@ -158,7 +162,24 @@ internal static class WheelSupportSolver
             // Coulomb strength is a CAP. Actual traction is the constrained
             // tyre impulse, not a second multiplication by yesterday's slip.
             result.Traction += c.Cohesion * strip + c.Friction * load;
-            if (c.Offset * travelX >= 0 && c.Depth - result.Height > leading)
+            float stroke = SnowTyreMaterial.PermanentStroke(c.Depth, c.Stroke(result.Height));
+            float previousX = c.Offset + travel;
+            float swept = previousX * previousX - c.Offset * c.Offset;
+            if (swept > 0 && stroke > 0)
+            {
+                float remaining = radius * radius - previousX * previousX;
+                float shortening = remaining > 0 ? MathF.Min(stroke, swept /
+                    ((MathF.Sqrt(remaining) + MathF.Sqrt(remaining + swept)) * (1 - SnowTyreMaterial.YieldStrain))) : stroke;
+                float flow = MathF.Max(0, stroke - c.Depth * (1 - c.Density / SnowMaterial.MaxDensity));
+                if (shortening > flow)
+                {
+                    float baseHeight = result.Height + flow * (1 - SnowTyreMaterial.YieldStrain);
+                    float range = (shortening - flow) * (1 - SnowTyreMaterial.YieldStrain);
+                    work += .5f * strip * (shortening - flow) * (c.Pressure(baseHeight + .21132487f * range) +
+                        c.Pressure(baseHeight + .78867513f * range));
+                }
+            }
+            if (c.Offset * travel >= 0 && c.Depth - result.Height > leading)
             {
                 leading = c.Depth - result.Height;
                 faceDensity = c.Density;
@@ -172,7 +193,7 @@ internal static class WheelSupportSolver
         result.Traction *= result.SnowLoad / weight;
         result.HalfLength = area / (2 * width);
         result.Plowing = SnowMaterial.BulldozingResistance(width, leading, faceDensity, faceCohesion);
-        result.Rolling = width * SnowTyreMaterial.CrushPerWidth(columns, result.Height, travelX);
+        result.Rolling = MathF.Abs(travel) > 1e-6f ? work / MathF.Abs(travel) : 0;
     }
 
     // The rear rocker is a real degree of freedom with stops. Its generalized

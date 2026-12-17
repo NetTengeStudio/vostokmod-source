@@ -422,10 +422,13 @@ internal sealed class VehicleFleet
             float stop = store.Vehicles.GetBrake(i);
             float turn = store.Vehicles.GetSteering(i);
             refs.Tracked.Steering.ResolveControls(ref turn, ref drive, ref stop,
-                damage.EngineOutput * damage.TransmissionEfficiency, driverId != 0, engineRunning,
-                MathF.Abs(hot.Telemetry.AverageGroundSpeed) < .1f && MathF.Abs(hot.Drive.BeltSpeed) < .1f);
+                damage.EngineOutput * damage.TransmissionEfficiency, driverId != 0, engineRunning, in hot.Telemetry);
+            if (driverId == 0 && !store.Vehicles.HasDirectInput(i))
+            {
+                drive = turn = 0;
+                stop = VehicleTowService.UnoccupiedBrake(vehicle, ref hot.Drive);
+            }
             refs.Tracked.Interaction.HoldForTraversal(ref drive, ref turn, ref stop, 1);
-            if (driverId == 0 && !store.Vehicles.HasDirectInput(i)) stop = 1;
             WheeledDynamics.Step(vehicle, in hot.Spec, in damage, store.GroundProbe, drive, stop, fixedDeltaTime,
                 ref hot.Drive, out hot.Telemetry, engineRunning, refs.Tracked.Steering.Projection);
             refs.Tracked.Steering.Step(vehicle, turn, drive, stop, engineRunning, in damage, in hot.Spec.Drivetrain,

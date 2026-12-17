@@ -729,55 +729,7 @@ internal sealed class SnowParticles
         return count;
     }
 
-    // A single emitter for contact powder and shedding. The fractional
-    // budget belongs to the axle, so slow rolling is independent of FPS.
-    internal void EmitWheel(Vec2 hub, float radius, Vec2 forward, Vec2 up, float depth, float compact,
-        float slipRatio, float rim, float acceleration, float coating, float normalLoad, float dt,
-        uint key, ref float residue, bool transferDust = false)
-    {
-        float speed = MathF.Abs(rim);
-        if (!SnowTuning.EnableContactParticles || speed < .12f || dt <= 0) return;
-        float slip = Math.Clamp((MathF.Abs(slipRatio) - .16f) / .72f, 0f, 1f);
-        float spin = Math.Clamp(slip * 1.55f, 0, 1) * Math.Clamp(speed / .8f, 0f, 1f);
-        float fast = Math.Clamp((speed - 1.2f) / 4.5f, 0f, 1f);
-        float supply = depth > 0 ? Math.Clamp((depth + SnowTuning.TyreCoverMetres) / .10f, 0f, 1f)
-            * Math.Clamp(normalLoad * 4f, .3f, 1f) * (1f - .28f * compact) : 0f;
-        float shed = coating * Math.Clamp((speed * speed / radius + MathF.Abs(acceleration)) / 30f, 0, 1);
-        // Density per metre of travel at crawl speed, then a continuous fan as slip builds.
-        float rate = supply * (18f * MathF.Min(speed, 2f) + 170f * fast + 460f * spin) + 65f * shed;
-        residue += dt * rate;
-        int count = Math.Min(32, (int)residue);
-        residue -= MathF.Floor(residue);
-        Vec2 rear = -forward * MathF.Sign(rim);
-        for (int i = 0; i < count; ++i)
-        {
-            // Angles measured from the downward radius towards the rear.
-            float angle = .64f + .39f * NextUnit();
-            (float sin, float cos) = MathF.SinCos(angle);
-            Vec2 radial = rear * sin - up * cos;
-            Vec2 tangent = rear * cos + up * sin;
-            float launch = Math.Clamp(speed * .77f + 3.2f * spin, .38f, 7f) * (.56f + .52f * NextUnit());
-            float pick = NextUnit();
-            bool clod = pick < .10f + .19f * spin;
-            bool dust = !clod && pick > .78f;
-            if (dust && transferDust) continue; // fine fraction already emitted by Wake
-            float r = clod ? .011f + .010f * NextUnit() : .004f + .005f * NextUnit();
-            Spawn(new Item
-            {
-                Position = hub + radial * (radius + r),
-                Velocity = tangent * launch + radial * (.09f * launch * NextUnit()),
-                Radius = r, Length = r * (1f + .25f * NextUnit()),
-                Angle = NextUnit() * MathF.Tau, Spin = NextSigned() * 14f,
-                Lifetime = .20f + .28f * NextUnit() + .10f * fast,
-                Opacity = dust ? .13f : .62f + .32f * NextUnit(),
-                Solidity = clod ? .85f : dust ? .08f : .48f,
-                Drag = clod ? .75f : dust ? 4f : 1.8f,
-                GravityScale = clod ? 1f : dust ? .23f : .72f,
-                ArchKey = key, ArchCeiling = hub.Y + radius * 1.15f,
-                Seed = NextUnit() * 97f, Kind = clod ? Kind.Clod : Kind.Spray
-            });
-        }
-    }
+    internal void SpawnWheelGrain(in Item grain) => Spawn(in grain);
 
     internal void EmitRotorOutwash(
         Vec2 groundPoint, Vec2 tangent, Vec2 normal, float reachMetres, float outwashSpeed,

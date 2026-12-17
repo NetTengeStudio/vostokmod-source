@@ -239,3 +239,25 @@ technique SparkParticle { pass P0 { VertexShader = compile VS_PROFILE ParticleVS
 technique DebrisParticle { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE DebrisPS(); } }
 technique ShockParticle { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE ShockPS(); } }
 technique HazeParticle { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE HazePS(); } }
+
+float4 TruckFlowPS(Out v) : COLOR0
+{
+    float life = v.Color.b, soot = v.Color.g;
+    float snow = 1 - step(.25, abs(v.Color.a - .5));
+    float dirt = step(.75, v.Color.a);
+    float lateral = v.UV.x / max(.001, v.Intensity);
+    float2 q = float2(lateral * (.72 + v.Intensity), v.UV.y);
+    float drift = Noise(q * 1.1 + float2(life, -life)) - .5;
+    float twist = Noise(q.yx * 1.7 + float2(12, life * 1.9)) - .5;
+    float2 warped = q + float2(twist, drift) * (.8 + life * .75);
+    float billow = Fbm(warped * 2.3 + float2(.9 * life, .3 * life));
+    float d = abs(lateral + .54 * drift + .21 * twist);
+    float sheet = (1 - smoothstep(.18, .98, abs(lateral))) * exp2(-4.2 * d * d);
+    float depth = sheet * smoothstep(.08, .83, billow + .25 * twist) * v.Color.r;
+    float3 tint = lerp(float3(.79, .84, .89), float3(.10, .105, .11), soot);
+    tint = lerp(tint, float3(.88, .925, .97), snow);
+    tint = lerp(tint, float3(.47, .382, .27), dirt);
+    return float4(tint * (.84 + .16 * billow), 1 - exp2(-1.55 * depth));
+}
+
+technique TruckFlow { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE TruckFlowPS(); } }

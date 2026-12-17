@@ -64,7 +64,7 @@ internal sealed class VostokWeatherWake
             previous[slot] = position[slot] = point;
             float launch = MathF.Min(7.5f, .8f + .66f * sliding) * (.44f + .60f * c);
             velocity[slot] = (aft * cos + normal * sin) * launch + tangent * (.24f * ground);
-            size[slot] = .014f + .025f * b;
+            size[slot] = .0035f + .0045f * b;
             age[slot] = 0;
             duration[slot] = .34f + .42f * d + .15f * energy;
             strength[slot] = (.23f + .27f * c) * (.42f + .58f * supply);
@@ -113,10 +113,10 @@ internal sealed class VostokWeatherWake
             float life = Math.Clamp((age[i] - lastStep * (1 - interpolation)) / duration[i], 0, 1);
             float alpha = WeatherParticles.Exposure(field, point) * strength[i] * (1 - WeatherNoise.Smooth(life));
             if (alpha <= .003f) continue;
-            Vec2 streak = velocity[i] * (.015f + .014f * life);
+            Vec2 streak = velocity[i] * (.0012f + .001f * life);
             output[n++] = new SnowParticle {
                 Slot = WeatherParticles.DrawBudget + i, Position = point, Previous = point - streak,
-                Relative = point - centre, ShutterVector = streak, Size = size[i] * (1 + life * 1.6f),
+                Relative = point - centre, ShutterVector = streak, Size = size[i] * (1 + life * .25f),
                 Alpha = alpha, Layer = 4, Variant = (byte)(6 + (i & 1))
             };
         }

@@ -37,6 +37,12 @@ internal static class VehicleInputOwnership
 
     private static bool NativeInput(InputType inputType, ref bool __result)
     {
+        if (inputType == InputType.ActiveChat && !VehicleUiInput.KeyboardBlocked &&
+            Character.Controlled is { AllowInput: true } driver &&
+            VostokVehicleRiderComponent.TryGetSeat(driver, out Item vehicle, out int seat) && seat == 0 &&
+            vehicle.GetComponent<VostokVehicleComponent>()?.Spec.Wheeled != null &&
+            VehicleClientSettings.TurnAround.Matches(GameSettings.CurrentConfig.KeyMap.Bindings[inputType]))
+        { __result = false; return false; }
         int index = (int)inputType;
         if (index >= 0 && index < Passthrough.Length && Passthrough[index] || !Seated()) return true;
         __result = false; return false;

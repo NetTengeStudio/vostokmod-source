@@ -33,6 +33,6 @@ internal struct VehicleEffectController
         damage.Update(item, dt);
         if (tracked?.Rotor is { } runtime) { rotor.Update(item, tracked, runtime, dt); return; }
         tracks.Update(item, in motion, dt);
-        exhaust.Update(item, motion.EngineLoad, motion.EngineRpm, dt);
+        exhaust.Update(item, in motion, dt);
     }
 }

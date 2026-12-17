@@ -38,6 +38,8 @@ internal struct VehicleTrackEffects
                 VehicleFx.Native("bovwaterspray", Contact(item, forward, up, VehicleFx.Random() * 2 - 1), -forward * motion.BeltSpeed * 20f + normal * 30f);
             return;
         }
+        if (tracked?.Spec.Wheeled != null && surface.Kind is VehicleSurfaceKind.Dirt or VehicleSurfaceKind.Sand
+            or VehicleSurfaceKind.Rock or VehicleSurfaceKind.Concrete or VehicleSurfaceKind.Snow) return;
         float brake = VehiclePresentationChannel.TryGet(item.ID, out VehiclePresentationState state) ? state.Brake ? 1 : 0 :
             Plugin.TryGetVehicleTelemetry(item.ID, out VehicleTelemetry telemetry) ? telemetry.Brake : 0;
         float track = tracked == null ? 1f : Math.Clamp(MathF.Min(tracked.Modules.Health(VehicleModuleId.LeftTrack), tracked.Modules.Health(VehicleModuleId.RightTrack)) * 4f, 0f, 1f);

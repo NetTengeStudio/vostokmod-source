@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <BuildTarget>Client</BuildTarget>
+    <OutputType>Exe</OutputType>
+    <StartupObject>TruckSnowFxChecks</StartupObject>
+    <GameVersion>1.15.38.1</GameVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <Import Project="../Vostok.CompileCheck/Vostok.CompileCheck.csproj"/>
+  <ItemGroup>
+    <Compile Include="Program.cs"/>
+    <Reference Update="@(Reference)" Private="true"/>
+  </ItemGroup>
+</Project>

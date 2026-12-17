@@ -75,14 +75,11 @@ internal static partial class VehicleMeshRenderer
             case 3 when presentation != null:
             {
                 ref readonly TrackVisualMotion motion = ref presentation.MeshMotion;
-                float lift = part.Wheel >= 0 && motion.WheelOffsets.Length > part.Wheel ? -motion.WheelOffsets[part.Wheel] * units : 0;
+                float lift = -motion.WheelOffset(part.Wheel, true) * units;
                 articulation = MeshArticulation.RoadWheel(shape, motion.WheelAngleAt(part.Wheel, part.Pivot.Z > 0), lift);
                 if (tracked?.Spec.Wheeled != null && part.Wheel >= 0 && part.Wheel < layout.RoadWheelCount)
                 {
-                    VehicleModuleState modules = tracked.Modules;
-                    if (GameMain.NetworkMember != null && VehicleModuleChannel.TryGet(item.ID, out VehicleModuleState remote)) modules = remote;
-                    VehicleModuleId module = part.Wheel == 0 ? VehicleModuleId.LeftTrack : part.Wheel == 1 ? VehicleModuleId.RightTrack : VehicleModuleId.RoadWheels;
-                    float radius = WheeledDynamics.TyreRadius(tracked.Spec.Wheeled, modules.Health(module));
+                    float radius = TruckTyreScale(item, tracked, part.Wheel);
                     articulation = Matrix.CreateTranslation(-part.Pivot) * Matrix.CreateScale(radius, radius, 1) *
                         Matrix.CreateTranslation(part.Pivot) * articulation;
                 }
@@ -93,6 +90,52 @@ internal static partial class VehicleMeshRenderer
         return articulation * orientation;
     }
 
+    private static float TruckTyreScale(Item item, VostokVehicleComponent tracked, int axle)
+    {
+        if (tracked?.Spec.Wheeled == null) return 1f;
+        VehicleModuleState modules = GameMain.NetworkMember != null && VehicleModuleChannel.TryGet(item.ID, out VehicleModuleState remote)
+            ? remote : tracked.Modules;
+        VehicleModuleId module = axle == 0 ? VehicleModuleId.LeftTrack : axle == 1 ? VehicleModuleId.RightTrack : VehicleModuleId.RoadWheels;
+        return WheeledDynamics.TyreRadius(tracked.Spec.Wheeled, modules.Health(module));
+    }
+
+    internal static Vector2 TruckHub(Item item, in TrackVisualMotion motion, in VehicleSpec spec, int axle, bool draw, out float radius)
+    {
+        var tracked = item.GetComponent<VostokVehicleComponent>();
+        var geometry = spec.Geometry;
+        float heading = motion.TruckHeading(draw, tracked?.Steering.Heading ?? 0);
+        Matrix orientation = Matrix.CreateRotationY(heading);
+        float units = geometry.NominalScale * .01f;
+        float ratio = TruckTyreScale(item, tracked, axle);
+        Vector3 hub = default;
+        radius = 0;
+        bool lod = VehicleClientSettings.MeshQuality < 2;
+        if (Models.TryGetValue((geometry, lod, false), out Model model) || lod && Models.TryGetValue((geometry, false, false), out model))
+        {
+            foreach (Part part in model.Parts)
+            {
+                if (part.Kind != WheelKind || part.Wheel != axle || part.Alpha < .9995f) continue;
+                Vector3 p = Vector3.Transform(part.Pivot, orientation);
+                float r = part.WheelRadius * ratio;
+                bool nearer = p.Z > hub.Z || p.Z == hub.Z && (part.Pivot.Z >= 0) == (orientation.M33 >= 0);
+                if (r > radius + .01f || r >= radius - .01f && nearer) { hub = p; radius = r; }
+            }
+        }
+        if (radius <= 0f)
+        {
+            bool positiveZ = orientation.M33 >= 0;
+            Vector2 point = geometry.Wheel(axle, positiveZ) * units;
+            float z = geometry.TrackGaugeMetres * (positiveZ ? .5f : -.5f);
+            hub = Vector3.Transform(new Vector3(point, z), orientation);
+            radius = geometry.WheelRadius * units * ratio;
+        }
+        radius *= item.Scale / geometry.NominalScale;
+        Vector2 offset = new(hub.X / units, hub.Y / units - motion.WheelOffset(axle, draw));
+        Vector2 origin = draw ? item.body.DrawPosition : item.WorldPosition;
+        (float sin, float cos) = MathF.SinCos(draw ? item.body.DrawRotation : item.body.Rotation);
+        return PicturePoint(origin, item.Scale, cos, sin, offset);
+    }
+
     private static Matrix GearPose(Part part, Rotorcraft.RotorcraftRuntime legs)
     {
         ref readonly var leg = ref legs.Spec.Gear[part.Wheel];
@@ -100,10 +143,13 @@ internal static partial class VehicleMeshRenderer
         return leg.Rig.Pose(part.Kind, state.Position, state.Stroke - leg.Strut.StaticStroke, state.WheelAngle, state.Castor);
     }
 
-    private static Matrix Orientation(Item item, VostokVehicleComponent tracked, VostokVehicleTurretWreckComponent wreck)
+    internal static Matrix Orientation(Item item, VostokVehicleComponent tracked, VostokVehicleTurretWreckComponent wreck)
     {
         if (tracked?.Rotor is { } rotor) return Orientation(rotor, item.body.DrawRotation);
-        return Matrix.CreateRotationY(tracked?.Steering.Heading ?? wreck?.ModelYaw ?? 0);
+        float heading = tracked?.Steering.Heading ?? wreck?.ModelYaw ?? 0;
+        if (tracked?.Spec.Wheeled != null && item.GetComponent<VostokVehicleVisualComponent>() is { } visual)
+            heading = visual.MeshMotion.TruckHeading(true, heading);
+        return Matrix.CreateRotationY(heading);
     }
 
     private static Matrix Orientation(Rotorcraft.RotorcraftRuntime rotor, float rotation)

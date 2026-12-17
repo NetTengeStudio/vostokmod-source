@@ -87,19 +87,21 @@ internal sealed class VehicleSteeringState
         commandHeld = pressed;
     }
     internal void ResolveControls(ref float steering, ref float throttle, ref float brake,
-        float availablePower, bool hasDriver, bool engineRunning, bool stopped)
+        float availablePower, bool hasDriver, bool engineRunning, in VehicleTelemetry previous)
     {
         bool pressed = steering == 2;
-        ObserveRequest(steering, hasDriver && engineRunning && brake < .2f);
-        if (completing && stopped) completing = false;
-        if (!hasDriver || !engineRunning || brake >= .2f || MathF.Abs(throttle) > .01f)
-        { automatic = false; completing = false; }
+        float speed = MathF.Abs(previous.AverageGroundSpeed);
+        bool enabled = hasDriver && engineRunning && availablePower > 0 && brake < .2f &&
+            MathF.Abs(throttle) <= .01f && (pressed || steering == 0);
+        bool allowed = enabled && previous.ContactCount >= 2 && (turning || speed <= WheeledEntrySpeed);
+        ObserveRequest(steering, allowed);
+        if (!allowed) automatic = false;
+        if (!enabled || speed < .1f && MathF.Abs(previous.BeltSpeed) < .1f) completing = false;
         if (pressed) steering = 0;
-        if (completing) { steering = 0; throttle = 0; brake = MathF.Max(brake, .65f); return; }
+        if (completing) { brake = 1; return; }
         if (!automatic) return;
         steering = turning ? MathF.Sign(target - Heading) : 1;
-        throttle = .65f * availablePower;
-
+        throttle = .65f * availablePower * Math.Clamp((WheeledTurnSpeed - speed) / 1.5f, 0, 1);
     }
 
     internal void Step(Item item, float steering, float throttle, float brake, bool engineRunning,
@@ -109,7 +111,7 @@ internal sealed class VehicleSteeringState
         if (item?.body == null || !float.IsFinite(dt) || dt <= 0) return;
         if (!initialized) { Heading = item.body.Dir < 0 ? MathF.PI : 0; initialized = true; }
         VehicleMobilitySpec mobility = VehicleGeometry.For(item).Mobility;
-        if (mobility.Kind == VehicleMobilityKind.Wheeled) { StepWheeled(item, steering, throttle, brake, engineRunning, mobility, in damage, in drive, in support, dt); return; }
+        if (mobility.Kind == VehicleMobilityKind.Wheeled) { StepWheeled(item, steering, brake, engineRunning, mobility, in drive, in support, dt); return; }
         if (steering == 0) { latched = false; BrakeYaw(item, damage.BrakeCapacity, in support, dt); return; }
         if (!turning && !latched)
         {
@@ -159,27 +161,28 @@ internal sealed class VehicleSteeringState
 
     private const float WheeledEntrySpeed = 9.5f, WheeledTurnSpeed = 4.5f, AfloatSteering = .45f;
 
-    private void StepWheeled(Item item, float steering, float throttle, float brake, bool engineRunning, VehicleMobilitySpec mobility,
-        in VehicleDamageState damage, in TrackedDriveState drive, in VehicleTelemetry support, float dt)
+    private void StepWheeled(Item item, float steering, float brake, bool engineRunning, VehicleMobilitySpec mobility,
+        in TrackedDriveState drive, in VehicleTelemetry support, float dt)
     {
-        if (steering == 0) latched = false;
-        if (steering != 0 && !turning && !latched)
+        float speed = MathF.Abs(support.AverageGroundSpeed);
+        if (!engineRunning || brake >= .2f) steering = 0;
+        if (!automatic && support.AverageGroundSpeed < 0) steering = -steering;
+        if (steering == 0)
         {
-            if (MathF.Abs(support.AverageGroundSpeed) > WheeledEntrySpeed || !engineRunning || brake >= .2f) return;
-            target = Heading + MathF.CopySign(MathF.PI, steering);
+            latched = false;
+            if (turning) target = MathF.Round(Heading / MathF.PI) * MathF.PI;
+        }
+        else if (!turning && !latched)
+        {
+            if (speed > WheeledEntrySpeed || speed < .01f && !automatic) return;
+            target = TurnTarget(Heading, steering);
+            if (MathF.Abs(target - Heading) < .002f) target += MathF.CopySign(MathF.PI, steering);
             turning = true; latched = true;
         }
         if (!turning) { YawRate = 0; return; }
+        if (steering != 0 && MathF.Sign(steering) != MathF.Sign(target - Heading))
+            target = TurnTarget(Heading, steering);
         float remaining = target - Heading;
-        if (steering != 0 && MathF.Sign(steering) != MathF.Sign(remaining))
-        {
-            target = MathF.Round(Heading / MathF.PI) * MathF.PI;
-            remaining = target - Heading;
-        }
-        // A spinning airborne/blocked wheel has no distance to steer
-        // through. Use the actual ground-relative chassis speed and only
-        // the lateral force still available after longitudinal traction.
-        float speed = MathF.Abs(support.AverageGroundSpeed);
         bool afloat = mobility.Amphibious && item.InWater && support.ContactCount < 2;
         float lateralAcceleration = afloat ? AfloatSteering * 9.81f :
             support.ContactCount >= 2 ? drive.CorneringForce / MathF.Max(1, item.body.FarseerBody.Mass) : 0f;
@@ -188,7 +191,7 @@ internal sealed class VehicleSteeringState
         float response = 1f - MathF.Exp(-dt * 8f);
         YawRate = Math.Clamp(YawRate + (desiredYaw - YawRate) * response, -limit, limit);
         float travel = YawRate * dt;
-        if (MathF.Abs(travel) >= MathF.Abs(remaining) || MathF.Abs(remaining) < .002f)
+        if (travel * remaining > 0 && MathF.Abs(travel) >= MathF.Abs(remaining) || MathF.Abs(remaining) < .002f)
         { Heading = MathHelper.WrapAngle(target); YawRate = 0; turning = false; completing = automatic; automatic = false; }
         else Heading += travel;
         item.body.Dir = MathF.Cos(Heading) < 0 ? -1 : 1;
