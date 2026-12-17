@@ -176,7 +176,10 @@ float4 PS(Output input) : COLOR0 {
     }
     float airMass = el > 0 ? 1.0 / max(sin(el) * 4.0 + 0.25, 0.25) : lerp(4.0, 1.0, smoothstep(0.0, GroundFade, -el));
     float veil = 1 - exp(-Haze.x * airMass);
-    float3 color = lerp(Expose(radiance), Haze.yzw, saturate(veil));
+    // Keep vertical atmospheric depth overhead even in heavy snowfall/blizzard so sky never collapses to a flat rectangle.
+    float skyVeil = saturate(veil) * lerp(1.0, .68, smoothstep(.02, .38, max(el, 0.0)));
+    float3 hazeTint = Haze.yzw * lerp(.80, 1.04, exp(-max(el, 0.0) * 3.8));
+    float3 color = lerp(Expose(radiance), hazeTint, skyVeil);
     if (el > 0) {
         // Thin high-altitude ice veils, stretched across the wind.
         float2 ice = float2(az * 2.4 + Motion.y * .28, el * 17 + Motion.z * .16);
@@ -235,8 +238,8 @@ float4 PS(Output input) : COLOR0 {
     color += (float3(0.012, 0.018, 0.04) + float3(0.02, 0.035, 0.03) * exp(-max(el, 0.0) * 8.0)) * night * (1 - cloud * 0.6);
     float3 lifted = color * Emission.rgb;
     float peak = max(max(lifted.r, lifted.g), max(lifted.b, 1e-4));
-    float excess = max(0, peak - .68);
-    color = lifted * ((min(peak,.68) + .30 * excess / (.30 + excess)) / peak);
+    float excess = max(0, peak - .60);
+    color = lifted * ((min(peak,.60) + .26 * excess / (.26 + excess)) / peak);
     // The solar disc shares the veil but retains a luminous centre.
     color = lerp(color, float3(1,.987,.930), discLight * (1 - saturate(veil)));
     // Gjol (GDC 2016) exact inverse-CDF T-PDF IGN dithering eliminates 8-bit polar twilight banding

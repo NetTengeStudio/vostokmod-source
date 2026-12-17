@@ -30,16 +30,20 @@ namespace Vostok.Weather {
 
         internal SkyShadowMesh(GraphicsDevice device) { this.device = device; }
 
-        internal void Upload(WeatherGeometry geometry, in WeatherRect bounds, ReadOnlySpan<WeatherRect> rooms) {
+        internal void Upload(WeatherGrid grid) {
+            WeatherGeometry geometry = grid.LightGeometry;
             bool rebuildStatic = !ReferenceEquals(boundStatic, geometry) || staticBuffer == null || staticBuffer.IsDisposed;
             if (rebuildStatic) {
-                UploadStatic(geometry, in bounds, rooms);
+                UploadStatic(grid);
                 boundStatic = geometry;
             }
             UploadDynamicGates(geometry);
         }
 
-        private void UploadStatic(WeatherGeometry geometry, in WeatherRect bounds, ReadOnlySpan<WeatherRect> rooms) {
+        private void UploadStatic(WeatherGrid grid) {
+            WeatherGeometry geometry = grid.LightGeometry;
+            WeatherRect bounds = grid.Bounds;
+            ReadOnlySpan<WeatherRect> rooms = grid.SnowHulls;
             int needed = checked(rooms.Length * 6);
             float left = bounds.Left, right = bounds.Right, bottom = bounds.Bottom, top = bounds.Top;
             for (int i = 0; i < geometry.Count; i++) {
@@ -83,8 +87,9 @@ namespace Vostok.Weather {
 
             // 3. Room interior hulls (written independently to Green channel)
             foreach (var room in rooms) {
-                // A pressure hull can describe a strip of outdoor air. Classify
-                // its ceiling with the resting architecture, independent of doors.
+                // A pressure hull can describe a strip of outdoor air or an open porch
+                // underneath an elevated building. Classify with resting architecture
+                // (all doors closed), independent of live door state.
                 int open = 0;
                 for (int k = 0; k < 7; k++) {
                     float x = MathHelper.Lerp(room.Left, room.Right, (k + .5f) / 7f);
@@ -92,6 +97,18 @@ namespace Vostok.Weather {
                     if (geometry.SegmentClear(p, new Vec2(x, bounds.Top), includeGates: false)) open++;
                 }
                 if (open >= 5) continue;
+                bool hasInterior = false, hasOpenCell = false;
+                for (int ky = 0; ky < 3 && !hasInterior; ky++) {
+                    float y = MathHelper.Lerp(room.Bottom, room.Top, (ky + .5f) / 3f);
+                    for (int kx = 0; kx < 5 && !hasInterior; kx++) {
+                        float x = MathHelper.Lerp(room.Left, room.Right, (kx + .5f) / 5f);
+                        int at = grid.Index(x, y);
+                        if (at < 0 || grid.IsSolid(at)) continue;
+                        hasOpenCell = true;
+                        if (grid.IsInterior(at)) hasInterior = true;
+                    }
+                }
+                if (hasOpenCell && !hasInterior) continue;
                 Vec2 a = new(room.Left, room.Top), b = new(room.Right, room.Top);
                 Vec2 c = new(room.Right, room.Bottom), d = new(room.Left, room.Bottom);
                 Emit(ref count, a, 99f, Vector2.Zero); Emit(ref count, b, 99f, Vector2.Zero); Emit(ref count, c, 99f, Vector2.Zero);

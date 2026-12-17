@@ -221,6 +221,7 @@ internal static partial class Program
         Run("LIGHT.ZeroBandingAndRichColorGate", TestLightZeroBandingAndRichColorGate);
         Run("LIGHT.ApertureBounceAndVolumeGate", TestLightApertureBounceAndVolumeGate);
         Run("LIGHT.ZoomMotionTemporalStabilityGate", TestLightZoomMotionTemporalStabilityGate);
+        Run("LIGHT.ExposureAndUnifiedFieldGate", TestLightExposureAndUnifiedFieldGate);
         Run("WIRE.MalformedCompressedBlock", TestBadSnowPacket);
         Run("AC1.BekkerWongExponentialHardeningAndZeroStaticCreep", TestAC1HardeningAndCreep);
         Run("AC1.DryMassConservationWithCrustShardsAndFlights", TestAC1MassConservation);

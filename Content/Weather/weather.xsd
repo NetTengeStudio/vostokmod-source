@@ -32,6 +32,17 @@
             <xs:attribute name="lockTime" type="xs:boolean" use="optional" />
           </xs:complexType>
         </xs:element>
+        <xs:element name="Lighting" minOccurs="0" maxOccurs="1">
+          <xs:complexType>
+            <xs:attribute name="dayLight" type="xs:float" use="optional" />
+            <xs:attribute name="daySkyBrightness" type="xs:float" use="optional" />
+            <xs:attribute name="sunContrast" type="xs:float" use="optional" />
+            <xs:attribute name="moonlight" type="xs:float" use="optional" />
+            <xs:attribute name="moonlessShare" type="xs:float" use="optional" />
+            <xs:attribute name="indoorDarkFloor" type="xs:float" use="optional" />
+            <xs:attribute name="hazeStrength" type="xs:float" use="optional" />
+          </xs:complexType>
+        </xs:element>
         <xs:element name="Snow">
           <xs:complexType>
             <xs:attribute name="cellMetres" type="xs:float" use="required" />

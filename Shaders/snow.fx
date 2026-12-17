@@ -512,7 +512,7 @@ float3 Firn(float2 wp, float depth, float height, float packing, float warp, flo
     float crustLine = smoothstep(.60, .94, seam) * smoothstep(.2,.8,veil);
     float strata = buried * ((veil - .5) * .115 + (seam - .5) * .046 - crustLine * .054);
     float3 attenuation = exp(-depth * float3(4.65, 3.74, 2.65));
-    float3 base = lerp(float3(.565,.672,.789), float3(.939,.961,.99), attenuation);
+    float3 base = lerp(float3(.660,.750,.850), float3(.939,.961,.99), attenuation);
     return base * (1.0 + strata + grain * lerp(1.0,.62,buried)) *
            (1.0 - packing * float3(.146,.096,.052));
 }
@@ -791,7 +791,7 @@ float4 ChainCoverPS(ChainVertexOut input) : COLOR0 {
              (1.0 + isFrontPass * cavity) * (.07 + .93 * lighting.contrast);
     float ground = 1.0 - smoothstep(-.004, .048 + macroH * .014, hPerp);
     float side = 1.0 - smoothstep(0,.16,min(rawDistL,rawDistR));
-    color *= 1.0 - (1.0 - skin) * (.16 * ground + .085 * side + .13 * saturate(-localN.y));
+    color *= 1.0 - (1.0 - skin) * (.03 * ground + .065 * side + .13 * saturate(-localN.y));
 
     float wet = smoothstep(.02,.87,sec.w) * max(skin, tread);
     color *= 1.0 - wet * float3(.51,.46,.39);

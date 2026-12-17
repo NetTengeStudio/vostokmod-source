@@ -198,7 +198,8 @@ namespace Vostok.Weather {
             Vec2 point = WeatherMap.Local(world);
             if (!Grid.Bounds.Contains(point.X, point.Y))
                 return point.Y >= Grid.Bounds.Bottom - 40f ? OutdoorLight : default;
-            return SkyLightField.Sample(Grid, point.X, point.Y, WeatherLighting.Environment(Current, Sun, OutdoorLight));
+            return SkyLightField.Sample(Grid, point.X, point.Y, WeatherLighting.Environment(Current, Sun, OutdoorLight,
+                Config?.SunContrast ?? 1.14f, Config?.MoonlessShare ?? WeatherLighting.MoonlessShare));
         }
         public static WeatherControl Set(WeatherControlKind kind, float a, float b = 0, float seconds = 30) {
             if (!Active || !Authority) throw new InvalidOperationException("Weather requires the authoritative Vostok round");

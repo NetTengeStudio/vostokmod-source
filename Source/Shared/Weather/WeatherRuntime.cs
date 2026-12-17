@@ -28,7 +28,7 @@ namespace Vostok.Weather {
 
         private void Refresh(float dt, bool initialize) {
             Current = Director.Evaluate(Clock.Seconds, out SolarState sun); Sun = sun;
-            LightColor target = WeatherLighting.Outdoor(Current, sun, Clock.Seconds, Director.Seed, config.Moonlight);
+            LightColor target = WeatherLighting.Outdoor(Current, sun, Clock.Seconds, Director.Seed, config.Moonlight, config.DayLight, config.MoonlessShare);
             OutdoorLight = initialize ? target : WeatherLighting.Adapt(OutdoorLight, target, dt);
         }
 

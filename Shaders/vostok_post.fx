@@ -152,7 +152,8 @@ float4 CompositePS(QuadOutput v) : COLOR0
     float2 px = floor(v.UV / max(TexelSize, 1e-5));
     float u = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))));
     float tri = (u < 0.5) ? (sqrt(2.0 * u) - 1.0) : (1.0 - sqrt(2.0 * (1.0 - u)));
-    return float4(saturate(graded + tri * (1.0 / 255.0)), scene.a);
+    float ditherGate = smoothstep(0.0, 0.004, Luma(graded));
+    return float4(saturate(graded + tri * (1.0 / 255.0) * ditherGate), scene.a);
 }
 
 technique Prefilter

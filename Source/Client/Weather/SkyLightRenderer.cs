@@ -25,9 +25,9 @@ public sealed class SkyLightRenderer : IDisposable
         ColorSourceBlend = Blend.DestinationColor, ColorDestinationBlend = Blend.SourceColor,
         ColorWriteChannels = ColorWriteChannels.Red | ColorWriteChannels.Green | ColorWriteChannels.Blue
     };
-    private readonly BlendState obscure = new() {
-        ColorSourceBlend = Blend.Zero, ColorDestinationBlend = Blend.InverseSourceAlpha,
-        AlphaSourceBlend = Blend.Zero, AlphaDestinationBlend = Blend.InverseSourceAlpha
+    private readonly BlendState losOverlay = new() {
+        ColorSourceBlend = Blend.SourceAlpha, ColorDestinationBlend = Blend.InverseSourceAlpha,
+        ColorWriteChannels = ColorWriteChannels.Red | ColorWriteChannels.Green | ColorWriteChannels.Blue
     };
     private readonly BlendState under = new() {
         ColorSourceBlend = Blend.InverseDestinationAlpha, ColorDestinationBlend = Blend.One,
@@ -130,7 +130,7 @@ public sealed class SkyLightRenderer : IDisposable
             Target(diffuse, sum);
             Full("Integrate", directions);
         }
-        // RG = ballistic and scattered sky. Alpha is the open-cell flag.
+        // RG = ballistic and scattered sky. Alpha = 1 for open air, 0 inside solid walls.
         device.BlendState = BlendState.Opaque;
         Pass("Barrier");
         mesh.DrawWallCaps();
@@ -138,6 +138,14 @@ public sealed class SkyLightRenderer : IDisposable
         for (int step = 0; step < 12; step++) {
             Target(scratch, BlendState.Opaque);
             Full("Scatter", diffuse);
+            (scratch, diffuse) = (diffuse, scratch);
+        }
+        // Populate solid walls/slabs strictly from adjacent open-air cells without modifying
+        // any open-air cell (a > 0.75). Two shallow passes preserve snow/slab continuity and
+        // concrete cross-section depth while preventing horizontal floor-slab light leaks.
+        for (int step = 0; step < 2; step++) {
+            Target(scratch, BlendState.Opaque);
+            Full("WallFill", diffuse);
             (scratch, diffuse) = (diffuse, scratch);
         }
     }
@@ -150,7 +158,7 @@ public sealed class SkyLightRenderer : IDisposable
         device.Clear(Color.White);
         Vector2 tangent = new(-dir.Y, dir.X);
         for (int k = 0; k < 4; k++)
-            Cast(k, Vector2.Normalize(dir + tangent * ((k - 1.5f) * .009f)));
+            Cast(k, Vector2.Normalize(dir + tangent * ((k - 1.5f) * .016f)));
         Target(illumination, channel[component]);
         Full("Disc", disc);
     }
@@ -170,7 +178,7 @@ public sealed class SkyLightRenderer : IDisposable
         float pitch = MathF.Max(.125f, MathF.Ceiling(100 * MathF.Max((dx + 12) / Columns, (dy + 12) / Rows)) * .01f);
         float w = Columns * pitch, h = Rows * pitch;
         bool dirty = !ReferenceEquals(grid, bound) || revision != grid.LightGeometry.Revision;
-        if (dirty) mesh.Upload(grid.LightGeometry, grid.Bounds, grid.SnowHulls);
+        if (dirty) mesh.Upload(grid);
         if (field.Z != w || field.W != h || MathF.Abs(cx - field.X - .5f * w) + .5f * dx + 3 > .5f * w ||
             MathF.Abs(cy - field.Y - .5f * h) + .5f * dy + 3 > .5f * h) {
             field = new Vector4(MathF.Round((cx - .5f * w) / pitch) * pitch,
@@ -208,6 +216,7 @@ public sealed class SkyLightRenderer : IDisposable
             Vehicles.VehicleMeshRenderer.ProjectContact(device, effect, truck, WeatherMap.DrawFrame);
 
         Target(illumination, BlendState.Opaque);
+        effect.Parameters["Materials"].SetValue(material);
         Full("Visibility", diffuse);
         Disc(light.SunDirection, light.Sunlight.Luma, 1);
         Disc(light.MoonDirection, light.Moonlight.Luma, 2);
@@ -217,9 +226,10 @@ public sealed class SkyLightRenderer : IDisposable
     }
 
     private static Vector3 Rgb(LightColor c) => new(c.R, c.G, c.B);
+    private static Vector3 FloorTint(float floor) => new Vector3(.85f, .96f, 1.15f) * MathF.Max(0f, floor);
 
     internal bool CompositeWithLightMap(RenderTarget2D map, WeatherGrid grid, in WeatherRect view,
-        Matrix transform, in SkyLightEnvironment light, float units)
+        Matrix transform, in SkyLightEnvironment light, float units, float indoorFloor = .002f)
     {
 #if SNOW_RD
         using var cost = Diagnostics.FrameCosts.LightResolve.Measure();
@@ -235,6 +245,7 @@ public sealed class SkyLightRenderer : IDisposable
         effect.Parameters["Sky"].SetValue(Rgb(light.Ambient));
         effect.Parameters["Sun"].SetValue(Rgb(light.Sunlight));
         effect.Parameters["Moon"].SetValue(Rgb(light.Moonlight));
+        effect.Parameters["IndoorFloor"].SetValue(FloorTint(indoorFloor));
         Full("Resolve", illumination);
         Target(map, BlendState.Opaque);
         Full("Copy", resolved);
@@ -261,10 +272,9 @@ public sealed class SkyLightRenderer : IDisposable
         device.SamplerStates[0] = SamplerState.LinearClamp;
     }
 
-    // Use the engine's exact obscurity, including incapacitation. Attenuate
-    // RGBA together, then restore only static scenery at the missing coverage.
-    // Sky and mist now have a continuous path across the sight boundary.
-    internal void DrawSight(Texture2D backdrop, Texture2D sight, float opacity, float injury)
+    // Blend surface LOS over the completed sky+scene frame without ever touching alpha,
+    // keeping outdoor sky, towers, trusses, ladders and pipes intact while hiding enclosed rooms.
+    internal void DrawSight(Texture2D backdrop, Texture2D sight, float opacity, float injury, bool opaque = false, float obstruct = 0f, float indoorFloor = .002f)
     {
 #if SNOW_RD
         using var cost = Diagnostics.FrameCosts.LightPresent.Measure();
@@ -272,11 +282,13 @@ public sealed class SkyLightRenderer : IDisposable
         using var pass = GraphicsPass.Capture(device, 6);
         device.DepthStencilState = DepthStencilState.None;
         device.RasterizerState = RasterizerState.CullNone;
-        device.BlendState = obscure;
-        effect.Parameters["Sight"].SetValue(new Vector2(opacity, injury));
+        device.BlendState = losOverlay;
+        effect.Parameters["Sight"].SetValue(new Vector4(opacity, injury, opaque ? 1f : 0f, obstruct));
+        effect.Parameters["IndoorFloor"].SetValue(FloorTint(indoorFloor));
         effect.Parameters["Lamps"].SetValue(sight);
-        Full("Obscure", backdrop);
-        device.BlendState = sum;
+        effect.Parameters["Materials"].SetValue(material);
+        effect.Parameters["Emitters"].SetValue(local);
+        effect.Parameters["VisibilityMap"].SetValue(illumination);
         Full("Backdrop", backdrop);
         Unbind();
     }
@@ -292,6 +304,7 @@ public sealed class SkyLightRenderer : IDisposable
         device.RasterizerState = RasterizerState.CullNone;
         effect.Parameters["SkyU"].SetValue((worldX - new Vector4(0, 0, area.Left, 0)) / (area.Right - area.Left));
         effect.Parameters["SkyV"].SetValue((worldY - new Vector4(0, 0, area.Top, 0)) / (area.Bottom - area.Top));
+        effect.Parameters["Materials"].SetValue(material);
         effect.Parameters["VisibilityMap"].SetValue(illumination);
         Full("Background", sky);
         Unbind();
@@ -307,6 +320,6 @@ public sealed class SkyLightRenderer : IDisposable
         diffuse?.Dispose(); scratch?.Dispose(); directions?.Dispose(); disc?.Dispose();
         material?.Dispose(); illumination?.Dispose(); local?.Dispose(); resolved?.Dispose();
         foreach (var state in channel) state.Dispose();
-        multiply.Dispose(); sum.Dispose(); under.Dispose(); obscure.Dispose();
+        multiply.Dispose(); sum.Dispose(); under.Dispose(); losOverlay.Dispose();
     }
 }

@@ -40,7 +40,9 @@ namespace Vostok.Weather {
             if (!prepared || grid == null || !GameMain.LightManager.LightingEnabled) return;
             Diagnostics.SnowLiveTrace.RenderState("light.prepare.before", graphics);
             renderer ??= new SkyLightRenderer(graphics, File.ReadAllBytes(Core.ModAssets.Resolve("Shaders/skylight_" + (OperatingSystem.IsWindows() ? "dx11" : "opengl") + ".mgfxo")));
-            frameLight = WeatherLighting.Environment(WeatherService.Current, WeatherService.Sun, WeatherService.OutdoorLight)
+            WeatherConfig cfg = WeatherService.Config;
+            frameLight = WeatherLighting.Environment(WeatherService.Current, WeatherService.Sun, WeatherService.OutdoorLight,
+                cfg?.SunContrast ?? 1.14f, cfg?.MoonlessShare ?? WeatherLighting.MoonlessShare)
                 .WithIntensity(Core.VisualSettings.SkyLightIntensity);
 #if SNOW_RD
             using var collectCost = Diagnostics.FrameCosts.LightCollect.Measure();
@@ -62,7 +64,8 @@ namespace Vostok.Weather {
             Matrix transform = LightTransform(cam, target);
             Diagnostics.SnowLiveTrace.RenderState("light.resolve.before", graphics);
             if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnBeforeSkyComposite(target);
-            composited = renderer.CompositeWithLightMap(target, grid, view, transform, frameLight, WeatherService.UnitsPerMetre);
+            composited = renderer.CompositeWithLightMap(target, grid, view, transform, frameLight, WeatherService.UnitsPerMetre,
+                WeatherService.Config?.IndoorDarkFloor ?? .002f);
             if (Diagnostics.SnowLiveTrace.SampleFrame)
                 Diagnostics.SnowLiveTrace.Write("RenderLightMap.sky", $"composited={composited} target={target.Width}x{target.Height} ambient={frameLight.Ambient.Luma:F4} sun={frameLight.Sunlight.Luma:F4} moon={frameLight.Moonlight.Luma:F4} zoneX={renderer.LastZoneClip.X:F3} zoneY={renderer.LastZoneClip.Y:F3} zoneZ={renderer.LastZoneClip.Z:F3} zoneW={renderer.LastZoneClip.W:F3}");
             if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnAfterSkyComposite(target, renderer.IlluminationTarget);

@@ -281,8 +281,8 @@ float4 PS(Output input) : COLOR0 {
     // test, including in otherwise clear indoor air.
     float3 field = incident.rgb * LightScreen.z;
     float3 ambient = max(0, field - local.rgb * 1.6);
-    float3 fogInc = lerp(ambient, LightScreen.w * float3(.86,.95,1.08), exposure * .68);
-    float density = saturate(.11 + SnowSettings.x * .34 + SnowSettings.y * .32 + FogSettings.x * 5);
+    float3 fogInc = lerp(ambient, LightScreen.w * float3(.86,.95,1.08), exposure * .18);
+    float density = saturate(.11 + (SnowSettings.x * .34 + SnowSettings.y * .32 + FogSettings.x * 5) * exposure);
     float scatterGain = (.12 + .22 * density) * (.72 + .56 * macro);
     float beam = (1 - exp(-1.65 * local.a)) * scatterGain;
     float mist = dot(local.rgb, float3(.213,.715,.072)) * (.022 + density * .09);

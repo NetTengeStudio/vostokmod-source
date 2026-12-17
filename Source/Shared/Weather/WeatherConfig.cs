@@ -44,7 +44,8 @@ namespace Vostok.Weather {
         public readonly WeatherSchedule[] Schedule;
         public readonly string[] Maps;
         public readonly string Map, WindSound, GustSound, SirenSound, WhistleSound;
-        public readonly float Moonlight, Altitude, Latitude, DayOfYear, MinutesPerDay, StartHour, BlendSeconds, WarningSeconds;
+        public readonly float Moonlight, DayLight, DaySkyBrightness, SunContrast, MoonlessShare, IndoorDarkFloor, HazeStrength;
+        public readonly float Altitude, Latitude, DayOfYear, MinutesPerDay, StartHour, BlendSeconds, WarningSeconds;
         public readonly bool LockTime, SnowSupport;
         public readonly float CellMetres, MarginMetres, SnowRate, InitialDepth, InitialDensity, MaximumDepth, TransportRate, WindThreshold, CarryDepth, Repose, SnowFallSpeed, SpinUpSeconds, SpinUpWind;
         public readonly float IndoorTemperature, StormWind, FlightVisibility, DoorDepth, DeepSnow;
@@ -58,9 +59,16 @@ namespace Vostok.Weather {
         private WeatherConfig(XElement root) {
             Map = (string)root.Attribute("map");
             Maps = Map.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            XElement cycle = root.Element("Cycle"), snow = root.Element("Snow"), play = root.Element("Gameplay"), quality = root.Element("Quality"), audio = root.Element("Audio");
+            XElement cycle = root.Element("Cycle"), lighting = root.Element("Lighting"), snow = root.Element("Snow"), play = root.Element("Gameplay"), quality = root.Element("Quality"), audio = root.Element("Audio");
             Latitude = N(cycle, "latitude", -89.9f, -66.6f); Altitude = cycle.Attribute("altitude") == null ? 0 : N(cycle, "altitude", 0, 5000); DayOfYear = N(cycle, "dayOfYear", 1, 366); MinutesPerDay = N(cycle, "minutesPerDay", 1, 10080);
-            Moonlight = cycle.Attribute("moonlight") == null ? .03f : N(cycle, "moonlight", .03f, .4f);
+            float cycleMoon = cycle.Attribute("moonlight") == null ? .03f : N(cycle, "moonlight", .03f, .4f);
+            Moonlight = lighting?.Attribute("moonlight") == null ? cycleMoon : N(lighting, "moonlight", .03f, .4f);
+            DayLight = lighting?.Attribute("dayLight") == null ? WeatherLighting.NoonLightMap : N(lighting, "dayLight", .15f, .75f);
+            DaySkyBrightness = lighting?.Attribute("daySkyBrightness") == null ? .84f : N(lighting, "daySkyBrightness", .35f, 1.35f);
+            SunContrast = lighting?.Attribute("sunContrast") == null ? 1.14f : N(lighting, "sunContrast", .5f, 2f);
+            MoonlessShare = lighting?.Attribute("moonlessShare") == null ? WeatherLighting.MoonlessShare : N(lighting, "moonlessShare", .05f, .8f);
+            IndoorDarkFloor = lighting?.Attribute("indoorDarkFloor") == null ? .002f : N(lighting, "indoorDarkFloor", 0f, .05f);
+            HazeStrength = lighting?.Attribute("hazeStrength") == null ? .72f : N(lighting, "hazeStrength", 0f, 2f);
             StartRegime = root.Attribute("startRegime") == null ? WeatherRegime.Clear : Enum.Parse<WeatherRegime>((string)root.Attribute("startRegime"), false);
             LockTime = (string)cycle.Attribute("lockTime") == "true";
             StartHour = N(cycle, "startHour", 0, 24); Season = Enum.Parse<PolarSeason>((string)cycle.Attribute("season"), false);

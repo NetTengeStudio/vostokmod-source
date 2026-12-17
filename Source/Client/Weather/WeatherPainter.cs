@@ -138,7 +138,7 @@ namespace Vostok.Weather {
             cachedFlakeCount = -1; cachedFlakeBufferUploaded = false;
             view = bounds; zone = zoneBounds; skylineY = skyline; sunDirection = new Vector2(-sun.Sun.X, sun.Sun.Y);
             observerPosition = new Vector2(observer.X, observer.Y);
-            exteriorLuma = Math.Clamp(sceneLight.Luma * LightMapGain, .045f, .98f);
+            exteriorLuma = Math.Clamp(sceneLight.Luma * LightMapGain, .012f, .92f);
             if (!double.IsFinite(particleTime)) particleTime = seconds;
             if (double.IsFinite(previousTime)) {
                 double dt = Math.Max(0d, particleTime - previousTime);
@@ -279,13 +279,15 @@ namespace Vostok.Weather {
                 motion.SetValue(new Vector4((float)(seconds % 20000), Phase(windTravel * .0018, 1024.0), Phase(verticalTravel * .0012, 1024.0), sun.MoonPhase));
                 skyCrystals.SetValue(new Vector4(PolarSky.DiamondDust(state), state.Snowfall, StarScale, 0));
                 float drift = state.Drifting / MathF.Max(.05f, state.Drifting + state.Snowfall + state.Cloud * .5f);
-                skyHaze.SetValue(new Vector4(state.Extinction * WeatherNoise.Mix(DriftLayerMetres, BackdropMetres, MathF.Pow(1 - Math.Clamp(drift, 0, 1), 3)), FogAlbedo.X * LightMapGain * sceneLight.R, FogAlbedo.Y * LightMapGain * sceneLight.G, FogAlbedo.Z * LightMapGain * sceneLight.B));
+                float hazeScale = WeatherService.Config?.HazeStrength ?? .72f;
+                float daySky = WeatherService.Config?.DaySkyBrightness ?? .84f;
+                skyHaze.SetValue(new Vector4(state.Extinction * hazeScale * WeatherNoise.Mix(DriftLayerMetres, BackdropMetres, MathF.Pow(1 - Math.Clamp(drift, 0, 1), 3)), FogAlbedo.X * LightMapGain * sceneLight.R, FogAlbedo.Y * LightMapGain * sceneLight.G, FogAlbedo.Z * LightMapGain * sceneLight.B));
                 Radiance up = cachedZenith;
                 ambient.SetValue(Colour(up)); sunlight.SetValue(Colour(cachedSunlight));
                 Vector3 blue = new Vector3(up.R, up.G, up.B) / MathF.Max(1e-5f, MathF.Max(up.R, MathF.Max(up.G, up.B)));
                 skyTint = Vector3.Lerp(Vector3.Lerp(Vector3.One, blue, .3f), new Vector3(.92f, .94f, .97f), Math.Clamp(state.Cloud, 0, 1));
                 // Sky is radiance, composited behind lit surface coverage.
-                emission.SetValue(new Vector4(1.02f, 1.035f, 1.055f, 1));
+                emission.SetValue(new Vector4(daySky, daySky * 1.015f, daySky * 1.035f, 1));
                 if (atmosphere != null && airChanged) {
                     device.Textures[0] = null; device.SetRenderTarget(atmosphere);
                     skyShader.CurrentTechnique = skyShader.Techniques["Atmosphere"];
@@ -501,7 +503,8 @@ namespace Vostok.Weather {
                 Vector3 flakeMist = Vector3.Min(new Vector3(.99f), Vector3.Lerp(new Vector3(.97f, .985f, 1f), skyTint, .16f) * 1.02f);
                 particleTint.SetValue(new Vector4(flakeMist, 1));
                 materialPass.SetValue(mask ? 1f : 0f);
-                fogSettings.SetValue(new Vector4(state.Extinction, observerPosition.X, observerPosition.Y, 1.3f));
+                float hazeScale = WeatherService.Config?.HazeStrength ?? .72f;
+                fogSettings.SetValue(new Vector4(state.Extinction * hazeScale, observerPosition.X, observerPosition.Y, 1.3f));
                 windSettings.SetValue(new Vector4(state.Wind.X, state.Wind.Y, 0, 1 / MathF.Max(1, pixelsPerMetre)));
                 cameraSettings.SetValue(new Vector4(centre.X, centre.Y, view.Right - view.Left, view.Top - view.Bottom));
                 cameraBasis.SetValue(basis); maskBounds.SetValue(new Vector4(maskArea.Left, maskArea.Bottom, maskArea.Right - maskArea.Left, maskArea.Top - maskArea.Bottom));

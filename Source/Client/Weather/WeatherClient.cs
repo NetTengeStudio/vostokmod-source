@@ -82,6 +82,9 @@ namespace Vostok.Weather {
             harmony.Patch(AccessTools.Method(typeof(Submarine), nameof(Submarine.DrawFront)),
                 prefix: ModuleHost.Bind(typeof(WeatherClient), nameof(Cover)),
                 postfix: ModuleHost.Bind(typeof(WeatherClient), nameof(WeatherFront)));
+            HarmonyMethod charSight = ModuleHost.Bind(typeof(WeatherClient), nameof(AllowCharacterDraw));
+            harmony.Patch(AccessTools.Method(typeof(Character), nameof(Character.Draw), new[] { typeof(SpriteBatch), typeof(Camera) }), prefix: charSight);
+            harmony.Patch(AccessTools.Method(typeof(Character), nameof(Character.DrawFront), new[] { typeof(SpriteBatch), typeof(Camera) }), prefix: charSight);
         }
         internal static void TraceAssets() {
             string profile = OperatingSystem.IsWindows() ? "dx11" : "opengl";
@@ -254,6 +257,7 @@ namespace Vostok.Weather {
         private static float Smooth(float current, long started) => SmoothElapsed(current, System.Diagnostics.Stopwatch.GetTimestamp() - started);
         private static float SmoothElapsed(float current, long ticks) => current + (ticks * 1000f / System.Diagnostics.Stopwatch.Frequency - current) * .05f;
         private static void Begin(GraphicsDevice graphics) {
+            sightEyeComputed = false;
             WeatherNetwork.BeginSnowDraw();
             Diagnostics.GpuPipelineProbe.OnDrawMapBegin();
             framePrepareTicks = frameFlakesTicks = frameAtmosphereTicks = coverTicks = 0;
@@ -476,9 +480,71 @@ namespace Vostok.Weather {
                 DrawMilliseconds = SmoothElapsed(DrawMilliseconds, coverTicks + frameFlakesTicks);
             }
         }
+        private static Vec2 sightEye;
+        private static bool sightEyeComputed, sightEyeValid;
+
+        private static bool EntitySight => drawing && immersed && WeatherLight.Composited &&
+            WeatherService.Grid != null && GameMain.LightManager is { LosEnabled: true, LosMode: not LosMode.None } &&
+            LightManager.ViewTarget != null && GameMain.LightManager.LosAlpha >= .05f;
+
+        private static Vec2 LocalDraw(Vector2 world) {
+            Vector2 delta = world - WeatherMap.DrawFrame;
+            return new Vec2(delta.X, delta.Y) / WeatherService.UnitsPerMetre;
+        }
+
+        private static bool TryGetSightEye(out Vec2 eye) {
+            if (!sightEyeComputed) {
+                sightEyeComputed = true;
+                sightEyeValid = false;
+                WeatherGrid grid = WeatherService.Grid;
+                Entity target = LightManager.ViewTarget;
+                if (grid != null && target != null) {
+                    Vec2 baseLocal = LocalDraw(target.DrawPosition);
+                    Vec2 chosen = baseLocal;
+                    if (target is Character viewer &&
+                        viewer.AnimController?.GetLimb(LimbType.Head) is { IsSevered: false, Removed: false } head) {
+                        Vec2 headLocal = LocalDraw(head.body.DrawPosition);
+                        if (grid.LightGeometry.SegmentClear(baseLocal, headLocal, includeGates: true))
+                            chosen = headLocal;
+                    }
+                    if (grid.Bounds.Contains(chosen.X, chosen.Y)) {
+                        sightEye = chosen;
+                        sightEyeValid = true;
+                    }
+                }
+            }
+            eye = sightEye;
+            return sightEyeValid;
+        }
+
+        private static bool AllowCharacterDraw(Character __instance) {
+            if (!EntitySight || __instance == null ||
+                ReferenceEquals(__instance, LightManager.ViewTarget) ||
+                ReferenceEquals(__instance, Character.Controlled))
+                return true;
+            if (!TryGetSightEye(out Vec2 eye)) return true;
+            WeatherGeometry geo = WeatherService.Grid.LightGeometry;
+            Vec2 center = LocalDraw(__instance.DrawPosition);
+            if (geo.SegmentClear(eye, center, includeGates: true)) return true;
+            if (geo.SegmentClear(eye, new Vec2(center.X - .35f, center.Y), includeGates: true)) return true;
+            if (geo.SegmentClear(eye, new Vec2(center.X + .35f, center.Y), includeGates: true)) return true;
+            Ragdoll anim = __instance.AnimController;
+            if (anim != null) {
+                Limb head = anim.GetLimb(LimbType.Head);
+                if (head is { Removed: false, IsSevered: false } &&
+                    geo.SegmentClear(eye, LocalDraw(head.body.DrawPosition), includeGates: true))
+                    return true;
+                Limb main = anim.MainLimb;
+                if (main is { Removed: false } &&
+                    geo.SegmentClear(eye, LocalDraw(main.body.DrawPosition), includeGates: true))
+                    return true;
+            }
+            return false;
+        }
+
         private static bool StationSight => drawing && covered && immersed && painter != null &&
             WeatherLight.Composited && GameMain.LightManager.LosEnabled &&
-            GameMain.LightManager.LosMode == LosMode.Transparent && LightManager.ViewTarget != null;
+            GameMain.LightManager.LosMode != LosMode.None && LightManager.ViewTarget != null;
 
         internal static void DrawLitAtmosphere(SpriteBatch batch) {
             if (!StationSight) FinishAtmosphere(batch);
@@ -487,17 +553,19 @@ namespace Vostok.Weather {
             if (!StationSight) { GraphicsQuad.Render(); return; }
             var lights = GameMain.LightManager;
             float injury = Math.Clamp((Character.Controlled?.CharacterHealth?.DamageOverlayTimer ?? 0) * .5f, 0, .5f);
-            WeatherLight.Renderer.DrawSight(GameMain.GameScreen.renderTargetBackground, lights.LosTexture, lights.LosAlpha, injury);
-            FinishAtmosphere(batch);
+            WeatherLight.Renderer.DrawSkyBehind(painter.Sky, painter.SkyRegion);
+            WeatherLight.Renderer.DrawSight(GameMain.GameScreen.renderTargetBackground, lights.LosTexture, lights.LosAlpha, injury,
+                lights.LosMode == LosMode.Opaque, lights.ObstructVisionAmount, WeatherService.Config?.IndoorDarkFloor ?? .002f);
+            FinishAtmosphere(batch, skipSky: true);
         }
-        private static void FinishAtmosphere(SpriteBatch batch) {
+        private static void FinishAtmosphere(SpriteBatch batch, bool skipSky = false) {
             if (drawing && covered && painter != null && immersed) {
                 Camera cam = GameMain.GameScreen.Cam;
                 Matrix transform = WeatherMap.DrawTransform(cam.Transform);
                 SnowLiveTrace.RenderState("weather.atmosphere.before", batch.GraphicsDevice);
                 if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnLitBeforeAtmosphere(GameMain.GameScreen);
                 long started = System.Diagnostics.Stopwatch.GetTimestamp();
-                if (WeatherLight.Composited) WeatherLight.Renderer.DrawSkyBehind(painter.Sky, painter.SkyRegion);
+                if (!skipSky && WeatherLight.Composited) WeatherLight.Renderer.DrawSkyBehind(painter.Sky, painter.SkyRegion);
                 painter.DrawAtmosphere(GameMain.GraphicsWidth, GameMain.GraphicsHeight,
                     new Rectangle(0, 0, GameMain.GraphicsWidth, GameMain.GraphicsHeight), WeatherService.Current,
                     WeatherService.Clock.Seconds, PixelsPerMetre(cam), transform, WeatherService.UnitsPerMetre);

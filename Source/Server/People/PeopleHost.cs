@@ -62,7 +62,19 @@ namespace Vostok.People {
 
         public static IReadOnlyDictionary<ushort, Record> Live => live;
 
+        internal static System.Reflection.MethodInfo ResolveCharacterCreate() {
+            // 1.15.40 appends isLoadedFromSave to the prefab overload.
+            Type[] signature = {
+                typeof(CharacterPrefab), typeof(Vector2), typeof(string), typeof(CharacterInfo), typeof(ushort),
+                typeof(bool), typeof(bool), typeof(bool), typeof(RagdollParams), typeof(bool), typeof(bool)
+            };
+            return typeof(Character).GetMethod(nameof(Character.Create), signature)
+                ?? typeof(Character).GetMethod(nameof(Character.Create), signature[..^1])
+                ?? throw new MissingMethodException(typeof(Character).FullName, "Create(CharacterPrefab, ...)");
+        }
+
         public static void Attach(Harmony harmony) {
+            var create = ResolveCharacterCreate();
             store = new ProfileStore();
             knowledge = new Knowledge();
             profilesFrozen = !Load(ProfilesFile, data => store.Load(data) == PeopleError.Ok);
@@ -78,10 +90,7 @@ namespace Vostok.People {
             VostokNet.ReceiveBytes(Channel, PeopleServer.MaxRequest, OnRequest);
 
             harmony.Patch(
-                AccessTools.Method(typeof(Character), nameof(Character.Create), new[] {
-                    typeof(CharacterPrefab), typeof(Vector2), typeof(string), typeof(CharacterInfo), typeof(ushort),
-                    typeof(bool), typeof(bool), typeof(bool), typeof(RagdollParams), typeof(bool)
-                }),
+                create,
                 prefix: ModuleHost.Bind(typeof(PeopleHost), nameof(CreatePrefix)),
                 postfix: ModuleHost.Bind(typeof(PeopleHost), nameof(CreatePostfix)));
             harmony.Patch(AccessTools.Method(typeof(GameServer), nameof(GameServer.Update)),

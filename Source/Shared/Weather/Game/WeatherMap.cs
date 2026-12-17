@@ -82,13 +82,18 @@ namespace Vostok.Weather {
                         if (bounds.Overlaps(grid.Bounds))
                         {
                             int shape = grid.Geometry.Count;
-                            // Solid deck fixtures are optical blockers even on maps that disabled
-                            // the vanilla convex shadow for performance. Grates and stairs transmit.
-                            bool deck = wall.StairDirection == Direction.None && !wall.IsPlatform &&
-                                (body.CollisionCategories & Physics.CollisionWall) != 0 && maxX - minX > maxY - minY;
-                            grid.PaintConvex(outline.AsSpan(0, count), wall.CastShadow || deck, true,
-                                (ulong)wall.ID << 32 | (ulong)(uint)b << 16 | (uint)f | 1UL << 63, true, station ? -wall.ID : wall.ID);
                             string kind = wall.Prefab.Identifier.Value;
+                            bool isTransparent = kind.Contains("window", StringComparison.OrdinalIgnoreCase) ||
+                                kind.Contains("glass", StringComparison.OrdinalIgnoreCase) ||
+                                kind.Contains("catwalk", StringComparison.OrdinalIgnoreCase) ||
+                                kind.Contains("grate", StringComparison.OrdinalIgnoreCase) ||
+                                kind.Contains("ladder", StringComparison.OrdinalIgnoreCase);
+                            // Any opaque solid wall/deck/roof (horizontal, vertical, or angled) blocks sky & sun
+                            // even when map authors cleared CastShadow for vanilla performance.
+                            bool opaqueWall = wall.StairDirection == Direction.None && !wall.IsPlatform &&
+                                (body.CollisionCategories & Physics.CollisionWall) != 0 && !isTransparent;
+                            grid.PaintConvex(outline.AsSpan(0, count), wall.CastShadow || opaqueWall, true,
+                                (ulong)wall.ID << 32 | (ulong)(uint)b << 16 | (uint)f | 1UL << 63, true, station ? -wall.ID : wall.ID);
                             if (wall.IsPlatform || (body.CollisionCategories & Physics.CollisionPlatform) != 0 ||
                                 kind.Contains("catwalk", StringComparison.OrdinalIgnoreCase) ||
                                 kind.Contains("grate", StringComparison.OrdinalIgnoreCase) ||
