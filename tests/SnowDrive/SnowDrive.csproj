@@ -1,0 +1,28 @@
+<Project>
+ <PropertyGroup>
+  <BuildTarget Condition="'$(BuildTarget)' == ''">Server</BuildTarget>
+  <OutputType>Exe</OutputType>
+  <StartupObject>SnowDrive</StartupObject>
+  <StartupObject Condition="'$(BuildTarget)' == 'Client'">DriveInput</StartupObject>
+  <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+ </PropertyGroup>
+ <Import Project="../Vostok.CompileCheck/Vostok.CompileCheck.csproj"/>
+ <PropertyGroup Condition="'$(BuildTarget)' == 'Client'">
+  <PublicizerRuntimeStrategies>Unsafe;IgnoresAccessChecksTo</PublicizerRuntimeStrategies>
+  <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+  <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
+ </PropertyGroup>
+ <PropertyGroup Condition="'$(BuildTarget)' == 'Client' And $([MSBuild]::IsOSPlatform('Linux'))">
+  <DefineConstants>CLIENT;LINUX</DefineConstants>
+ </PropertyGroup>
+ <ItemGroup Condition="'$(BuildTarget)' == 'Client' And $([MSBuild]::IsOSPlatform('Linux'))">
+  <Publicize Include="MonoGame.Framework.Linux.NetStandard" MemberPattern="^Microsoft[.]Xna[.]Framework[.]Graphics[.]SpriteBatch[.](_sortMode|_blendState|_samplerState|_depthStencilState|_rasterizerState|_effect|_matrix)$"/>
+  <Reference Remove="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Windows/BarotraumaCore.dll;$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Windows/Barotrauma.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/MonoGame.Framework.Windows.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Facepunch.Steamworks.Win64.dll"/>
+  <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Linux/BarotraumaCore.dll;$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Linux/Barotrauma.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/MonoGame.Framework.Linux.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Facepunch.Steamworks.Posix64.dll"/>
+ </ItemGroup>
+ <ItemGroup>
+  <Compile Include="Program.cs"/>
+  <Compile Include="DriveInput.cs;Controls.cs" Condition="'$(BuildTarget)' == 'Client'"/>
+  <Reference Update="@(Reference)" Private="true"/>
+ </ItemGroup>
+</Project>

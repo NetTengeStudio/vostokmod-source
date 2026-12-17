@@ -137,6 +137,27 @@ internal static class VehicleTowService
                 GenerationA = Plugin.VehicleGeneration(a.ID), GenerationB = Plugin.VehicleGeneration(b.ID), Length = spec.TowLength };
         }
     }
+    private static bool Intact(in Tether rope) =>
+        rope.Cable is { Removed: false, Condition: > 0 } && rope.A is { Removed: false, body.Enabled: true } &&
+        Plugin.VehicleGeneration(rope.A.ID) == rope.GenerationA && (rope.B == null ||
+        rope.B is { Removed: false, body.Enabled: true } && Plugin.VehicleGeneration(rope.B.ID) == rope.GenerationB);
+
+    internal static float UnoccupiedBrake(Item vehicle, ref TrackedDriveState drive)
+    {
+        WheeledDrive.Neutral(ref drive);
+        foreach (ref readonly Tether rope in Tethers.AsSpan())
+        {
+            Item other = rope.A == vehicle ? rope.B : rope.B == vehicle ? rope.A : null;
+            if (other == null || rope.B == null || rope.GenerationA == 0 || rope.GenerationB == 0 || !Intact(in rope) ||
+                VostokVehicleRiderComponent.Occupant(other, 0) is not { IsIncapacitated: false }) continue;
+            Vector2 a = VehicleAccessGeometry.World(rope.A, rope.AnchorA), b = VehicleAccessGeometry.World(rope.B, rope.AnchorB);
+            float span = ConvertUnits.ToSimUnits(Vector2.Distance(a, b));
+            if (span <= rope.Length * 1.75f && (span > rope.Length ||
+                Vector2.Dot(vehicle.body.LinearVelocity, other.body.LinearVelocity) > .01f)) return 0;
+        }
+        return 1;
+    }
+
     internal static void Step(float dt)
     {
         if (GameMain.NetworkMember?.IsClient == true || Screen.Selected is not GameScreen ||
@@ -146,9 +167,7 @@ internal static class VehicleTowService
         {
             ref Tether rope = ref Tethers[i];
             if (rope.Cable == null) continue;
-            if (rope.Cable.Removed || rope.Cable.Condition <= 0 || rope.A is not { Removed: false, body: { Enabled: true } } ||
-                Plugin.VehicleGeneration(rope.A.ID) != rope.GenerationA || rope.B != null && (rope.B.Removed ||
-                rope.B.body is not { Enabled: true } || Plugin.VehicleGeneration(rope.B.ID) != rope.GenerationB)) { Clear(ref rope); continue; }
+            if (!Intact(in rope)) { Clear(ref rope); continue; }
             if (rope.B == null) continue;
             Vector2 worldA = VehicleAccessGeometry.World(rope.A, rope.AnchorA), worldB = VehicleAccessGeometry.World(rope.B, rope.AnchorB);
             Vector2 delta = ConvertUnits.ToSimUnits(worldB - worldA);
