@@ -43,7 +43,9 @@ public sealed partial class VostokVehicleVisualComponent : ItemComponent
     internal WheelSnowVisuals WheelSnow { get; private set; }
     private float bodySnowCoverage, bodySnowWind, bodySnowMelt, bodySnowCrust;
     private bool bodySnowInitialized;
-    internal Vector4 BodySnow => new(bodySnowCoverage, bodySnowWind, bodySnowMelt, bodySnowCrust);
+    private TruckSnowCoat truckCoat;
+    internal float TruckRime => truckCoat.Rime;
+    internal Vector4 BodySnow => truckCoat.Ready ? truckCoat.Material : new(bodySnowCoverage, bodySnowWind, bodySnowMelt, bodySnowCrust);
     private VehicleEngineAudio engineAudio;
     private RotorcraftAudio rotorAudio;
     private float cinematicGain = 1f;
@@ -102,6 +104,13 @@ public sealed partial class VostokVehicleVisualComponent : ItemComponent
         float exposure = Vostok.Weather.WeatherService.SkyAt(item.WorldPosition);
         var meteo = Physics.VehicleFireSupport.Air;
         var ws = Vostok.Weather.WeatherService.Current;
+        if (item.Prefab.Identifier == "bovc4310")
+        {
+            Vector2 velocity = item.body?.LinearVelocity ?? Vector2.Zero;
+            truckCoat.Update(dt, velocity.Length(), (meteo.Wind.X - velocity.X) * (item.body?.Dir ?? 1f),
+                exposure, ws.Snowfall, ws.Drifting, ws.Frost, meteo.TemperatureC, ws.Humidity);
+            return;
+        }
         float rotorRatio = vehicleComponent?.Rotor is { } rotor ? Math.Clamp(rotor.State.Power.RotorSpeed / MathF.Max(1f, rotor.Spec.Rotor.NominalSpeed), 0f, 1.3f) : 0f;
         float rotorWash = MathF.Max(0f, rotorRatio - .28f);
         if (!bodySnowInitialized)

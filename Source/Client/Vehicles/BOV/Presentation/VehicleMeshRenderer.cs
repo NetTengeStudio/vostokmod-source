@@ -73,7 +73,7 @@ internal static partial class VehicleMeshRenderer
         internal Vector3 Position, Normal;
         internal Vector2 UV;
         internal Color Occlusion;
-        internal float BeltIndex;
+        internal float BeltOrRoof;
         private static readonly VertexDeclaration Declaration = new(
             new VertexElement(0, VertexElementFormat.Vector3, VertexElementUsage.Position, 0),
             new VertexElement(12, VertexElementFormat.Vector3, VertexElementUsage.Normal, 0),
@@ -1078,8 +1078,35 @@ internal static partial class VehicleMeshRenderer
                 vc += p.VertexCount; ic += p.IndexCount;
                 p.TempVertices = null; p.TempIndices = null;
             }
+            if (geometry.Name == "c4310") PrepareRoof(prepared, data.PackedVertices, data.PackedIndices);
         }
         return data;
+    }
+
+    private static void PrepareRoof(ReadOnlySpan<PreparedPart> parts, Span<MeshVertex> vertices, ReadOnlySpan<ushort> indices)
+    {
+        Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+        foreach (ref readonly MeshVertex v in vertices)
+        {
+            lo = Vector3.Min(lo, v.Position);
+            hi = Vector3.Max(hi, v.Position);
+        }
+        var roof = new TruckSnowRoof(lo, hi);
+        foreach (var part in parts)
+        {
+            if (!part.IsIndexed || part.Kind is not (SectionKind or HatchKind)) continue;
+            var section = vertices.Slice(part.BaseVertex, part.VertexCount);
+            var triangles = indices.Slice(part.StartIndex, part.IndexCount);
+            for (int i = 0; i < triangles.Length; i += 3)
+                roof.Cover(section[triangles[i]].Position, section[triangles[i + 1]].Position, section[triangles[i + 2]].Position);
+        }
+        foreach (var part in parts)
+        {
+            if (!part.IsIndexed || part.Kind == TrackBeltKind) continue;
+            bool exposed = (part.Kind is SectionKind or HatchKind) && TruckSnowRoof.Receives(part.TextureName, part.Alpha);
+            foreach (ref MeshVertex v in vertices.Slice(part.BaseVertex, part.VertexCount))
+                v.BeltOrRoof = exposed ? roof.Encode(v.Position) : -1f;
+        }
     }
 
     private static bool TryStepUpload(GraphicsDevice graphics, VehicleGeometry geometry, (VehicleGeometry, bool, bool) key, bool wrecked, PreparedModelData data, out Model finished)
@@ -1844,7 +1871,7 @@ internal static partial class VehicleMeshRenderer
                     for (int link = 0; link < links; link++)
                     {
                         int baseIdx = link * part.Count;
-                        for (int v = 0; v < part.Count; v++) { MeshVertex vtx = part.Source[v]; vtx.BeltIndex = link; verts[baseIdx + v] = vtx; }
+                        for (int v = 0; v < part.Count; v++) { MeshVertex vtx = part.Source[v]; vtx.BeltOrRoof = link; verts[baseIdx + v] = vtx; }
                     }
                 }
                 if (tbuf != null && !tbuf.IsDisposed) tbuf.Dispose();
@@ -2112,6 +2139,7 @@ internal static partial class VehicleMeshRenderer
     {
         opaqueCount = translucentCount = 0;
         bool hasSnow = frame.Snow != null, hasBodySnow = frame.BodySnow.X > .01f, hasPrevWorld = false;
+        bool truck = frame.Geometry?.Name == "c4310";
         Matrix prevWorld = default, prevWvp = default;
         Vector3 barrelCol = thermal ? VehicleThermalMask.HeatColor(barrelTemperature).ToVector3() : default;
         Vector3 engineCol = thermal ? VehicleThermalMask.HeatColor(engineTemperature).ToVector3() : default;
@@ -2146,7 +2174,7 @@ internal static partial class VehicleMeshRenderer
             dst.World = command.World;
             dst.WorldViewProjection = wvp;
             dst.Tint = new Vector4(shade, shade, shade, alpha);
-            dst.MaterialParams = ResolveMaterial(part, frame.Wrecked, aircraft, bodySnow ? bodySnowCover : 0f, partMelt, rotorDisc ? 0f : icing, charred);
+            dst.MaterialParams = ResolveMaterial(part, frame.Wrecked, aircraft, bodySnow && !truck ? bodySnowCover : 0f, partMelt, rotorDisc || truck ? 0f : icing, charred);
             dst.RotorBlur = command.RotorBlur; dst.RotorAnglesA = command.RotorAnglesA; dst.RotorAnglesB = command.RotorAnglesB;
             dst.ThermalColor = thermal ? (part.Kind == GunBarrelKind ? barrelCol : part.Kind is EngineKind or ExhaustKind ? engineCol : ambientCol) : default;
             if (wheel) { (float sinS, float cosS) = MathF.SinCos(-command.Spin); dst.WheelPivot = new(part.Pivot.X, part.Pivot.Y); dst.WheelSpin = new(cosS, sinS); dst.WheelRadius = part.WheelRadius; }
