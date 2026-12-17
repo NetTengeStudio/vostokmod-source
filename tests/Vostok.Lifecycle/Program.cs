@@ -8,6 +8,11 @@ using Barotrauma.Plugins;
 using HarmonyLib;
 using Mono.Cecil;
 using Vostok.Vehicles;
+#if SERVER
+using Barotrauma.Networking;
+using Vostok.People;
+using Vostok.Pc;
+#endif
 
 namespace Vostok.Core;
 
@@ -289,6 +294,93 @@ internal static class LifecycleChecks
             Ping(0) == 1 && PatchGuard.Covered == 0 && VostokServices.Hooks == null, "leaked patches/services");
     }
 
+#if SERVER
+    private static bool NoStorage() => false;
+
+    private static void Profiles()
+    {
+        static T Blank<T>() where T : class => (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
+        static void Set(object target, string field, object value) => AccessTools.Field(target.GetType(), field).SetValue(target, value);
+        var clients = new List<Client>();
+        var server = Blank<GameServer>();
+        Set(server, "connectedClients", clients);
+        GameMain.Server = server;
+        var store = (ProfileStore)AccessTools.Field(typeof(PeopleHost), "store").GetValue(null);
+        int Subjects() => ((IReadOnlyList<(string, string)>)AccessTools.Method(typeof(PcHost), "Subjects").Invoke(null, null)).Count;
+        Character Spawn(ushort id)
+        {
+            var identity = Blank<CharacterInfo>();
+            var character = Blank<Character>();
+            Set(character, "ID", id);
+            var remote = Blank<Client>();
+            Set(remote, "characterInfo", identity);
+            clients.Add(remote);
+            Require(store.Create(Access.Id(remote), "Fixture Human", "", 0, out _) == PeopleError.Ok, "profile setup");
+            PeopleHost.CreatePrefix(identity);
+            PeopleHost.CreatePostfix(character, identity);
+            Set(remote, "character", character);
+            Set(remote, "CharacterID", id);
+            Require(PeopleHost.Of(character) != null, "profile binding before start");
+            return character;
+        }
+
+        using var root = new VostokPlugin();
+        fixture = [new(0, "people", new PeopleModule())];
+        var session = Session(false);
+        root.Init();
+        root.OnContentLoaded();
+        var start = hooks.OfType<PluginRoundStartedDelegate>().Single();
+        var end = hooks.OfType<PluginRoundEndedDelegate>().Single();
+        bool passed = true;
+        foreach (int n in new[] { 2, 16 })
+        {
+            clients.Clear();
+            session.IsRunning = true;
+            var first = Spawn(1);
+            for (ushort i = 2; i <= n; i++) Spawn(i);
+            var second = clients[1].Character;
+            Require(Subjects() == n && PeopleHost.Introduce(first, second), "initial subjects and introduction");
+            var gone = Spawn(51);
+            clients.RemoveAt(n);
+            var replaced = Spawn(52);
+            Set(clients[n], "character", Blank<Character>());
+            start(session);
+            start(session);
+            int after = PeopleHost.Live.Count;
+            for (int tick = 0; tick < 4; tick++) { Timing.TotalTime += 0.5; PeopleHost.ServerUpdatePostfix(); }
+            int subjects = Subjects();
+            bool linked = PeopleHost.Of(first) is { } record && record.Account == Access.Id(clients[0]) &&
+                (bool)AccessTools.Method(typeof(PeopleHost), "InUse").Invoke(null, [record.Account, record.Profile]);
+            bool introduced = PeopleHost.Introduce(second, first);
+            var late = Spawn((ushort)(n + 1));
+            int total = PeopleHost.Live.Count;
+            passed &= after == n && subjects == n && linked && introduced && total == n + 1 && PeopleHost.Of(late) != null &&
+                PeopleHost.Of(gone) == null && PeopleHost.Of(replaced) == null;
+            session.IsRunning = false;
+            end(session);
+            end(session);
+            Require(PeopleHost.Live.Count == 0 && PeopleHost.Of(first) == null && Subjects() == 0, "previous round retained");
+            Console.WriteLine($"profiles expected={n} after={after} pc={subjects} inUse={linked} rp={introduced} late={total} end={PeopleHost.Live.Count}");
+        }
+        Require(passed, "spawned profile lifecycle");
+        clients.Clear();
+        session.IsRunning = true;
+        var old = Spawn(1);
+        start(session);
+        var replacement = Session(true);
+        clients.Clear();
+        var next = Spawn(1);
+        start(replacement);
+        Require(PeopleHost.Of(old) == null && PeopleHost.Of(next) != null && Subjects() == 1, "new spawn lost during late old teardown");
+        replacement.IsRunning = false;
+        end(replacement);
+        root.Dispose();
+        Empty();
+        GameMain.Server = null;
+        Console.WriteLine("PASS 2 and 16 players, late join, disconnected and replaced body excluded, session swap with reused id");
+    }
+#endif
+
     private static void Exercise()
     {
         using var root = new VostokPlugin();
@@ -423,6 +515,10 @@ internal static class LifecycleChecks
             Patch(typeof(VostokServices), "Mount", nameof(Mount));
             Patch(typeof(ModuleCatalog), "Build", nameof(Catalog));
             Patch(typeof(ModuleHost), "ContentLoaded", nameof(Content));
+#if SERVER
+            Patch(typeof(PeopleHost), "Attach", nameof(NoStorage));
+            Profiles();
+#endif
             Exercise();
             Console.WriteLine("PASS isolated host lifecycle; no live game, storage or network");
             return 0;

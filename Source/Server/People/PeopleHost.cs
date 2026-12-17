@@ -61,6 +61,9 @@ namespace Vostok.People {
         private static bool lobbyDirty;
         private static double nextTick;
         private static int lastClients = -1;
+        private static GameSession session;
+        private static Level level;
+        private static bool started;
 
         public static IReadOnlyDictionary<ushort, Record> Live => live;
 
@@ -102,21 +105,61 @@ namespace Vostok.People {
             ModCommands.Register("vostok_profilelock", "on/off: forbid or allow players to edit character profiles", Lock);
         }
 
-        public static void RoundStart() {
-            gmSeen.Clear();
+        private static void ClearBindings() {
+            started = false;
+            session = null;
+            level = null;
             pending.Clear();
             live.Clear();
+        }
+
+        private static void SelectRound() {
+            var current = GameMain.GameSession;
+            if (ReferenceEquals(session, current) && ReferenceEquals(level, current?.Level)) return;
+            ClearBindings();
+            session = current;
+            level = current?.Level;
+        }
+
+        private static bool CurrentBody(Record record) {
+            if (record.Character is not { Removed: false } body || body.ID != record.Entity || GameMain.Server == null) return false;
+            foreach (var client in GameMain.Server.ConnectedClients)
+                if (ReferenceEquals(client.Character, body) && Access.Id(client) == record.Account) return true;
+            return false;
+        }
+
+        private static void ResetUpdates() {
+            gmSeen.Clear();
+            pending.Clear();
             server?.Clear();
             looksDirty = true;
             lastClients = -1;
+            nextTick = 0;
+        }
+
+        public static void RoundStart() {
+            SelectRound();
+            ResetUpdates();
+            foreach (var (id, record) in live)
+                if (!CurrentBody(record)) live.Remove(id);
+            started = true;
+        }
+
+        internal static void RoundEnd() {
+            try { Save(); }
+            finally {
+                if (started) {
+                    ClearBindings();
+                    ResetUpdates();
+                }
+            }
         }
 
         public static void Release() {
             Save();
             diskWriter?.Dispose();
             diskWriter = null;
-            pending.Clear();
-            live.Clear();
+            ClearBindings();
             dirty.Clear();
             arrivals.Clear();
             server = null;
@@ -174,6 +217,7 @@ namespace Vostok.People {
                 }
             }
             if (client == null) { return; }
+            SelectRound();
             ulong account = Access.Id(client);
             Profile profile = store.Book(account)?.Current ?? Implicit(account, characterInfo);
             if (profile == null) { return; }
