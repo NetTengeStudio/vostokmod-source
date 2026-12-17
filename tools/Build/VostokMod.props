@@ -15,6 +15,7 @@
   <ItemGroup>
     <Compile Include="$(ModSources)/Shared/**/*.cs" LinkBase="Source/Shared" />
     <Compile Include="$(ModSources)/$(VostokTarget)/**/*.cs" LinkBase="Source/$(VostokTarget)" />
+    <Compile Include="$(ModSources)/Rendering/LightingV2/**/*.cs;$(ModSources)/Debug/LightingInspectorV2*.cs" Condition="'$(VostokTarget)' == 'Client'" />
     <Compile Include="$(MSBuildThisFileDirectory)AccessChecks.cs" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)ReferencePreparation/VostokReferencePreparation.csproj"
                       ReferenceOutputAssembly="false"

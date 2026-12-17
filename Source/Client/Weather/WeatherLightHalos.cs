@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Barotrauma;
-using Barotrauma.Lights;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using Vostok.Core;
@@ -24,23 +23,14 @@ internal static class WeatherLightHalos
     private static readonly List<Item> trackedItems = new(256);
     private static readonly HashSet<Item> trackedSet = new(256);
     private static readonly Identifier Truck = "bovc4310".ToIdentifier();
-    private static readonly HashSet<LightSource> burners = new(256);
     private static readonly List<Item> trucks = new(32);
     internal static ReadOnlySpan<Item> Trucks => CollectionsMarshal.AsSpan(trucks);
-    internal static bool IsBurner(LightSource source) => burners.Contains(source);
     private static readonly TransientFlash[] flashes = new TransientFlash[16];
     private static int flashCount;
 
     private static readonly Identifier Heater = "opdeco_heater".ToIdentifier();
     private static readonly Identifier Barrel = "barrel_erc".ToIdentifier();
     private static double nextScan;
-
-    // Same compact radial kernel as the local-light shader.
-    internal static float Falloff(float radiusSquared)
-    {
-        float t = Math.Clamp(1f - radiusSquared, 0, 1);
-        return t / MathF.Sqrt(1 + 9f * radiusSquared);
-    }
 
     internal static void PushTransientFlash(Vec2 stationLocalPos, float radiusMetres, Vector3 rgb, float durationSec)
     {
@@ -84,6 +74,22 @@ internal static class WeatherLightHalos
         }
     }
 
+    // Ownership is declared by the prefab, not observed brightness. A native
+    // bulb may be off, flickering, culled, or only drawing its light sprite.
+    // None of those states hands its emission to a second light solver.
+    internal static bool NativeOwns(Item item, out bool requested)
+    {
+        requested = false;
+        var components = item.Components;
+        for (int i = 0; i < components.Count; i++)
+        {
+            if (components[i] is not LightComponent light) continue;
+            requested |= light.IsOn;
+            if (light.Light != null) return true;
+        }
+        return false;
+    }
+
     internal static void Collect(StationLights lights)
     {
         double now = Timing.TotalTime;
@@ -91,7 +97,6 @@ internal static class WeatherLightHalos
             ScanItems();
             nextScan = now + .55;
         }
-        burners.Clear();
         trucks.Clear();
         for (int i = 0; i < trackedItems.Count; i++) {
             Item item = trackedItems[i];
@@ -100,21 +105,18 @@ internal static class WeatherLightHalos
                 if (item.body != null) trucks.Add(item);
                 continue;
             }
-            if (item.GetComponent<LightComponent>() is not { } component) continue;
+            if (item.InWater || item.Condition <= 0 || NativeOwns(item, out bool requested) || !requested) continue;
             bool fire = item.Prefab.Identifier == Barrel;
-            if (!component.IsOn || item.InWater || item.Condition <= 0 ||
-                (!fire && component.Light is { Range: > 1, Color.A: > 0 })) continue;
-            Vec2 p = WeatherMap.Local(item.WorldPosition);
+            // Same interpolated display frame as the station geometry/headlights.
+            Vector2 metres = (item.DrawPosition - WeatherMap.DrawFrame) / WeatherService.UnitsPerMetre;
+            Vec2 p = new(metres.X, metres.Y);
             if (fire) {
                 float tilt = item.body?.DrawRotation ?? 0;
                 p += new Vec2(-MathF.Sin(tilt), MathF.Cos(tilt)) * (.5f * item.Rect.Height / WeatherService.UnitsPerMetre + .09f);
-                // Only suppress the matching native lamp once its replacement
-                // has actually entered this frame's finite emitter batch.
-                LightSource source = component.Light;
-                if (source != null && !lights.CanReplace(p.X, p.Y,
-                    MathF.Max(3.85f, MathF.Max(source.TextureRange, source.Range) / WeatherService.UnitsPerMetre))) continue;
-                if (lights.Emit(p, 3.85f, new Vector3(.84f, .34f, .068f) * (Fire.BarrelFire.Radiance(item) * VisualSettings.BarrelLight))
-                    && source != null) burners.Add(source);
+                // This emitterless component requested light; it does not own a native bulb.
+                // Keep its extra source only when its whole footprint is in the zone.
+                if (lights.CanReplace(p.X, p.Y, 3.85f))
+                    lights.Emit(p, 3.85f, new Vector3(.84f, .34f, .068f) * (Fire.BarrelFire.Radiance(item) * VisualSettings.BarrelLight));
             } else lights.Emit(p, 2.65f, new Vector3(.40f, .18f, .072f));
         }
         for (int i = flashCount - 1; i >= 0; i--) {
@@ -133,7 +135,6 @@ internal static class WeatherLightHalos
         trackedItems.Clear();
         trackedSet.Clear();
         trucks.Clear();
-        burners.Clear();
         flashCount = 0;
         nextScan = 0;
     }

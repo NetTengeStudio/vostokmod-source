@@ -24,7 +24,7 @@ namespace Vostok.Core {
 
         public static void Once(string text) {
             if (!spoken.Add(text)) { return; }
-            Error(text);
+            Warning(text);
         }
     }
 }

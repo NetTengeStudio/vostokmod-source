@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors><NuGetAudit>false</NuGetAudit>
+    <RestoreSources>$(MSBuildProjectDirectory)</RestoreSources>
+    <SourceRoot Condition="'$(SourceRoot)'==''">$(MSBuildProjectDirectory)/../../Source/Shared</SourceRoot>
+    <DefineConstants Condition="'$(LegacyCapture)'=='true'">$(DefineConstants);BEFORE</DefineConstants>
+    <IntermediateOutputPath>obj/$(Configuration)/$(LegacyCapture)/</IntermediateOutputPath>
+    <OutputPath>bin/$(Configuration)/$(LegacyCapture)/</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(SourceRoot)/Core/Vec2.cs"/>
+    <Compile Include="$(SourceRoot)/Weather/SnowVolume.cs;$(SourceRoot)/Weather/SnowPhysics.cs;$(SourceRoot)/Weather/WeatherState.cs;$(SourceRoot)/Weather/PolarSky.cs;$(SourceRoot)/Weather/WeatherAirflow.cs;$(SourceRoot)/Weather/WeatherGrid.cs;$(SourceRoot)/Weather/WeatherGeometry.cs;$(SourceRoot)/Weather/SkyVisibility.cs;$(SourceRoot)/Weather/WeatherLighting.cs;$(SourceRoot)/Weather/Snow/Advection*.cs"/>
+  </ItemGroup>
+</Project>

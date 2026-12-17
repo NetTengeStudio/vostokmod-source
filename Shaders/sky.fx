@@ -99,28 +99,26 @@ float3 Scatter(float3 rd, float3 sd, out float3 transmit) {
     float far = Sphere(ro, rd, AtmosphereRadius).y;
     float2 ground = Sphere(ro, rd, EarthRadius);
     if (ground.x > 0) far = ground.x;
+    float stepLen = far / 8.0;
     float3 depth = 0, sumR = 0, sumM = 0;
-    // Keep the 8x4 LUT sample budget. Quadratic spacing resolves the
-    // short Mie scale height near the observer, including grazing rays.
+    // Match CPU PolarAtmosphere.Scatter uniform 8x4 quadrature so Observer.y
+    // exposure, Ambient zenith and Sunlight stay calibrated with the LUT.
     [loop] for (int i = 0; i < 8; i++) {
-        float ds = far * (2*i+1) / 64;
-        float3 p = ro + rd * (far * (i*i) / 64 + .5 * ds);
-        float3 segment = OpticalDepth(p, ds);
+        float3 p = ro + rd * (stepLen * (i + 0.5));
+        float3 segment = OpticalDepth(p, stepLen);
+        depth += segment;
         // No ground-crossing exponential through the Earth at night.
         if (Sphere(p, sd, EarthRadius).x <= 0) {
             float path = Sphere(p, sd, AtmosphereRadius).y;
+            float lightStep = path / 4.0;
             float3 sunDepth = 0;
             [loop] for (int j = 0; j < 4; j++) {
-                float du = path * (2*j+1) / 16;
-                sunDepth += OpticalDepth(p + sd * (path * (j*j) / 16 + .5 * du), du);
+                sunDepth += OpticalDepth(p + sd * (lightStep * (j + 0.5)), lightStep);
             }
-            // Source radiance is evaluated at the segment midpoint,
-            // not attenuated by the entire segment a second time.
-            float3 weight = Attenuation(depth + .5 * segment + sunDepth);
+            float3 weight = Attenuation(depth + sunDepth);
             sumR += weight * segment.x;
             sumM += weight * segment.y;
         }
-        depth += segment;
     }
     transmit = Attenuation(depth);
     float mu = dot(rd, sd), g = Mie.z;
@@ -194,13 +192,13 @@ float4 PS(Output input) : COLOR0 {
     sky = lerp(sky,overcast,above*(1-through));
     sky = lerp(sky,Ambient.rgb * float3(.6,.66,.74),smoothstep(0,.25,-el));
     float haze = exp(-Haze.x / max(.25,.25+4*rd.y));
-    float3 encoded = Expose(sky);
-    float3 color = sqrt(max(0, lerp(Haze.yzw*Haze.yzw,encoded*encoded,haze)));
+    float veil = saturate(1 - haze);
+    float skyVeil = veil * lerp(1.0, .68, smoothstep(.02, .38, max(el, 0.0)));
+    float3 hazeTint = Haze.yzw * lerp(.80, 1.04, exp(-max(el, 0.0) * 3.8));
+    float3 color = lerp(Expose(sky), hazeTint, skyVeil);
 
     float clear = above * through * haze;
-    float3 core = transmit * float3(1,.987,.930);
-    core /= max(.035,max(core.r,max(core.g,core.b)));
-    color = lerp(color,core,clear*(1-smoothstep(.000017,.000034,sun2)));
+    float discLight = clear * (1-smoothstep(.000017,.000034,sun2)) * smoothstep(0,.01,sd.y);
     float halo = exp(-square((sun2-.1456)*94)) + .7 * exp(-abs(az-SunMoon.x)*145-abs(el-SunMoon.y)*10);
     color += float3(1,.89,.73) * (.095 * Crystals.x * halo * clear * saturate(25*sd.y));
 
@@ -229,8 +227,9 @@ float4 PS(Output input) : COLOR0 {
     color += night * float3(.015,.021,.045) * (1-.6*cloud);
     float3 lit = max(0,color*Emission.rgb);
     float peak = max(.0001,max(lit.x,max(lit.y,lit.z)));
-    float tail = max(0,peak-.68);
-    float3 mapped = lit * ((min(.68,peak) + .30*tail/(.30+tail))/peak);
+    float tail = max(0,peak-.60);
+    float3 mapped = lit * ((min(.60,peak) + .26*tail/(.26+tail))/peak);
+    mapped = lerp(mapped, float3(1,.987,.930), discLight);
     float dither = frac(52.9829189 * frac(dot(floor(input.Uv * float2(1920,1080)),float2(.06711056,.00583715))));
     return float4(saturate(mapped + (dither-.5)/255),1);
 }
@@ -292,10 +291,10 @@ float4 PS(Output input) : COLOR0 {
     }
     float airMass = el > 0 ? 1.0 / max(sin(el) * 4.0 + 0.25, 0.25) : lerp(4.0, 1.0, smoothstep(0.0, GroundFade, -el));
     float veil = 1 - exp(-Haze.x * airMass);
-    // Haze carries encoded ambient amplitude. Mix scattered light and
-    // transmitted sky as power rather than averaging display values.
-    float3 backdrop = Expose(radiance);
-    float3 color = sqrt(max(0,lerp(backdrop*backdrop, Haze.yzw*Haze.yzw, saturate(veil))));
+    // Keep vertical atmospheric depth overhead even in heavy snowfall/blizzard so sky never collapses to a flat rectangle.
+    float skyVeil = saturate(veil) * lerp(1.0, .68, smoothstep(.02, .38, max(el, 0.0)));
+    float3 hazeTint = Haze.yzw * lerp(.80, 1.04, exp(-max(el, 0.0) * 3.8));
+    float3 color = lerp(Expose(radiance), hazeTint, skyVeil);
     if (el > 0) {
         // Thin high-altitude ice veils, stretched across the wind.
         float2 ice = float2(az * 2.4 + Motion.y * .28, el * 17 + Motion.z * .16);
@@ -354,12 +353,10 @@ float4 PS(Output input) : COLOR0 {
     color += (float3(0.012, 0.018, 0.04) + float3(0.02, 0.035, 0.03) * exp(-max(el, 0.0) * 8.0)) * night * (1 - cloud * 0.6);
     float3 lifted = color * Emission.rgb;
     float peak = max(max(lifted.r, lifted.g), max(lifted.b, 1e-4));
-    float excess = max(0, peak - .68);
-    color = lifted * ((min(peak,.68) + .30 * excess / (.30 + excess)) / peak);
+    float excess = max(0, peak - .60);
+    color = lifted * ((min(peak,.60) + .26 * excess / (.26 + excess)) / peak);
     // The solar disc shares the veil but retains a luminous centre.
-    float3 sunSpectrum = transmit * float3(1,.987,.930);
-    float3 core = sunSpectrum / max(.035, max(sunSpectrum.r,max(sunSpectrum.g,sunSpectrum.b)));
-    color = lerp(color, core, discLight * (1 - saturate(veil)));
+    color = lerp(color, float3(1,.987,.930), discLight * (1 - saturate(veil)));
     // Gjol (GDC 2016) exact inverse-CDF T-PDF IGN dithering eliminates 8-bit polar twilight banding
     float2 skyPx = floor(uv * float2(1920.0, 1080.0));
     float dU = frac(52.9829189 * frac(dot(skyPx, float2(0.06711056, 0.00583715))));
@@ -367,7 +364,7 @@ float4 PS(Output input) : COLOR0 {
     return float4(saturate(color + dTri * (1.0 / 255.0)), 1.0);
 }
 #endif
-technique Sky {
+technique MeteredBackdrop {
     pass P0 { VertexShader = compile VS_PROFILE VS(); PixelShader = compile PS_PROFILE PS(); }
 }
 technique Atmosphere { pass P0 { VertexShader = compile VS_PROFILE VS(); PixelShader = compile PS_PROFILE AtmospherePS(); } }

@@ -1,0 +1,906 @@
+{
+  "schema": "lighting.v1.before/1",
+  "vostok_commit": "5039d69214602b8c4152ecf5087879205fb76983",
+  "vostok_tree": "37ee40c35a0c345a766c400fee6907004ed5fac5",
+  "upstream_commit": "0d8280eb1305f7d96fe48b6192d1a4e09bf0067c",
+  "package_gameversion": "1.15.33.2",
+  "reference_gameversion": "1.15.40.0",
+  "provenance": "Fresh L1 replay on the pinned V1 tree. Historical camera PNGs have no pinned runtime build. Audit-only findings labelled separately.",
+  "engine_content_status": "public source and platform XNBs; no validated installed game or station/vehicle art",
+  "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+  "domain": "production HLSL pixel entries -> SPIR-V -> GLSL 430, offscreen EGL. Test varies local inputs. Not MGFX or game.",
+  "versions": {
+    "dotnet": "8.0.416",
+    "python": "Python 3.12.16",
+    "glslang": "Glslang Version: 11:15.2.0",
+    "spirv_val": "SPIRV-Tools v2025.1 unknown hash, 2025-03-18T14:15:19+00:00"
+  },
+  "commands": [
+    "git -C $R rev-parse HEAD HEAD^{tree}; git -C $R ls-files '*.fx' '*.mgfxo' '*.xnb' '*.bovmesh' '*.glb'",
+    ". $WORKSPACE/vostok-rework-tooling/env.sh; export PYTHONDONTWRITEBYTECODE=1; python $R/tests/Vostok.ReworkAcceptance/light.py $R $OUT/v1-light.json",
+    "python $AUDIT/render-lab/stress.py $R; python $AUDIT/render-lab/cards.py $R",
+    "Historical originals: Pillow RGB, NumPy; ROI coordinates (x0,y0,x1,y1) half-open, Yprime = channels @ [.2126,.7152,.0722], numpy.percentile(Yprime,[10,50,90]); counts for all>=250, any>=250, any==255. Grid: abs(diff(R.astype(float),axis=1)); mean grouped by absolute X of left pixel modulo 20."
+  ],
+  "artifacts": {
+    "tests/Vostok.ReworkAcceptance/light.py": "1636267828a082479e6fa1de8b783d775dec18f14edbc1ba128b850d770ff455",
+    "tests/Vostok.ReworkAcceptance/render_chain.py": "cc5c0de02fa44b15c65a7f1646e3349619de9ffd1a6f0c73b57b7d4dde2a10cf",
+    "independent-audit/render-lab/stress.py": "2215b41e13dbd11b6340b5e77c8497694fee8ff0f864b1779475bd05971fb386",
+    "independent-audit/render-lab/cards.py": "66050b462992299f667a96df452103bcbcf33df297abb6c9fe236e207f991958"
+  },
+  "raw_light_json_sha256": "9b0a80326f14eb4e30958ace2ecbfb6d93c0ffd9b1a501836c6e85110801d38e",
+  "source_inventory": {
+    "*.fx": 13,
+    "Shaders/*.fx": 9,
+    "*.mgfxo": 0,
+    "*.xnb": 0,
+    "*.bovmesh": 0,
+    "*.glb": 0,
+    "**/C4310.xml": 0,
+    "tools/Build-Vostok.ps1": 0
+  },
+  "fixed_v1_shader_replay": [
+    {
+      "OPENGL": 0,
+      "seed": 8227,
+      "extent": [
+        97,
+        53
+      ],
+      "levels": 458,
+      "vectors": 8244,
+      "max_component_oracle_error": 6.544823738519057e-08,
+      "absolute_tolerance": 2e-06,
+      "worst_single_step_Y_decrease_on_chromatic_stress_vector": 3.1672975420948823e-05,
+      "baseline_native_only_scene": {
+        "n": 5141,
+        "yprime_histogram_32": [
+          334,
+          362,
+          315,
+          313,
+          348,
+          323,
+          310,
+          309,
+          269,
+          288,
+          229,
+          212,
+          174,
+          158,
+          168,
+          128,
+          88,
+          85,
+          74,
+          62,
+          48,
+          50,
+          42,
+          39,
+          7,
+          11,
+          8,
+          12,
+          31,
+          41,
+          58,
+          245
+        ],
+        "white_all_rgb_ge250": 189,
+        "any_channel_ge250": 457,
+        "any_channel_equal255": 456
+      },
+      "exposure_sweeps": [
+        {
+          "ev": -4,
+          "additional_blown_white": 0,
+          "after_native_multiply": {
+            "n": 5141,
+            "white_all_rgb_ge250": 189,
+            "any_channel_ge250": 457,
+            "any_channel_equal255": 456
+          }
+        },
+        {
+          "ev": 0,
+          "additional_blown_white": 0,
+          "after_native_multiply": {
+            "n": 5141,
+            "white_all_rgb_ge250": 189,
+            "any_channel_ge250": 457,
+            "any_channel_equal255": 456
+          }
+        },
+        {
+          "ev": 4,
+          "additional_blown_white": 0,
+          "after_native_multiply": {
+            "n": 5141,
+            "white_all_rgb_ge250": 189,
+            "any_channel_ge250": 457,
+            "any_channel_equal255": 456
+          }
+        }
+      ]
+    },
+    {
+      "OPENGL": 1,
+      "seed": 8227,
+      "extent": [
+        97,
+        53
+      ],
+      "levels": 458,
+      "vectors": 8244,
+      "max_component_oracle_error": 6.544823738519057e-08,
+      "absolute_tolerance": 2e-06,
+      "worst_single_step_Y_decrease_on_chromatic_stress_vector": 3.1672975420948823e-05,
+      "baseline_native_only_scene": {
+        "n": 5141,
+        "yprime_histogram_32": [
+          334,
+          362,
+          315,
+          313,
+          348,
+          323,
+          310,
+          309,
+          269,
+          288,
+          229,
+          212,
+          174,
+          158,
+          168,
+          128,
+          88,
+          85,
+          74,
+          62,
+          48,
+          50,
+          42,
+          39,
+          7,
+          11,
+          8,
+          12,
+          31,
+          41,
+          58,
+          245
+        ],
+        "white_all_rgb_ge250": 189,
+        "any_channel_ge250": 457,
+        "any_channel_equal255": 456
+      },
+      "exposure_sweeps": [
+        {
+          "ev": -4,
+          "additional_blown_white": 0,
+          "after_native_multiply": {
+            "n": 5141,
+            "white_all_rgb_ge250": 189,
+            "any_channel_ge250": 457,
+            "any_channel_equal255": 456
+          }
+        },
+        {
+          "ev": 0,
+          "additional_blown_white": 0,
+          "after_native_multiply": {
+            "n": 5141,
+            "white_all_rgb_ge250": 189,
+            "any_channel_ge250": 457,
+            "any_channel_equal255": 456
+          }
+        },
+        {
+          "ev": 4,
+          "additional_blown_white": 0,
+          "after_native_multiply": {
+            "n": 5141,
+            "white_all_rgb_ge250": 189,
+            "any_channel_ge250": 457,
+            "any_channel_equal255": 456
+          }
+        }
+      ]
+    }
+  ],
+  "air": [
+    {
+      "OPENGL": 0,
+      "linear_rgba": {
+        "no_beam": [
+          0.1342311054468155,
+          0.14948464930057526,
+          0.13728183507919312,
+          0.4165140390396118
+        ],
+        "directed": [
+          0.1720271110534668,
+          0.085322804749012,
+          0.06484595686197281,
+          0.4165140390396118
+        ],
+        "clear_air": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "sealed": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "sheltered": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "absorption_only": [
+          0.0,
+          0.0,
+          0.0,
+          0.4165140390396118
+        ],
+        "straight_flake": [
+          0.671999990940094,
+          0.6929999589920044,
+          0.7099999785423279,
+          0.37800002098083496
+        ]
+      },
+      "slabs_m": [
+        1.5,
+        4.5
+      ],
+      "extinction_per_m": 0.09
+    },
+    {
+      "OPENGL": 1,
+      "linear_rgba": {
+        "no_beam": [
+          0.1342311054468155,
+          0.14948464930057526,
+          0.13728183507919312,
+          0.4165140390396118
+        ],
+        "directed": [
+          0.1720271110534668,
+          0.085322804749012,
+          0.06484595686197281,
+          0.4165140390396118
+        ],
+        "clear_air": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "sealed": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "sheltered": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "absorption_only": [
+          0.0,
+          0.0,
+          0.0,
+          0.4165140390396118
+        ],
+        "straight_flake": [
+          0.671999990940094,
+          0.6929999589920044,
+          0.7099999785423279,
+          0.37800002098083496
+        ]
+      },
+      "slabs_m": [
+        1.5,
+        4.5
+      ],
+      "extinction_per_m": 0.09
+    }
+  ],
+  "spatial_chain": [
+    {
+      "OPENGL": 0,
+      "spatial_bloom": [
+        {
+          "mip_format": "f1",
+          "mip_count": 2,
+          "flat_pixels": 14784,
+          "dc_mismatches": 0,
+          "roundoff": 0.00980392156862745,
+          "positive_halo_pixels_by_patch_width": {
+            "5": 53,
+            "17": 432
+          },
+          "alpha_changes": 0
+        },
+        {
+          "mip_format": "f1",
+          "mip_count": 3,
+          "flat_pixels": 14784,
+          "dc_mismatches": 0,
+          "roundoff": 0.01764705882352941,
+          "positive_halo_pixels_by_patch_width": {
+            "5": 19,
+            "17": 490
+          },
+          "alpha_changes": 0
+        },
+        {
+          "mip_format": "f1",
+          "mip_count": 4,
+          "flat_pixels": 14784,
+          "dc_mismatches": 0,
+          "roundoff": 0.025490196078431372,
+          "positive_halo_pixels_by_patch_width": {
+            "5": 0,
+            "17": 308
+          },
+          "alpha_changes": 0
+        },
+        {
+          "mip_format": "f2",
+          "mip_count": 2,
+          "flat_pixels": 14784,
+          "dc_mismatches": 0,
+          "roundoff": 0.00244140625,
+          "positive_halo_pixels_by_patch_width": {
+            "5": 152,
+            "17": 562
+          },
+          "alpha_changes": 0
+        },
+        {
+          "mip_format": "f2",
+          "mip_count": 3,
+          "flat_pixels": 14784,
+          "dc_mismatches": 0,
+          "roundoff": 0.00439453125,
+          "positive_halo_pixels_by_patch_width": {
+            "5": 94,
+            "17": 948
+          },
+          "alpha_changes": 0
+        },
+        {
+          "mip_format": "f2",
+          "mip_count": 4,
+          "flat_pixels": 14784,
+          "dc_mismatches": 0,
+          "roundoff": 0.00634765625,
+          "positive_halo_pixels_by_patch_width": {
+            "5": 34,
+            "17": 1093
+          },
+          "alpha_changes": 0
+        }
+      ],
+      "emitter_at_fixed_points": [
+        {
+          "horizon_depth_m": 25.0,
+          "near_m": 0.93,
+          "far_m": 4.03,
+          "near_RGBA_power": [
+            0.56689453125,
+            0.1417236328125,
+            0.035430908203125,
+            0.2244873046875
+          ],
+          "far_RGBA_power": [
+            0.186767578125,
+            0.04669189453125,
+            0.0116729736328125,
+            0.07391357421875
+          ],
+          "additivity_error": 0.0
+        },
+        {
+          "horizon_depth_m": 2.0,
+          "near_m": 0.93,
+          "far_m": 4.03,
+          "near_RGBA_power": [
+            0.56689453125,
+            0.1417236328125,
+            0.035430908203125,
+            0.2244873046875
+          ],
+          "far_RGBA_power": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "additivity_error": null
+        }
+      ],
+      "backdrop_sky": [
+        {
+          "meter": 0.0,
+          "peak_amplitude_including_dither": 0.14319804310798645,
+          "n": 5185
+        },
+        {
+          "meter": 1.0,
+          "peak_amplitude_including_dither": 0.9546929597854614,
+          "n": 5185
+        },
+        {
+          "meter": 3.0,
+          "peak_amplitude_including_dither": 0.9662882685661316,
+          "n": 5185
+        },
+        {
+          "meter": 100.0,
+          "peak_amplitude_including_dither": 0.9782137274742126,
+          "n": 5185
+        },
+        {
+          "meter": 900.0,
+          "peak_amplitude_including_dither": 0.9797897934913635,
+          "n": 5185
+        }
+      ]
+    },
+    {
+      "OPENGL": 1,
+      "spatial_bloom": [
+        {
+          "mip_format": "f1",
+          "mip_count": 2,
+          "flat_pixels": 14784,
+          "dc_mismatches": 0,
+          "roundoff": 0.00980392156862745,
+          "positive_halo_pixels_by_patch_width": {
+            "5": 53,
+            "17": 432
+          },
+          "alpha_changes": 0
+        },
+        {
+          "mip_format": "f1",
+          "mip_count": 3,
+          "flat_pixels": 14784,
+          "dc_mismatches": 0,
+          "roundoff": 0.01764705882352941,
+          "positive_halo_pixels_by_patch_width": {
+            "5": 19,
+            "17": 490
+          },
+          "alpha_changes": 0
+        },
+        {
+          "mip_format": "f1",
+          "mip_count": 4,
+          "flat_pixels": 14784,
+          "dc_mismatches": 0,
+          "roundoff": 0.025490196078431372,
+          "positive_halo_pixels_by_patch_width": {
+            "5": 0,
+            "17": 308
+          },
+          "alpha_changes": 0
+        },
+        {
+          "mip_format": "f2",
+          "mip_count": 2,
+          "flat_pixels": 14784,
+          "dc_mismatches": 0,
+          "roundoff": 0.00244140625,
+          "positive_halo_pixels_by_patch_width": {
+            "5": 152,
+            "17": 562
+          },
+          "alpha_changes": 0
+        },
+        {
+          "mip_format": "f2",
+          "mip_count": 3,
+          "flat_pixels": 14784,
+          "dc_mismatches": 0,
+          "roundoff": 0.00439453125,
+          "positive_halo_pixels_by_patch_width": {
+            "5": 94,
+            "17": 948
+          },
+          "alpha_changes": 0
+        },
+        {
+          "mip_format": "f2",
+          "mip_count": 4,
+          "flat_pixels": 14784,
+          "dc_mismatches": 0,
+          "roundoff": 0.00634765625,
+          "positive_halo_pixels_by_patch_width": {
+            "5": 34,
+            "17": 1093
+          },
+          "alpha_changes": 0
+        }
+      ],
+      "emitter_at_fixed_points": [
+        {
+          "horizon_depth_m": 25.0,
+          "near_m": 0.93,
+          "far_m": 4.03,
+          "near_RGBA_power": [
+            0.56689453125,
+            0.1417236328125,
+            0.035430908203125,
+            0.2244873046875
+          ],
+          "far_RGBA_power": [
+            0.186767578125,
+            0.04669189453125,
+            0.0116729736328125,
+            0.07391357421875
+          ],
+          "additivity_error": 0.0
+        },
+        {
+          "horizon_depth_m": 2.0,
+          "near_m": 0.93,
+          "far_m": 4.03,
+          "near_RGBA_power": [
+            0.56689453125,
+            0.1417236328125,
+            0.035430908203125,
+            0.2244873046875
+          ],
+          "far_RGBA_power": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "additivity_error": null
+        }
+      ],
+      "backdrop_sky": [
+        {
+          "meter": 0.0,
+          "peak_amplitude_including_dither": 0.055277593433856964,
+          "n": 5185
+        },
+        {
+          "meter": 1.0,
+          "peak_amplitude_including_dither": 0.953950047492981,
+          "n": 5185
+        },
+        {
+          "meter": 3.0,
+          "peak_amplitude_including_dither": 0.965876579284668,
+          "n": 5185
+        },
+        {
+          "meter": 100.0,
+          "peak_amplitude_including_dither": 0.9781140685081482,
+          "n": 5185
+        },
+        {
+          "meter": 900.0,
+          "peak_amplitude_including_dither": 0.979729175567627,
+          "n": 5185
+        }
+      ]
+    }
+  ],
+  "stress": {
+    "domain": "Two OPENGL preprocessor branches through translated fragment shaders in Mesa. Five directed synthetic civilian sources, no blocker. Native multiply is a documented model; actual prefilter, down/up and composite. No 60-FPS or device-reset evidence.",
+    "formats": {
+      "emitter_sum": "RGBA16F (relative linear power)",
+      "native_map": "RGBA8 display amplitude",
+      "final_card": "RGBA8"
+    },
+    "source_count": 5,
+    "ev": 4,
+    "tested_native_codes": [
+      0,
+      123,
+      128,
+      255
+    ],
+    "both_branches_identical": true,
+    "resize_sequence": [
+      {
+        "width": 113,
+        "height": 67,
+        "red_FP16_peak": 2.16796875,
+        "white_material_codes_ranges_by_native_input": [
+          [
+            216,
+            248
+          ],
+          [
+            248,
+            248
+          ],
+          [
+            255,
+            255
+          ],
+          [
+            255,
+            255
+          ]
+        ],
+        "all_RGB_equal_255_counts_by_native_input": [
+          0,
+          0,
+          7571,
+          7571
+        ],
+        "n": 7571
+      },
+      {
+        "width": 74,
+        "height": 128,
+        "red_FP16_peak": 2.154296875,
+        "white_material_codes_ranges_by_native_input": [
+          [
+            216,
+            248
+          ],
+          [
+            248,
+            248
+          ],
+          [
+            255,
+            255
+          ],
+          [
+            255,
+            255
+          ]
+        ],
+        "all_RGB_equal_255_counts_by_native_input": [
+          0,
+          0,
+          9472,
+          9472
+        ],
+        "n": 9472
+      },
+      {
+        "width": 113,
+        "height": 67,
+        "red_FP16_peak": 2.16796875,
+        "white_material_codes_ranges_by_native_input": [
+          [
+            216,
+            248
+          ],
+          [
+            248,
+            248
+          ],
+          [
+            255,
+            255
+          ],
+          [
+            255,
+            255
+          ]
+        ],
+        "all_RGB_equal_255_counts_by_native_input": [
+          0,
+          0,
+          7571,
+          7571
+        ],
+        "n": 7571
+      }
+    ],
+    "disjoint_domains": "native amplitude times white material >= 1 can clip without any mod emission; long plateau at native=123/255 is contrast loss, not automatically a white pixel."
+  },
+  "fog_pixel_edge": {
+    "scene": "two-cell aperture 0→1 with uniform wind and lighting, no LOS; 512 horizontal samples, production V1 weather pixel path in software GL",
+    "branches": [
+      0,
+      1
+    ],
+    "two_adjacent_alpha": [
+      0.0,
+      0.23694396018981934
+    ],
+    "extreme_alpha": [
+      0.0,
+      0.4165140390396118
+    ],
+    "units": "normalized coverage, not screen-code histogram",
+    "attribution_to_frame_12": "not established"
+  },
+  "flake_cards": {
+    "scene": "Fully covered sample, synthetic input flake albedo 0.98 / coverage 0.10; actual V1 FlakePS and straight RGB alpha blending in UNORM8; both tested branches",
+    "background_codes": [
+      64,
+      128,
+      245,
+      249,
+      250,
+      255
+    ],
+    "composited_codes": [
+      82,
+      140,
+      245,
+      249,
+      250,
+      254
+    ],
+    "units": "display codes 0..255, all channels equal on these cards",
+    "issued_flakes_in_originals": null
+  },
+  "historical_frames": [
+    {
+      "frame": 1,
+      "original": "изображение.png",
+      "sha256": "2ff2a10a9c2ac7e19bdabd3602a34207dcf329ede11861dee733d1a9ca97543e",
+      "extent_px": [
+        1812,
+        835
+      ],
+      "known_build": false,
+      "paired_build_capture": false,
+      "roi_px": [
+        1450,
+        180,
+        1750,
+        460
+      ],
+      "n": 84000,
+      "Yprime_P10_P50_P90_codes": [
+        107.8888,
+        112.1014,
+        116.8888
+      ],
+      "all_RGB_ge250": 0,
+      "any_RGB_ge250": 0,
+      "any_RGB_eq255": 0
+    },
+    {
+      "frame": 5,
+      "original": "изображение(4).png",
+      "sha256": "b1ee1a77728799a751f1d2983fbb9fd8a33c3de53b40336fa82988614213b507",
+      "extent_px": [
+        1707,
+        797
+      ],
+      "known_build": false,
+      "paired_build_capture": false,
+      "roi_px": [
+        1030,
+        100,
+        1590,
+        550
+      ],
+      "n": 252000,
+      "Yprime_P10_P50_P90_codes": [
+        92.6802,
+        94.965,
+        98.8928
+      ],
+      "all_RGB_ge250": 15,
+      "any_RGB_ge250": 24,
+      "any_RGB_eq255": 0
+    },
+    {
+      "frame": 7,
+      "original": "изображение(6).png",
+      "sha256": "6ee2d6a0ce97d88b41fffc22562071e9b6f7be8a8b4e742118eca60de1900dbd",
+      "extent_px": [
+        442,
+        381
+      ],
+      "known_build": false,
+      "paired_build_capture": false,
+      "roi_px": null,
+      "observation": "Stair-stepped lower boundary under a sloping roof; native map, LOS, Vostok material/resolve and quantization remain separate hypotheses.",
+      "first_defective_pass": null,
+      "exact_render_target": null,
+      "true_geometry": null
+    },
+    {
+      "frame": 12,
+      "original": "изображение(20261217-110735).png",
+      "sha256": "e260b925fe5e61326a1fd1e6693dc68ec1fcba10fe0df923617c6382e4b9ecfc",
+      "extent_px": [
+        1820,
+        838
+      ],
+      "known_build": false,
+      "paired_build_capture": false,
+      "roi_px": [
+        1050,
+        150,
+        1720,
+        660
+      ],
+      "n": 341700,
+      "Yprime_P10_P50_P90_codes": [
+        62.0,
+        116.0,
+        151.0
+      ],
+      "all_RGB_ge250": 0,
+      "any_RGB_ge250": 0,
+      "any_RGB_eq255": 0,
+      "mean_abs_delta_R_per_x_mod_20_left_px": [
+        0.392216,
+        0.436958,
+        0.452228,
+        0.440166,
+        0.420618,
+        0.39281,
+        0.36322,
+        0.331075,
+        0.306179,
+        0.260487,
+        0.247059,
+        0.240484,
+        0.233564,
+        0.23466,
+        0.241753,
+        0.233968,
+        0.276009,
+        0.305248,
+        0.342215,
+        0.368568
+      ]
+    }
+  ],
+  "runtime": {
+    "scope": "Not measured; null is unavailable, not zero. Source has zero packaged MGFX. No date-matched game map/mesh/capture or runtime device. No actual full-plugin integrated baseline benchmark.",
+    "requested_presets": null,
+    "actual_native_lightmap_format": null,
+    "actual_native_lightmap_extent_px": null,
+    "actual_viewport": null,
+    "actual_native_los_format": null,
+    "actual_device_samplers_after_apply": null,
+    "is_display_hdr": null,
+    "is_mod_linear_hdr_on_actual_device": null,
+    "is_fallback_ldr_on_actual_device": null,
+    "is_bloom_on_actual_device": null,
+    "DX11_MGFX_loaded": null,
+    "DesktopGL_MGFX_loaded": null,
+    "install_artifacts_with_MVID": null,
+    "display_peak_cd_per_m2": null,
+    "real_pass_times_gpu_ms": null,
+    "frame_p50_p95_p99_ms": null,
+    "fps": null,
+    "managed_alloc_B_per_game_frame": null,
+    "real_gpu_RT_bytes": null,
+    "flake_visibility_paired_in_game": null,
+    "outside_to_cab_leak_in_game": null,
+    "release_visual_gate": "NO-GO / BLOCKED"
+  },
+  "source_vs_runtime": {
+    "V1_requested_private_formats": [
+      "HalfVector4 world diffuse/scratch and local-only power",
+      "Color material/illumination/private resolve/scene",
+      "Single polar depth/gust"
+    ],
+    "native_lightmap_source_format": "PresentationParameters.BackBufferFormat (not always Color); V1 accepts Color",
+    "native_los_source_format": "Color at configured native scale; not a mod texture",
+    "not_inferred": "driver allocation, FP blending support, live perf, historic map scale, first-pass attribution"
+  }
+}

@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <BuildTarget>Server</BuildTarget>
+    <OutputType>Exe</OutputType>
+    <StartupObject>TruckPoseStep</StartupObject>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <Import Project="../Vostok.CompileCheck/Vostok.CompileCheck.csproj"/>
+  <ItemGroup>
+    <!-- Reuse the repository's existing synthetic chassis constants only. -->
+    <Compile Include="TruckPoseStep.cs;../SnowDrive/Program.cs"/>
+    <Reference Update="@(Reference)" Private="true"/>
+  </ItemGroup>
+</Project>

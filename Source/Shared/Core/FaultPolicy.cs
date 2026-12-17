@@ -6,31 +6,20 @@ using System.Reflection;
 namespace Vostok.Core {
     public static class FaultPolicy {
         public const int TripLimit = 8;
-        private const int DepthLimit = 8;
 
-        public static bool Owns(Exception error, Assembly mine) {
-            if (mine == null) { return false; }
-            for (int depth = 0; error != null && depth < DepthLimit; depth++, error = error.InnerException) {
-                StackFrame[] frames = new StackTrace(error, false).GetFrames();
-                if (frames == null) { continue; }
-                for (int i = 0; i < frames.Length; i++) {
-                    Assembly owner = frames[i].GetMethod()?.DeclaringType?.Assembly;
-                    if (ReferenceEquals(owner, mine)) { return true; }
-                }
-            }
-            return false;
-        }
+        // For observation at engine boundaries attribute the originating frame only.
+        // An exception is not ours merely because a mod called into failing native code.
+        internal static MethodBase Origin(Exception error) =>
+            error == null ? null : new StackTrace(error, false).GetFrame(0)?.GetMethod();
+
+        public static bool Owns(Exception error, Assembly mine) =>
+            mine != null && ReferenceEquals(Origin(error)?.DeclaringType?.Assembly, mine);
 
         public static string Describe(Exception error, Assembly mine) {
-            string where = "unknown";
-            StackFrame[] frames = error == null ? null : new StackTrace(error, false).GetFrames();
-            for (int i = 0; frames != null && i < frames.Length; i++) {
-                MethodBase method = frames[i].GetMethod();
-                if (!ReferenceEquals(method?.DeclaringType?.Assembly, mine)) { continue; }
-                where = method.DeclaringType.Name + "." + method.Name;
-                break;
-            }
-            return error == null ? "none" : error.GetType().Name + ": " + error.Message + " at " + where;
+            if (error == null) return "none";
+            MethodBase method = Origin(error);
+            string where = mine != null && ReferenceEquals(method?.DeclaringType?.Assembly, mine) ? KeyOf(method) : "unknown";
+            return error.GetType().Name + ": " + error.Message + " at " + where;
         }
 
         public static string KeyOf(MethodBase method) =>

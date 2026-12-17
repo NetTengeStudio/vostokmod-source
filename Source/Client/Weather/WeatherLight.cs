@@ -1,191 +1,185 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
-using System.Reflection.Emit;
 using Barotrauma;
 using Barotrauma.Lights;
 using HarmonyLib;
+using Vostok.Rendering.LightingV2;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+#if CLIENT && SNOW_RD
+using Vostok.Contracts;
+#endif
 
 namespace Vostok.Weather {
     internal static class WeatherLight {
         private static WeatherGrid grid;
         private static WeatherRect view;
         private static SkyLightRenderer renderer;
-        private static bool prepared, preparedThisFrame, composited, lastFramePrepared, lastFrameComposited;
+        private static RenderTarget2D nativeMap;
+        private static bool prepared, candidate, published, lastFramePrepared, lastFrameComposited;
         private static SkyLightEnvironment frameLight;
-        private static Color nativeAmbient;
         private static GraphicsDevice failedDevice;
         private static double retryAt;
-        private static bool staged;
+        // A staged solve is valid for exactly one DrawMap scope and one
+        // receiver transform. A resize/cut/rebase must not mix two frames.
+        private static ulong frame, candidateFrame;
+        private static Camera receiverCamera;
+        private static Matrix receiverTransform;
+        private static Vector2 receiverOrigin;
+        private static int receiverWidth, receiverHeight;
 
         internal static bool Prepared => prepared;
-        internal static bool Composited => composited && renderer?.HasZoneLight == true;
+        internal static bool Composited => published && renderer?.HasZoneLight == true;
         internal static bool LastFramePrepared => lastFramePrepared;
         internal static bool LastFrameComposited => lastFrameComposited;
         internal static SkyLightEnvironment FrameLight => frameLight;
         internal static WeatherRect LastView => view;
         internal static SkyLightRenderer Renderer => renderer;
+        // Never patch the getter. LightManager retains ownership of its native
+        // map through resizes, device resets, foreign hooks and subsequent frames.
+        internal static RenderTarget2D SceneMap(RenderTarget2D native) {
+            if (!published) return native;
+            if (!ReferenceEquals(native, nativeMap) || !SameReceiver() || !Composited)
+                throw new InvalidOperationException("Vostok backdrop was already written; receiver changed before scene lighting.");
+            return renderer.ResolvedMap;
+        }
+        private static bool WholeViewport(GraphicsDevice graphics) {
+            var v = graphics.Viewport;
+            return v.X == 0 && v.Y == 0 && v.Width == GameMain.GraphicsWidth && v.Height == GameMain.GraphicsHeight;
+        }
+        private static bool SameReceiver() =>
+            prepared && candidateFrame == frame && receiverCamera != null &&
+            ReferenceEquals(receiverCamera, GameMain.GameScreen?.Cam) &&
+            receiverWidth == GameMain.GraphicsWidth && receiverHeight == GameMain.GraphicsHeight &&
+            receiverCamera.Transform == receiverTransform && WeatherMap.DrawFrame == receiverOrigin &&
+            ReferenceEquals(grid, WeatherService.Grid) &&
+            nativeMap is { IsDisposed: false, IsContentLost: false };
 
         internal static void Prepare(WeatherGrid field, in WeatherRect bounds) {
+            unchecked { frame++; }
             prepared = WeatherService.Active && field != null && field.Bounds.Overlaps(bounds);
-            staged = preparedThisFrame = composited = false;
+            candidate = published = false;
+            nativeMap = null; receiverCamera = null;
             grid = field; view = bounds;
         }
-
-        internal static bool IgnoreNativeGapGlow(Gap gap) {
-            if (gap.IsRoomToRoom) return true;
-            if (!preparedThisFrame) return false;
-            var p = WeatherMap.Local(gap.WorldPosition);
-            float reach = 1.5f * Math.Max(gap.Rect.Width, gap.Rect.Height) / WeatherService.UnitsPerMetre;
-            return renderer.Lights.CanReplace(p.X, p.Y, reach);
-        }
         internal static void EndFrame() {
-            if (prepared) { lastFramePrepared = preparedThisFrame; lastFrameComposited = composited; }
-            prepared = staged = preparedThisFrame = composited = false; grid = null;
+            if (prepared) { lastFramePrepared = candidate; lastFrameComposited = published; }
+            prepared = candidate = published = false; nativeMap = null; grid = null; receiverCamera = null;
         }
-        internal static void Suspend() { lastFramePrepared = false; lastFrameComposited = false; EndFrame(); }
+        internal static void Suspend() { EndFrame(); lastFramePrepared = lastFrameComposited = false; }
         internal static void Release() {
             Suspend();
-            renderer?.Dispose();
-            renderer = null;
-            failedDevice = null;
-            retryAt = 0;
+            renderer?.Dispose(); renderer = null; failedDevice = null; retryAt = 0;
         }
-
-        private static void Disable(GraphicsDevice graphics, Exception failure) {
-            staged = preparedThisFrame = composited = false;
-            renderer?.Dispose();
-            renderer = null;
-            // Do not hit disk, rebuild targets or log once per frame on
-            // unsupported hardware. A new device can retry immediately.
+        private static void Disable(GraphicsDevice graphics, Exception failure, bool writeAttempted = false) {
+            candidate = published = false; nativeMap = null; receiverCamera = null;
+            renderer?.Dispose(); renderer = null;
             if (!ReferenceEquals(failedDevice, graphics))
-                Core.ModLog.Error("Vostok lighting disabled; native lighting retained on unprepared frames: " + failure);
-            failedDevice = graphics;
-            retryAt = Timing.TotalTime + 10;
+                Core.ModLog.Warning((writeAttempted ? "Vostok backdrop submit failed; aborting this frame: " :
+                    "Vostok weather bundle unavailable; retaining the native frame: ") + failure);
+            failedDevice = graphics; retryAt = Timing.TotalTime + 10;
         }
 
-        internal static void BeforeLightMap(GraphicsDevice graphics, Camera cam) {
-            staged = preparedThisFrame = composited = false;
-            if (!prepared || grid == null || !GameMain.LightManager.LightingEnabled || graphics.RenderTargetCount != 0 ||
-                (ReferenceEquals(failedDevice, graphics) && Timing.TotalTime < retryAt)) return;
-            var map = GameMain.LightManager.LightMap;
-            if (map is not { IsDisposed: false, IsContentLost: false } || !ReferenceEquals(map.GraphicsDevice, graphics)) return;
-            Diagnostics.SnowLiveTrace.RenderState("light.prepare.before", graphics);
+        // All offscreen work happens after native lamps/gaps/clear, while no RT is
+        // bound. Only mod targets are written; native light is ALWAYS available.
+        internal static void AfterLightMap(LightManager __instance, GraphicsDevice graphics, Camera cam) {
+            if(!ReferenceEquals(__instance,GameMain.LightManager)) return;
+            LightingPipelineV2.ObserveNativeLightCall();
+            if (WeatherClient.NestedMap || !__instance.LightingEnabled) return;
+#if CLIENT && SNOW_RD
+            var sink = SceneInspection.Sink;
+            bool inspect = sink?.Wants(InspectLayer.Light) == true;
+#endif
+            // Another render can overwrite the borrowed native Color texture,
+            // not the already committed private resolve. Drop only the meter
+            // reference: never revoke or redraw the committed scene.
+            if (published) {
+#if CLIENT && SNOW_RD
+                if (inspect) sink.Target(InspectPass.NativeLight, null);
+#endif
+                return;
+            }
+            candidate = false; nativeMap = null; receiverCamera = null;
+            var map = __instance.LightMap;
+            if (graphics.RenderTargetCount != 0 || cam == null || !ReferenceEquals(cam, GameMain.GameScreen?.Cam) ||
+                !WholeViewport(graphics) || map is not { IsDisposed: false, IsContentLost: false, Format: SurfaceFormat.Color } ||
+                !ReferenceEquals(map.GraphicsDevice, graphics)) {
+#if CLIENT && SNOW_RD
+                if (inspect) sink.Target(InspectPass.NativeLight, null);
+#endif
+                return;
+            }
+#if CLIENT && SNOW_RD
+            // The engine pass is real even on a native-only frame. Never
+            // capture pixels or make an inspector-only copy in the producer.
+            if (inspect) sink.Target(InspectPass.NativeLight, map);
+#endif
+            if (prepared && grid != null && LightingPipelineV2.Stage(graphics,cam,__instance)) return;
+            if (!prepared || grid == null || (ReferenceEquals(failedDevice, graphics) && Timing.TotalTime < retryAt)) return;
             try {
                 if (renderer != null && !renderer.Usable(graphics)) {
-                    renderer.Dispose();
-                    renderer = null;
+                    renderer.Dispose(); renderer = null;
                 }
                 renderer ??= new SkyLightRenderer(graphics, WeatherClient.LoadEffect("skylight", OperatingSystem.IsWindows() ? "dx11" : "opengl"));
                 WeatherConfig cfg = WeatherService.Config;
                 frameLight = WeatherLighting.Environment(WeatherService.Current, WeatherService.Sun, WeatherService.OutdoorLight,
                     cfg?.SunContrast ?? 1.14f, cfg?.MoonlessShare ?? WeatherLighting.MoonlessShare)
                     .WithIntensity(Core.VisualSettings.SkyLightIntensity);
-                renderer.Stage(map, grid, view, LightTransform(cam, map), WeatherService.UnitsPerMetre,
+                candidateFrame = frame; receiverCamera = cam; receiverTransform = cam.Transform;
+                receiverOrigin = WeatherMap.DrawFrame;
+                receiverWidth = GameMain.GraphicsWidth; receiverHeight = GameMain.GraphicsHeight;
+                Matrix lightTransform = Matrix.CreateTranslation(receiverOrigin.X, -receiverOrigin.Y, 0) *
+                    receiverTransform * Matrix.CreateScale(map.Width / (float)receiverWidth, map.Height / (float)receiverHeight, 1f);
+                renderer.Stage(map, grid, view, lightTransform, WeatherService.UnitsPerMetre,
                     frameLight, WeatherService.Current.Extinction * (cfg?.HazeStrength ?? .72f));
-                staged = true;
+                if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnBeforeSkyComposite(map);
+                if (!renderer.CompositeWithLightMap(map, frameLight)) return;
+                candidate = true; nativeMap = map;
+                if (Diagnostics.GpuPipelineProbe.Capturing)
+                    Diagnostics.GpuPipelineProbe.OnAfterSkyComposite(renderer.ResolvedMap, renderer.IlluminationTarget);
             } catch (Exception failure) when (failure is not (OutOfMemoryException or StackOverflowException or AccessViolationException)) {
                 Disable(graphics, failure);
-                return;
             }
-            Diagnostics.SnowLiveTrace.RenderState("light.prepare.after", graphics);
         }
 
-        private static Matrix LightTransform(Camera cam, RenderTarget2D map) =>
-            WeatherMap.DrawTransform(cam.Transform) * Matrix.CreateScale(
-                map.Width / (float)GameMain.GraphicsWidth, map.Height / (float)GameMain.GraphicsHeight, 1f);
-
-        internal static void AfterLightMap(LightManager __instance, GraphicsDevice graphics, SpriteBatch spriteBatch, Camera cam) {
-            if (composited || !preparedThisFrame || !prepared || grid == null || __instance == null || !__instance.LightingEnabled) return;
-            RenderTarget2D target = __instance.LightMap;
-            if (!renderer.Staged(target) || graphics.RenderTargetCount != 0) return;
-            Diagnostics.SnowLiveTrace.RenderState("light.resolve.before", graphics);
-            if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnBeforeSkyComposite(target);
+        internal static bool Present(RenderTarget2D background, WeatherPainter painter) {
+            var graphics = background.GraphicsDevice;
+            if (!candidate || published || !SameReceiver() || !WholeViewport(graphics) ||
+                background.Format != SurfaceFormat.Color || background.Width != receiverWidth || background.Height != receiverHeight ||
+                !ReferenceEquals(GameMain.GameScreen?.renderTargetBackground, background) || !GameMain.LightManager.LightingEnabled ||
+                !ReferenceEquals(GameMain.LightManager.LightMap, nativeMap) || !renderer.Usable(graphics) ||
+                !renderer.HasZoneLight || painter.Sky is not RenderTarget2D { IsDisposed: false, IsContentLost: false } sky ||
+                !ReferenceEquals(sky.GraphicsDevice, graphics) || ReferenceEquals(sky, background)) return false;
+            var area = painter.SkyRegion;
+            if (!(area.Right > area.Left && area.Top > area.Bottom)) return false;
+            bool writeAttempted = false;
             try {
-                composited = renderer.CompositeWithLightMap(target, frameLight, nativeAmbient);
-                if (composited) failedDevice = null;
-            } catch (Exception failure) when (failure is not (OutOfMemoryException or StackOverflowException or AccessViolationException)) {
-                // A device fault during commit cannot be repaired by invoking
-                // RenderLightMap again: doing so reruns foreign Harmony hooks
-                // and mutates the game's light scheduler. Fail closed instead.
-                Disable(graphics, failure);
-                return;
-            }
-            if (Diagnostics.SnowLiveTrace.SampleFrame)
-                Diagnostics.SnowLiveTrace.Write("RenderLightMap.sky", $"composited={composited} target={target.Width}x{target.Height} ambient={frameLight.Ambient.Luma:F4} sun={frameLight.Sunlight.Luma:F4} moon={frameLight.Moonlight.Luma:F4} zoneX={renderer.LastZoneClip.X:F3} zoneY={renderer.LastZoneClip.Y:F3} zoneZ={renderer.LastZoneClip.Z:F3} zoneW={renderer.LastZoneClip.W:F3}");
-            if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnAfterSkyComposite(target, renderer.IlluminationTarget);
-            Diagnostics.SnowLiveTrace.RenderState("light.resolve.after", graphics);
-        }
-
-        private static Color NativeAmbient(LightManager manager) {
-            // LightManager recreates targets inside RenderLightMap. This
-            // precise Clear call happens after resize, before foreground draws.
-            nativeAmbient = manager.AmbientLight;
-            preparedThisFrame = prepared && staged && ReferenceEquals(manager, GameMain.LightManager) &&
-                renderer.Staged(manager.LightMap);
-            // Keep the original clear even in a fully covered view: a camera
-            // crossing the edge must not change native lamp saturation.
-            return nativeAmbient;
-        }
-
-        private static void CollectVolume(LightSource light, SpriteBatch batch, BasicEffect effect,
-            Matrix transform, bool allowRecalculation, ref int recalculations) {
-            if (prepared && preparedThisFrame && !light.IsBackground) {
 #if SNOW_RD
-                using var collectCost = Diagnostics.FrameCosts.LightCollect.Measure();
+                if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnEarlySky(GameMain.GameScreen, false);
 #endif
-                if (renderer.Lights.Collect(light)) return;
+                renderer.PresentBackdrop(sky, area, ref writeAttempted);
+                published = true; failedDevice = null;
+            } catch (Exception failure) when (failure is not (OutOfMemoryException or StackOverflowException or AccessViolationException)) {
+                Disable(graphics, failure, writeAttempted);
+                // A failed command on an already targeted native framebuffer cannot
+                // be unwritten. Abort DrawMap (its finalizer cleans up); do not run
+                // the remaining passes as if the half-submitted frame were native.
+                if (writeAttempted) throw;
+                return false;
             }
-            // Out-of-range and overflow lights are still native lights.
-            light.DrawLightVolume(batch, effect, transform, allowRecalculation, ref recalculations);
+#if CLIENT && SNOW_RD
+            var sink = SceneInspection.Sink;
+            if (sink?.Wants(InspectLayer.Light) == true) {
+                sink.Target(InspectPass.ResolvedLight, renderer.ResolvedMap);
+                sink.Target(InspectPass.LocalPower, renderer.LocalTarget);
+            }
+            if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnEarlySky(GameMain.GameScreen, true);
+#endif
+            return true;
         }
 
-        internal static IEnumerable<CodeInstruction> FilterExternalGapGlow(IEnumerable<CodeInstruction> instructions) =>
-            ReplaceGapGlow(instructions, requireMatch: false);
-
-        internal static IEnumerable<CodeInstruction> InsertComposite(IEnumerable<CodeInstruction> instructions) =>
-            ReplaceGapGlow(instructions, requireMatch: true);
-
-        private static IEnumerable<CodeInstruction> ReplaceGapGlow(IEnumerable<CodeInstruction> instructions, bool requireMatch) {
-            var code = new List<CodeInstruction>(instructions);
-            MethodInfo roomGap = AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.IsRoomToRoom)) ??
-                throw new InvalidOperationException("WeatherLight: Gap.IsRoomToRoom getter not found");
-            MethodInfo filter = AccessTools.Method(typeof(WeatherLight), nameof(IgnoreNativeGapGlow)) ??
-                throw new InvalidOperationException("WeatherLight: IgnoreNativeGapGlow method not found");
-            MethodInfo volume = AccessTools.Method(typeof(LightSource), nameof(LightSource.DrawLightVolume));
-            MethodInfo collect = AccessTools.Method(typeof(WeatherLight), nameof(CollectVolume));
-            FieldInfo ambient = AccessTools.Field(typeof(LightManager), nameof(LightManager.AmbientLight));
-            MethodInfo clear = AccessTools.Method(typeof(WeatherLight), nameof(NativeAmbient));
-            MethodInfo clearMap = AccessTools.Method(typeof(GraphicsDevice), nameof(GraphicsDevice.Clear), new[] { typeof(Color) }) ??
-                throw new MissingMethodException(nameof(GraphicsDevice), nameof(GraphicsDevice.Clear));
-            int replaced = 0, volumes = 0, clears = 0;
-            for (int i = 0; i < code.Count; i++) {
-                if (requireMatch && code[i].Calls(volume)) {
-                    code[i].opcode = OpCodes.Call;
-                    code[i].operand = collect;
-                    volumes++;
-                }
-                // Replace ONLY graphics.Clear(AmbientLight). Other reads in this
-                // very method regulate the player halo and external gap colour.
-                // Hull.AmbientLight, native sprites and gameplay are untouched.
-                if (requireMatch && i + 1 < code.Count && code[i].opcode == OpCodes.Ldfld &&
-                    Equals(code[i].operand, ambient) && code[i + 1].Calls(clearMap)) {
-                    clears++;
-                    code[i].opcode = OpCodes.Call;
-                    code[i].operand = clear;
-                }
-                if (code[i].Calls(roomGap)) {
-                    code[i].opcode = OpCodes.Call;
-                    code[i].operand = filter;
-                    replaced++;
-                }
-            }
-            if (requireMatch && (replaced != 1 || volumes != 2 || clears != 1)) {
-                throw new InvalidOperationException($"WeatherLight: unexpected LightManager.RenderLightMap layout (gaps={replaced}, volumes={volumes}, clears={clears})");
-            }
-            return code;
-        }
+        // Compatibility entry point registered by VanillaWorldHighlights for IEngine.
+        // Its gap predicate, like the native one, remains wholly owned by that engine.
+        internal static IEnumerable<CodeInstruction> FilterExternalGapGlow(IEnumerable<CodeInstruction> instructions) => instructions;
     }
 }

@@ -5,9 +5,10 @@ using HarmonyLib;
 
 namespace Vostok.Core {
     public static class ModCommands {
-        private sealed class Command(string name, object owner) {
+        private sealed class Command(string name, object owner, IDebugConsole service) {
             internal readonly string Name = name;
             internal readonly object Owner = owner;
+            internal readonly IDebugConsole Service = service;
             internal volatile bool Active;
         }
 
@@ -39,8 +40,9 @@ namespace Vostok.Core {
                 if (ReferenceEquals(existing.Owner, owner)) return;
                 throw new InvalidOperationException("command already owned: " + name);
             }
-            var command = new Command(name, owner);
+            var command = new Command(name, owner, console);
             registered.Add(command);
+            ModuleHost.OnRelease(() => Revoke(command));
             try {
                 console.RegisterCommand(name, help, flags, args => { if (command.Active) execute(args); },
 #if SERVER
@@ -61,8 +63,14 @@ namespace Vostok.Core {
 
         private static void Revoke(Command command) {
             command.Active = false;
-            registered.Remove(command);
-            ModuleHost.Cleanup(command.Name, () => VostokServices.Console?.DeregisterCommand(command.Name));
+            if (!registered.Remove(command)) return;
+            // Native ImplDebugConsole deregisters only its own Registered set.
+            ModuleHost.Cleanup(command.Name, () => command.Service.DeregisterCommand(command.Name));
+        }
+
+        internal static void Quiesce(object owner) {
+            foreach (var command in registered)
+                if (ReferenceEquals(command.Owner, owner)) command.Active = false;
         }
 
         internal static void Remove(object owner) {

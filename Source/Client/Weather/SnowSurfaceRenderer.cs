@@ -420,7 +420,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         // Treat the map, visibility and celestial directions as one frame.
         // Never reuse a previous round's map during a mask pass or disabled lighting.
         RenderTarget2D lightMap = !mask && GameMain.LightManager is { LightingEnabled: true } lights
-            ? lights.LightMap : null;
+            ? WeatherLight.SceneMap(lights.LightMap) : null;
         bool hasLm = lightMap is { IsDisposed: false, IsContentLost: false };
         var skyRenderer = WeatherLight.Renderer;
         var visibility = skyRenderer?.IlluminationTarget;

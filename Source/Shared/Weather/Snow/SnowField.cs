@@ -1098,57 +1098,6 @@ public sealed partial class SnowField
         Revision++;
     }
 
-    public void TransferFrom(SnowField previous, Vec2 offset)
-    {
-        if (previous == null || previous.Count == 0) return;
-        bool sameLayout = previous.Topology.LayoutHash == Topology.LayoutHash && previous.Count == Count;
-        for (int c = 0; c < Topology.Chains.Length; c++)
-        {
-            ref readonly SnowChain ch = ref Topology.Chains[c];
-            float maxH = 0.55f;
-            for (int k = 0; k < ch.NodeCount; k++)
-            {
-                int idx = ch.NodeStart + k;
-                ref readonly SnowTopologyNode nd = ref Topology.Nodes[idx];
-                int prevNode = sameLayout ? idx : previous.Topology.FindClosestNode(new Vec2(nd.X - offset.X, nd.GroundY - offset.Y), 0.18f, 0.28f);
-                if (prevNode < 0) continue;
-                float hard = MathF.Max(0f, nodeHardCap[idx]);
-                float back = Math.Min(hard, previous.HBack[prevNode]);
-                float tread = Math.Min(back, previous.HTread[prevNode]);
-                double v = previous.Volume(prevNode, previous.HBack[prevNode], previous.HTread[prevNode]);
-                double share = v > 0 ? Volume(idx, back, tread) / v : 0;
-                Store(idx, back, tread, previous.Mass(prevNode) * share, previous.CompactedMass[prevNode] * share);
-                MeltFilm[idx] = previous.MeltFilm[prevNode];
-                pressedTread[idx] = previous.pressedTread[prevNode];
-                ActiveCompaction[idx] = Math.Clamp(previous.ActiveCompaction[prevNode], 0f, 1f);
-                Crust[idx] = Math.Clamp(previous.Crust[prevNode], 0f, 1f);
-                Stain[idx] = Math.Clamp(previous.Stain[prevNode], 0f, 1f);
-                Airborne[idx] = Math.Clamp(previous.Airborne[prevNode], 0f, 1f);
-                if (HBack[idx] > maxH) maxH = HBack[idx];
-            }
-            chainMaxHeight[c] = MathF.Max(chainMaxHeight[c], maxH);
-            TouchChain(c);
-        }
-        if (sameLayout)
-        {
-            Array.Copy(previous.vehicleFrontCut, vehicleFrontCut, Count);
-            Array.Copy(previous.FrontMask, FrontMask, Count);
-            Array.Copy(previous.pendingSnowfall, pendingSnowfall, Count);
-            Array.Copy(previous.pendingRefill, pendingRefill, Count);
-        }
-        else
-        {
-            Array.Clear(footPredictions);
-        Array.Clear(elasticDepth);
-        elasticCount = 0;
-        Array.Clear(vehicleFrontCut);
-            Array.Copy(baseFrontMask, FrontMask, baseFrontMask.Length);
-        }
-        RefreshGateFrontMasks();
-        Flights.CopyFrom(previous.Flights, offset);
-        Revision++;
-    }
-
     public void TranslateAir(Vec2 delta)
     {
         using var entry = Journal?.Capture(SnowOp.Translate, delta, 0, 0, []);

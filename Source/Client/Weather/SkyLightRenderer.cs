@@ -24,14 +24,6 @@ public sealed class SkyLightRenderer : IDisposable
         ColorSourceBlend = Blend.One, ColorDestinationBlend = Blend.One,
         AlphaSourceBlend = Blend.One, AlphaDestinationBlend = Blend.One
     };
-    private readonly BlendState multiply = new() {
-        ColorSourceBlend = Blend.DestinationColor, ColorDestinationBlend = Blend.SourceColor,
-        ColorWriteChannels = ColorWriteChannels.Red | ColorWriteChannels.Green | ColorWriteChannels.Blue
-    };
-    private readonly BlendState under = new() {
-        ColorSourceBlend = Blend.InverseDestinationAlpha, ColorDestinationBlend = Blend.One,
-        AlphaSourceBlend = Blend.One, AlphaDestinationBlend = Blend.Zero
-    };
     private readonly BlendState barrier = new() {
         ColorWriteChannels = ColorWriteChannels.Green | ColorWriteChannels.Blue | ColorWriteChannels.Alpha
     };
@@ -51,15 +43,18 @@ public sealed class SkyLightRenderer : IDisposable
         device = graphics;
         try {
             effect = new Effect(graphics, shader);
-            // Reject stale binaries before replacing any native light. In
-            // particular LampBatch and NativeClear change the old MGFX ABI.
+            // These are also ABI markers: old effects lack either a safe backdrop
+            // or the optional-power-only resolve. Never substitute those binaries.
             foreach (string key in new[] { "MatrixTransform", "Direction", "Pixel", "CrossTerms", "GroundAxis",
-                "Cell", "Window", "SkyU", "SkyV", "DisplayRange", "RoomAmbient", "StationX", "StationY",
-                "ZoneBounds", "NativeClear", "Extinction", "Reach", "Sky", "Sun", "Moon",
-                "InputTexture", "Lamps", "Emitters", "Materials", "VisibilityMap", "RadialDepth" })
+                "Cell", "Window", "SkyU", "SkyV", "DisplayRange", "ExposureEV", "RoomAmbient", "StationX", "StationY",
+                "ZoneBounds", "Extinction", "Reach", "Sky", "Sun", "Moon",
+                "InputTexture", "Lamps", "Emitters", "Materials", "RadialDepth" })
                 if (effect.Parameters[key] == null) throw new InvalidOperationException("Missing skylight parameter: " + key);
+            if (effect.Parameters["ExposureEV"].ParameterClass != EffectParameterClass.Scalar ||
+                effect.Parameters["ExposureEV"].ParameterType != EffectParameterType.Single)
+                throw new InvalidOperationException("Skylight ExposureEV must be scalar float.");
             foreach (string key in new[] { "Shadow", "Barrier", "Solid", "Contact", "LampBatch", "Integrate",
-                "Scatter", "Disc", "Visibility", "Resolve", "Copy", "Background" })
+                "Scatter", "Disc", "Visibility", "Resolve", "Copy", "BackdropRadiance" })
                 if (effect.Techniques[key] == null || effect.Techniques[key].Passes.Count == 0)
                     throw new InvalidOperationException("Missing skylight technique: " + key);
             mesh = new SkyShadowMesh(graphics);
@@ -79,7 +74,8 @@ public sealed class SkyLightRenderer : IDisposable
         !stale && ReferenceEquals(stagedMap, map) && Usable(device) && Valid(map) &&
         Valid(lampPower) && Valid(discOrResolve) && Valid(material) && Valid(illumination);
     private static bool Valid(RenderTarget2D target) => target is { IsDisposed: false, IsContentLost: false };
-    internal bool HasZoneLight => !stale && bound != null && Valid(illumination) && Valid(lampPower);
+    internal bool HasZoneLight => !stale && bound != null && Valid(illumination) && Valid(lampPower) && Valid(material) && Valid(discOrResolve);
+    internal RenderTarget2D ResolvedMap => discOrResolve;
     internal RenderTarget2D IlluminationTarget => illumination;
     internal RenderTarget2D MaterialTarget => material;
     internal RenderTarget2D LocalTarget => lampPower;
@@ -192,10 +188,8 @@ public sealed class SkyLightRenderer : IDisposable
         Full("Disc", discOrResolve);
     }
 
-    // Called in the Harmony prefix, before vanilla selects and draws lamps.
-    // Allocate and render every view-dependent resource before suppressing
-    // anything. The engine is free to replace its LightMap on resize: the
-    // NativeAmbient hook then rejects this staging, leaving that frame native.
+    // Called AFTER native light selection and rendering. Staging owns no native RT:
+    // a resize, shader failure or device loss can abandon this whole candidate.
     internal void Stage(RenderTarget2D map, WeatherGrid grid, in WeatherRect view, Matrix transform,
         float units, in SkyLightEnvironment light, float extinction)
     {
@@ -283,7 +277,7 @@ public sealed class SkyLightRenderer : IDisposable
 
     private static Vector3 Rgb(LightColor c) => new(c.R, c.G, c.B);
 
-    internal bool CompositeWithLightMap(RenderTarget2D map, in SkyLightEnvironment light, Color nativeAmbient)
+    internal bool CompositeWithLightMap(RenderTarget2D map, in SkyLightEnvironment light)
     {
 #if SNOW_RD
         using var cost = Diagnostics.FrameCosts.LightResolve.Measure();
@@ -298,13 +292,14 @@ public sealed class SkyLightRenderer : IDisposable
             Target(discOrResolve, BlendState.Opaque);
             effect.Parameters["Lamps"].SetValue(map);
             effect.Parameters["Emitters"].SetValue(lampPower);
-            const float neutral = 1f / WeatherPainter.LightMapGain;
-            effect.Parameters["DisplayRange"].SetValue(new Vector2(.56f * neutral, .97f * neutral));
+            // These are *map* amplitudes (.56 and .97 after native 2x), not
+            // display-space powers. The shader scales the knee with native headroom.
+            effect.Parameters["DisplayRange"].SetValue(new Vector2(.28f, .485f));
+            effect.Parameters["ExposureEV"].SetValue(VisualSettings.SupplementalLightEV);
             // Resolve attenuates the room contribution by .34. Keep the configured
             // floor in LightMap units, independent of the exterior engine clear.
             float floor = WeatherService.Config?.IndoorDarkFloor ?? .002f;
             effect.Parameters["RoomAmbient"].SetValue(new Vector3(.85f, .96f, 1.15f) * (floor / .34f));
-            effect.Parameters["NativeClear"].SetValue(nativeAmbient.ToVector3());
             effect.Parameters["Materials"].SetValue(material);
             // Environment decomposes one metered exterior amplitude into
             // three shares. Match the old unobstructed exposure ONCE, before
@@ -315,10 +310,8 @@ public sealed class SkyLightRenderer : IDisposable
             effect.Parameters["Sun"].SetValue(Rgb(light.Sunlight) * calibration);
             effect.Parameters["Moon"].SetValue(Rgb(light.Moonlight) * calibration);
             Full("Resolve", illumination);
-            // Native RT has DiscardContents; never bind it while incomplete.
-            effect.Parameters["Lamps"].SetValue((Texture2D)null);
-            Target(map, BlendState.Opaque);
-            Full("Copy", discOrResolve);
+            // Publish this private result by reference later. Rebinding the native
+            // DiscardContents target would destroy the only complete fallback.
             return true;
         } finally {
             effect.Parameters["Lamps"].SetValue((Texture2D)null);
@@ -328,46 +321,25 @@ public sealed class SkyLightRenderer : IDisposable
         }
     }
 
-    internal void RestoreCoverage(RenderTarget2D world)
+    // Before the safe background structures. Ground/room classification is for
+    // receiving light or fog, never a silhouette/cutout in the distant sky itself.
+    internal void PresentBackdrop(Texture2D sky, WeatherRect area, ref bool writeAttempted)
     {
-#if SNOW_RD
-        using var cost = Diagnostics.FrameCosts.LightPresent.Measure();
-#endif
-        // This destination is a native DiscardContents scene target.
-        // Save its state in place: no change of RT or temporary image.
         using var pass = GraphicsPass.CaptureInPlace(device, 6);
-        device.BlendState = channel[3];
-        device.DepthStencilState = DepthStencilState.None;
-        device.RasterizerState = RasterizerState.CullNone;
-        try { Full("Copy", world); }
-        finally { effect.Parameters["InputTexture"].SetValue((Texture2D)null); Unbind(); }
-    }
-
-    internal void PreserveCoverage()
-    {
-        device.BlendState = multiply;
-        device.SamplerStates[0] = SamplerState.LinearClamp;
-    }
-
-    internal void DrawSkyBehind(Texture2D sky, WeatherRect area)
-    {
-#if SNOW_RD
-        using var cost = Diagnostics.FrameCosts.LightPresent.Measure();
-#endif
-        using var pass = GraphicsPass.CaptureInPlace(device, 6);
-        device.BlendState = under;
+        device.BlendState = BlendState.Opaque;
         device.DepthStencilState = DepthStencilState.None;
         device.RasterizerState = RasterizerState.CullNone;
         effect.Parameters["SkyU"].SetValue((worldX - new Vector4(0, 0, area.Left, 0)) / (area.Right - area.Left));
         effect.Parameters["SkyV"].SetValue((worldY - new Vector4(0, 0, area.Top, 0)) / (area.Bottom - area.Top));
-        effect.Parameters["VisibilityMap"].SetValue(illumination);
-        effect.Parameters["Materials"].SetValue(material);
-        try { Full("Background", sky); }
-        finally {
-            effect.Parameters["VisibilityMap"].SetValue((Texture2D)null);
-            effect.Parameters["InputTexture"].SetValue((Texture2D)null);
-            Unbind();
+        try {
+            effect.Parameters["InputTexture"].SetValue(sky);
+            Pass("BackdropRadiance");
+            // After the submit boundary the driver may have written pixels even
+            // when it raises. Never misreport such an exception as a vanilla frame.
+            writeAttempted = true;
+            device.DrawUserPrimitives(PrimitiveType.TriangleStrip, quad, 0, 2);
         }
+        finally { effect.Parameters["InputTexture"].SetValue((Texture2D)null); Unbind(); }
     }
 
     private void Reset(object sender, EventArgs args)
@@ -390,6 +362,6 @@ public sealed class SkyLightRenderer : IDisposable
         diffuse?.Dispose(); scratch?.Dispose(); directions?.Dispose(); discOrResolve?.Dispose();
         material?.Dispose(); illumination?.Dispose(); lampPower?.Dispose();
         foreach (var state in channel) state?.Dispose();
-        multiply.Dispose(); sum.Dispose(); under.Dispose(); barrier.Dispose(); clipField.Dispose();
+        sum.Dispose(); barrier.Dispose(); clipField.Dispose();
     }
 }

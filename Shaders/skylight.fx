@@ -10,15 +10,15 @@
 float4x4 MatrixTransform;
 float2 Direction, Pixel, CrossTerms, Axis, GroundAxis;
 float4 Cell, Window, Source, Flux, SkyU, SkyV;
-float2 DisplayRange;
+float2 DisplayRange; // Black-native knee and ceiling, in native Color LightMap amplitude.
+float ExposureEV;    // Power stops for optional emission only, never a scene/exposure multiplier.
 float3 RoomAmbient;
 float4 StationX, StationY, ZoneBounds;
-float3 NativeClear;
 float Extinction;
 float Reach;
 float3 Sky, Sun, Moon;
 
-texture InputTexture, Lamps, Emitters, Materials, VisibilityMap, RadialDepth;
+texture InputTexture, Lamps, Emitters, Materials, RadialDepth;
 sampler Image : register(s0) = sampler_state {
     Texture=<InputTexture>; MinFilter=LINEAR; MagFilter=LINEAR; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
 };
@@ -30,9 +30,6 @@ sampler Local : register(s2) = sampler_state {
 };
 sampler Surface : register(s3) = sampler_state {
     Texture=<Materials>; MinFilter=POINT; MagFilter=POINT; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
-};
-sampler Visible : register(s4) = sampler_state {
-    Texture=<VisibilityMap>; MinFilter=LINEAR; MagFilter=LINEAR; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
 };
 sampler Horizon : register(s5) = sampler_state {
     Texture=<RadialDepth>; MinFilter=POINT; MagFilter=POINT; MipFilter=NONE; AddressU=WRAP; AddressV=CLAMP;
@@ -250,17 +247,30 @@ float4 ContactPS(Varying i) : COLOR0 {
     return coverage * smoothstep(.10,.74,i.uv.y) * (1 - smoothstep(.83,1,i.uv.y));
 }
 
-// GameScreen multiplies the world by 2 * LightMap. Use a scalar shoulder,
-// not independent per-channel ACES fits: a saturated sodium lamp must not
-// bleach white. The tail f(t)=1-1/(1+t+t^2) matches the value, slope AND
-// curvature of the identity at the knee. Black is exactly black.
-float3 EncodeLightMap(float3 power) {
-    float3 amplitude = sqrt(max(0, power));
-    float peak = max(amplitude.r, max(amplitude.g, amplitude.b));
-    float width = max(1e-5, DisplayRange.y - DisplayRange.x);
-    float t = max(peak - DisplayRange.x, 0) / width;
-    float mapped = DisplayRange.x + width * (1 - rcp(1 + t + t*t));
-    return peak <= DisplayRange.x ? amplitude : (amplitude / max(peak,1e-8)) * mapped;
+// This is an SDR compatibility operator, not an inverse camera response.
+// The engine already encoded N into a Color target. Don't expose it again,
+// infer scene radiance from it, or manufacture highlights it clipped away.
+float3 ResolveIncrement(float3 native, float3 power, float zone) {
+    float h = max(0, DisplayRange.y - max(native.r, max(native.g, native.b)));
+    if (zone <= 0 || h <= 0) return native;
+    float3 Q = exp2(clamp(ExposureEV, -4.0, 4.0)) * max(power, 0);
+    // Rationalized sqrt(N*N + Q) - N: a dim independent emitter still
+    // contributes in first order in POWER above a lit receiver. The zero
+    // denominator exists iff that channel has both zero N and zero Q.
+    float3 denom = sqrt(native * native + Q) + native;
+    float3 d = Q / (denom + (1 - sign(denom)));
+    float p = max(d.r, max(d.g, d.b));
+    if (p <= 0) return native;
+    float k = h * (DisplayRange.x / DisplayRange.y);
+    if (p <= k) return native + zone * d;
+    float width = h - k, t = (p - k) / width;
+    // C2 at the identity knee. One gain on the increment vector preserves
+    // its hue, never rotates/recompresses the protected native vector.
+    float mapped = k + width * (1 - rcp(1 + t + t*t));
+    // Normalize first: the peak channel is exactly 1 before multiplying
+    // by the shoulder. Reassociating as d * (mapped/p) can alternate by
+    // an ULP in the nearly-flat tail for increasing FP16 inputs.
+    return native + (d / p) * (zone * mapped);
 }
 
 float ZoneWeight(float2 uv) {
@@ -295,31 +305,27 @@ float4 ResolvePS(Varying i) : COLOR0 {
                    + .10 * (tex2D(Surface,i.uv+2*tangent).a + tex2D(Surface,i.uv-2*tangent).a);
     sky *= 1 - .62 * contact;
 
-    // Retain the engine clear colour beyond the station;
-    // remove only the known exterior pedestal inside. Hull-authored room
-    // colours and background sprites are never added a second time.
-    float3 native = max(0, original.rgb - NativeClear * (1-room) * (1-wall));
+    // Indoor ambient is a lower bound on mod sky transport, not another
+    // copy of the native ambient or an emitter added on top of daylight.
     float3 indoors = clamp(.34 * RoomAmbient, 0, .048) * room;
-    float3 basePower = max(indoors * indoors, sky + native * native);
-
+    float3 power = max(indoors * indoors, sky) + localPower;
     // This alpha controls the optical path, NOT the visibility of the
     // player or destination coverage. Fully enclosed receivers have no fog.
     float exterior = max(zenith, smoothstep(.012,.43,v.r));
-    float roomAir = saturate(.18 * v.r + .08 * transfer + .10 * zenith);
+    float roomAir = max(zenith, saturate(.18 * v.r + .08 * transfer));
     float air = lerp(exterior, roomAir, room) * (1 - wall);
-    float4 result = float4(EncodeLightMap(basePower + localPower), air);
-    return lerp(original, result, ZoneWeight(i.uv));
+    float weight = ZoneWeight(i.uv);
+    // Private packed map: RGB alone inherits native lighting. A is always
+    // optical permeability, never the engine's unrelated native alpha.
+    return float4(ResolveIncrement(original.rgb, power, weight), lerp(1, air, weight));
 }
 
-float4 BackgroundPS(Varying i) : COLOR0 {
+// A radiance layer, not a coverage mask. Native safe background geometry is drawn
+// over it before either the world copy or LosShader.xTexture can see the target.
+float4 BackdropPS(Varying i) : COLOR0 {
     float3 p = float3(i.uv, 1);
     float2 uv = float2(dot(p, SkyU.xyz), dot(p, SkyV.xyz));
-    float3 sky = tex2D(Image, uv).rgb;
-    float4 m = tex2D(Surface, i.uv);
-    float4 v = tex2D(Visible, i.uv);
-    float horizon = max(m.b, smoothstep(.002, .060, v.a));
-    float3 rock = float3(.029,.049,.078);
-    return float4(lerp(rock, sky, horizon * (1 - m.r) * (1 - m.g)), 1);
+    return float4(tex2D(Image, uv).rgb, 1);
 }
 
 technique Response { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE ResponsePS(); } }
@@ -335,4 +341,4 @@ technique Disc { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelSh
 technique Visibility { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE VisibilityPS(); } }
 technique Resolve { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE ResolvePS(); } }
 technique Copy { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE CopyPS(); } }
-technique Background { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE BackgroundPS(); } }
+technique BackdropRadiance { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE BackdropPS(); } }

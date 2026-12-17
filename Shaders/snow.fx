@@ -346,7 +346,12 @@ float4 ChainCoverPS(ChainVertexOut v) : COLOR0 {
     float pack = material.x;
     float loose = (1-pack)*(1-.67*state.x);
     float edgeNoise = fold * (.007 + .024*loose) * saturate(17*surface);
-    sd -= edgeNoise;
+    // edgeNoise is measured vertically in metres. sd is normal distance:
+    // applying it unscaled amplified the outline by sqrt(1+slope^2) at a rut.
+    sd -= edgeNoise * inv;
+    // Keep pixel AA and bevels, but never render a finger of material above
+    // the sampled profile just because the neighbouring column is steep.
+    clip(surface + abs(edgeNoise) + max(.001, PixelMetres) - y);
     float cover = saturate(.5-sd*v.Slope.w);
     alpha *= cover*cover*(3-2*cover) * saturate((y+.016-.004*fold)*90.91);
     clip((float4)(alpha-.015));
@@ -358,7 +363,10 @@ float4 ChainCoverPS(ChainVertexOut v) : COLOR0 {
         float burial = max(0,h.x-y);
         float cavity = smoothstep(.002,.047,opening);
         float inside = saturate(burial/(opening+.003));
-        float bed = cavity * lerp(inside*inside, skin, PassLayer);
+        // Fade footprint cavity shading below the depressed tread floor so deep snow beneath a rut
+        // never develops a dark vertical column down to the foundation slab.
+        float cavityWall = inside * inside * exp2(-max(0, belowFront) * 18.0);
+        float bed = cavity * lerp(cavityWall, skin, PassLayer);
         float2 horizons = saturate((float2(a.y,d.y)-h.y)*v.Profile.y*.56);
         float horizon = lerp(horizons.x,horizons.y,.5+.5*light.direction.x);
         float broken = saturate(abs(sb.x-sc.x)*2.8 + state.x*cavity*abs(slopes.x-slopes.y));

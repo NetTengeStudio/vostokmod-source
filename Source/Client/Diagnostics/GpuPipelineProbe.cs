@@ -42,6 +42,9 @@ internal static partial class GpuPipelineProbe
         public float[] CenterMeanRgb;
         public float[] BottomCenterMeanRgb;
         public string Note;
+#if SNOW_RD
+        public string FileSha256;
+#endif
     }
 
     private const string HarmonyId = "vostok.gpu.pipeline.probe";
@@ -203,6 +206,9 @@ internal static partial class GpuPipelineProbe
 
     internal static void OnDrawMapBegin()
     {
+#if SNOW_RD
+        ++drawMapFrame;
+#endif
         if (autoEnabled && !armed && !capturingThisFrame && Screen.Selected == GameMain.GameScreen && WeatherService.Active)
         {
             double now = Timing.TotalTime;
@@ -261,7 +267,7 @@ internal static partial class GpuPipelineProbe
         if (!capturingThisFrame) return;
         if (lightXrayMode) CaptureLightXrayBeforeSky(lightMap);
         if (!captureFullStages) return;
-        CaptureTarget("03_lightmap_before_sky", lightMap, "LightManager.LightMap right before WeatherLight.AfterLightMap");
+        CaptureTarget("03_lightmap_before_sky", lightMap, "Native LightManager.LightMap, before the optional private resolve");
     }
 
     internal static void OnAfterSkyComposite(RenderTarget2D lightMap, RenderTarget2D illumination)
@@ -269,8 +275,12 @@ internal static partial class GpuPipelineProbe
         if (!capturingThisFrame) return;
         if (lightXrayMode) CaptureLightXrayAfterSky(lightMap, WeatherLight.Renderer);
         if (!captureFullStages) return;
+#if SNOW_RD
+        CaptureTarget("02m_screen_material", WeatherLight.Renderer?.MaterialTarget, "Screen-space wall/room/sky/contact channels (not the world GI atlas)");
+        CaptureTarget("02h_local_power", WeatherLight.Renderer?.LocalTarget, "Local source RGB power; raw RGBA16F LE, not display luma");
+#endif
         CaptureTarget("02_skylight_illumination", illumination, "SkyLightRenderer.illumination after Prepare");
-        CaptureTarget("04_lightmap_after_sky", lightMap, "LightManager.LightMap right after SkyLightRenderer.CompositeWithLightMap");
+        CaptureTarget("04_lightmap_after_sky", lightMap, "Private resolved light/optical map, not an in-place mutation of LightManager.LightMap");
     }
 
     internal static void OnAfterWeatherFront(GameScreen screen)
@@ -284,7 +294,7 @@ internal static partial class GpuPipelineProbe
     internal static void OnLitBeforeAtmosphere(GameScreen screen)
     {
         if (!capturingThisFrame || !captureFullStages) return;
-        CaptureTarget("07b_lit_scene_before_atmosphere", screen.renderTargetFinal, "Native lighting applied, before aerial perspective and LOS");
+        CaptureTarget("07b_lit_scene_before_atmosphere", screen.renderTargetFinal, "World lit, early sky already behind structures; before aerial perspective and LOS");
     }
 
     internal static void OnLitAfterAtmosphere(GameScreen screen)
@@ -791,6 +801,13 @@ internal static partial class GpuPipelineProbe
             stages.Add(new StageStats { Name = name, Note = note + " [NULL/DISPOSED]" });
             return;
         }
+#if SNOW_RD
+        if (captureFullStages && tex.Format == SurfaceFormat.HalfVector4)
+        {
+            CaptureHalf(name, tex, note);
+            return;
+        }
+#endif
         if (tex.Format != SurfaceFormat.Color)
         {
             stages.Add(new StageStats { Name = name, Width = tex.Width, Height = tex.Height, Format = tex.Format.ToString(), Note = note + " [NON-COLOR FORMAT]" });
@@ -819,6 +836,10 @@ internal static partial class GpuPipelineProbe
             string path = Path.Combine(activeDir, name + ".png");
             pendingPngSaves.Enqueue(Task.Run(() => WriteRgbaPng(path, w, h, pixels, keepAlpha:true)));
         }
+#if SNOW_RD
+        else if (captureFullStages)
+            WriteRgbaPng(Path.Combine(activeDir, name + ".png"), w, h, pixels, keepAlpha:true);
+#endif
         else using (var copy = new Texture2D(gd, w, h, false, SurfaceFormat.Color))
         {
             copy.SetData(pixels);
@@ -869,6 +890,9 @@ internal static partial class GpuPipelineProbe
             Width = w,
             Height = h,
             Format = fmt.ToString(),
+#if SNOW_RD
+            FileSha256 = captureFullStages ? FileHash(Path.Combine(activeDir, name + ".png")) : null,
+#endif
             IsContentLost = lost,
             MeanRgb = new[] { (float)(sumR / total), (float)(sumG / total), (float)(sumB / total) },
             MaxRgb = new[] { (float)maxR, (float)maxG, (float)maxB },
@@ -892,6 +916,9 @@ internal static partial class GpuPipelineProbe
         var payload = new
         {
             tag = activeTag,
+#if SNOW_RD
+            capture = CaptureIdentity(cam),
+#endif
             timestampUtc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
             camera = cam == null ? null : new { cam.Position, cam.WorldView, cam.Zoom, cam.Rotation },
             weatherClient = new { WeatherClient.AtmosphereMilliseconds, wState.Immersed, wState.ViewOverlapsZone, wState.BackCalls, wState.Covered, wState.BackSnowDrawn, wState.View, skyRegion = WeatherClient.Painter?.SkyRegion },

@@ -41,7 +41,6 @@ public sealed class VostokPlugin : IBarotraumaPlugin
             VostokNet.RoutesAttached();
 #endif
             ModCommands.Register("vostok_status", "reports loaded modules and diagnostics", _ => Status());
-            if (ModuleHost.Failures.Count > 0) ModLog.Error("vostok partially loaded: " + string.Join("; ", ModuleHost.Failures));
             stage = Stage.Attached;
         }
         catch { Dispose(); throw; }
@@ -54,8 +53,8 @@ public sealed class VostokPlugin : IBarotraumaPlugin
         ModLog.Message("vostok menu: " + (MenuRuntime.Attached ? "attached" : "missing") + "; ui " + AssetLifecycle.Phase);
         ModLog.Message("vostok multiplayer readiness: " + VostokNet.JoinStatus);
 #endif
-        foreach (string failure in ModuleHost.Failures) ModLog.Error("missing: " + failure);
-        if (ModuleHost.RestartRequired) ModLog.Error("cleanup incomplete, restart required");
+        foreach (string failure in ModuleHost.Failures) ModLog.Message("not active: " + failure);
+        if (ModuleHost.RestartRequired) ModLog.Warning("cleanup incomplete, restart required");
     }
 
     public void OnContentLoaded()

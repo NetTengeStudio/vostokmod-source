@@ -15,14 +15,33 @@ internal sealed class VehiclesModule : IModule, IContentModule, IRoundEnd
         plugin = new Plugin();
         plugin.PreInitPatching(harmony);
         plugin.Initialize();
+#if CLIENT
+        TruckRoadCamera.Install(harmony);
+#endif
     }
 
     public void OnContentLoaded(Harmony owner) => plugin.OnLoadCompleted();
-    public void RoundStart() => plugin.OnRoundStart();
-    public void RoundEnd() => plugin.OnRoundEnd();
+    public void RoundStart()
+    {
+#if CLIENT
+        TruckRoadCamera.Reset();
+#endif
+        plugin.OnRoundStart();
+    }
+
+    public void RoundEnd()
+    {
+#if CLIENT
+        TruckRoadCamera.Reset();
+#endif
+        plugin.OnRoundEnd();
+    }
 
     public void Release()
     {
+#if CLIENT
+        TruckRoadCamera.Reset();
+#endif
         var current = plugin;
         plugin = null;
         current?.Dispose();

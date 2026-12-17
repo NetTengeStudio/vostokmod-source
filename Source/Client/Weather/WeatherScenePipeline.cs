@@ -15,9 +15,11 @@ namespace Vostok.Weather
     {
         internal static void Install(Harmony harmony)
         {
-            MethodInfo target = AccessTools.Method(typeof(GameScreen), nameof(GameScreen.DrawMap),
+            MethodInfo target = AccessTools.DeclaredMethod(typeof(GameScreen), nameof(GameScreen.DrawMap),
                 new[] { typeof(GraphicsDevice), typeof(SpriteBatch), typeof(double) })
                 ?? throw new MissingMethodException(nameof(GameScreen), nameof(GameScreen.DrawMap));
+            if (target.IsStatic || target.ReturnType != typeof(void))
+                throw new InvalidOperationException("Vostok weather: incompatible instance DrawMap signature.");
             harmony.Patch(target, transpiler: new HarmonyMethod(typeof(WeatherScenePipeline), nameof(Inject)));
         }
 
@@ -46,17 +48,27 @@ namespace Vostok.Weather
                         throw new InvalidOperationException("Vostok weather: ambiguous native LightMap draw; no scene hooks installed.");
                     beginAfterLighting = i + 3;
                 }
-                if (losLookup < 0 && code[i].opcode == OpCodes.Ldstr && Equals(code[i].operand, "LosShader"))
+                if (code[i].opcode == OpCodes.Ldstr && Equals(code[i].operand, "LosShader")) {
+                    if (losLookup >= 0) throw new InvalidOperationException("Vostok weather: ambiguous native LOS site.");
                     losLookup = i;
+                }
             }
 
-            // Do not touch the sequence on an unrecognised client. ModuleHost will
-            // roll back only this feature before any of its lighting hooks run.
+            // Reject before mutating any instructions. There must be a unique branch
+            // skipping exactly the native lighting quad (the disabled-light path).
             if (beginAfterLighting < 0 || losLookup < beginAfterLighting ||
-                code[beginAfterLighting].blocks.Count != 0)
+                code[beginAfterLighting].blocks.Count != 0 ||
+                !HasLightingBranch(code, beginAfterLighting))
                 throw new InvalidOperationException("Vostok weather: unexpected native LightMap/LOS layout; no scene hooks installed.");
 
-            code[beginAfterLighting - 2].operand = apply;
+#if CLIENT
+            // A V1-safe site need not be a V2-safe S2/S3 site. Leave the old graph
+            // untouched when only the extra renderTargetFinal/water/front proof fails.
+            Vostok.Rendering.LightingV2.LightingPipelineV2.RecordLayout(
+                WeatherBackdropContract.FinalWindow(code,beginAfterLighting-3,losLookup));
+#endif
+            code[beginAfterLighting - 2] = new CodeInstruction(code[beginAfterLighting - 2]) { operand = apply };
+            code[beginAfterLighting] = new CodeInstruction(code[beginAfterLighting]);
             // Redirect the branch for LightingEnabled == false as well. Arg 2 is
             // the SpriteBatch in the instance method GameScreen.DrawMap.
             var loadBatch = new CodeInstruction(OpCodes.Ldarg_2);
@@ -65,6 +77,19 @@ namespace Vostok.Weather
             code.Insert(beginAfterLighting, loadBatch);
             code.Insert(beginAfterLighting + 1, new CodeInstruction(OpCodes.Call, atmosphere));
             return code;
+        }
+
+        private static bool HasLightingBranch(List<CodeInstruction> code, int after)
+        {
+            for (int i = after - 3; i < after; ++i)
+                if (code[i].blocks.Count != 0 || code[i].labels.Count != 0) return false;
+            int skips = 0;
+            for (int i = 0; i < after - 3; ++i) {
+                if (code[i].operand is not System.Reflection.Emit.Label label || !code[after].labels.Contains(label)) continue;
+                if (code[i].opcode != OpCodes.Brfalse && code[i].opcode != OpCodes.Brfalse_S) return false;
+                ++skips;
+            }
+            return skips == 1;
         }
     }
 }

@@ -22,6 +22,13 @@ internal sealed class WeatherViewField
     private SnowField source;
     private SnowTopology topology;
     private WeatherGrid grid;
+    private WeatherAirflow observedFlow;
+    private WeatherGrid roomOwner;
+    private uint roomReset;
+    private byte[] roomFlags=Array.Empty<byte>();
+    internal bool CurrentFor(WeatherGrid owner, WeatherAirflow flow) =>
+        owner != null && flow != null && ReferenceEquals(grid,owner) && ReferenceEquals(observedFlow,flow) &&
+        geometryRevision == grid.Geometry.Revision && exposureRevision == grid.AirRevision && Width > 0 && GustWidth > 0;
     private float texel;
     private readonly float[] exposure = new float[Capacity];
     private readonly uint[] rawPixels = new uint[Capacity];
@@ -56,13 +63,13 @@ internal sealed class WeatherViewField
         bool placed = Place(snow, view, targetWidth);
         bool terrainChanged = placed || geometryRevision != grid.Geometry.Revision;
         bool exposureChanged = terrainChanged || exposureRevision != grid.AirRevision;
-        bool flowChanged = placed || flowRevision != (air?.Revision ?? 0);
+        bool flowChanged = placed || !ReferenceEquals(observedFlow,air) || flowRevision != (air?.Revision ?? 0);
         ulong nextSurface = placed || terrainChanged || sourceRevision != snow.Revision ? snow.SurfaceStamp(Bounds.Left, Bounds.Right) : surfaceStamp;
         bool materialChanged = placed || surfaceStamp != nextSurface;
         bool airChanged = placed || airborneRevision != snow.AirRevision;
         bool windChanged = wind != weather.Wind.X;
         if (flowChanged) Gusts(air, placed);
-        flowRevision = air?.Revision ?? 0;
+        flowRevision = air?.Revision ?? 0; observedFlow = air;
         sourceRevision = snow.Revision;
         if (!(terrainChanged || exposureChanged || materialChanged || airChanged || windChanged)) return;
         if (placed || terrainChanged) Ground(snow);
@@ -72,6 +79,7 @@ internal sealed class WeatherViewField
         bool changed = placed || (wind < 0) != (weather.Wind.X < 0);
         if (exposureChanged)
         {
+            PrepareRoomDomains();
             for (int y = 0; y < Height; y += TilePixels)
             {
                 int bottom = Math.Min(Height, y + TilePixels);
@@ -241,27 +249,58 @@ internal sealed class WeatherViewField
         return grid.AirChanged(exposureRevision, area);
     }
 
+    // Room membership is authored/closed-door topology, not a changing density value.
+    // Cache the potentially large sealed-hull walk per actual grid generation, rather than
+    // repeating it for each dirty optical tile. Portal OPEN state is refreshed separately.
+    private void PrepareRoomDomains()
+    {
+        var rooms=grid.SnowHulls;
+        bool layout=!ReferenceEquals(roomOwner,grid) || roomReset!=grid.AirResetRevision || roomFlags.Length<rooms.Length;
+        if (roomFlags.Length<rooms.Length) Array.Resize(ref roomFlags,Math.Max(rooms.Length,2*roomFlags.Length));
+        for (int i=0;i<rooms.Length;i++) {
+            bool enclosed=layout?grid.HasRoomAir(rooms[i]):(roomFlags[i]&1)!=0;
+            roomFlags[i]=(byte)(enclosed?(grid.HasOpenPortal(rooms[i])?3:1):0);
+        }
+        roomOwner=grid; roomReset=grid.AirResetRevision;
+    }
+
     private bool RasterExposure(int left, int top, int right, int bottom)
     {
         exposureSampler.Rasterize(grid, Bounds, Width, Height, exposure, left, top, right, bottom);
         int count = (right - left) * (bottom - top);
-        // Enforce the physical side of the Hull after smoothing air density.
-        // In particular, a solid cell copies exterior exposure for airflow
-        // interpolation, which must never become fog on the room side.
-        foreach (var room in grid.SnowHulls)
+        // A padded scan range selects WORK, not a physical opaque area. Classify each
+        // actual centre against the authored room in metres. In particular do not zero
+        // an exterior ring of texels when the room happens to share a discretized cell.
+        var rooms=grid.SnowHulls;
+        for(int roomIndex=0;roomIndex<rooms.Length;roomIndex++)
         {
-            if (!room.Overlaps(Bounds)) continue;
-            bool aperture = grid.HasOpenPortal(room);
-            int x0 = Math.Max(left, (int)MathF.Floor((room.Left - Bounds.Left) / texel) - 1);
-            int x1 = Math.Min(right, (int)MathF.Ceiling((room.Right - Bounds.Left) / texel) + 1);
-            int y0 = Math.Max(top, (int)MathF.Floor((Bounds.Top - room.Top) / texel) - 1);
-            int y1 = Math.Min(bottom, (int)MathF.Ceiling((Bounds.Top - room.Bottom) / texel) + 1);
-            for (int y = y0; y < y1; y++)
-            for (int x = x0; x < x1; x++)
+            if ((roomFlags[roomIndex]&1)==0) continue;
+            ref readonly var room=ref rooms[roomIndex];
+            float reach = grid.Cell * 1.5f;
+            var span = new WeatherRect(room.Left-reach,room.Bottom-reach,room.Right+reach,room.Top+reach);
+            if (!span.Overlaps(Bounds)) continue;
+            // Small exterior pressure hulls can be an open porch, not a meteorological barrier.
+            // HasRoomAir is the sealed-door topology classification, not the current fog intensity.
+            bool aperture = (roomFlags[roomIndex]&2)!=0;
+            int x0=Math.Max(left,(int)MathF.Floor((span.Left-Bounds.Left)/texel));
+            int x1=Math.Min(right,(int)MathF.Ceiling((span.Right-Bounds.Left)/texel));
+            int y0=Math.Max(top,(int)MathF.Floor((Bounds.Top-span.Top)/texel));
+            int y1=Math.Min(bottom,(int)MathF.Ceiling((Bounds.Top-span.Bottom)/texel));
+            for (int y=y0; y<y1; y++)
+            for (int x=x0; x<x1; x++)
             {
-                int i = y * Width + x;
-                int at = grid.Index(Bounds.Left + (x + .5f) * texel, Bounds.Top - (y + .5f) * texel);
-                exposure[i] = aperture ? MathF.Min(exposure[i], grid.Exposure(at)) : 0;
+                int i=y*Width+x;
+                if (exposure[i]<0) continue; // An overlapping sealed room cannot be reopened.
+                var p=new Vec2(Bounds.Left+(x+.5f)*texel,Bounds.Top-(y+.5f)*texel);
+                bool inside=room.Contains(p.X,p.Y);
+                if (inside) {
+                    int pCell=grid.Index(p.X,p.Y);
+                    if (pCell>=0 && grid.OpenSky(pCell)) continue;
+                }
+                if (inside && !aperture) { exposure[i]=-1; continue; }
+                if (!inside || MathF.Min(MathF.Min(p.X-room.Left,room.Right-p.X),
+                    MathF.Min(p.Y-room.Bottom,room.Top-p.Y))<reach)
+                    exposure[i]=ReconstructOpen(grid,p,room,inside);
             }
         }
         ExposureSamples += count; PixelsProcessed += count;
@@ -273,8 +312,15 @@ internal sealed class WeatherViewField
                 // A shutter/gate is an impermeable boundary, not a fog pixel.
                 float wx = Bounds.Left + (x + .5f) * texel, wy = Bounds.Top - (y + .5f) * texel;
                 int cell = grid.Index(wx, wy);
-                float open = cell < 0 ? (wy >= grid.Bounds.Bottom - 40f ? 1f : 0f)
-                    : grid.Wall(cell) ? 0f : MathF.Min(exposure[at], grid.ExposureShown(cell));
+                // This atlas describes the authored air volume, not weather on
+                // neighbouring maps. Guard texels outside its grid are neutral.
+                float open=exposure[at];
+                if (cell<0 || open<0 || !grid.Bounds.Contains(wx,wy)) open=0;
+                else if (grid.Wall(cell)) {
+                    var p=new Vec2(wx,wy);
+                    // A wall cell can also contain exterior space on its other side.
+                    open=grid.SegmentClear(p,p)?ReconstructOpen(grid,p,default,false):0;
+                }
                 uint pixel = rawPixels[at], next = (pixel & ~255u) | Byte(open);
                 if (pixel == next) continue;
                 rawPixels[at] = next; changed = true;
@@ -283,13 +329,52 @@ internal sealed class WeatherViewField
         return changed;
     }
 
+    // Side-constrained, normalized bilinear reconstruction of continuous meteorological
+    // exposure. No min with the centre cell's magnitude: a shallow ramp remains continuous.
+    // Impenetrability is a separate geometric/topological test. No solver state is modified.
+    internal static float ReconstructOpen(WeatherGrid grid,Vec2 p,in WeatherRect room,bool inside)
+    {
+        float gx=(p.X-grid.Origin.X)/grid.Cell-.5f,gy=(p.Y-grid.Origin.Y)/grid.Cell-.5f;
+        int x0=(int)MathF.Floor(gx),y0=(int)MathF.Floor(gy);
+        float fx=gx-x0,fy=gy-y0,total=0,value=0;
+        bool hasRoom=room.Left<room.Right && room.Bottom<room.Top;
+        for(int j=0;j<2;j++) for(int i=0;i<2;i++)
+        {
+            int x=x0+i,y=y0+j;
+            if ((uint)x>=(uint)grid.Width || (uint)y>=(uint)grid.Height) continue;
+            int at=y*grid.Width+x;
+            var sample=new Vec2(grid.Origin.X+(x+.5f)*grid.Cell,grid.Origin.Y+(y+.5f)*grid.Cell);
+            if (grid.Wall(at) || (hasRoom && room.Contains(sample.X,sample.Y)!=inside) || !grid.SegmentClear(p,sample)) continue;
+            float w=(i==0?1-fx:fx)*(j==0?1-fy:fy);
+            total+=w; value+=w*grid.ExposureShown(at);
+        }
+        if (total>1e-6f) return value/total;
+        // A narrow bevel can occupy both nearest COARSE cells even though the optical
+        // point is outside its true polygon. Search ONE extra ring for the nearest certified
+        // same-side sample with a clear physical segment. With no certificate, remain dry.
+        float best=6.26f*grid.Cell*grid.Cell, nearest=0;
+        for(int j=-1;j<=2;j++) for(int i=-1;i<=2;i++)
+        {
+            if ((uint)i<2 && (uint)j<2) continue;
+            int x=x0+i,y=y0+j;
+            if ((uint)x>=(uint)grid.Width || (uint)y>=(uint)grid.Height) continue;
+            int at=y*grid.Width+x;
+            var sample=new Vec2(grid.Origin.X+(x+.5f)*grid.Cell,grid.Origin.Y+(y+.5f)*grid.Cell);
+            float dx=sample.X-p.X,dy=sample.Y-p.Y,d2=dx*dx+dy*dy;
+            if (d2>=best || grid.Wall(at) || (hasRoom && room.Contains(sample.X,sample.Y)!=inside) ||
+                !grid.SegmentClear(p,sample)) continue;
+            best=d2; nearest=grid.ExposureShown(at);
+        }
+        return nearest;
+    }
+
     private bool Place(SnowField snow, in WeatherRect view, int targetWidth)
     {
         float width = view.Right - view.Left, height = view.Top - view.Bottom;
         if (!(width > 0 && height > 0) || !float.IsFinite(width + height) || targetWidth <= 0) throw new ArgumentOutOfRangeException(nameof(view));
-        float nextTexel = snow.Grid.Cell * MathF.Max(.5f, MathF.Pow(2, MathF.Ceiling(MathF.Log2(width / (targetWidth * snow.Grid.Cell)))));
-        while (MathF.Ceiling(MathF.Max(width, height) / nextTexel) + Border * 2 + 2 > MaximumSide) nextTexel *= 2;
-        if (ReferenceEquals(source, snow) && ReferenceEquals(topology, snow.Topology) && ReferenceEquals(grid, snow.Grid) && texel == nextTexel &&
+        bool sameGrid = ReferenceEquals(source, snow) && ReferenceEquals(topology, snow.Topology) && ReferenceEquals(grid, snow.Grid);
+        float nextTexel = OpticalTexel(snow.Grid.Cell, width, height, targetWidth, sameGrid ? texel : 0);
+        if (sameGrid && texel == nextTexel &&
             view.Left >= Bounds.Left + texel * 2 && view.Right <= Bounds.Right - texel * 2 &&
             view.Bottom >= Bounds.Bottom + texel * 2 && view.Top <= Bounds.Top - texel * 2) return false;
         texel = nextTexel; source = snow; topology = snow.Topology; grid = snow.Grid;
@@ -303,6 +388,19 @@ internal sealed class WeatherViewField
         for (int i = 0; i < Width; i++) { columns[i].FirstDrift = Height; columns[i].EndDrift = 0; }
         dirtyLeft = dirtyTop = 0; dirtyRight = Width; dirtyBottom = Height;
         return true;
+    }
+
+    // Fixed world lattice with a dead band when zoom or dynamic resolution
+    // hovers near a power of two. This is presentation only, never snow mass.
+    internal static float OpticalTexel(float cell, float width, float height, int targetWidth, float previous)
+    {
+        float axis = MathF.Max(width, height);
+        float desired = MathF.Max(.5f * cell, MathF.Max(width / targetWidth,
+            axis / (MaximumSide - 2 * Border - 2)));
+        float step = previous > 0 && desired >= .45f * previous && desired <= 1.12f * previous
+            ? previous : cell * MathF.Pow(2, MathF.Ceiling(MathF.Log2(desired / cell)));
+        while (MathF.Ceiling(axis / step) + 2 * Border + 2 > MaximumSide) step *= 2;
+        return step;
     }
 
     private void Dirty(int x, int y)

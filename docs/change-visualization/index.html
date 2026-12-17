@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Офлайн-атлас изменения VostokMod: исходный код, рендер, снег, гражданский C-4310 и проверка." />
+  <title>VostokMod · Атлас изменений</title>
+  <link rel="stylesheet" href="styles.css">
+  <script>window.VostokModules = {};</script>
+  <script defer src="data/diff_manifest.js"></script>
+  <script defer src="data/telemetry_bundle.js"></script>
+  <script defer src="modules/arch_and_lighting.js"></script>
+  <script defer src="modules/snow_sim.js"></script>
+  <script defer src="modules/truck_physics_sim.js"></script>
+  <script defer src="modules/diff_explorer.js"></script>
+  <script defer src="modules/postmortem_view.js"></script>
+</head>
+<body>
+  <a class="skip" href="#atlas-content">К содержанию</a>
+  <header class="masthead">
+    <div class="mast-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 42 42" width="42" height="42" aria-hidden="true">
+          <rect x="1" y="1" width="40" height="40" rx="8" fill="none" stroke="currentColor" opacity=".55"/>
+          <path d="M7 25l7-1 6-14 6 22 4-10h5M9 34h24" stroke="currentColor" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div><strong>VOSTOK<span>MOD</span></strong><div class="brand-caption">ИНЖЕНЕРНЫЙ АТЛАС</div></div>
+      </div>
+      <div class="header-meta"><span class="offline-pill"><i aria-hidden="true"></i> Офлайн</span><span class="head-range">main..HEAD</span></div>
+    </div>
+  </header>
+
+  <div class="atlas-layout">
+    <aside class="atlas-rail" aria-label="Навигация по атласу">
+      <p class="rail-kicker">РАЗДЕЛЫ <span>01 — 06</span></p>
+      <div id="atlas-tabs" class="tab-list" role="tablist" aria-label="Разделы атласа">
+        <button type="button" class="tab" id="tab-overview" role="tab" data-tab="overview" aria-controls="panel-overview" aria-selected="true"><span class="tab-number">01</span><span>Обзор и покрытие</span></button>
+        <button type="button" class="tab" id="tab-architecture" role="tab" data-tab="architecture" aria-controls="panel-architecture" aria-selected="false" tabindex="-1"><span class="tab-number">02</span><span>Архитектура и свет</span></button>
+        <button type="button" class="tab" id="tab-snow" role="tab" data-tab="snow" aria-controls="panel-snow" aria-selected="false" tabindex="-1"><span class="tab-number">03</span><span>Непрерывность снега</span></button>
+        <button type="button" class="tab" id="tab-truck" role="tab" data-tab="truck" aria-controls="panel-truck" aria-selected="false" tabindex="-1"><span class="tab-number">04</span><span>Физика C‑4310</span></button>
+        <button type="button" class="tab" id="tab-diff" role="tab" data-tab="diff" aria-controls="panel-diff" aria-selected="false" tabindex="-1"><span class="tab-number">05</span><span>Обозреватель diff</span></button>
+        <button type="button" class="tab" id="tab-postmortem" role="tab" data-tab="postmortem" aria-controls="panel-postmortem" aria-selected="false" tabindex="-1"><span class="tab-number">06</span><span>Разбор и правила</span></button>
+      </div>
+      <div class="rail-foot"><span>ГРАЖДАНСКИЙ ФОКУС</span><span>Barotrauma / VostokMod</span></div>
+    </aside>
+
+    <main id="atlas-content" class="atlas-content" tabindex="-1">
+      <div id="atlas-state" class="atlas-state" role="status" hidden></div>
+      <noscript><p class="atlas-state">Для интерактивного атласа включите JavaScript. Интернет и локальный сервер не нужны.</p></noscript>
+      <section id="panel-overview" class="atlas-panel" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+        <header class="hero">
+          <div class="hero-body">
+            <p class="eyebrow"><span aria-hidden="true"></span> СИСТЕМНЫЙ РЕФАКТОРИНГ · ПОЛНЫЙ ДИАПАЗОН MAIN..HEAD</p>
+            <h1>Атлас изменений<br><span>VostokMod</span></h1>
+            <p>Два этапа в одном разборе: от ранних исправлений фона, снега и грузовика до нового рендера, физики и измерений. Перейдите к любому файлу или проверьте гипотезу в отдельной лаборатории.</p>
+            <button type="button" class="action action-primary" id="atlas-open-files">Открыть список изменений <span aria-hidden="true">↗</span></button>
+          </div>
+          <div class="hero-meter" aria-label="Покрытие путей диапазона">
+            <div class="meter" id="overview-meter"><div class="meter-inner"><strong id="overview-coverage">—</strong><span>ПУТЕЙ В РЕЕСТРЕ</span></div></div>
+            <span id="overview-percent" class="status-chip">Ожидает данных</span>
+            <small id="overview-count-note">Покрытие и приёмка считаются отдельно.</small>
+          </div>
+        </header>
+
+        <div class="overview-grid">
+          <section class="atlas-card" aria-labelledby="coverage-title">
+            <div class="section-head"><div><p class="eyebrow">01 / РЕЕСТР</p><h2 id="coverage-title">Изменения по подсистемам</h2></div></div>
+            <p class="muted fine">Число и длина полосы показывают количество файлов. Нажмите на подсистему, чтобы открыть её diff.</p>
+            <p class="coverage-lines" id="overview-line-counts" hidden></p>
+            <div class="subsystem-bars" id="overview-bars"></div>
+          </section>
+          <section class="atlas-card" aria-labelledby="range-title">
+            <div class="section-head"><div><p class="eyebrow">02 / ПРОИСХОЖДЕНИЕ</p><h2 id="range-title">Два этапа, один диапазон</h2></div></div>
+            <div class="phase-list" id="overview-stages"></div>
+            <p class="muted fine net-stages" id="overview-stage-paths"></p>
+            <dl class="ref-list" id="overview-refs"></dl>
+          </section>
+        </div>
+
+        <section class="atlas-card bug-section" aria-labelledby="matrix-title">
+          <div class="section-head"><div><p class="eyebrow">03 / ГЛОБАЛЬНЫЕ ДЕФЕКТЫ</p><h2 id="matrix-title">Карта исправлений и проверок</h2></div></div>
+          <p class="muted fine">Изменение кода, замер в стенде и проверка в игре — разные уровни доказательств.</p>
+          <div class="issue-list" id="overview-issues"></div>
+        </section>
+
+        <section class="atlas-card source-note" aria-labelledby="borders-title">
+          <div><p class="eyebrow">04 / ГРАНИЦА РЕЗУЛЬТАТА</p><h2 id="borders-title">Что именно показано</h2></div>
+          <div id="overview-limits"></div>
+        </section>
+      </section>
+      <section id="panel-architecture" class="atlas-panel" role="tabpanel" aria-labelledby="tab-architecture" tabindex="0" hidden>
+        <header class="page-head"><p class="eyebrow">02 / РЕНДЕР И ГРАНИЦЫ ДВИЖКА</p><h1>Архитектура и свет</h1><p>Связь нативных проходов, Harmony‑хуков, цвета и мощности.</p></header>
+        <div class="module-slot" data-module="renderArchAndLighting"></div>
+      </section>
+      <section id="panel-snow" class="atlas-panel" role="tabpanel" aria-labelledby="tab-snow" tabindex="0" hidden>
+        <header class="page-head"><p class="eyebrow">03 / МИР И ПРОЕКЦИЯ</p><h1>Непрерывность снега</h1><p>Движение в мировых координатах, положение камеры и доказательства непрерывности.</p></header>
+        <div class="module-slot" data-module="renderSnowSim"></div>
+      </section>
+      <section id="panel-truck" class="atlas-panel" role="tabpanel" aria-labelledby="tab-truck" tabindex="0" hidden>
+        <header class="page-head"><p class="eyebrow">04 / ГРАЖДАНСКАЯ МАШИНА</p><h1>Физика C‑4310</h1><p>Опора, подвеска, сцепление и пределы проверки 2D‑модели.</p></header>
+        <div class="module-slot" data-module="renderTruckPhysicsSim"></div>
+      </section>
+      <section id="panel-diff" class="atlas-panel" role="tabpanel" aria-labelledby="tab-diff" tabindex="0" hidden>
+        <header class="page-head"><p class="eyebrow">05 / ФАЙЛЫ И СИМВОЛЫ</p><h1>Обозреватель diff</h1><p>Фильтры независимы и объединяются. Выбранный путь открывает исходные фрагменты с номерами строк.</p></header>
+        <div class="module-slot" data-module="renderDiffExplorer"></div>
+      </section>
+      <section id="panel-postmortem" class="atlas-panel" role="tabpanel" aria-labelledby="tab-postmortem" tabindex="0" hidden>
+        <header class="page-head"><p class="eyebrow">06 / РАЗБОР И ПРАВИЛА</p><h1>Чего прежние проверки не видели</h1><p>От конкретного дефекта к контрпримеру и правилу приёмки.</p></header>
+        <div class="module-slot" data-module="renderPostmortem"></div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="atlas-footer"><span>VOSTOKMOD / АТЛАС ИЗМЕНЕНИЙ</span><span>Исходный diff ≠ кадр игры</span></footer>
+  <script>
+    window.addEventListener("DOMContentLoaded", () => {
+      "use strict";
+      const $ = id => document.getElementById(id);
+      const put = (parent, tag, value, attrs) => {
+        const node = document.createElement(tag);
+        if (value !== undefined && value !== null) node.textContent = String(value);
+        for (const [k,v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+        parent.append(node); return node;
+      };
+      const sp = {
+        lighting: "Свет и композиция", snow: "Снег и погода", truck: "Гражданский C‑4310",
+        architecture: "Интеграция и жизненный цикл", inspector: "Инспектор", tests: "Тесты и верификация",
+        docs: "Документация и телеметрия", other: "Прочее"
+      };
+      const st = {
+        phase_a_15949e4: "Только этап A · ранние исправления",
+        phase_b_rework: "Только этап B · рефакторинг",
+        both: "Оба этапа"
+      };
+      const bugs = {
+        overexposure: "Пиксельный край света и читаемость снега",
+        snow_continuity: "Непрерывность переноса снега",
+        truck_physics: "Механика C‑4310",
+        architecture: "Согласование с движком"
+      };
+      const issues = {
+        overexposure: ["№7: ступенчатый край света под крышей. №12: отдельно ячеистый рисунок тумана. №1 и №5: на доминирующем светлом фоне снег трудно различить.", "Безопасный фон, световая карта, рассеяние в воздухе и LOS разведены по проходам. Это позволяет проверять причины раздельно, но не подтверждает исправление архивных симптомов.", "Отдельно проверять шаг ступеней и контраст снега. Тонмаппинг и клиппинг — самостоятельный численный тест; он не доказывает исчезновение пиксельного края.", "Повторить кропы 1:1 при одинаковом состоянии сцены: найти первый проход со ступенями и отдельно проверить туман и контраст хлопьев на фоне. Живых кадров после правок нет."],
+        snow_continuity: ["Прошлая камера влияла на выборку ветра, даже при одинаковом конечном виде.", "Мировая траектория и проекция отделены; сравниваются стабильные физические ID.", "Парные истории камеры, зум, перебазирование, кат и укрытие.", "Метель на исходной карте и независимый наблюдатель в Hybrid MP."],
+        truck_physics: ["Три колеса на общей подвижной опоре влияли друг на друга неполностью.", "Касательная связь точек общей опоры, реальный шаг Farseer и отделённая камера.", "Подвижная палуба, импульс, уклон, остановка и ход подвески.", "Реальный префаб, pivot колёс и поездка на склоне."],
+        architecture: ["Установка хука не гарантировала правильную границу; общий finalizer скрывал сбой.", "Проверка точного IL, локальный откат обязательств, инспектор только для отладочного SP.", "Установка и снятие, неизвестный IL, сохранение чужого владельца.", "Показ HUD на живом кадре, восстановление GPU‑целей и проверка клиента/сервера."]
+      };
+      const nf = new Intl.NumberFormat("ru");
+      const manifest = window.VOSTOK_DIFF_MANIFEST;
+      const telemetry = window.VOSTOK_TELEMETRY || {};
+      const files = Array.isArray(manifest?.files) ? manifest.files : [];
+      const tabs = Array.from($("atlas-tabs").querySelectorAll('[role="tab"]'));
+      const byTab = new Map(tabs.map(t => [t.dataset.tab,t]));
+      const seen = new Set(["overview"]);
+      let active;
+      let filterReceiver;
+      let pendingFilter;
+
+      window.VostokAtlas = {
+        put, subsystem: k => sp[k] || k || "Не указана", stage: k => st[k] || k || "Не указан",
+        bug: k => bugs[k] || k || "Не указан",
+        openExplorer(filter) {
+          pendingFilter = filter;
+          visit("diff");
+          if (filterReceiver && pendingFilter) { filterReceiver(pendingFilter); pendingFilter = null; }
+        },
+        bindExplorer(apply) {
+          filterReceiver = apply;
+          if (pendingFilter) { apply(pendingFilter); pendingFilter = null; }
+        },
+        fileLink(path) { return "#diff/" + encodeURIComponent(path); }
+      };
+
+      function fromHash() {
+        const hash = location.hash.slice(1);
+        if (byTab.has(hash)) return { tab: hash };
+        if (hash.startsWith("diff/")) {
+          try { return { tab: "diff", path: decodeURIComponent(hash.slice(5)) }; }
+          catch { return { tab: "diff" }; }
+        }
+        return { tab: "overview" };
+      }
+      function display(tab) {
+        if (!byTab.has(tab)) return;
+        active = tab;
+        for (const t of tabs) {
+          const selected = t.dataset.tab === tab;
+          t.setAttribute("aria-selected", selected ? "true" : "false");
+          t.tabIndex = selected ? 0 : -1;
+          $(t.getAttribute("aria-controls")).hidden = !selected;
+        }
+        if (!seen.has(tab)) {
+          const slot = $("panel-" + tab).querySelector(".module-slot");
+          const renderer = window.VostokModules[slot.dataset.module];
+          if (typeof renderer !== "function") {
+            put(slot,"p","Этот модуль отсутствует в текущей офлайн‑копии.",{class:"atlas-state"});
+          } else {
+            try { renderer(slot, manifest || {files: []}, telemetry); }
+            catch(err) {
+              slot.replaceChildren();
+              put(slot,"p","Этот модуль не удалось открыть. Другие разделы и реестр остаются доступны.",{class:"atlas-state"});
+              put(slot,"p",err instanceof Error ? err.message : "Ошибка модуля",{class:"muted"});
+            }
+          }
+          seen.add(tab);
+        }
+        window.dispatchEvent(new CustomEvent("vostok:tabchange",{detail:{tab}}));
+      }
+      function visit(tab) {
+        display(tab);
+        const wanted = "#" + tab;
+        if (location.hash !== wanted) history.pushState({tab},"",wanted);
+      }
+      function readLink() {
+        const route = fromHash();
+        display(route.tab);
+        if (route.path && filterReceiver) filterReceiver({ path: route.path });
+      }
+      document.querySelector(".skip").addEventListener("click",ev => {
+        ev.preventDefault();
+        $("atlas-content").focus();
+        $("atlas-content").scrollIntoView();
+      });
+      tabs.forEach(t => t.addEventListener("click",() => visit(t.dataset.tab)));
+      $("atlas-tabs").addEventListener("keydown",ev => {
+        const i = tabs.indexOf(ev.target);
+        if (i < 0) return;
+        const next = {
+          ArrowRight:(i+1)%tabs.length, ArrowDown:(i+1)%tabs.length,
+          ArrowLeft:(i+tabs.length-1)%tabs.length, ArrowUp:(i+tabs.length-1)%tabs.length,
+          Home:0, End:tabs.length-1
+        }[ev.key];
+        if (next === undefined) return;
+        ev.preventDefault(); tabs[next].focus(); visit(tabs[next].dataset.tab);
+      });
+      window.addEventListener("hashchange",readLink);
+      window.addEventListener("popstate",() => {
+        const route = fromHash();
+        if (active !== route.tab || route.path) readLink();
+      });
+      $("atlas-open-files").addEventListener("click",() => {
+        window.VostokAtlas.openExplorer({reset:true});
+        $("tab-diff").focus();
+      });
+
+      const arr = x => Array.isArray(x) ? x : x ? [x] : [];
+      const phaseLabels = {phase_a_15949e4:"A",phase_b_rework:"B",both:"A+B"};
+      const issueId = new Map();
+      for (const f of files) for (const key of arr(f.linked_global_bug)) issueId.set(key, (issueId.get(key) || 0) + 1);
+
+      function overview() {
+        const coverage = manifest?.coverage || {};
+        const after = manifest?.after_sha;
+        const validAfter = typeof after === "string" && /^[0-9a-f]{40,64}$/i.test(after);
+        const final = validAfter && manifest?.preliminary !== true && coverage.final === true;
+        const integer = n => Number.isInteger(n) && n >= 0;
+        const known = integer(coverage.covered) && integer(coverage.total) && coverage.covered <= coverage.total;
+        const n = known ? coverage.covered : files.length;
+        const t = known ? coverage.total : null;
+        const exact = final && known && n === t && n === files.length;
+        const meter = $("overview-meter");
+        const format = number => nf.format(number);
+        const ring = known ? (t ? n / t * 100 : 100) : 0;
+        meter.style.setProperty("--progress", ring.toFixed(5) + "%");
+        $("overview-coverage").textContent = t === null ? (manifest ? format(n) + "/?" : "—") : format(n) + "/" + format(t);
+        const pct = $("overview-percent");
+        pct.textContent = !manifest ? "Манифест не загружен" : exact ? "Покрытие путей: 100,0 %" :
+          final && known ? "Покрытие путей: " + ring.toLocaleString("ru",{minimumFractionDigits:1,maximumFractionDigits:1}) + " %" : "Предварительный снимок";
+        if (exact) { pct.classList.add("is-confirmed"); pct.dataset.coverage = "100.0%"; }
+        $("overview-count-note").textContent = exact ? "Сверено с точным диапазоном Git." : "Итоговое 100 % не заявлено.";
+        const warning = $("atlas-state");
+        if (!manifest || !final) {
+          warning.hidden = false;
+          warning.textContent = !manifest ? "Данные не загружены. Откройте весь каталог атласа, а не только отдельный index.html." :
+            "Предварительный срез. Показаны данные подготовленного дерева, не окончательный main..HEAD. Итоговый SHA и покрытие требуют повторной сверки.";
+        } else if (!exact) {
+          warning.hidden = false;
+          warning.textContent = "Манифест содержит итоговый SHA, но совпадение полного набора путей не подтверждено здесь.";
+        }
+        const groups = new Map();
+        for (const f of files) {
+          const key = f.subsystem || "other";
+          groups.set(key,(groups.get(key)||0)+1);
+        }
+        const sorted = Array.from(groups).sort((a,b)=>b[1]-a[1] || String(a[0]).localeCompare(String(b[0])));
+        const bars = $("overview-bars");
+        if (!sorted.length) put(bars,"p","В загруженном реестре пока нет строк.",{class:"muted"});
+        else for (const [key,count] of sorted) {
+          const b = put(bars,"button",null,{type:"button",class:"bar-row"});
+          put(b,"span",sp[key] || key,{class:"bar-name"});
+          put(b,"strong",format(count),{class:"bar-count"});
+          const track = put(b,"span",null,{class:"bar-track","aria-hidden":"true"});
+          put(track,"i",null,{class:"bar-fill bar-" + (Object.hasOwn(sp,key) ? key : "other")}).style.width = (100*count/sorted[0][1]).toFixed(3) + "%";
+          b.addEventListener("click",() => {
+            window.VostokAtlas.openExplorer({subsystem:key,reset:true});
+            $("tab-diff").focus();
+          });
+        }
+        for (const [key,label] of Object.entries(st)) {
+          const row = put($("overview-stages"),"button",null,{type:"button",class:"phase-row"});
+          put(row,"span",phaseLabels[key],{class:"phase-code phase-"+key});
+          put(row,"span",label);
+          put(row,"strong",manifest ? format(files.filter(f=>f.stage===key).length) : "—");
+          row.addEventListener("click",() => {
+            window.VostokAtlas.openExplorer({stage:key,reset:true});
+            $("tab-diff").focus();
+          });
+        }
+        const first = manifest?.phase_path_counts?.phase_a_15949e4;
+        const second = manifest?.phase_path_counts?.phase_b_rework;
+        if (integer(first) && integer(second)) {
+          $("overview-stage-paths").textContent = "Отдельные диапазоны Git: A — " + format(first) +
+            " путей, B — " + format(second) + ". У путей обоих этапов одна строка в полном реестре.";
+        }
+        if (integer(coverage.additions) && integer(coverage.deletions)) {
+          const lines = $("overview-line-counts");
+          put(lines,"span","+" + format(coverage.additions));
+          put(lines,"span","−" + format(coverage.deletions));
+          put(lines,"small","строк в полном диапазоне");
+          lines.hidden = false;
+        }
+        const refs = $("overview-refs");
+        for (const [label,sha] of [
+          ["MAIN_SHA",manifest?.main_sha],["REWORK_BASE_SHA",manifest?.rework_base_sha],
+          ["AFTER_SHA",validAfter ? after : null],["AFTER_TREE",manifest?.after_tree]
+        ]) {
+          put(refs,"dt",label); put(refs,"dd",sha || "Не зафиксирован");
+        }
+        for (const [key,title] of Object.entries(bugs)) {
+          const row = put($("overview-issues"),"article",null,{class:"issue-row"});
+          const head = put(row,"div",null,{class:"issue-title"});
+          put(head,"h3",title);
+          const btn = put(head,"button", (issueId.has(key) ? format(issueId.get(key)) + " · " : "") + "Файлы ↗",{type:"button",class:"action"});
+          btn.addEventListener("click",() => {
+            window.VostokAtlas.openExplorer({bug:key,reset:true});
+            $("tab-diff").focus();
+          });
+          const parts = put(row,"div",null,{class:"issue-steps"});
+          const labels = key === "overexposure" ? ["Что видно на архивных кадрах","Где искать причину","Как проверять офлайн","Что проверять в игре"] :
+            ["Дефект","Изменение","Как проверять офлайн","Что проверять в игре"];
+          labels.forEach((tag,i) => {
+            const item = put(parts,"div",null,{class:"issue-step"});
+            put(item,"span",tag);
+            put(item,"p",issues[key][i]);
+          });
+          if (key === "overexposure") {
+            const diagnose = put(row,"button","Открыть архивные кропы и диагностику света ↗",{type:"button",class:"action post-source"});
+            diagnose.addEventListener("click",() => { visit("architecture"); $("tab-architecture").focus(); });
+          }
+        }
+        const limits = $("overview-limits");
+        const reds = integer(coverage.redacted) ? coverage.redacted : Array.isArray(coverage.redacted) ? coverage.redacted.length :
+          files.filter(f=>f.content_mode==="redacted" || f.redacted===true).length;
+        const partial = files.filter(f=>f.content_mode==="metadata_only").length;
+        put(limits,"p",reds || partial ? "Покрытие относится к путям, не к публикации каждого байта. Ограничены " + format(reds) +
+          " записей; " + format(partial) + " файлов показаны только метаданными. Особые записи явно отмечены в обозревателе." :
+          "Покрытие путей Git не означает, что исходные ассеты, драйвер и кадр игры прошли приёмку.");
+        put(limits,"p",telemetry.after ? "Вкладки берут измерения из поставляемой телеметрии. Интерактивная модель и нативный кадр не взаимозаменяемы." :
+          "Пакет телеметрии «после» пока не приложен. Без него графики не могут считаться замерами рефакторинга.",{class:"muted"});
+        if (coverage.git_name_status || coverage.git_numstat || coverage.git_text_lines ||
+            typeof manifest?.source === "string" || arr(manifest?.phase_only_paths_not_in_net_diff).length) {
+          const proof = put(limits,"details",null,{class:"literal-details"});
+          put(proof,"summary","Сверка с Git и пути вне итогового diff");
+          for (const [key,label] of [["git_name_status","Пути и статусы"],["git_numstat","Число добавленных/удалённых строк"],
+            ["git_text_lines","Строки текстовых фрагментов"]]) {
+            if (coverage[key] === true) put(proof,"p",label + ": сверено.",{class:"fine"});
+          }
+          if (manifest.source) put(proof,"p",manifest.source,{class:"muted fine"});
+          const extra = arr(manifest.phase_only_paths_not_in_net_diff);
+          if (extra.length) {
+            const rows = put(proof,"ul",null,{class:"fine"});
+            for (const f of extra) put(rows,"li",typeof f==="string" ? f : JSON.stringify(f));
+          } else put(proof,"p","В данных нет путей, затронутых только промежуточно.",{class:"muted fine"});
+        }
+      }
+      overview();
+      readLink();
+    }, { once: true });
+  </script>
+</body>
+</html>

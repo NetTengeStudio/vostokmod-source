@@ -128,8 +128,9 @@ internal sealed class WheelSnowVisuals : IDisposable
             Vector2 arm = (hub - item.WorldPosition) / WeatherService.UnitsPerMetre;
             Vec2 velocity = new(linear.X - item.body.AngularVelocity * arm.Y, linear.Y + item.body.AngularVelocity * arm.X);
             WheelContact c = axle < solved.Length ? solved[axle] : default;
+            bool localSample = motion.UsesLocalContacts && c.Axle.Valid;
             WheelSnowSample s = WheelSnowSample.Read(axle, loaded, motion.WheelSnow, motion.TreadState,
-                motion.WheelSpeed(axle) * (r / radius), motion.GroundSpeed, in c, motion.UsesLocalContacts, dt);
+                localSample ? c.RimSpeed : motion.WheelSpeed(axle) * (r / radius), motion.GroundSpeed, in c, localSample, dt);
             uint key = ((uint)item.ID << 2) | (uint)axle;
             Vec2 normal = loaded && c.Load > 0 ? new(c.Normal.X, c.Normal.Y) : up;
             Vec2 tangent = new Vec2(-normal.Y, normal.X) * projection;

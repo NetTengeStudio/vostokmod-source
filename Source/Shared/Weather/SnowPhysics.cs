@@ -47,6 +47,28 @@ public static class SnowPhysics
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float FlakeFallSpeed(float diameterMillimetres) => .8f * MathF.Pow(MathF.Max(.05f, diameterMillimetres), .16f);
 
+    // Receiver permeability for optical snow, not sky visibility or a mass
+    // transfer coefficient. A closed room takes effect immediately even if
+    // the smoothed cosmetic air density is still decaying after a door shut.
+    internal static float Permeability(WeatherGrid grid, Vec2 local)
+    {
+        if (!grid.Bounds.Contains(local.X, local.Y)) return 0;
+        int cell = grid.Index(local.X, local.Y);
+        if (cell < 0 || grid.Wall(cell) || grid.ExposureShown(cell) <= .002f) return 0;
+        float air = grid.ExposureSmoothShown(local.X, local.Y);
+        if (air <= .002f || !grid.SegmentClear(local, local)) return 0;
+        // The hull edge may split a raster cell. Classify the exact point
+        // before falling back to the cell, so a far flake on the sealed side
+        // can't be projected into an outdoor pixel at a subcell boundary.
+        bool interior = grid.IsInterior(cell);
+        foreach (ref readonly var room in grid.SnowHulls) {
+            if (!room.Contains(local.X, local.Y)) continue;
+            if (!grid.HasOpenPortal(room)) return 0;
+            interior = true;
+        }
+        return interior ? MathF.Min(air, grid.Exposure(cell)) * .16f : air;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Advect(ref Vec2 position, ref Vec2 velocity, Vec2 air, float settling, float dt)
     {

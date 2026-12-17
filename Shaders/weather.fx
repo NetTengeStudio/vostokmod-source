@@ -9,7 +9,7 @@
 
 float4x4 MatrixTransform;
 float4 FogColor;
-float4 FogSettings;
+float4 LayerOptics; // extinction per metre, front slab m, action slab m, sun dot parallel view ray
 float4 WindSettings;
 float4 CameraSettings;
 float4 CameraBasis, MaskBounds, GustBounds;
@@ -24,6 +24,14 @@ float4 WeatherPhase;
 float2 WeatherCycle;
 float MaterialPass;
 float4 ParticleTint;
+// Optional extension on the REAL particle material: 0=legacy; 1=geometry shelter with legacy
+// colour; 2=geometry + locally backlit ice, SceneLighting@2 now reads a *verified actor-free*
+// safe background. Nothing in this path takes the unlit playable image or the native LOS.
+float V2FlakeMode;
+texture V2CabTexture;
+sampler V2CabSampler : register(s6) = sampler_state {
+    Texture=<V2CabTexture>; MinFilter=POINT; MagFilter=POINT; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
+};
 float4 DebrisPhase;
 texture Texture;
 texture GustTexture;
@@ -77,9 +85,17 @@ Output VS(Input input) {
 float2 MapUV(float2 p, float4 bounds, float2 active, float halfTexel) {
     return clamp((p - bounds.xy) * bounds.zw, halfTexel, active - halfTexel);
 }
-float ZoneDistance(float2 p) {
+// Preserve the distinction between fractional exposure in open air and
+// zero permeability in a closed receiver. Filtering can borrow density
+// from a neighbour, but may not turn a solid/sheltered texel into fog.
+float ReceiverAir(float2 uv, float filtered) {
+    float pitch = 2 * FlakeProfile.z;
+    float2 centre = (floor(uv / pitch) + .5) * pitch;
+    return min(filtered, tex2Dlod(TextureSampler, float4(centre, 0, 0)).r);
+}
+float ZoneWeight(float2 p) {
     float2 d = min(p - ZoneWindow.xy, ZoneWindow.zw - p);
-    return min(d.x, d.y);
+    return smoothstep(0, .35, min(d.x, d.y));
 }
 
 struct Grain {
@@ -94,6 +110,8 @@ struct Projected {
     float4 Field : TEXCOORD1;
 };
 
+float FlakeDecode(float x) { return x<=.04045?x/12.92:pow((x+.055)/1.055,2.4); }
+float FlakeEncode(float x) { return x<=.0031308?12.92*x:1.055*pow(max(0,x),1.0/2.4)-.055; }
 Projected FlakeVS(Grain input) {
     Projected output;
     float3 id = floor(input.Sample.rgb * 255 + .5);
@@ -136,14 +154,61 @@ Projected FlakeVS(Grain input) {
 }
 float4 FlakePS(Projected input) : COLOR0 {
     float4 texel = tex2D(FlakeSampler, input.Uv);
-    float edge = ZoneDistance(input.Field.xy);
+    float weight = ZoneWeight(input.Field.xy);
     float2 maskUV = MapUV(input.Field.xy, MaskBounds, FieldExtent.xy, FlakeProfile.z);
-    float open = tex2D(TextureSampler, maskUV).r;
+    float filtered=tex2D(TextureSampler,maskUV).r;
+    if (V2FlakeMode>.5) {
+        float4 receiver=tex2D(V2CabSampler,input.Field.zw);
+        // Precipitation particles have no proof of being in front of this steel/cab/pane.
+        // Never paint a white grain over it. Fractional volume density was already integrated
+        // at the real particle centre; only a shelter veto is required at the fragment.
+        float outdoor=saturate(1-receiver.r-receiver.g-receiver.b);
+        float gate=weight*step(.5/255.0,min(filtered,receiver.a))*outdoor;
+        // A missing sky certificate does not substitute a generic dark material or sky
+        // colour. Restore the authentic V1 aperture and scene-alpha path; the ONLY further
+        // restriction on an otherwise live V2 receiver is its certified geometric shelter.
+        if (V2FlakeMode<1.5) {
+            float oldOpen=ReceiverAir(maskUV,filtered);
+            float oldPath=tex2Dlod(SceneSampler,float4(input.Field.zw,0,0)).a;
+            gate=weight*saturate(16*min(oldOpen,lerp(1,saturate(oldPath),LightScreen.w)))*
+                 step(.5/255.0,receiver.a)*outdoor;
+        }
+        float3 grain=texel.rgb*input.Color.rgb;
+        if (V2FlakeMode>1.5) {
+            // Mode 2: just the co-registered private ArcticAtmosphere.Sky, never native
+            // background, playable scene, LightMap or LOS. Measures the incident sky ray,
+            // not the colour of an arbitrary white wall or another foreground object.
+            float4 skyRay=tex2Dlod(SceneSampler,float4(input.Field.zw,0,0));
+            float rayY=dot(float3(FlakeDecode(skyRay.r),FlakeDecode(skyRay.g),FlakeDecode(skyRay.b)),
+                           float3(.2126,.7152,.0722));
+            // Broad white ice can return ~0.62..0.84 of the relative diffuse-light anchor.
+            // Only a brighter, certified incoming background ray makes the shadowed side
+            // observable. Unknown and ordinary grey/dark incident sky retains V1 albedo.
+            float backlit=step(.999,skyRay.a)*smoothstep(.62,.84,rayY);
+            float2 tile=floor(input.Uv*float2(4,2)), local=2*frac(input.Uv*float2(4,2))-1;
+            // Recover the crystal's true world-space long axis from the submitted quad:
+            // this follows its interpolated shutter vector, not screen Y or cam roll.
+            float2 ux=ddx(input.Uv),uy=ddy(input.Uv);
+            float2 axis=(ddx(input.Field.xy)*uy.y-ddy(input.Field.xy)*ux.y)*
+                         sign(ux.x*uy.y-ux.y*uy.x);
+            float axisY=axis.y*rsqrt(max(1e-14,dot(axis,axis)));
+            float tilt=.23+.69*abs(sin(.79*(tile.x+4*tile.y)+.31+.56*axisY));
+            float fres=.018+.982*pow(1-tilt,5); // air/ice Fresnel within a finite rough aggregate
+            float3 ice=lerp((.33+.22*tilt)*ParticleTint.rgb,float3(.64,.74,.85),fres);
+            float rim=smoothstep(.32,.96,dot(local,local));
+            float3 underside=texel.rgb*float3(FlakeEncode(ice.r),FlakeEncode(ice.g),FlakeEncode(ice.b))*
+                             input.Color.rgb*(1-.12*rim);
+            grain=lerp(grain,underside,backlit);
+        }
+        // Unchanged projected alpha, never a denser outline or an extra layer of particles.
+        return float4(grain*(1-MaterialPass),saturate(texel.a*input.Color.a*gate));
+    }
+    float open = ReceiverAir(maskUV, filtered);
     // The CPU already integrated fractional exposure at the centre. This
     // per-fragment aperture gate just trims the quad at solid walls.
     float path = tex2D(SceneSampler, input.Field.zw).a;
-    float air = lerp(1, path, LightScreen.w * smoothstep(0, .35, edge));
-    float gate = lerp(1, saturate(16 * min(open, air)), step(0, edge));
+    float air = lerp(1, saturate(path), LightScreen.w);
+    float gate = weight * saturate(16 * min(open, air));
     float alpha = saturate(texel.a * input.Color.a * gate);
     // Straight albedo + independent coverage. The native LightMap multiplication
     // is still ahead of us. Its RGB must not be sampled in this material.
@@ -152,54 +217,64 @@ float4 FlakePS(Projected input) : COLOR0 {
 
 // One bilinear read of a periodic C2-interpolated potential. Integer octave
 // transforms preserve the seam even when a CPU-reduced phase wraps at 256.
-float4 Potential(float2 p) {
+float4 Potential(float2 p, float footprint) {
+    // Smooth band limitation in lattice cells per *target pixel*, including
+    // rolled/asymmetric/reduced targets and the finer ribbon octaves. Never
+    // use derivatives of wrapped UV, which jump at each lattice seam.
+    float keep = 1 - smoothstep(.30, 1.25, footprint);
     float2 f = frac(p);
     float2 s = f * f * f * (f * (f * 6 - 15) + 10);
-    return tex2D(WindSampler, (floor(p) + s + .5) * (1.0 / 256));
+    return lerp(.5, tex2D(WindSampler, (floor(p) + s + .5) * (1.0 / 256)), keep);
 }
 
 float4 PS(Output input) : COLOR0 {
     float2 p = CameraBasis.xy * (input.Uv.x - .5) + CameraBasis.zw * (input.Uv.y - .5);
-    float edge = ZoneDistance(p);
-    float zone = step(0, edge);
+    float zone = ZoneWeight(p);
     // Match the native/custom crossfade in skylight.fx ResolvePS.
-    float resolved = LightScreen.w * smoothstep(0, .35, edge);
+    float resolved = LightScreen.w * zone;
     float2 screenUV = CameraSettings.xy + input.Uv * LightScreen.xy;
     float4 incident = tex2D(SceneSampler, screenUV);
     float4 local = min(65504, tex2D(AirSampler, screenUV)) * (resolved * ParticleTint.w);
-    float4 mask = tex2D(TextureSampler, MapUV(p, MaskBounds, FieldExtent.xy, FlakeProfile.z));
+    float2 maskUV = MapUV(p, MaskBounds, FieldExtent.xy, FlakeProfile.z);
+    float4 mask = tex2D(TextureSampler, maskUV);
+    mask.r = ReceiverAir(maskUV, mask.r);
     float gust = tex2D(GustSampler, MapUV(p, GustBounds, FieldExtent.zw, FlakeProfile.w)).r;
     gust = lerp(.5, gust, zone);
     // Native alpha outside the custom solve is not an air mask.
-    float exposure = lerp(step(ZoneWindow.y - 40, p.y), min(mask.r, lerp(1, incident.a, resolved)), zone);
+    // Do not interpolate a closed room towards open sky in the feather.
+    // Unknown/outside is the identity operator: no scatter, T == 1.
+    float exposure = zone * min(mask.r, lerp(1, saturate(incident.a), LightScreen.w));
 
-    float2 path = p - FogSettings.yz;
-    float distance = sqrt(dot(path,path) + FogSettings.w * FogSettings.w);
     float windLen = length(WindSettings.xy);
     float2 axis = WindSettings.xy / max(.01, windLen);
     float2 coarse = WeatherPhase.xy + p * CameraSettings.z;
     float2 fine = WeatherPhase.zw + p * CameraSettings.w;
-    float4 front = Potential(coarse);
-    float4 eddy = Potential(fine);
+    float2 pixelSpan = abs(ddx(p)) + abs(ddy(p));
+    float pixel = max(pixelSpan.x, pixelSpan.y);
+    float coarseSpan = pixel * CameraSettings.z, fineSpan = pixel * CameraSettings.w;
+    float4 front = Potential(coarse, coarseSpan);
+    float4 eddy = Potential(fine, fineSpan);
     float2 warp = (eddy.gb - .5) * (.54 + WindSettings.z) + (front.zy - .5) * .68;
     float2 ribbon = float2(fine.x, fine.y * 3) + warp;
     float2 along = axis * float2(.37, 1.11);
-    float stream = .5 * (Potential(ribbon - along).a + Potential(ribbon + along).a);
-    float fibres = Potential(float2(2 * fine.x + fine.y, 6 * fine.y) + 1.6 * warp).g;
-    stream = lerp(stream, fibres, .33 * (1 - smoothstep(.05, .28, WindSettings.w)));
-    float drift = zone * (mask.b * .86 + mask.g * .74) *
+    float stream = .5 * (Potential(ribbon - along, 3 * fineSpan).a + Potential(ribbon + along, 3 * fineSpan).a);
+    float fibres = Potential(float2(2 * fine.x + fine.y, 6 * fine.y) + 1.6 * warp, 6 * fineSpan).g;
+    stream = lerp(stream, fibres, .33);
+    float drift = (mask.b * .86 + mask.g * .74) *
         (.28 + .96 * smoothstep(.21, .83, stream)) * (.56 + .82 * gust);
 
-    // Stratified path integration in station metres, not screen-space FBM.
-    // Extinction is 3.912023 / visibility. A denser squall narrows contrast
-    // progressively rather than flattening every location to the same white.
-    float2 ray = path * CameraSettings.z;
-    float billow = .5 * (Potential(coarse - .211325 * ray).r + Potential(coarse - .788675 * ray).r);
+    // Two quadrature slabs *along Z*. The near turbulent veil and the
+    // wider action volume end in front of the composed world geometry.
+    // Each samples its own slice of the same advected station-space field;
+    // no XY ray from screen centre, guessed sprite depth or camera parallax.
+    // The sky shader owns only the additional, distant background column.
+    float farSheet = Potential(coarse + float2(37, 91), coarseSpan).r;
     float storm = saturate(.72 * SnowSettings.x + .68 * SnowSettings.y) * saturate((windLen - 4) / 14);
     float curtain = smoothstep(.16, .86, front.r * .6 + eddy.b * .4);
-    float sigma = max(0, FogSettings.x) * (.64 + .72 * billow) * (.76 + .48 * gust);
-    sigma *= 1 + .82 * storm * (curtain - .5);
-    float column = sigma * distance * lerp(.66, 1, smoothstep(1.3, 10, distance));
+    float nearDensity = (.68 + .64 * eddy.b) * (1 + .68 * storm * (curtain - .5));
+    float actionDensity = .72 + .56 * farSheet;
+    float column = max(0, LayerOptics.x) * (.76 + .48 * gust) *
+        (LayerOptics.y * nearDensity + LayerOptics.z * actionDensity);
     float ground = drift * (.32 + .39 * front.g);
     float depth = min(8, exposure * (column + ground + .055 * Crystals.x));
     float transmittance = exp(-depth);
@@ -209,19 +284,15 @@ float4 PS(Output input) : COLOR0 {
     // Visibility-filtered linear power only steers the phase and hue of
     // existing scatter. Never add LocalTarget on top of resolved incident
     // light, or let a lamp change transmittance through otherwise clear air.
-    float mu = .42 * dot(path / max(12, distance), Crystals.yz);
+    float mu = .42 * LayerOptics.w;
     float phase = .6636 / pow(max(.24, 1.3364 - 1.16 * mu), 1.5);
     float3 cloud = FogColor.rgb * (.79 + .10 * front.g + (.08 + .11 * SnowSettings.z) * phase);
     float3 albedo = lerp(cloud, ParticleTint.rgb, .36 * ground / max(.0001, column + ground));
     float peak = max(local.r, max(local.g, local.b));
     float3 hue = local.rgb / max(.0001, peak);
-    float2 alongView = LightScreen.xy * (input.Uv - .5) * (.135 / max(.1,distance));
-    float outward = min(65504,tex2Dlod(AirSampler,float4(screenUV+alongView,0,0)).a);
-    float inward = min(65504,tex2Dlod(AirSampler,float4(screenUV-alongView,0,0)).a);
-    float forward = clamp(4*(outward-inward) / (.01 + outward + inward),-.85,.85);
-    float lobe = .7696 * pow(1.2304 - .96*forward, -1.5);
-    float beam = local.a * (.56 + .44*lobe);
-    float direct = beam / (1 + beam);
+    // Local alpha is directed light energy, not its 3-D direction.
+    // No outward/inward screen taps or artificial screen-centred phase.
+    float direct = local.a / (1 + local.a);
     float scatter = saturate((.29 * peak / (1 + peak) + .65 * direct) * SnowSettings.w);
     float3 field = incident.rgb * LightScreen.z;
     float3 radiance = lerp(field, hue * max(field.r, max(field.g, field.b)), scatter);
@@ -234,9 +305,9 @@ float4 PS(Output input) : COLOR0 {
     return float4(saturate(albedo * radiance) * alpha, alpha);
 }
 
-technique Weather {
+technique ColumnOver {
     pass P0 { VertexShader = compile VS_PROFILE VS(); PixelShader = compile PS_PROFILE PS(); }
 }
-technique Flakes {
+technique ApertureFlakes {
     pass P0 { VertexShader = compile VS_PROFILE FlakeVS(); PixelShader = compile PS_PROFILE FlakePS(); }
 }

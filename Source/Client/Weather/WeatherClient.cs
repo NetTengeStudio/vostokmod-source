@@ -12,12 +12,17 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Vostok.Core;
 using Vostok.Diagnostics;
+using Vostok.Rendering.LightingV2;
+#if CLIENT && SNOW_RD
+using Vostok.Contracts;
+#endif
 
 namespace Vostok.Weather {
     internal static class WeatherClient {
         private static WeatherPainter painter;
         private static GraphicsDevice painterDevice;
-        private static bool painterRejected;
+        private static bool painterRejected, sceneAvailable;
+        private static double retryPainterAt;
         private const float ViewRefreshSeconds = 1f / 30f;
         private static WeatherParticles particles;
         private static WeatherAirflow airflow;
@@ -25,6 +30,10 @@ namespace Vostok.Weather {
         internal static WeatherViewField PreparedField => field;
         internal static WeatherAirflow Airflow => airflow;
         internal static WeatherPainter Painter => painter;
+        internal static (double X, double Y) AbsoluteMetres(Vector2 frame) {
+            double u = WeatherService.UnitsPerMetre;
+            return (frame.X / u, frame.Y / u);
+        }
         internal static object GetVfxMetrics() => new { DrawnParticles = Particles.Count, HasRotorParticles = Particles.HasRotorParticles,
             BootParticles = Particles.BootParticles, Flakes = painter?.VisibleFlakes ?? 0, Snowfall = WeatherService.Current.Snowfall, AirBudget = active };
         internal static WeatherParticles AtmosphericParticles => particles;
@@ -39,7 +48,7 @@ namespace Vostok.Weather {
         internal static readonly SnowParticles Particles = new();
         private static float skyline;
         private static WeatherRect view;
-        private static int backCalls, active;
+        private static int backCalls, active, airborneStrip;
         private static float fieldTimer;
         private static ulong lastFieldSurface;
         private static uint lastAirRevision, lastExposureRevision;
@@ -55,13 +64,20 @@ namespace Vostok.Weather {
                 quality = next;
                 Prefs.Set("weather.quality", quality.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 ReleasePainter();
-                if (WeatherService.Active) PreparePainter(GameMain.Instance?.GraphicsDevice);
+                if (sceneAvailable && WeatherService.Active) PreparePainter(GameMain.Instance?.GraphicsDevice);
             }
         }
-        internal static void Attach(Harmony harmony) {
-            MethodInfo drawMap = AccessTools.Method(typeof(GameScreen), nameof(GameScreen.DrawMap));
+        internal static void Attach(Harmony parent) {
+            sceneAvailable = ModuleHost.AttachOptional(parent, "scene", AttachScene);
+            ModuleHost.OnRelease(() => sceneAvailable = false);
+        }
+
+        private static void AttachScene(Harmony harmony) {
+            MethodInfo drawMap = AccessTools.DeclaredMethod(typeof(GameScreen), nameof(GameScreen.DrawMap),
+                new[] { typeof(GraphicsDevice), typeof(SpriteBatch), typeof(double) });
             WeatherScenePipeline.Install(harmony);
-            SnowBloomBridge.Attach(harmony);
+            WeatherBackdropContract.Install(harmony, drawMap);
+            LightingPipelineV2.Install(harmony);
             MapWallSnow.Attach(harmony);
             ModCommands.Register("vostok_snow_draw", "on|off", args => {
                 if (args is not { Length: 1 } || (args[0] != "on" && args[0] != "off")) {
@@ -71,28 +87,36 @@ namespace Vostok.Weather {
                 snowVisible = args[0] == "on";
                 ModLog.Message("Snow drawing " + args[0]);
             });
-            ModCommands.Register("vostok_snow_debug", "topo [on|off] | off | stats", SnowDebugOverlay.HandleCommand);
-            ModCommands.Register("vostok_light_debug", "off|shadow|bounce|shaft|material|luma|xray|snap [tag]", LightDebugCommand.Handle);
+#if CLIENT && SNOW_RD
+            ModCommands.Register("vostok_snow_debug", "topo [on|off] | off | stats", args => {
+                if (LocalDebugRound()) SnowDebugOverlay.HandleCommand(args);
+                else ModLog.Message("Snow diagnostics require a local single-player round.");
+            });
+            ModCommands.Register("vostok_light_debug", "off|shadow|bounce|shaft|material|luma|xray|snap [tag]", args => {
+                if (LocalDebugRound()) LightDebugCommand.Handle(args);
+                else ModLog.Message("Light diagnostics require a local single-player round.");
+            });
+#endif
             HarmonyMethod traceFrame = ModuleHost.Bind(typeof(SnowLiveTrace), nameof(SnowLiveTrace.BeginFrame));
             traceFrame.priority = Priority.First + 1;
-            harmony.Patch(drawMap, prefix: traceFrame);
-            harmony.Patch(drawMap, prefix: ModuleHost.Bind(typeof(WeatherClient), nameof(Begin)), postfix: ModuleHost.Bind(typeof(WeatherClient), nameof(End)), finalizer: ModuleHost.Bind(typeof(WeatherClient), nameof(FinalizeDraw)));
-            harmony.Patch(AccessTools.Method(typeof(WaterRenderer), nameof(WaterRenderer.RenderAir)),
-                postfix: ModuleHost.Bind(typeof(WeatherClient), nameof(RestoreCoverage)));
-            HarmonyMethod beforeLight = ModuleHost.Bind(typeof(WeatherLight), nameof(WeatherLight.BeforeLightMap));
-            beforeLight.priority = Priority.First;
-            harmony.Patch(AccessTools.Method(typeof(LightManager), nameof(LightManager.RenderLightMap)),
-                prefix: beforeLight,
-                postfix: ModuleHost.Bind(typeof(WeatherLight), nameof(WeatherLight.AfterLightMap)),
-                transpiler: ModuleHost.Bind(typeof(WeatherLight), nameof(WeatherLight.InsertComposite)));
-            harmony.Patch(AccessTools.Method(typeof(Submarine), nameof(Submarine.DrawBack)),
-                prefix: ModuleHost.Bind(typeof(WeatherClient), nameof(Background)));
+            ModuleHost.Patch(harmony, drawMap, prefix: traceFrame);
+            ModuleHost.Patch(harmony, drawMap, prefix: ModuleHost.Bind(typeof(WeatherClient), nameof(Begin)), postfix: ModuleHost.Bind(typeof(WeatherClient), nameof(EndMap)), finalizer: ModuleHost.Bind(typeof(WeatherClient), nameof(FinalizeDraw)));
+            // Observe the completed native map. Never redirect a lamp, suppress gap glow,
+            // intercept RenderAir or set a native scene target from our lighting stage.
+            ModuleHost.Patch(harmony, AccessTools.DeclaredMethod(typeof(LightManager), nameof(LightManager.RenderLightMap),
+                new[] { typeof(GraphicsDevice), typeof(SpriteBatch), typeof(Camera), typeof(RenderTarget2D) }),
+                postfix: ModuleHost.Bind(typeof(WeatherLight), nameof(WeatherLight.AfterLightMap)));
+            ModuleHost.Patch(harmony, AccessTools.DeclaredMethod(typeof(Submarine), nameof(Submarine.DrawBack),
+                new[] { typeof(SpriteBatch), typeof(bool), typeof(Predicate<MapEntity>) }),
+                prefix: ModuleHost.Bind(typeof(WeatherClient), nameof(CountBackgroundCalls)));
             // Unique boundary before character submission, ahead of the cabin slice flush.
             HarmonyMethod behindActors = ModuleHost.Bind(typeof(WeatherClient), nameof(BackgroundAfter));
             behindActors.priority = Priority.First + 1;
-            harmony.Patch(AccessTools.Method(typeof(Submarine), nameof(Submarine.DrawPaintedColors)),
+            ModuleHost.Patch(harmony, AccessTools.DeclaredMethod(typeof(Submarine), nameof(Submarine.DrawPaintedColors),
+                new[] { typeof(SpriteBatch), typeof(bool), typeof(Predicate<MapEntity>), typeof(float) }),
                 prefix: behindActors);
-            harmony.Patch(AccessTools.Method(typeof(Submarine), nameof(Submarine.DrawFront)),
+            ModuleHost.Patch(harmony, AccessTools.DeclaredMethod(typeof(Submarine), nameof(Submarine.DrawFront),
+                new[] { typeof(SpriteBatch), typeof(bool), typeof(Predicate<MapEntity>) }),
                 prefix: ModuleHost.Bind(typeof(WeatherClient), nameof(Cover)),
                 postfix: ModuleHost.Bind(typeof(WeatherClient), nameof(WeatherFront)));
         }
@@ -128,6 +152,9 @@ namespace Vostok.Weather {
                 message = "Shader hot-reload rolled back: " + err;
                 return false;
             }
+#if SNOW_RD
+            Diagnostics.GpuPipelineProbe.RecordShader("Shaders/snow_" + profile + ".mgfxo", bytes);
+#endif
             message = $"Reloaded {path} ({bytes.Length} B, MGFX v{bytes[4]}) + SnowSurfaceTex.png cleanly.";
             return true;
         }
@@ -143,25 +170,31 @@ namespace Vostok.Weather {
             particles = new WeatherParticles(WeatherService.Config.Particles, WeatherService.Director.Seed);
             airflow = new WeatherAirflow();
             field = new WeatherViewField();
-            Vostok.Rendering.GraphicsPass.Prewarm();
-            if (ReferenceEquals(Thread.CurrentThread, GameMain.MainThread))
-                PreparePainter(GameMain.Instance?.GraphicsDevice);
+            if (sceneAvailable) {
+                Vostok.Rendering.GraphicsPass.Prewarm();
+                if (ReferenceEquals(Thread.CurrentThread, GameMain.MainThread))
+                    PreparePainter(GameMain.Instance?.GraphicsDevice);
+            }
+            if (sceneAvailable) LightingPipelineV2.Warm(GameMain.Instance?.GraphicsDevice,painter);
             WeatherAudio.Start();
         }
         private static void ReleasePainter() {
             painter?.Dispose();
             painter = null;
             painterDevice = null;
-            painterRejected = false;
+            painterRejected = false; retryPainterAt = 0;
         }
         private static bool PreparePainter(GraphicsDevice graphics) {
-            if (graphics == null || graphics.IsDisposed) return false;
+            if (!sceneAvailable || graphics == null || graphics.IsDisposed) return false;
             if (!ReferenceEquals(painterDevice, graphics)) {
                 ReleasePainter();
                 painterDevice = graphics;
             }
+            if (painterRejected) {
+                if (Timing.TotalTime < retryPainterAt) return false;
+                ReleasePainter(); painterDevice = graphics;
+            }
             if (painter != null) return true;
-            if (painterRejected) return false;
             // Allocate normal-size render resources at round start (and on explicit
             // quality/device transitions), not while attaching the world/LOS passes.
             try {
@@ -176,8 +209,8 @@ namespace Vostok.Weather {
                 painter.Particles = Particles;
                 return true;
             } catch (Exception error) when (error is not (OutOfMemoryException or StackOverflowException or AccessViolationException)) {
-                painterRejected = true;
-                ModLog.Error("Vostok weather visuals disabled for this graphics device: " + error.Message +
+                painterRejected = true; retryPainterAt = Timing.TotalTime + 10;
+                ModLog.Warning("Vostok weather frame unavailable on this graphics device: " + error.Message +
                     ". Vanilla lighting settings and snow simulation are unchanged.");
                 return false;
             }
@@ -191,37 +224,58 @@ namespace Vostok.Weather {
             if (data.Length < 14 || BinaryPrimitives.ReadInt32LittleEndian(data) != signature ||
                 data[4] != 8 || data[5] != (backend == "dx11" ? 1 : 0))
                 throw new InvalidDataException("Invalid MGFX v8 envelope for " + relative);
+#if SNOW_RD
+            Diagnostics.GpuPipelineProbe.RecordShader(relative, data);
+#endif
             return data;
         }
         internal static void Step(float dt) {
+            if (sceneAvailable) LightingPipelineV2.Warm(GameMain.Instance?.GraphicsDevice,painter);
             Vostok.Footsteps.Footfall.DrainDeferredAudio();
             WeatherAudio.Step(dt);
             Snow.SnowField snow = SnowRuntime.Field;
             Particles.Step(dt, WeatherService.Active ? WeatherService.Current : default, snow, airflow);
             snow?.Flights.Present(dt);
             if (snow != null) blood.Step(snow, WeatherService.Clock.Seconds);
-            if (snow == null || particles == null || airflow == null || GameMain.GameScreen?.Cam == null || WeatherService.Grid == null) return;
+            if (snow == null || particles == null || airflow == null || WeatherService.Grid == null) return;
             airflow.ExternalWind = WeatherBov.ExternalRotor ? RotorWind : null;
             airflow.ExternalWindConcurrent = WeatherBov.RotorWindConcurrent;
-            WeatherRect seen = Covering(GameMain.GameScreen.Cam, WeatherMap.Frame);
-            bool overlapsZone = WeatherService.Grid.Bounds.Overlaps(seen);
+            var simFrame = WeatherMap.Frame;
+            var (sx, sy) = AbsoluteMetres(simFrame);
+            particles.SetOrigin(sx, sy);
+            Camera observerCamera = GameMain.GameScreen?.Cam;
+            WeatherRect seen = observerCamera == null ? WeatherService.Grid.Bounds :
+                Covering(observerCamera, simFrame, observerCamera.Resolution.X, observerCamera.Resolution.Y);
+            bool overlapsZone = observerCamera != null && WeatherService.Grid.Bounds.Overlaps(seen);
             if (!ReferenceEquals(skylineGrid, WeatherService.Grid)) {
-                skylineGrid = WeatherService.Grid;
+                skylineGrid = WeatherService.Grid; airborneStrip = 0;
                 WeatherRect zone = skylineGrid.Bounds;
                 skyline = skylineGrid.Skyline((zone.Left + zone.Right) * .5f, (zone.Right - zone.Left) * .5f);
             }
             WeatherState state = WeatherService.Current;
             float elapsed = WeatherService.Clock.Frozen ? 0 : dt;
-            if (overlapsZone) {
-                snow.PrepareAirborne(state, seen, elapsed);
-                Particles.EmitRoofEaveFlakes(SnowRuntime.Topology, snow, state, seen, elapsed);
-                airflow.Place(WeatherService.Grid, new Vec2((seen.Left + seen.Right) * .5f, (seen.Bottom + seen.Top) * .5f), state.Wind);
-                airflow.Step(state.Wind, elapsed);
+            // Physical air and emitter phases persist while spectating or
+            // outside the zone. Only presentation atlases below use the camera.
+            var station = WeatherService.Grid.Bounds;
+            airflow.PlaceStation(WeatherService.Grid, state.Wind);
+            airflow.Step(state.Wind, elapsed);
+            if (elapsed > 0) {
+                // Refresh all station surfaces over at most 15 ticks; bounded
+                // strips use the field's existing spatial index, not the view.
+                int strips = Math.Max(1, (int)Math.Ceiling((station.Right - station.Left) / 12.0));
+                float span = (station.Right - station.Left) / strips;
+                for (int n = 0, count = (strips + 14) / 15; n < count; ++n) {
+                    int i = airborneStrip;
+                    airborneStrip = (i + 1) % strips;
+                    snow.PrepareAirborne(state, new WeatherRect(station.Left + i*span, station.Bottom,
+                        station.Left + (i+1)*span, station.Top), elapsed);
+                }
+                Particles.EmitRoofEaveFlakes(SnowRuntime.Topology, snow, state, station, elapsed);
             }
             // Budget is a density target, not a crop of the first rows.
             // Keep space for samples fading out when a quality tier changes.
             int target = (int)MathF.Ceiling(particles.Capacity * quality * VisualSettings.CosmeticParticleScale);
-            particles.Frame(state, elapsed, target, seen, snow, overlapsZone ? airflow : null);
+            particles.Frame(state, elapsed, target, seen, snow, airflow);
             active = particles.Capacity;
             if (!overlapsZone) return;
             bool moved = MathF.Abs(seen.Left - lastFieldSeen.Left) > .5f || MathF.Abs(seen.Bottom - lastFieldSeen.Bottom) > .5f ||
@@ -314,14 +368,30 @@ namespace Vostok.Weather {
 
         private static float Smooth(float current, long started) => SmoothElapsed(current, System.Diagnostics.Stopwatch.GetTimestamp() - started);
         private static float SmoothElapsed(float current, long ticks) => current + (ticks * 1000f / System.Diagnostics.Stopwatch.Frequency - current) * .05f;
-        private static void Begin(GraphicsDevice graphics) {
+        private static int nestedMaps;
+        internal static bool NestedMap => nestedMaps!=0;
+        private static void Begin(GameScreen __instance, GraphicsDevice graphics, SpriteBatch spriteBatch,out bool __state) {
+            __state=LightingPipelineV2.BeginMap(__instance,graphics,spriteBatch);
+            if(!__state){nestedMaps++;return;}
+#if CLIENT && SNOW_RD
+            painter?.BeginInspectionFrame();
+#endif
             WeatherNetwork.BeginSnowDraw();
             Diagnostics.GpuPipelineProbe.OnDrawMapBegin();
             framePrepareTicks = frameFlakesTicks = frameAtmosphereTicks = coverTicks = 0;
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try {
                 SnowLiveTrace.RenderState("DrawMap.prepare.before", graphics);
-                Prepare(graphics);
+                drawing = covered = backSnowDrawn = immersed = viewOverlapsZone = false;
+                backCalls = 0;
+                try { Prepare(graphics); }
+                catch (Exception failure) when (failure is not (OutOfMemoryException or StackOverflowException or AccessViolationException)) {
+                    // Nothing has been presented: a lost/incompatible weather resource must
+                    // not leave lighting, sky or snow half enabled for this DrawMap.
+                    WeatherLight.Suspend();
+                    if (!painterRejected) ModLog.Warning("Weather frame preparation failed; using native rendering: " + failure);
+                    painterRejected = true; retryPainterAt = Timing.TotalTime + 10;
+                }
                 SnowLiveTrace.RenderState("DrawMap.prepare.after", graphics);
                 if (SnowLiveTrace.SampleFrame) SnowLiveTrace.Write("DrawMap.begin", $"preparing={drawing} ready={SnowRuntime.Ready} overlaps={viewOverlapsZone} immersed={immersed} viewport={graphics.Viewport.Width}x{graphics.Viewport.Height} cameraZoom={GameMain.GameScreen.Cam.Zoom:F3}");
             }
@@ -334,7 +404,7 @@ namespace Vostok.Weather {
             WeatherLight.EndFrame();
             if (!WeatherService.Active || WeatherService.Grid == null) { WeatherLight.Suspend(); return; }
             Camera camera = GameMain.GameScreen.Cam;
-            WeatherRect zone = WeatherService.Grid.Bounds, seen = Covering(camera, WeatherMap.DrawFrame);
+            WeatherRect zone = WeatherService.Grid.Bounds, seen = Covering(camera, WeatherMap.DrawFrame, graphics.Viewport.Width, graphics.Viewport.Height);
             viewOverlapsZone = zone.Overlaps(seen);
             view = viewOverlapsZone ? zone.Intersect(seen) : seen;
             if (SnowRuntime.Field == null || field == null || particles == null || !PreparePainter(graphics)) {
@@ -363,40 +433,90 @@ namespace Vostok.Weather {
             particles.Present(WeatherService.Clock.Frozen ? 0 : renderLead);
             painter.Prepare(field, zone, seen, view, observer, state, sun, seconds, WeatherService.Director.Day(seconds), WeatherService.Director.DayOfYear(seconds), WeatherService.OutdoorLight, skyline, hasMask: viewOverlapsZone, pool: particles);
             SnowRuntime.Field?.Flights.SetRenderLead(renderLead);
-            backCalls = 0; covered = false; backSnowDrawn = false; drawing = true;
+            // Frame remains native until ActivateBackdrop publishes the verified bundle.
         }
+#if CLIENT && SNOW_RD
+        private static SnowParticle[] inspectionBuffer;
+        private static bool LocalDebugRound() => GameMain.NetworkMember == null && GameMain.Client == null &&
+            GameMain.GameSession is { IsRunning: true } && ReferenceEquals(Screen.Selected, GameMain.GameScreen);
+        // Called from the SP inspector's completed DrawMap, not from either
+        // fixed ticks or a bloom replay. Even with disabled snow/no MGFX the
+        // real CPU physics can be inspected without claiming a render exists.
+        internal static void PublishSnowInspection(Camera camera, Viewport viewport) {
+            var sink = SceneInspection.Sink;
+            if (sink == null || !sink.Wants(InspectLayer.Snow) || camera == null ||
+                !WeatherService.Active || SnowRuntime.Field is not { } snow || particles == null ||
+                viewport.Width < 1 || viewport.Height < 1) return;
+            Vector2 frame = WeatherMap.DrawFrame;
+            var (drawOriginX, drawOriginY) = AbsoluteMetres(frame);
+            WeatherRect bounds = Covering(camera, frame, viewport.Width, viewport.Height);
+            ReadOnlySpan<SnowParticle> flakes;
+            if (!sceneAvailable || painter == null || !painter.TakeInspection(out flakes)) {
+                if (inspectionBuffer == null || inspectionBuffer.Length != particles.Capacity) inspectionBuffer = new SnowParticle[particles.Capacity];
+                int n = particles.Collect(WeatherService.Current, bounds, active, inspectionBuffer, drawOriginX, drawOriginY);
+                flakes = inspectionBuffer.AsSpan(0, n);
+            }
+            var grid = snow.Grid;
+            var box = grid.Bounds.Intersect(bounds);
+            if (!(box.Right > box.Left && box.Top > box.Bottom)) return;
+            double cell = grid.Cell;
+            int x0 = Math.Max(0, (int)Math.Ceiling((box.Left - grid.Origin.X)/cell));
+            int x1 = Math.Min(grid.Width, (int)Math.Floor((box.Right - grid.Origin.X)/cell));
+            int y0 = Math.Max(0, (int)Math.Ceiling((box.Bottom - grid.Origin.Y)/cell));
+            int y1 = Math.Min(grid.Height, (int)Math.Floor((box.Top - grid.Origin.Y)/cell));
+            int stride = Math.Max(1, (Math.Max(x1-x0+1, y1-y0+1)+31)/32);
+            for (int i = (x0+stride-1)/stride*stride; i <= x1; i += stride) {
+                double x = drawOriginX + grid.Origin.X + i*cell;
+                sink.Line(new InspectLine(InspectMark.SnowGrid, i, x, drawOriginY+box.Bottom, x, drawOriginY+box.Top, 0));
+            }
+            for (int j = (y0+stride-1)/stride*stride; j <= y1; j += stride) {
+                double y = drawOriginY + grid.Origin.Y + j*cell;
+                sink.Line(new InspectLine(InspectMark.SnowGrid, ~j, drawOriginX+box.Left, y, drawOriginX+box.Right, y, 0));
+            }
+            int every = Math.Max(1, (flakes.Length+95)/96);
+            for (int i = 0; i < flakes.Length; i += every) {
+                ref readonly var p = ref flakes[i];
+                const double horizon = .10; // seconds; endpoints remain SI world metres
+                double v = Math.Sqrt(p.WorldVx*p.WorldVx + p.WorldVy*p.WorldVy);
+                sink.Line(new InspectLine(InspectMark.SnowVelocity, p.StableId, p.WorldX,p.WorldY,
+                    p.WorldX+horizon*p.WorldVx, p.WorldY+horizon*p.WorldVy, v));
+            }
+        }
+#endif
+
         private const float CoverMargin = .12f;
-        private static WeatherRect Covering(Camera camera, Vector2 frame) {
+        private static WeatherRect Covering(Camera camera, Vector2 frame, int width, int height) {
+            // SpriteBatch.Transform is in display units, +Y down. Invert
+            // the actual rolled basis and cancel the frame before narrowing.
             Matrix inv = Matrix.Invert(camera.Transform);
-            float w = GameMain.GraphicsWidth * .5f, h = GameMain.GraphicsHeight * .5f;
-            Vector2 centre = Vector2.Transform(new Vector2(w, h), inv);
-            centre = (new Vector2(centre.X, -centre.Y) - frame) / WeatherService.UnitsPerMetre;
+            float w = width * .5f, h = height * .5f;
+            Vector2 centre = new(
+                (float)(((double)w*inv.M11 + (double)h*inv.M21 + inv.M41 - frame.X) / WeatherService.UnitsPerMetre),
+                (float)((-(double)w*inv.M12 - (double)h*inv.M22 - inv.M42 - frame.Y) / WeatherService.UnitsPerMetre));
             float dx = (MathF.Abs(inv.M11) * w + MathF.Abs(inv.M21) * h) * (1 + CoverMargin) / WeatherService.UnitsPerMetre;
             float dy = (MathF.Abs(inv.M12) * w + MathF.Abs(inv.M22) * h) * (1 + CoverMargin) / WeatherService.UnitsPerMetre;
             return new WeatherRect(centre.X - dx, centre.Y - dy, centre.X + dx, centre.Y + dy);
         }
-        private static void Background(SpriteBatch spriteBatch) {
-            if (!drawing) return;
-            backCalls++;
-            if (backCalls != 2 || !immersed) return;
-            if (WeatherLight.Composited) spriteBatch.GraphicsDevice.Clear(Color.Transparent);
-            else painter.DrawSky(spriteBatch, WeatherService.UnitsPerMetre, WeatherMap.DrawFrame);
+        private static void CountBackgroundCalls() { if (!NestedMap && WeatherLight.Prepared) backCalls++; }
+        // Direct DrawMap callsite only. At this boundary there are no actors, items
+        // or foreground pixels; native occludable structures are still drawn afterwards.
+        internal static void ActivateBackdrop(SpriteBatch batch, RenderTarget2D background) {
+            if (NestedMap || drawing || !immersed || !viewOverlapsZone || painter == null) return;
+            var graphics = batch.GraphicsDevice;
+            if (graphics.RenderTargetCount != 1 || background is not { IsDisposed: false, IsContentLost: false } ||
+                !Vostok.Rendering.GraphicsPass.IsCurrentTarget(graphics, background) ||
+                background.Width != graphics.Viewport.Width || background.Height != graphics.Viewport.Height) return;
+            drawing = LightingPipelineV2.Present(batch,background) || WeatherLight.Present(background,painter);
         }
-        // WaterShader writes opaque alpha even for transparent air. Restore
-        // coverage from the undistorted world before front structures are drawn.
-        private static void RestoreCoverage(RenderTarget2D texture) {
-            if (drawing && immersed && WeatherLight.Composited)
-                WeatherLight.Renderer.RestoreCoverage(texture);
-        }
+
         internal static void ApplyLightMap(Texture2D map) {
-            if (drawing && immersed && WeatherLight.Composited)
-                WeatherLight.Renderer.PreserveCoverage();
-            GraphicsQuad.UseBasicEffect(map);
+            if(NestedMap || LightingPipelineV2.Capture(map)) GraphicsQuad.UseBasicEffect(map);
+            else GraphicsQuad.UseBasicEffect(map is RenderTarget2D native ? WeatherLight.SceneMap(native) : map);
         }
         private static void BackgroundAfter(SpriteBatch spriteBatch, bool editing) {
             // Native DrawMap submits the last background batch before any character pass.
             // True 2.5D order: Back structures -> Pass 0 Back Snow & Cavity -> Immersed crates/items -> Characters/Vehicles -> Pass 1 Foreground Collar.
-            if (editing || !drawing || !snowVisible || backSnowDrawn || !viewOverlapsZone ||
+            if (NestedMap || editing || !drawing || !snowVisible || backSnowDrawn || !viewOverlapsZone ||
                 painter == null || !painter.HasSnowMaterial || (!SnowRuntime.Ready && !SnowRuntime.RenderReady) || SnowRuntime.Field == null) return;
             backSnowDrawn = true;
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -423,7 +543,7 @@ namespace Vostok.Weather {
             Vostok.Fire.BarrelFire.DrawDeckFire(spriteBatch, cam);
         }
         private static void Cover(SpriteBatch spriteBatch, bool editing, ref Predicate<MapEntity> predicate) {
-            if (editing || predicate != null || !drawing || painter == null || covered || SnowRuntime.Field == null) return;
+            if (NestedMap || editing || predicate != null || !drawing || painter == null || covered || SnowRuntime.Field == null) return;
             covered = true;
             if (!snowVisible || !viewOverlapsZone) return;
             if (backSnowDrawn && immersedItems.Count != 0) predicate = frontOfSnow;
@@ -502,7 +622,7 @@ namespace Vostok.Weather {
         }
         private static long coverTicks;
         private static void WeatherFront(SpriteBatch spriteBatch) {
-            if (!drawing || !covered || painter == null) return;
+            if (NestedMap || !drawing || !covered || painter == null) return;
             Camera cam = GameMain.GameScreen.Cam;
             Matrix transform = WeatherMap.DrawTransform(cam.Transform);
             float pixelsPerMetre = PixelsPerMetre(cam);
@@ -512,7 +632,7 @@ namespace Vostok.Weather {
             SnowLiveTrace.RenderState("weather.front.before", spriteBatch.GraphicsDevice);
             long drawEnd = 0;
             try {
-                if (immersed && snowVisible) painter.DrawFlakes(SnowRuntime.Field, particles, active, state, transform, WeatherService.UnitsPerMetre, pixelsPerMetre);
+                if (immersed && snowVisible && LightingPipelineV2.DrawFlakes) painter.DrawFlakes(SnowRuntime.Field, particles, active, state, transform, WeatherService.UnitsPerMetre, pixelsPerMetre);
                 if (SnowLiveTrace.SampleFrame) SnowLiveTrace.Write("snow.particles", $"atmosphereBudget={active} contactParticles={Particles.Count} flights={SnowRuntime.Field?.Flights.Count ?? 0} snowfall={state.Snowfall:F3} drifting={state.Drifting:F3} wind={state.Wind.X:F2},{state.Wind.Y:F2} pixelsPerMetre={pixelsPerMetre:F2}");
                 if (blood.Active.Length > 0) {
                     spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.NonPremultiplied, SamplerState.LinearClamp, DepthStencilState.None, transformMatrix: transform);
@@ -534,15 +654,17 @@ namespace Vostok.Weather {
         // A single, unconditional scene boundary. Barotrauma's LOS, injury,
         // character foreground and post effects run after this callback.
         internal static void DrawLitAtmosphere(SpriteBatch batch) {
-            if (drawing && covered && painter != null && immersed) {
+            if (NestedMap) return;
+            bool v2=LightingPipelineV2.Resolve(batch);
+            if (!v2 && drawing && covered && painter != null && immersed) {
                 Camera cam = GameMain.GameScreen.Cam;
                 Matrix transform = WeatherMap.DrawTransform(cam.Transform);
                 SnowLiveTrace.RenderState("weather.atmosphere.before", batch.GraphicsDevice);
                 if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnLitBeforeAtmosphere(GameMain.GameScreen);
                 long started = System.Diagnostics.Stopwatch.GetTimestamp();
-                if (WeatherLight.Composited) WeatherLight.Renderer.DrawSkyBehind(painter.Sky, painter.SkyRegion);
-                painter.DrawAtmosphere(GameMain.GraphicsWidth, GameMain.GraphicsHeight,
-                    new Rectangle(0, 0, GameMain.GraphicsWidth, GameMain.GraphicsHeight), WeatherService.Current,
+                Viewport viewport = batch.GraphicsDevice.Viewport;
+                painter.DrawAtmosphere(viewport.Width, viewport.Height,
+                    new Rectangle(0, 0, viewport.Width, viewport.Height), WeatherService.Current,
                     WeatherService.Clock.Seconds, PixelsPerMetre(cam), transform, WeatherService.UnitsPerMetre);
                 frameAtmosphereTicks = System.Diagnostics.Stopwatch.GetTimestamp() - started;
                 AtmosphereMilliseconds = SmoothElapsed(AtmosphereMilliseconds, frameAtmosphereTicks);
@@ -550,7 +672,9 @@ namespace Vostok.Weather {
                 if (SnowLiveTrace.SampleFrame) SnowLiveTrace.Write("weather.atmosphere", $"extinction={WeatherService.Current.Extinction:F4} los={GameMain.LightManager.LosMode} losEnabled={GameMain.LightManager.LosEnabled}");
                 if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnLitAfterAtmosphere(GameMain.GameScreen);
             }
-            if (SnowDebugOverlay.AnyEnabled) SnowDebugOverlay.Draw(batch);
+#if CLIENT && SNOW_RD
+            if (SnowDebugOverlay.AnyEnabled && LocalDebugRound()) SnowDebugOverlay.Draw(batch);
+#endif
         }
         private static void ResumeFront(SpriteBatch spriteBatch, Camera cam) =>
             spriteBatch.Begin(SpriteSortMode.BackToFront, BlendState.NonPremultiplied, null, DepthStencilState.None, null, null, cam.Transform);
@@ -575,7 +699,19 @@ namespace Vostok.Weather {
             drawing = false; immersedItems.Clear(); WeatherLight.EndFrame();
             WeatherNetwork.EndSnowDraw();
         }
-        private static Exception FinalizeDraw(Exception __exception) { if (__exception != null) End(); return __exception; }
-        internal static void Release() { End(); Vostok.Footsteps.Footfall.ClearDeferredAudio(); SnowDebugOverlay.Reset(); WeatherLight.Release(); WeatherLightHalos.Release(); ReleasePainter(); particles?.Dispose(); particles = null; airflow = null; field = null; skylineGrid = null; blood.Clear(); Particles.Clear(); WeatherAudio.Release(); }
+        private static void EndMap(bool __state,bool __runOriginal) {
+            if(!__state)return;
+            LightingPipelineV2.EndMap(__runOriginal);End();
+        }
+        private static Exception FinalizeDraw(Exception __exception,bool __state) {
+            if(!__state){if(nestedMaps>0)nestedMaps--;}
+            else if(__exception!=null){LightingPipelineV2.Abort();End();}
+            return __exception;
+        }
+        internal static void Release() {
+#if CLIENT && SNOW_RD
+            inspectionBuffer = null;
+#endif
+            LightingPipelineV2.Release();End(); Vostok.Footsteps.Footfall.ClearDeferredAudio(); SnowDebugOverlay.Reset(); WeatherLight.Release(); WeatherLightHalos.Release(); ReleasePainter(); particles?.Dispose(); particles = null; airflow = null; field = null; skylineGrid = null; blood.Clear(); Particles.Clear(); WeatherAudio.Release(); }
     }
 }

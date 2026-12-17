@@ -1,0 +1,377 @@
+{
+  "schema": "vostok.systemic.before/1",
+  "baseline_sha": "15949e4a6b1a6604cd184c0d7c2790d22fb54bf1",
+  "tree": "29656d6e76bb5b69539e469d0865fd89d037e3e7",
+  "previous_patch": {
+    "compared_with": "8e13288",
+    "files_changed": 55,
+    "insertions": 2364,
+    "deletions": 554,
+    "already_present": true
+  },
+  "evidence_classes": {
+    "source": "Observed code, formulas or ABI; not a runtime measurement.",
+    "measured": "This exact baseline; harness and units are given. No Barotrauma client was launched.",
+    "derived": "Arithmetic from source or a stated model, never a captured game value.",
+    "historical": "Earlier or unidentified build; excluded from baseline measurements.",
+    "unverified": "Requires unavailable inputs; no zero-filled stand-ins."
+  },
+  "inventory": {
+    "kind": "source",
+    "tracked_files": 1249,
+    "source_files": 1130,
+    "shader_files_in_Shaders": 9,
+    "content_vehicles_files": 6,
+    "docs": 15,
+    "tests_files": 86,
+    "test_projects": 26,
+    "manifest": {
+      "gameversion": "1.15.33.2",
+      "modversion": "1.2.0",
+      "references": 43,
+      "present": [
+        "PluginInfo.xml"
+      ],
+      "missing": 42
+    },
+    "plugin": {
+      "target": "Windows Client and Server",
+      "dlls_present": 0
+    },
+    "mgfx_compiled_files": 0,
+    "c4310_prefab_present": false,
+    "mesh_present": false,
+    "installed_game": false,
+    "meaning": "Full source compile against engine references and domain harnesses are separate from a release package, game run and authored vehicle validation."
+  },
+  "official_engine": {
+    "repository": "https://github.com/FakeFishGames/Barotrauma",
+    "commit": "0d8280eb1305f7d96fe48b6192d1a4e09bf0067c",
+    "version": "1.15.40.0",
+    "api_probes": [
+      "1.15.33.2",
+      "1.15.38.1",
+      "1.15.40.0"
+    ],
+    "blobs": {
+      "Barotrauma/BarotraumaClient/ClientSource/Screens/GameScreen.cs": "5b41f53040c720b6ff502c23f7bf32322d4c9265",
+      "Barotrauma/BarotraumaClient/ClientSource/Map/Lights/LightManager.cs": "2d5639eb3cb5ee90a37acf370200612fe44a0968",
+      "Barotrauma/BarotraumaClient/ClientSource/Camera.cs": "2255b0726e7bcaab81f0b5d3c5f5a710afaaa8c2",
+      "Barotrauma/BarotraumaClient/ClientSource/Particles/ParticleManager.cs": "8672e3d046b5a5530f3379f04db1330931d70740",
+      "Barotrauma/BarotraumaClient/ClientSource/Map/Levels/LevelRenderer.cs": "9dfa01905348f5e70dc056aa047c35236728a440",
+      "Barotrauma/BarotraumaShared/SharedSource/Screens/GameScreen.cs": "fcc48d4235b1c226f3956710bb1d88923e5be57b",
+      "Barotrauma/BarotraumaShared/SharedSource/Physics/PhysicsBody.cs": "13f115217c811fd118b6e813644cea3909a82a58"
+    },
+    "checks": [
+      "Client GameScreen lines 115–119 Color scene/final; 401+ safe background before scene copy; 562–569 multiplicative quad; 595–604 LOS reads separate safe background and LosTexture.",
+      "Shared GameScreen.Update stores previous transforms, updates items and calls the engine World.Step(Timing.Step). Camera owns interpolated frame. PhysicsBody.DrawPosition includes its submarine; SimPosition does not."
+    ]
+  },
+  "systems": {
+    "lighting": {
+      "kind": "source",
+      "evidence": [
+        "Shaders/skylight.fx: EmitterEnergy, EncodeLightMap, ResolvePS",
+        "Source/Client/Weather/{SkyLightRenderer,WeatherLight,StationLights}.cs",
+        "Shaders/{weather,vostok_post}.fx"
+      ],
+      "native": "N is untouched RGB in stock Color LightMap with engine ambient/gap/lamp contributions included. Native RGB sampled once in mod resolve, native scene application uses multiplicative 2×.",
+      "emitter": "E=flux.rgb² * visibility * exp(-distance*extinction*airFraction)*lerp(radial,spot,flux.w); alpha=dot(E,[.2126,.7152,.0722])*flux.w; sum FP16 One,One. Only unregistered lights, not native lamp replacement.",
+      "supplemental": "P=max(indoors*indoors,sky)+localPower, indoors=clamp(.34*RoomAmbient,0,.048)*room. 'sky' is already power assembled by hemisphere, sun/moon visibility, room and contact transfer. a=sqrt(max(0,P)); p=max(a); lo=.28,hi=.485 in LightMap units; t=max(p-lo,0)/(hi-lo); map=p<=lo?p:lo+(hi-lo)*(1-1/(1+t+t*t)); extra=a*(p>0?map/p:0).",
+      "actual_resolve": "resolved.rgb=N+extra*saturate(1-2*max(N))*zone; resolved.a=lerp(1,air,zone). This adds display amplitudes of N and the optional response. A bright native value >=.5 intentionally exhausts optional headroom.",
+      "atmosphere": "tau=min(8,exposure*(column+ground+.055*crystals)); A=1-exp(-tau); C_out=C_scene*(1-A)+saturate(albedo*radiance)*A, using One,InvSrcAlpha RGB and alpha. Air lit after multiplicative quad, before native LOS. FlakePS supplies straight albedo/coverage pre-light, not double RGB multiplication.",
+      "bloom": "own=SoftThreshold(scene); halo=max(0,spread-own)*intensity; room=saturate(1-max(scene.rgb)); gain=room/max(room+max(halo),1e-6); final=(scene.rgb+halo*gain,scene.a). Upsample is One/InvSrcAlpha weighted mean. No proof of runaway clipping from current pipeline.",
+      "remaining": "Native and optional cross term is not anchored in power space; there is no independently specified EV response contract/paired pass meter. Native Color clipping cannot be reversed."
+    },
+    "snow": {
+      "kind": "source",
+      "evidence": [
+        "Source/Shared/Weather/SnowVolume.cs: Band, Plane.Relative, Integrate, Collect",
+        "Source/Shared/Weather/WeatherParticles.cs: Frame, AdvectSurface, Collect, Exposure",
+        "Source/Shared/Weather/Game/WeatherMap.cs: Local, World, DrawFrame, CheckMoved",
+        "Source/Shared/Weather/Snow/SnowField.Transfer.cs"
+      ],
+      "fixed_dt_seconds": 0.016666666666666666,
+      "slot_parallax": {
+        "far_layer1": 0.63,
+        "mid_layer0": 1,
+        "near_layer3": 1.27
+      },
+      "wrap": "periodic centered wrap(x,L)=x-floor(x/L+.5)*L; phase=cells-floor(cells/256)*256. Already correct for negative x; do not blame raw '%' at this ref.",
+      "projection": "with bank centre C, u,v fixed per slot: rel.x=wrap(u*W+k*(travelX-C.x+offsetX+prediction*vx),W); rel.y=wrap(v*H+k*(travelY-C.y-time*settling+offsetY+prediction*vy),H); Position=C+rel. Streak is k*v/160. Position is an optical projection, not a separately identified physical trajectory.",
+      "coupling": "Integrate uses air.Sample(C+rel); curl inputs are Phase(C-travel*transport)+rel*frequency. When camera or torus image changes, the sampled wind can change for a common slot. Visible drift/rebase history cannot be diagnosed from a still image.",
+      "surface": "Topology edits already transfer retained state conservatively along supports; network candidates publish atomically. Drift.Chain resets if SnowField instance changes. Do not equate cosmetic births or frame recentering with deposition or terrain mass."
+    },
+    "truck": {
+      "kind": "source",
+      "evidence": [
+        "Source/Shared/Vehicles/BOV/Physics/{WheeledDynamics,WheeledDrive,WheelSupportSolver,TruckAxleFrame,GroundVehiclePayload,GroundProbe}.cs",
+        "Source/Client/Vehicles/BOV/Presentation/{TruckVisualPose,VehicleRideCamera,WheelSnowFx}.cs"
+      ],
+      "support": "s=dot(strutUp,n); length=probeLength-height/s. F=clamp((elastic*s-(c+dt*k)*v)/(s*s+(c+dt*k)*dt*inverseMass),0,Fmax); 8 alternating coupled passes max, 0.1 N stop. k=emptyAxleKg*(2πf)^2*health; c=2*zeta*sqrt(k*loadedAxleKg). Normal response matrix includes cross-axle response of common support.",
+      "drivetrain": "Te=min(Pmax/max(1,rpm*π/30),Tpeak*factor); below torque peak factor=.72+.28*smoothstep; above peak, interpolate to min(ratedTorque/Tpeak,1); cutoff rpm>=1.08*redline. Coupled shafts and bounded clutch, normal/tangent reactions committed once. |J_long,side|<=mu*load*dt. No blanket scripted linear body speed.",
+      "tangent_gap": "Relative tangent prediction uses (J_i+Jres_i)*SurfaceInverseMass_i only for the support side. Other same-support axles' dynamic tangential response and their normal impulses are absent from this relative support velocity. This is a source finding, not a measured instability on static ground.",
+      "pose": "sag=|g|/(2πf)^2; hub=anchor-up*(rest-stroke); local stroke signed. Legacy byte=clamp(round(255*stroke/rest),0,255); cannot recover signed droop remotely.",
+      "camera": "VehicleRideCamera target is inertial translation from filtered acceleration/suspension plus impact and bounded tilt; this class does not predict speed-dependent forward road framing. No conclusion from the PNG about mesh pivot or time since spawn.",
+      "water": "WheeledDynamics gates aerodynamic drag and belly snow with !inWater; don't add generic anti-buoyancy or new water force on every item. The game prefab is absent."
+    },
+    "lifecycle": {
+      "kind": "source",
+      "evidence": [
+        "Source/Shared/{VostokPlugin.cs,Core/ModuleHost.cs,Core/ModLog.cs}",
+        "Source/Client/Weather/{WeatherClient,WeatherScenePipeline,WeatherBackdropContract,SnowBloomBridge}.cs",
+        "Source/Client/Diagnostics/{LightXray,GpuPipelineProbe,PerformanceOverlay}.cs"
+      ],
+      "hooks": [
+        {
+          "site": "GameScreen.DrawMap",
+          "state": "existing",
+          "contract": "scene transpiler redirects exactly one light input and inserts atmosphere before LOS. Backdrop transpiler checks field and safe draw. Preserve native LOS and labels/exception regions."
+        },
+        {
+          "site": "LightManager.RenderLightMap postfix",
+          "state": "existing",
+          "contract": "observe native finished output; no global getter/clear override. Device reset, rejection before publish and nested frames need safe identity."
+        },
+        {
+          "site": "Submarine.DrawBack / DrawPaintedColors / DrawFront",
+          "state": "existing",
+          "contract": "ordered snow layers; narrow map-frame predicates. No second world draw to replace LOS."
+        },
+        {
+          "site": "SnowBloomBridge.Attach",
+          "state": "observed no-op",
+          "contract": "Empty registration + empty ReconsiderPrimaryBloom are not evidence that real bloom filtering is missing; FilterBloomSource is used by postprocessing."
+        },
+        {
+          "site": "ModuleHost.ReportFailure and VostokPlugin.Status/partial load",
+          "state": "restricted defect",
+          "contract": "Both send recoverable failures to ModLog.Error -> engine ThrowError; module attach/route/command cleanup already transactional. Avoid error modal/duplicate reports for optional inspector."
+        },
+        {
+          "site": "F8 + unified local inspector",
+          "state": "not implemented in baseline",
+          "contract": "Separate snow topology, performance, wheel overlay and offline X-ray tools exist; LightXray already reads Color AND HalfVector4. Not a complete current-pass split-view/cursor inspector."
+        }
+      ]
+    }
+  },
+  "measured_current_baseline": {
+    "environment": ".NET SDK 8.0.416; GL numerics via Mesa llvmpipe LLVM 19.1.7 synthetic textures, not MGFX/live game",
+    "shader_entry": {
+      "command": "python3 tests/Vostok.WeatherPhysics/check_effects.py",
+      "entry_checks": 68,
+      "branches": [
+        "OPENGL=0",
+        "OPENGL=1"
+      ],
+      "backend": "glslang SPIR-V, not native profile/link/asset validation"
+    },
+    "optics": {
+      "command": "LIBGL_ALWAYS_SOFTWARE=1 python3 tests/Vostok.WeatherPhysics/check_optics.py",
+      "room_aperture_outside_red": [
+        0.0272,
+        0.1083,
+        0.2911
+      ],
+      "half_power_sweep_n": 4097,
+      "max_2x_ldr_gain": 0.972549,
+      "synthetic_size": [
+        113,
+        79
+      ],
+      "max_phase_error": 5.5e-8,
+      "max_unowned_rgba_deviation": 2.7e-9,
+      "registered_light_drift": 5.3e-7,
+      "bloom": "uniform fields/DC, bounded halo, source saturation, preserve alpha and zero-gain identity passed; 2, 3, 4 mips"
+    },
+    "weatherphysics": {
+      "command": "dotnet run --project tests/Vostok.WeatherPhysics -c Release",
+      "passed_scenarios": 13,
+      "rates_hz": [
+        30,
+        60,
+        120,
+        144
+      ],
+      "common_slots": 820,
+      "partition_max_m": 0.000003016,
+      "continuous_pan_zoom": {
+        "seconds": 36,
+        "adjacent_pairs": 768325,
+        "max_motion_m": 0.479,
+        "max_shutter_m": 0.175
+      },
+      "zoom_period_common": 751,
+      "cut_distance_km": 23,
+      "cut_visible_samples": 202,
+      "roof_sky_closed_open_closed": [
+        0,
+        0.375,
+        0
+      ],
+      "section_transfer_pairs": 4000,
+      "max_area_drift_m2": 3.725e-9,
+      "allocated_B_current_thread_240_warm_steps": 0
+    },
+    "frozen_camera_history_probe": {
+      "domain": "production SnowVolume via same linked files as tests/Vostok.WeatherPhysics; no engine or stub replacement for integrator. Baseline has no unprojected physical-ID fields; match surviving Slot in IDENTICAL final view, so projected residual here includes simulation history, not present-day camera difference.",
+      "seed": 73,
+      "capacity": 4096,
+      "advances": 60,
+      "dt_float": "1f/60",
+      "airflow_argument": "null; procedural Gusts.Curl still on",
+      "weather": {
+        "Snowfall": 0.85,
+        "Drifting": 0.6,
+        "WindSpeed": 17,
+        "Wind": [
+          17,
+          -0.4
+        ],
+        "Gustiness": 0.68,
+        "Temperature": -33,
+        "Humidity": 0.72,
+        "Cloud": 0.86
+      },
+      "run_A_view": [
+        -15,
+        -10,
+        15,
+        10
+      ],
+      "run_B_view": [
+        -13,
+        -10,
+        17,
+        10
+      ],
+      "both_collect_view": [
+        -15,
+        -10,
+        15,
+        10
+      ],
+      "comparison": "fresh independent volumes; Advance(s,dt,4096,runView,null) 60 times; then Collect(viewA). Match slot where BOTH Alpha>0.1. Max euclidean Position difference; velocity difference from ShutterVector/(parallax*Shutter).",
+      "results": [
+        {
+          "layer": 1,
+          "common": 300,
+          "max_position_m": 0.456513256,
+          "max_velocity_m_s": 1.11332774
+        },
+        {
+          "layer": 0,
+          "common": 359,
+          "max_position_m": 0.195957586,
+          "max_velocity_m_s": 0.137192264
+        },
+        {
+          "layer": 3,
+          "common": 107,
+          "max_position_m": 0.231275126,
+          "max_velocity_m_s": 0.409876317
+        }
+      ],
+      "interpretation": "Counterexample to view-independent integration; existing 1m-pan test compares only Collect. Does not prove cause or timing of the historical snap."
+    },
+    "truck": {
+      "command": "dotnet run --project tests/Vostok.TruckDynamics -c Release (Farseer 3.5.0.0, synthetic XML and bodies)",
+      "passed_assertions": 153,
+      "ground_settle_height_m": {
+        "empty": 1.45,
+        "loaded": 1.39166
+      },
+      "rear_load_N": {
+        "empty": 55967.4,
+        "loaded": 108820.2
+      },
+      "loaded_local_COM_x_m": 0.612,
+      "speed_after_3s_m_s": {
+        "empty": 3.924,
+        "loaded": 3.776
+      },
+      "static_front_N": 38208.5,
+      "accelerating_front_N": 34069.7,
+      "braking_front_N": 61479.4,
+      "speed_m_s_at_draw_Hz_30_60_144": [
+        5.4766,
+        5.4766,
+        5.4766
+      ],
+      "speed_after_braking_1s_from_8m_s": {
+        "hard": 2.077,
+        "ice": 6.829
+      },
+      "hub_error_m": 0,
+      "moving_face_draw_error_m": 1.19e-7,
+      "signed_sample_m": -0.08,
+      "wire_byte": 0,
+      "allocated_B_current_thread_600_warm_steps": 0
+    },
+    "lifecycle": {
+      "sceneadapter_harmonyx_checks": 9,
+      "sceneadapter_command": "dotnet run --project tests/Vostok.SceneAdapter -c Release",
+      "mapscope": "PASS real HarmonyX World.Step + Farseer: motion, gates, ownership, teardown, rollback, unload.",
+      "visual_gate_selftests": 14,
+      "visual_gate_command": "python3 -m unittest discover -s tests/Vostok.VisualGate"
+    }
+  },
+  "derived_example": {
+    "kind": "derived",
+    "single_axis_dry_shared_platform": "If two identical tangents hit the same free translating 1000 kg platform with arms parallel to those tangents and an impulse of 100 N·s at just wheel 0, the missing off-diagonal support term at wheel 1 equals 0.1 m/s by conservation, whereas baseline's per-wheel term there equals 0. Not a measured truck run."
+  },
+  "external_archive": {
+    "kind": "historical",
+    "source": "VostokMod-System-Audit-12-Frames.html: source analysis 8e13288; screenshot build not authenticated",
+    "images": 12,
+    "sdr_examples": {
+      "frame_1_edge_rgb": [
+        [
+          75,
+          87,
+          107
+        ],
+        [
+          100,
+          110,
+          127
+        ]
+      ],
+      "frame_9_edge_rgb": [
+        [
+          79,
+          92,
+          113
+        ],
+        [
+          85,
+          97,
+          117
+        ]
+      ],
+      "frame_12_edge_rgb": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          113,
+          113,
+          113
+        ]
+      ],
+      "frame6_frame10": "Emitter regions selected in report: no channel >=250. Not a statement about all pixels or linear HDR."
+    },
+    "use": "Illustrates reported symptoms only. No timing, game SHA association or causal proof. Numbers from older stand runs or different development trees are excluded."
+  },
+  "pending": {
+    "kind": "unverified",
+    "native_MGFX_DX11_OpenGL": false,
+    "live_game_frames_after_patch": false,
+    "vehicle_prefab_mesh_pivot": false,
+    "sp_hybrid_mp": false,
+    "real_GPU_frame_budget": false
+  }
+}

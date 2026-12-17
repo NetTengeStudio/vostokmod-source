@@ -14,8 +14,7 @@ internal sealed class TruckVisualPose
     private struct Axles { private float first; }
 
     private Axles offsets, previousOffsets, shownOffsets, angles, increments, shownAngles;
-    private Vector2 origin;
-    private float rotation, seconds, scale, sag, rest, spinScale, turnScale;
+    private float scale, sag, rest, spinScale, turnScale;
     private float turn, turnStep, shownTurn, previousHeading, elapsed, remaining;
     private bool local, remote, initialized;
     private byte lastSequence;
@@ -25,11 +24,11 @@ internal sealed class TruckVisualPose
     internal float DrawOffset(int axle) => shownOffsets[axle];
     internal float Angle(int axle, bool positiveZ) => shownAngles[axle] + (positiveZ ? shownTurn : -shownTurn);
 
-    private float Offset(int i, ReadOnlySpan<WheelContact> solved, byte mask, ulong packed)
+    private float Offset(int i, ReadOnlySpan<WheelContact> solved, ulong packed)
     {
-        float compression = i < solved.Length && (mask & 1 << i) != 0 && solved[i].Load > 0 && float.IsFinite(solved[i].Compression)
-            ? solved[i].Compression : (byte)(packed >> (8 * i)) * (rest / 255f);
-        return (sag - compression) * scale;
+        if (i < solved.Length && solved[i].Axle.Valid)
+            return (solved[i].Axle.Sag - solved[i].Compression) * scale;
+        return (sag - TruckAxleFrame.LegacyCompression(packed, i, rest)) * scale;
     }
 
     internal void Update(Item item, in VehicleSpec spec, in TrackVisualMotion motion, ulong packed, bool sampled, byte sequence, float dt)
@@ -43,12 +42,9 @@ internal sealed class TruckVisualPose
         previousHeading = Heading;
         Heading = DrawHeading = steering?.Heading ?? 0;
         if (reset) previousHeading = Heading;
-        origin = item.body.SimPosition;
-        rotation = item.body.Rotation;
-        seconds = dt;
         scale = ConvertUnits.ToDisplayUnits(1f) / item.Scale;
-        float omega = MathF.Tau * spec.Suspension.FrequencyHz;
-        sag = (GameMain.World?.Gravity.Length() ?? 9.80665f) * MathF.Abs(item.body.FarseerBody.GravityScale) / (omega * omega);
+        sag = TruckAxleFrame.StaticSag((GameMain.World?.Gravity.Length() ?? 9.80665f) *
+            MathF.Abs(item.body.FarseerBody.GravityScale), spec.Suspension.FrequencyHz);
         rest = spec.Suspension.RestLength;
         spinScale = -scale * dt / spec.Geometry.WheelRadius;
         turnScale = spec.Geometry.TrackGaugeMetres * .5f / (spec.Geometry.WheelRadius * spec.Geometry.NominalScale * .01f);
@@ -64,10 +60,11 @@ internal sealed class TruckVisualPose
         ReadOnlySpan<WheelContact> solved = local ? Plugin.TruckContacts(item.ID) : default;
         for (int i = 0; i < WheelDriveline.Axles; ++i)
         {
-            float target = sampled ? Offset(i, solved, motion.ContactMask, packed) : 0f;
+            float target = sampled ? Offset(i, solved, packed) : 0f;
             previousOffsets[i] = reset ? target : offsets[i];
             offsets[i] = shownOffsets[i] = MathHelper.Lerp(previousOffsets[i], target, blend);
-            increments[i] = motion.WheelSpeed(i) * spinScale;
+            increments[i] = i < solved.Length && solved[i].Axle.Valid && solved[i].RadiusMetres > 0
+                ? -dt * solved[i].RimSpeed / solved[i].RadiusMetres : motion.WheelSpeed(i) * spinScale;
             angles[i] = shownAngles[i] = MathHelper.WrapAngle(angles[i] + increments[i]);
         }
     }
@@ -82,23 +79,25 @@ internal sealed class TruckVisualPose
             DrawHeading = Heading + alpha * delta;
             shownTurn = turn + alpha * delta * turnScale;
             ReadOnlySpan<WheelContact> solved = Plugin.TruckContacts(item.ID);
-            Vector2 translation = (item.body.SimPosition - origin) * alpha;
-            float tilt = Timing.InterpolateRotation(rotation, item.body.Rotation);
-            (float s, float c) = MathF.SinCos(tilt - rotation);
-            Vector2 up = new(-MathF.Sin(tilt), MathF.Cos(tilt));
+            // VehicleMeshRenderer already called body.UpdateDrawPosition(). Use
+            // that transform (including vanilla position/rotation smoothing).
+            Vector2 drawOrigin = ConvertUnits.ToSimUnits(item.body.DrawPosition -
+                (item.body.Submarine?.DrawPosition ?? Vector2.Zero));
+            (float s, float c) = MathF.SinCos(item.body.DrawRotation);
+            Vector2 drawUp = new(-s, c);
+            float projection = MathF.Cos(DrawHeading);
             for (int i = 0; i < WheelDriveline.Axles; ++i)
             {
-                shownOffsets[i] = Offset(i, solved, latest.ContactMask, latest.PackedCompressions);
-                shownAngles[i] = angles[i] + alpha * WheelDriveline.Speed(latest.WheelSpeeds, i) * spinScale;
-                if (i >= solved.Length || (latest.ContactMask & 1 << i) == 0 || !(solved[i].Load > 0)) continue;
+                shownOffsets[i] = Offset(i, solved, latest.PackedCompressions);
+                float nominalSpeed = i < solved.Length && solved[i].Axle.Valid && solved[i].RadiusRatio > 0
+                    ? solved[i].RimSpeed / solved[i].RadiusRatio : WheelDriveline.Speed(latest.WheelSpeeds, i);
+                shownAngles[i] = angles[i] + alpha * nominalSpeed * spinScale;
+                if (i >= solved.Length || (latest.ContactMask & 1 << i) == 0) continue;
                 ref readonly WheelContact contact = ref solved[i];
-                float support = Vector2.Dot(up, contact.Normal);
-                if (!(support > .2f)) continue;
-                Vector2 arm = contact.Hub - origin;
-                Vector2 arc = new((c - 1f) * arm.X - s * arm.Y, s * arm.X + (c - 1f) * arm.Y);
-                Vector2 shift = translation + arc - contact.SurfaceVelocity * (seconds * alpha);
-                float excess = Vector2.Dot(shift, contact.Normal) / support;
-                if (MathF.Abs(excess) < rest) shownOffsets[i] += excess * scale;
+                if (!contact.Axle.Valid || !(contact.Load > 0)) continue;
+                float compression = contact.Axle.DrawCompression(contact.Compression, contact.Normal,
+                    contact.SurfaceVelocity, drawOrigin, drawUp, projection, alpha);
+                shownOffsets[i] = (contact.Axle.Sag - compression) * scale;
             }
             return;
         }

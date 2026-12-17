@@ -107,7 +107,7 @@ internal static partial class WeatherNetwork
     private static int clientSnapshotReceivedCount;
     private static bool clientFieldSynced;
 
-    internal static bool SnowReady => Ready && clientFieldSynced;
+    internal static bool SnowReady => Ready && clientFieldSynced && clientReplicaField != null && clientReplicaField == SnowRuntime.ReplicaTarget;
     internal static SnowFieldReplication ClientReplica => clientFieldReplica;
     internal static uint ClientGeneration => clientFieldGen;
     internal static bool FieldSynced => clientFieldSynced;
@@ -236,7 +236,7 @@ internal static partial class WeatherNetwork
         uint fieldGen = reader.U32();
         if (reader.Failed || fieldGen == 0) return;
 
-        SnowField field = SnowRuntime.Field;
+        SnowField field = SnowRuntime.ReplicaTarget;
         SnowTopology topo = SnowRuntime.Topology;
         if (field == null || topo == null) return;
 
@@ -247,7 +247,7 @@ internal static partial class WeatherNetwork
                 nextGeometryRebuild = Timing.TotalTime + 2.0;
                 WeatherMap.Dirty();
                 WeatherMap.Rebuild();
-                field = SnowRuntime.Field;
+                field = SnowRuntime.ReplicaTarget;
                 topo = SnowRuntime.Topology;
             }
             if (field == null || topo == null || topoHash != topo.LayoutHash)
@@ -260,7 +260,7 @@ internal static partial class WeatherNetwork
         if (!ReferenceEquals(clientReplicaField, field) || clientFieldHash != topoHash || fieldGen > clientFieldGen)
         {
             clientFieldReplica?.Dispose();
-            clientReplicaField = field;
+            clientReplicaField = field = SnowRuntime.BeginReplica();
             clientFieldHash = topoHash;
             clientFieldGen = fieldGen;
             clientFieldReplica = new SnowFieldReplication(field, publish: false);
@@ -299,7 +299,7 @@ internal static partial class WeatherNetwork
             }
             if (!reader.End) return;
             if (totalBlocks == 0 || clientSnapshotReceivedCount >= (int)totalBlocks)
-                clientFieldSynced = true;
+                clientFieldSynced = clientFieldSynced || SnowRuntime.CommitReplica(clientReplicaField);
             return;
         }
 
@@ -352,7 +352,7 @@ internal static partial class WeatherNetwork
         if (hybridEnabled && Ready && snowLink==null)
         {
             writer.Clear(); writer.U8(HybridHello); writer.U32(roundTicket);
-            writer.U64(SnowRuntime.Field?.Topology.LayoutHash ?? 0);
+            writer.U64(SnowRuntime.ReplicaTarget?.Topology.LayoutHash ?? 0);
             VostokNet.SendBytes(WeatherWire.Channel, writer.Span, DeliveryMethod.Unreliable, false);
         }
         writer.Clear();
@@ -378,7 +378,7 @@ internal static partial class WeatherNetwork
 
     internal static void TerrainChanged(bool sameLayout)
     {
-        if (!sameLayout || snowLink!=null && clientReplicaField!=SnowRuntime.Field)
+        if (!sameLayout || clientReplicaField!=SnowRuntime.ReplicaTarget)
         { ClearReplica(); nextProbe = 0; snowReceivedAt = Timing.TotalTime - 4.0; }
     }
 

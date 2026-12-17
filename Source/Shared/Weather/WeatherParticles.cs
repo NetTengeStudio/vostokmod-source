@@ -4,36 +4,41 @@ using Vostok.Weather.Snow;
 
 namespace Vostok.Weather;
 
-// Round-owned presentation pool. No reference is kept to a spawn point,
-// no lifetime clocks rewind positions and none of these particles deposit.
+// Optical tracers only. Neither selecting an image nor sampling a roof
+// transports material; authoritative mass lives in SnowFlights/SnowField.
 public sealed class WeatherParticles : IDisposable
 {
     public const int DrawBudget = 20480;
     public const float MaximumDriftHeight = SnowPhysics.SuspensionCeiling, SuspendedShare = .38f;
     public const float MeanDiameter = SnowVolume.MeanDiameter, MaximumDiameter = SnowVolume.MaximumDiameter;
-    private const float StepSeconds = 1f / 60f;
+    private const double StepSeconds = 1.0 / 60;
     private readonly SnowVolume volume;
     private readonly SurfaceBank drift;
+    private readonly uint seed;
+    private readonly Func<Vec2, float> surfaceExposure;
     private SnowField surface;
     private double driftRemainder;
 
-    // A view change can reproject a sample but must never copy the previous
-    // support height onto another roof, another slope or open air.
+    // Roof grains are finite real trajectories with a support claim. The
+    // camera is not an emitter. Never move a grain from one roof to another
+    // by wrapping X. A bounded slot may start a NEW, initially transparent
+    // life only after the previous grain left support or faded completely.
     private sealed class SurfaceBank
     {
-        internal readonly double[] Travel;
-        internal readonly float[] Origin, Height, Floor, Speed, Up, Quantile, Diameter, Alpha;
-        internal readonly int[] Chain;
+        internal readonly double[] X, Y, Vx, Vy, Floor, Height, Up;
+        internal readonly float[] Quantile, Diameter, Alpha, Retry;
+        internal readonly uint[] Attempt, Generation;
+        internal readonly int[] Chain, Node;
         internal readonly bool[] Suspended;
-        internal int Length => Travel.Length;
+        internal int Length => X.Length;
 
         internal SurfaceBank(int count)
         {
-            Travel = new double[count];
-            Origin = new float[count]; Height = new float[count]; Floor = new float[count];
-            Speed = new float[count]; Up = new float[count]; Quantile = new float[count];
-            Diameter = new float[count]; Alpha = new float[count];
-            Chain = new int[count]; Suspended = new bool[count];
+            X = new double[count]; Y = new double[count]; Vx = new double[count]; Vy = new double[count];
+            Floor = new double[count]; Height = new double[count]; Up = new double[count];
+            Quantile = new float[count]; Diameter = new float[count]; Alpha = new float[count]; Retry = new float[count];
+            Attempt = new uint[count]; Generation = new uint[count];
+            Chain = new int[count]; Node = new int[count]; Suspended = new bool[count];
             Array.Fill(Chain, -1);
         }
     }
@@ -48,12 +53,12 @@ public sealed class WeatherParticles : IDisposable
     public WeatherParticles(int capacity, uint seed)
     {
         if (capacity <= 0 || capacity > DrawBudget) throw new ArgumentOutOfRangeException(nameof(capacity));
+        this.seed = seed; surfaceExposure = SampleExposure;
         drift = new SurfaceBank(Math.Min(768, capacity / 12));
         volume = new SnowVolume(capacity - drift.Length, seed);
         for (int i = 0; i < drift.Length; i++)
         {
             uint h = WeatherNoise.Hash(seed ^ unchecked((uint)i * 2654435761u));
-            drift.Origin[i] = WeatherNoise.Unit(h);
             drift.Quantile[i] = WeatherNoise.Unit(h ^ 0x7f4a7c15u);
             drift.Suspended[i] = WeatherNoise.Unit(h ^ 0x632be5abu) < SuspendedShare;
             drift.Diameter[i] = DiameterOf(seed ^ 0xa511e9b3u, i) * (drift.Suspended[i] ? .006f : .012f);
@@ -62,9 +67,9 @@ public sealed class WeatherParticles : IDisposable
 
     public static float DriftHeight(float wind) => SnowPhysics.HopHeight(wind);
     public static float DiameterOf(uint seed, int i) => SnowVolume.DiameterOf(seed, i);
+    internal void SetOrigin(double x, double y) => volume.SetOrigin(x, y);
 
-    // Keep the public clock-bearing entry point for external consumers. Its
-    // time parameter can be corrected by the server, so only dt drives motion.
+    // time may be corrected by the server; only dt drives motion.
     public void Step(in WeatherState state, double time, float dt, int active, in WeatherRect view, SnowField snow, WeatherAirflow air) =>
         Frame(state, dt, active, view, snow, air);
 
@@ -75,20 +80,15 @@ public sealed class WeatherParticles : IDisposable
         if (!float.IsFinite(dt) || dt < 0 || dt > 1f) throw new ArgumentOutOfRangeException(nameof(dt));
         if (!Valid(view)) throw new ArgumentOutOfRangeException(nameof(view));
 
-        if (!ReferenceEquals(surface, snow))
-        {
-            Array.Fill(drift.Chain, -1);
-            Array.Clear(drift.Alpha);
-            surface = snow;
-        }
+        if (!ReferenceEquals(surface, snow)) Rebind(snow);
         int limit = Math.Clamp(active, 0, Capacity);
         int reserve = limit * drift.Length / Capacity;
         volume.Advance(state, dt, limit - reserve, view, air);
         driftRemainder += dt;
-        while (driftRemainder + 1e-10 >= 1.0 / 60)
+        while (driftRemainder + 1e-10 >= StepSeconds)
         {
-            driftRemainder = Math.Max(0, driftRemainder - 1.0 / 60);
-            AdvectSurface(state, view, air, reserve);
+            driftRemainder = Math.Max(0, driftRemainder - StepSeconds);
+            AdvectSurface(state, air);
         }
     }
 
@@ -97,141 +97,159 @@ public sealed class WeatherParticles : IDisposable
     private static bool Valid(in WeatherRect view) => view.Right > view.Left && view.Top > view.Bottom &&
         float.IsFinite(view.Right - view.Left) && float.IsFinite(view.Top - view.Bottom);
 
-    private float LocalX(int i, in SnowVolume.Band band, float lead) =>
-        SnowVolume.Band.Wrap(drift.Origin[i] * band.Width + drift.Travel[i] + drift.Speed[i] * lead - band.Centre.X, band.Width);
-
-    private int Support(int chain, float x)
+    private static int Support(SnowField field, int chain, float x)
     {
-        SnowTopology topology = surface.Topology;
-        if ((uint)chain >= (uint)topology.Chains.Length) return -1;
-        ref readonly SnowChain ch = ref topology.Chains[chain];
+        SnowTopology topo = field.Topology;
+        if ((uint)chain >= (uint)topo.Chains.Length) return -1;
+        ref readonly SnowChain ch = ref topo.Chains[chain];
         if (x < ch.Bounds.Left || x > ch.Bounds.Right) return -1;
-        int id = ch.NodeStart + topology.BinarySearchChainX(in ch, x);
-        ref readonly SnowTopologyNode node = ref topology.Nodes[id];
-        return x >= node.LeftX - .0001f && x <= node.RightX + .0001f && surface.Supported(id) ? id : -1;
+        int n = ch.NodeStart + topo.BinarySearchChainX(in ch, x);
+        ref readonly var node = ref topo.Nodes[n];
+        return x >= node.LeftX - .0001f && x <= node.RightX + .0001f && field.Supported(n) ? n : -1;
     }
 
-    private int SelectDeck(float x, float quantile, in WeatherRect view)
+    private void Rebind(SnowField next)
     {
+        var old = surface;
+        surface = next;
+        if (old == null || ReferenceEquals(old.Topology, next.Topology) || old.Topology.SameSupports(next.Topology)) return;
+        // Topology epoch change. Follow the actual fixture and face, never a
+        // new chain that merely shares an old integer index or horizontal X.
         Span<int> hits = stackalloc int[64];
-        int n = surface.Topology.QueryChainsX(x, x, hits);
-        int start = (int)(quantile * n);
-        for (int k = 0; k < n; k++)
-        {
-            int id = Support(hits[(start + k) % n], x);
-            if (id < 0 || surface.AirborneFraction(id) <= .002f) continue;
-            float top = surface.TopAt(id, x, includePrediction: true);
-            if (top >= view.Bottom - MaximumDriftHeight && top <= view.Top) return id;
-        }
-        return -1;
-    }
-
-    private void AdvectSurface(in WeatherState state, in WeatherRect view, WeatherAirflow air, int limit)
-    {
-        SnowVolume.Band even = new(view, 0), odd = new(view, 1);
-        float falloff = MathF.Exp(-StepSeconds / .09f);
-        bool inRange = surface.Grid.Bounds.Overlaps(view);
         for (int i = 0; i < drift.Length; i++)
         {
-            ref readonly SnowVolume.Band band = ref ((i & 1) == 0 ? ref even : ref odd);
-            if (i >= limit || band.Weight == 0 || !inRange)
+            if (drift.Chain[i] < 0) continue;
+            ref readonly var before = ref old.Topology.Nodes[drift.Node[i]];
+            ulong supportId = old.Grid.Geometry.SnowSurfaceId(before.Shape);
+            int owner = old.Grid.Geometry.SnowOwner(before.Shape);
+            float x = (float)(drift.X[i] - volume.OriginX);
+            int count = next.Topology.QueryChainsX(x, x, hits), candidate = -1;
+            for (int h = 0; h < count; ++h)
             {
-                drift.Alpha[i] *= falloff;
-                if (drift.Alpha[i] < .003f) drift.Chain[i] = -1;
-                continue;
+                int n = Support(next, hits[h], x);
+                if (n < 0) continue;
+                ref readonly var after = ref next.Topology.Nodes[n];
+                if (after.Flags != before.Flags || next.Grid.Geometry.SnowSurfaceId(after.Shape) != supportId ||
+                    next.Grid.Geometry.SnowOwner(after.Shape) != owner || MathF.Abs(after.Slope-before.Slope) > .01f ||
+                    Math.Abs(volume.OriginY + next.TopAt(n, x, true) - drift.Floor[i]) > .012) continue;
+                if (candidate >= 0) { candidate = -1; break; } // ambiguous provenance
+                candidate = n;
             }
-
-            float x = band.Centre.X + LocalX(i, band, 0);
-            bool bound = drift.Chain[i] >= 0;
-            int ground = bound ? Support(drift.Chain[i], x) : SelectDeck(x, drift.Quantile[i], view);
-            float weight = ground < 0 ? 0 : surface.AirborneFraction(ground);
-            float floor = weight <= .002f ? 0 : surface.TopAt(ground, x, includePrediction: true);
-            if (weight <= .002f || floor < view.Bottom - MaximumDriftHeight || floor > view.Top ||
-                (bound && MathF.Abs(floor - drift.Floor[i]) > .12f + MathF.Abs(drift.Speed[i]) * StepSeconds))
-            {
-                // A free eave has no supporting plume. Don't drag a frozen
-                // horizontal ribbon off the edge while waiting for a fade.
-                drift.Alpha[i] *= falloff;
-                if (drift.Alpha[i] < .003f) drift.Chain[i] = -1;
-                drift.Speed[i] += (state.Wind.X - drift.Speed[i]) * (1f - falloff);
-                drift.Travel[i] += drift.Speed[i] * StepSeconds;
-                continue;
-            }
-
-            if (!bound)
-            {
-                drift.Chain[i] = surface.Topology.Nodes[ground].ChainId;
-                drift.Height[i] = drift.Up[i] = 0;
-            }
-            drift.Floor[i] = floor;
-            Vec2 wind = air?.Sample(new Vec2(x, floor + MathF.Max(.08f, drift.Height[i]))) ?? state.Wind;
-            float target = wind.X * (drift.Suspended[i] ? 1f : .85f);
-            float delta = drift.Speed[i] - target;
-            drift.Travel[i] += target * StepSeconds + .09f * (1 - falloff) * delta;
-            drift.Speed[i] = target + falloff * delta;
-            drift.Alpha[i] += (weight - drift.Alpha[i]) * (1f - falloff);
-            if (drift.Suspended[i])
-            {
-                float height = SnowPhysics.SuspendedHeight(wind.X, drift.Quantile[i]);
-                drift.Height[i] += (height - drift.Height[i]) * (1f - falloff);
-                continue;
-            }
-
-            // Integrate the remaining part of a saltation hop after impact.
-            const float g = SnowPhysics.Gravity;
-            float up = drift.Up[i];
-            float hit = (up + MathF.Sqrt(up * up + 2f * g * MathF.Max(drift.Height[i], 0))) / g;
-            float t = StepSeconds;
-            if (hit <= t)
-            {
-                t -= hit;
-                float height = DriftHeight(wind.X) * (.5f + drift.Quantile[i]);
-                drift.Height[i] = 0;
-                up = MathF.Sqrt(2 * g * MathF.Max(height, .001f));
-            }
-            drift.Height[i] = MathF.Max(0, drift.Height[i] + up * t - .5f * g * t * t);
-            drift.Up[i] = up - g * t;
+            if (candidate < 0) Retire(i);
+            else { drift.Node[i] = candidate; drift.Chain[i] = next.Topology.Nodes[candidate].ChainId; }
         }
     }
 
-    public int Collect(in WeatherState state, in WeatherRect view, int active, Span<SnowParticle> output)
+    private void Retire(int i)
+    {
+        drift.Chain[i] = -1; drift.Alpha[i] = 0;
+        drift.Retry[i] = .08f + .19f * drift.Quantile[i];
+    }
+
+    // Uniform node arc samples, independent of observer, quality tier and view.
+    private void TryEmit(int i)
+    {
+        if (surface.Count == 0) return;
+        uint key = seed ^ unchecked((uint)i * 2654435761u + 747796405u * ++drift.Attempt[i]);
+        int n = (int)(WeatherNoise.Hash(key) * (ulong)surface.Count >> 32);
+        ref readonly var node = ref surface.Topology.Nodes[n];
+        float x = node.LeftX + node.Width * WeatherNoise.Unit(key ^ 0x7f4a7c15);
+        if (!surface.Supported(n) || surface.AirborneFraction(n) <= .002f) { Retire(i); return; }
+        drift.Chain[i] = node.ChainId; drift.Node[i] = n;
+        drift.X[i] = volume.OriginX + x;
+        drift.Y[i] = (drift.Floor[i] = volume.OriginY + surface.TopAt(n, x, true)) + .004;
+        drift.Vx[i] = drift.Vy[i] = drift.Height[i] = drift.Up[i] = 0;
+        drift.Alpha[i] = 0;
+        ++drift.Generation[i];
+    }
+
+    private void AdvectSurface(in WeatherState state, WeatherAirflow air)
+    {
+        const double tau = .09;
+        double decay = Math.Exp(-StepSeconds / tau);
+        for (int i = 0; i < drift.Length; ++i)
+        {
+            if (drift.Chain[i] < 0)
+            {
+                drift.Retry[i] -= (float)StepSeconds;
+                if (drift.Retry[i] <= 0) TryEmit(i);
+                if (drift.Chain[i] < 0) continue;
+            }
+            double x0 = drift.X[i], y0 = drift.Y[i], vx = drift.Vx[i];
+            float localX = (float)(x0 - volume.OriginX), localY = (float)(y0 - volume.OriginY);
+            Vec2 wind = air?.Sample(new Vec2(localX, localY)) ?? state.Wind;
+            double target = wind.X * (drift.Suspended[i] ? 1 : .85);
+            double x = x0 + target * StepSeconds + (vx-target) * tau * (1-decay);
+            localX = (float)(x - volume.OriginX);
+            int n = Support(surface, drift.Chain[i], localX);
+            if (n < 0) { Retire(i); continue; }
+            double floor = volume.OriginY + surface.TopAt(n, localX, true);
+            // A discontinuity in a face is the end of this plume; don't snap
+            // across a step or transfer its height to another deck.
+            if (Math.Abs(floor - drift.Floor[i]) > .12 + SnowTopology.MaxSlope * Math.Abs(x-x0))
+            { Retire(i); continue; }
+            float weight = surface.AirborneFraction(n);
+            drift.Alpha[i] += (weight - drift.Alpha[i]) * (float)(1 - decay);
+            if (weight <= .002f && drift.Alpha[i] < .003f) { Retire(i); continue; }
+            double height = drift.Height[i], up = drift.Up[i];
+            if (drift.Suspended[i])
+                height += (SnowPhysics.SuspendedHeight(wind.X, drift.Quantile[i]) - height) * (1 - decay);
+            else
+            {
+                const double gravity = SnowPhysics.Gravity;
+                double hit = (up + Math.Sqrt(up*up + 2*gravity*Math.Max(height, 0))) / gravity;
+                double t = StepSeconds;
+                if (hit <= t)
+                {
+                    t -= hit; height = 0;
+                    up = Math.Sqrt(2*gravity*Math.Max(.001, DriftHeight(wind.X)*(.5 + drift.Quantile[i])));
+                }
+                height = Math.Max(0, height + up*t - .5*gravity*t*t);
+                up -= gravity*t;
+            }
+            drift.X[i] = x; drift.Y[i] = floor + .004 + height;
+            drift.Vx[i] = target + (vx-target) * decay;
+            drift.Vy[i] = (drift.Y[i] - y0) / StepSeconds;
+            drift.Up[i] = up; drift.Height[i] = height;
+            drift.Node[i] = n; drift.Floor[i] = floor;
+        }
+    }
+
+    public int Collect(in WeatherState state, in WeatherRect view, int active, Span<SnowParticle> output) =>
+        Collect(state, view, active, output, volume.OriginX, volume.OriginY);
+
+    internal int Collect(in WeatherState state, in WeatherRect view, int active, Span<SnowParticle> output,
+        double drawOriginX, double drawOriginY)
     {
         if (disposed || surface == null || output.IsEmpty || active <= 0 || !Valid(view)) return 0;
         int limit = Math.Min(output.Length, Math.Min(active, Capacity));
         int reserved = limit * drift.Length / Capacity;
-        int n = volume.Collect(view, output[..(limit - reserved)]);
-        int written = 0;
-        for (int i = 0; i < n; i++)
-        {
-            SnowParticle p = output[i];
-            p.Alpha *= Exposure(p.Position);
-            if (p.Alpha > .003f) output[written++] = p;
-        }
+        int written = volume.Collect(view, output[..(limit - reserved)], drawOriginX, drawOriginY, surfaceExposure);
 
-        SnowVolume.Band even = new(view, 0), odd = new(view, 1);
-        for (int i = 0; i < drift.Length && written < limit; i++)
+        float hw = (view.Right - view.Left) * .5f, hh = (view.Top - view.Bottom) * .5f;
+        Vec2 centre = new(view.Left + hw, view.Bottom + hh);
+        float feather = MathF.Max(.001f, .08f*MathF.Min(hw, hh));
+        double lead = volume.Interpolation;
+        float need = drift.Length * volume.BudgetFraction;
+        for (int i = 0; i < drift.Length && i < need && written < limit; i++)
         {
             if (drift.Chain[i] < 0 || drift.Alpha[i] <= .003f) continue;
-            ref readonly SnowVolume.Band band = ref ((i & 1) == 0 ? ref even : ref odd);
-            float lead = volume.Interpolation;
-            float dx = LocalX(i, band, lead);
-            float x = band.Centre.X + dx;
-            int ground = Support(drift.Chain[i], x);
-            if (ground < 0 || surface.AirborneFraction(ground) <= .002f) continue;
-            float floor = surface.TopAt(ground, x, includePrediction: true);
-            if (MathF.Abs(floor - drift.Floor[i]) > .12f + MathF.Abs(drift.Speed[i]) * (StepSeconds + lead)) continue;
-            float height = .004f + MathF.Max(0, drift.Height[i] + (drift.Suspended[i] ? 0 :
-                drift.Up[i] * lead - .5f * SnowPhysics.Gravity * lead * lead));
-            Vec2 point = new(x, floor + height);
-            float alpha = band.Weight * band.Fade(point, view) * drift.Alpha[i];
+            double wx = drift.X[i] + drift.Vx[i]*lead, wy = drift.Y[i] + drift.Vy[i]*lead;
+            Vec2 point = new((float)(wx - drawOriginX), (float)(wy - drawOriginY));
+            int ground = Support(surface, drift.Chain[i], point.X);
+            if (ground < 0 || point.Y < surface.TopAt(ground, point.X, true)) continue;
+            Vec2 relative = point - centre;
+            float edge = MathF.Min(hw-MathF.Abs(relative.X), hh-MathF.Abs(relative.Y));
+            float alpha = WeatherNoise.Smooth(edge/feather) * drift.Alpha[i] *
+                WeatherNoise.Smooth((need-i)/MathF.Max(1f, .12f*need));
             if (alpha <= .003f) continue;
-            alpha *= Exposure(point) * (.78f + .22f * state.Drifting);
+            alpha *= Exposure(surface, point) * (.78f + .22f * state.Drifting);
             if (alpha <= .003f) continue;
-            float slope = surface.Topology.Nodes[ground].Slope;
-            Vec2 trail = new Vec2(drift.Speed[i], drift.Up[i] + drift.Speed[i] * slope) * SnowVolume.Shutter;
+            Vec2 trail = new((float)(drift.Vx[i]*SnowVolume.Shutter), (float)(drift.Vy[i]*SnowVolume.Shutter));
             output[written++] = new SnowParticle {
-                Slot = volume.Capacity + i, Position = point, Previous = point - trail, ShutterVector = trail,
-                Relative = new Vec2(dx, floor - band.Centre.Y + height),
+                Slot = volume.Capacity + i, StableId = unchecked((long)(0x8000000000000000UL | ((ulong)(uint)i << 32) | drift.Generation[i])),
+                WorldX = wx, WorldY = wy, WorldVx = drift.Vx[i], WorldVy = drift.Vy[i],
+                Position = point, Previous = point - trail, ShutterVector = trail, Relative = relative,
                 Size = drift.Diameter[i], Alpha = MathF.Min(.88f, alpha),
                 Layer = 2, Variant = (byte)(6 + (i & 1))
             };
@@ -239,25 +257,14 @@ public sealed class WeatherParticles : IDisposable
         return written;
     }
 
-    private float Exposure(Vec2 world) => Exposure(surface, world);
+    private float SampleExposure(Vec2 p) => Exposure(surface, p);
 
     internal static float Exposure(SnowField surface, Vec2 world)
     {
         if (surface == null) return 0;
-        WeatherGrid grid = surface.Grid;
-        int at = grid.Index(world.X, world.Y);
-        if (at < 0) return world.Y >= grid.Bounds.Bottom - 40f ? 1f : 0f;
-        if (grid.Wall(at) || grid.ExposureShown(at) <= .002f || surface.InSnow(world)) return 0f;
-        float exposure = grid.ExposureSmoothShown(world.X, world.Y);
-        // Keep sheltered interiors distinct even when air flows through
-        // an opening. Exact polygon testing also catches sub-grid walls.
-        if (exposure <= .002f || !grid.SegmentClear(world, world)) return 0f;
-        return grid.IsInterior(at) ? exposure * .16f : exposure;
+        float air = SnowPhysics.Permeability(surface.Grid, world);
+        return air > .002f && !surface.InSnow(world) ? air : 0;
     }
 
-    public void Dispose()
-    {
-        surface = null;
-        disposed = true;
-    }
+    public void Dispose() { surface = null; disposed = true; }
 }

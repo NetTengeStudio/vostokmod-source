@@ -57,7 +57,6 @@ internal sealed class SnowParticles
     private int rotorCount;
     private float saltationResidue, eaveResidue;
     private int eaveChainCursor;
-    private readonly int[] eaveChainBuf = new int[128];
     private readonly Vec2[] recentLandingPos = new Vec2[16];
     private readonly float[] recentLandingTime = new float[16];
     private int recentLandingCursor;
@@ -354,26 +353,26 @@ internal sealed class SnowParticles
 
     /// <summary>
     /// Continuous 60 FPS fractional-accumulator emitter for wind saltation grains and FreeEave roof shedding.
-    /// Separate per-frame budgets & round-robin chain iteration guarantee zero timer bursts and zero roof starvation.
+    /// Emit in station space regardless of the observing camera. Round-robin iteration bounds the work.
     /// </summary>
-    internal void EmitRoofEaveFlakes(SnowTopology topo, SnowField field, in WeatherState state, in WeatherRect view, float dt)
+    internal void EmitRoofEaveFlakes(SnowTopology topo, SnowField field, in WeatherState state, in WeatherRect zone, float dt)
     {
         if (topo == null || field == null || dt <= 0f) return;
         float windX = state.Wind.X;
         float windSpeed = MathF.Abs(windX);
         if (windSpeed < 3.5f) return;
 
-        int hitCount = topo.QueryChainsX(view.Left - 1.5f, view.Right + 1.5f, eaveChainBuf);
+        int hitCount = topo.Chains.Length;
         if (hitCount <= 0) return;
 
         float windStrength = Math.Clamp((windSpeed - 3.5f) / 14f, 0.15f, 1.0f);
-        float viewSpan = Math.Clamp(view.Right - view.Left, 4f, 48f);
+        float stationSpan = Math.Clamp(zone.Right - zone.Left, 4f, 48f);
 
         // 1. Continuous 60 FPS surface saltation grains (separate budget from roof eaves)
         int saltBudget = 0;
         if (windSpeed > 7f && state.Drifting > .02f)
         {
-            float saltRate = viewSpan * windStrength * MathF.Sqrt(state.Drifting) * 14f;
+            float saltRate = stationSpan * windStrength * MathF.Sqrt(state.Drifting) * 14f;
             saltationResidue = MathF.Min(12f, saltationResidue + dt * saltRate);
             saltBudget = Math.Min(8, (int)saltationResidue);
             saltationResidue -= saltBudget;
@@ -391,15 +390,15 @@ internal sealed class SnowParticles
         eaveChainCursor = (eaveChainCursor + 1) & 0x7FFFFFFF;
         int saltSpawned = 0, eaveSpawned = 0;
 
-        for (int step = 0; step < hitCount && (saltSpawned < saltBudget || eaveSpawned < eaveBudget); step++)
+        for (int step = 0; step < Math.Min(hitCount, 128) && (saltSpawned < saltBudget || eaveSpawned < eaveBudget); step++)
         {
-            ref readonly SnowChain ch = ref topo.Chains[eaveChainBuf[(startIdx + step) % hitCount]];
-            if (ch.NodeCount < 3 || ch.Bounds.Top < view.Bottom || ch.Bounds.Bottom > view.Top) continue;
+            ref readonly SnowChain ch = ref topo.Chains[(startIdx + step) % hitCount];
+            if (ch.NodeCount < 3 || ch.Bounds.Top < zone.Bottom || ch.Bounds.Bottom > zone.Top) continue;
 
             if (saltSpawned < saltBudget)
             {
-                float x0 = MathF.Max(view.Left, ch.Bounds.Left);
-                float x1 = MathF.Min(view.Right, ch.Bounds.Right);
+                float x0 = MathF.Max(zone.Left, ch.Bounds.Left);
+                float x1 = MathF.Min(zone.Right, ch.Bounds.Right);
                 if (x1 > x0 + 0.12f)
                 {
                     int attempts = Math.Min(saltBudget - saltSpawned, Math.Max(1, (int)((x1 - x0) * 0.45f)));
@@ -431,7 +430,7 @@ internal sealed class SnowParticles
                 if (depth >= 0.08f)
                 {
                     ref readonly SnowTopologyNode nd = ref topo.Nodes[idx];
-                    if (view.Contains(nd.X, nd.GroundY))
+                    if (zone.Contains(nd.X, nd.GroundY))
                     {
                         SpawnEaveFlake(new Vec2(nd.X - 0.03f, nd.GroundY + depth * 0.55f), state.Wind, field.Stain[idx]);
                         eaveSpawned++;
@@ -446,7 +445,7 @@ internal sealed class SnowParticles
                 if (depth >= 0.08f)
                 {
                     ref readonly SnowTopologyNode nd = ref topo.Nodes[idx];
-                    if (view.Contains(nd.X, nd.GroundY))
+                    if (zone.Contains(nd.X, nd.GroundY))
                     {
                         SpawnEaveFlake(new Vec2(nd.X + 0.03f, nd.GroundY + depth * 0.55f), state.Wind, field.Stain[idx]);
                         eaveSpawned++;
