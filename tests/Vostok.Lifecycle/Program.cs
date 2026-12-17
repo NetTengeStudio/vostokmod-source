@@ -381,6 +381,25 @@ internal static class LifecycleChecks
     }
 #endif
 
+    private static void Occupied()
+    {
+        fixture = [new(0, "a", new Probe<int>("a"))];
+        var prior = new Harmony("vostok.a");
+        prior.Patch(target, prefix: new HarmonyMethod(typeof(LifecycleChecks), nameof(Prefix)));
+        try
+        {
+            using var root = new VostokPlugin();
+            bool refused = false;
+            try { root.Init(); }
+            catch (InvalidOperationException error) when (error.Message.Contains("occupied", StringComparison.Ordinal)) { refused = true; }
+            root.Dispose();
+            int retained = Ping(0) - 1;
+            Console.WriteLine($"occupied owner refused={refused} retained={retained}");
+            Require(refused && retained == 1 && hooks.Count == 0 && commands.Count == 0 && !events.Contains("attach a"), "occupied Harmony owner replaced");
+        }
+        finally { prior.Unpatch(target, HarmonyPatchType.All, prior.Id); }
+    }
+
     private static void Exercise()
     {
         using var root = new VostokPlugin();
@@ -519,6 +538,7 @@ internal static class LifecycleChecks
             Patch(typeof(PeopleHost), "Attach", nameof(NoStorage));
             Profiles();
 #endif
+            Occupied();
             Exercise();
             Console.WriteLine("PASS isolated host lifecycle; no live game, storage or network");
             return 0;

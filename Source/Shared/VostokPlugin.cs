@@ -21,6 +21,7 @@ public sealed class VostokPlugin : IBarotraumaPlugin
         if (stage != Stage.Idle) return;
         if (owner != null || ModuleHost.RestartRequired) throw new InvalidOperationException("vostok already active or restart required");
         var plan = ModuleCatalog.Build();
+        ModuleHost.CheckOwners(plan);
         owner = this;
         stage = Stage.Mounting;
         try

@@ -71,6 +71,18 @@ namespace Vostok.Core {
             return null;
         }
 
+        internal static void CheckOwners(ModuleSpec[] plan) {
+            var reserved = new HashSet<string>(StringComparer.Ordinal) { "vostok.host" };
+            foreach (var spec in plan) reserved.Add("vostok." + spec.Id);
+            foreach (var method in Harmony.GetAllPatchedMethods()) {
+                if (Harmony.GetPatchInfo(method) is not { } patches) continue;
+                foreach (string id in patches.Owners) {
+                    if (reserved.Contains(id) || id.StartsWith("vostok.net.fastdispatch.", StringComparison.Ordinal))
+                        throw new InvalidOperationException("occupied patch owner, restart required: " + id);
+                }
+            }
+        }
+
         internal static void Attach(ModuleSpec[] plan) {
             if (hostHarmony != null || RestartRequired) throw new InvalidOperationException("module host is not available");
             failures.Clear();
