@@ -92,7 +92,7 @@ Input Articulate(Input v)
 {
     if (BeltEnabled > .5)
     {
-        float4 pose = BeltPoses[(int)v.BeltIndex];
+        float4 pose = BeltPoses[(int)max(v.BeltIndex, 0)];
         v.Position.xy = float2(v.Position.x * pose.z - v.Position.y * pose.w,
             v.Position.x * pose.w + v.Position.y * pose.z) + pose.xy;
         v.Position.z += BeltZ;
@@ -120,6 +120,16 @@ float4 SnowCapOffset(Input v, float3 worldNormal)
         float2 radDir = radial > .001 ? rel / radial : float2(0, 1);
         pos.xy += radDir * extrude;
     }
+    else if (BodySnowEnabled > .5 && v.BeltIndex < -.5)
+    {
+        float exposed = saturate(-1 - v.BeltIndex);
+        float bonded = min(BodySnow.x, BodySnow.w);
+        float powder = max(0, BodySnow.x - bonded);
+        float2 driftCoord = v.Position.xz * float2(1.7, 3.8) + v.Position.y * float2(.23, .79);
+        float ridge = ValueNoise(driftCoord);
+        float lift = (.025 * powder + .008 * bonded) * (.68 + .58 * ridge);
+        pos.y += exposed * lift * (1 - saturate(BodySnow.z));
+    }
     else if (BodySnowEnabled > .5 && BeltEnabled < .5 && worldNormal.z >= -.06)
     {
         float up = smoothstep(.58, .90, worldNormal.y);
@@ -133,7 +143,7 @@ float4 SnowCapOffset(Input v, float3 worldNormal)
     }
     return pos;
 }
-struct Output { float4 Position : SV_POSITION; float3 WorldPosition : TEXCOORD0; float3 Normal : TEXCOORD1; float2 UV : TEXCOORD2; float4 AO : COLOR0; float4 LightPosition : TEXCOORD3; float3 PlatePosition : TEXCOORD4; };
+struct Output { float4 Position : SV_POSITION; float3 WorldPosition : TEXCOORD0; float3 Normal : TEXCOORD1; float2 UV : TEXCOORD2; float4 AO : COLOR0; float4 LightPosition : TEXCOORD3; float4 PlatePosition : TEXCOORD4; };
 Output SurfaceVS(Input v)
 {
     v = Articulate(v);
@@ -147,7 +157,8 @@ Output SurfaceVS(Input v)
     float3 biasNormal = normalize(float3(o.Normal.x, o.Normal.y, abs(o.Normal.z)));
     o.LightPosition = mul(float4(p.xyz + biasNormal * NormalBias, 1), LightViewProjection);
     o.UV = v.UV; o.AO = v.AO;
-    o.PlatePosition = v.Position.xyz;
+    float exposure = saturate(-1 - v.BeltIndex) * smoothstep(.44, .84, abs(v.Normal.y));
+    o.PlatePosition = float4(v.Position.xyz, v.BeltIndex < -.5 ? -1 - exposure : 0);
     return o;
 }
 float PlateEdge(float2 p)
@@ -443,7 +454,32 @@ float4 SurfacePS(Output v) : COLOR0
             }
         }
     }
-    if (BodySnowEnabled > .5)
+    bool truckSurface = v.PlatePosition.w < -.5;
+    float skyCatch = saturate(-1 - v.PlatePosition.w) * smoothstep(.40, .79, abs(worldN.y));
+    if (BodySnowEnabled > .5 && truckSurface && skyCatch > .001)
+    {
+        float2 p = v.PlatePosition.xz;
+        float3 ridge = ValueGrad(p * float2(1.7, 3.8) + v.PlatePosition.y * float2(.23, .79));
+        float3 flake = ValueGrad(p * float2(6.7, 11.3) + ridge.x * .82);
+        float pocket = ridge.x * .68 + flake.x * .26 + grain * .06;
+        float bonded = min(BodySnow.w, BodySnow.x);
+        float powder = max(0, BodySnow.x - bonded);
+        float windFace = saturate(abs(BodySnow.y) * .32 - worldN.x * sign(worldN.y) * BodySnow.y * .48);
+        float shelter = saturate(1 - v.AO.r);
+        float residue = smoothstep(.111, .196, bonded * (.06 + 1.48 * pocket + shelter * .18));
+        float fresh = smoothstep(.026, .275, powder * (1 - windFace) * (.33 + 1.02 * pocket));
+        float edgeGrip = smoothstep(.042, .474, skyCatch + .68 * pocket - .522);
+        float cover = saturate(residue + fresh * (1 - residue)) * edgeGrip * saturate(1.54 * skyCatch);
+        float melt = saturate(BodySnow.z * (1.22 - pocket * .37));
+        float deposited = cover * (1 - melt);
+        wetRim = max(wetRim, cover * melt * (1 - .63 * melt));
+        snowDepthEdge = max(snowDepthEdge, deposited * (1 - deposited) * 3.2);
+        float2 gradient = (.066 * ridge.yz + .103 * flake.yz) * deposited;
+        snowSlope += float3(gradient.x, 0, gradient.y);
+        snowCrust = saturate(bonded / max(.01, BodySnow.x));
+        snow = max(snow, deposited);
+    }
+    if (BodySnowEnabled > .5 && !truckSurface)
     {
         float upSlope = smoothstep(.58, .88, worldN.y);
         float windLedge = smoothstep(.50, .90, worldN.x * BodySnow.y) * smoothstep(.20, .60, worldN.y) * .22;
@@ -485,6 +521,7 @@ float4 SurfacePS(Output v) : COLOR0
         float iceMelt = saturate(BodySnow.z * 1.35);
         float iceNoise = ValueNoise(v.PlatePosition.xy * 6.5 + float2(localSide * 4.3, 2.1)) * .62 + grain * .38;
         float iceBias = saturate(worldN.y * .65 + abs(worldN.x) * .35 + .22);
+        if (truckSurface) iceBias = skyCatch * saturate(.22 + abs(worldN.y) * .65 + abs(worldN.x) * .35);
         iceCover = smoothstep(.24, .78, VehicleIcing * iceBias * (.55 + .90 * iceNoise)) * (1 - iceMelt) * (1 - snow * .75);
         if (iceCover > .02)
         {
@@ -583,7 +620,13 @@ float4 SurfacePS(Output v) : COLOR0
                 float ldG = nv / (nv * (1 - k) + k) * lnl / (lnl * (1 - k) + k);
                 float3 ldF = F0 + (1 - F0) * pow(1 - lvh, 5);
                 float3 ldSpec = (ldD * ldG * ldF * msComp / max(.004, 4 * lnl * nv)) * (1 - .75 * Charred) * (1 - .80 * saturate(snow * 1.4)) * .85;
-                localDirect += ((1 - ldF) * diffuseAlb * .3183099 + ldSpec) * LocalLightCol[li].rgb * (att * lnlWrap);
+                float3 localEnergy = LocalLightCol[li].rgb * (att * lnlWrap);
+                localDirect += ((1 - ldF) * diffuseAlb * .3183099 + ldSpec) * localEnergy;
+                if (truckSurface && snow > .01)
+                {
+                    float sparkle = smoothstep(.66, .90, grain) * pow(lnh, 42) * (1 - .64 * snowCrust);
+                    localDirect += localEnergy * snow * (.047 * snowAlbedo + sparkle * .28);
+                }
             }
         }
     }
