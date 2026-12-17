@@ -50,6 +50,7 @@ public sealed class SnowProfileAtlas : IDisposable
     private int[] chainChunkCount = Array.Empty<int>();
     private ulong[] chunkStamp = Array.Empty<ulong>();
 
+    private float[] chunkAlpha = Array.Empty<float>();
     private HalfVector4[] cpuAtlas = Array.Empty<HalfVector4>();
     private bool fullDirty = true;
 
@@ -96,6 +97,7 @@ public sealed class SnowProfileAtlas : IDisposable
             chainChunkStart = Array.Empty<int>();
             chainChunkCount = Array.Empty<int>();
             chunkStamp = Array.Empty<ulong>();
+            chunkAlpha = Array.Empty<float>();
             Height = RowsPerChunk;
             cpuAtlas = new HalfVector4[AtlasWidth * Height];
             EnsureTexture(Height);
@@ -135,6 +137,7 @@ public sealed class SnowProfileAtlas : IDisposable
         Height = Math.Max(RowsPerChunk, totalChunks * RowsPerChunk);
         cpuAtlas = new HalfVector4[AtlasWidth * Height];
         chunkStamp = new ulong[totalChunks];
+        chunkAlpha = new float[totalChunks];
         EnsureTexture(Height);
         fullDirty = true;
     }
@@ -152,8 +155,11 @@ public sealed class SnowProfileAtlas : IDisposable
     /// <summary>
     /// Direct 1:1 O(dirty chains) sync from SnowField into the paired 2048 x (2 * Chunks) HalfVector4 atlas.
     /// </summary>
-    public void SyncFromField(SnowField field, WeatherRect? view = null)
+    public void SyncFromField(SnowField field, WeatherRect? view = null) => SyncFromField(field, view, 1f);
+
+    internal void SyncFromField(SnowField field, WeatherRect? view, float alpha)
     {
+        alpha = float.IsFinite(alpha) ? Math.Clamp(alpha, 0, 1) : 1f;
         if (topology == null || topology.Chains.Length == 0 || field == null || !ReferenceEquals(field.Topology, topology))
             return;
         EnsureTexture(Height);
@@ -169,7 +175,10 @@ public sealed class SnowProfileAtlas : IDisposable
             ref readonly var chunk = ref chunks[ci];
             int c = chunk.ChainId;
             ulong stamp = field.ChainStamp(c), seen = chunkStamp[ci];
-            if (!fullDirty && seen == stamp) continue;
+            // A new draw fraction invalidates only blocks written this tick.
+            // Keep a fraction per chunk, since culling can skip either pad.
+            if (chunkAlpha[ci] != alpha) seen = Math.Min(seen, field.ProfileTickStart);
+            if (!fullDirty && seen >= stamp) continue;
             ref readonly var ch = ref topology.Chains[c];
             int first = ch.NodeStart + chunk.NodeOffset, end = first + chunk.NodeCount - 1;
             if (!fullDirty && view is { } v && (topology.Nodes[end].RightX < v.Left - 1f || topology.Nodes[first].LeftX > v.Right + 1f ||
@@ -191,7 +200,7 @@ public sealed class SnowProfileAtlas : IDisposable
                 } while (x < cols && (fullDirty || field.ProfileBlockStamp(c,block) > seen) == dirty);
                 if (!dirty) continue;
                 for (int j=lo; j<x; j++)
-                    PackNode(field, Math.Clamp(baseNode+j,startNode,endNode), out cpuAtlas[pBase+j], out cpuAtlas[sBase+j]);
+                    PackNode(field, Math.Clamp(baseNode+j,startNode,endNode), alpha, out cpuAtlas[pBase+j], out cpuAtlas[sBase+j]);
                 PackedColumns += x-lo;
                 if (!fullDirty && texture != null)
                 {
@@ -201,12 +210,13 @@ public sealed class SnowProfileAtlas : IDisposable
                 }
             }
             chunkStamp[ci] = stamp;
+            chunkAlpha[ci] = alpha;
         }
         if (fullDirty && texture != null) { texture.SetData(cpuAtlas); UploadedRows += Height; UploadedBytes += cpuAtlas.Length*8L; }
         fullDirty = false;
     }
 
-    private void PackNode(SnowField field, int idx, out HalfVector4 primary, out HalfVector4 secondary)
+    private void PackNode(SnowField field, int idx, float alpha, out HalfVector4 primary, out HalfVector4 secondary)
     {
         // Pack VERTICAL snow height above groundY (matching ChainCoverPS hPerp = wp.y - groundYAtX).
         // Prevents steep micro-seam weld nodes (small NormalY) from slicing vertical V-cracks through drifts.
@@ -214,8 +224,8 @@ public sealed class SnowProfileAtlas : IDisposable
         float invNy = nd.InvNormalY;
         // An opening leaf releases a column over several ticks. The
         // remaining material stays visible until flight owns the mass.
-        float hb = field.DisplayHeight(idx,false) * invNy;
-        float ht = MathF.Min(hb,field.DisplayHeight(idx,true) * invNy);
+        float hb = field.ProfileHeight(idx, false, alpha) * invNy;
+        float ht = MathF.Min(hb,field.ProfileHeight(idx, true, alpha) * invNy);
         float comp = field.CompactionAt(idx);
         float stain = field.Stain[idx];
         primary = new HalfVector4(hb, ht, comp, stain);

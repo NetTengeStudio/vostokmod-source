@@ -254,11 +254,8 @@ public sealed class SnowChainMesh : IDisposable
         for (int s = 0; s < segCount; s++)
         {
             SnowChainSegment seg = topology.Segments[ch.SegmentStart + s];
-            float spanX = seg.B.X - seg.A.X;
-            if (spanX <= 0.0005f) continue;
-
-            int minSteps = segCount == 1 ? 2 : 1;
-            int segNodes = Math.Max(minSteps, (int)MathF.Round(spanX / SnowTopology.NodeSpacing));
+            int segNodes = SnowTopology.SegmentSamples(seg.LengthX, segCount);
+            if (segNodes == 0) continue;
             float segArc = seg.ArcLength;
             Vec2 tVec = new(seg.Normal.Y, -seg.Normal.X);
 

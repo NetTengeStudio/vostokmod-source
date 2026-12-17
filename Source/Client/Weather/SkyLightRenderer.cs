@@ -56,7 +56,7 @@ public sealed class SkyLightRenderer : IDisposable
             foreach (string key in new[] { "MatrixTransform", "Direction", "Pixel", "CrossTerms", "GroundAxis",
                 "Cell", "Window", "SkyU", "SkyV", "DisplayRange", "RoomAmbient", "StationX", "StationY",
                 "ZoneBounds", "NativeClear", "Extinction", "Reach", "Sky", "Sun", "Moon",
-                "InputTexture", "Lamps", "Emitters", "Materials", "VisibilityMap", "RadialDepth" })
+                "InputTexture", "Lamps", "Emitters", "Materials", "BallisticVisibility", "RadialDepth" })
                 if (effect.Parameters[key] == null) throw new InvalidOperationException("Missing skylight parameter: " + key);
             foreach (string key in new[] { "Shadow", "Barrier", "Solid", "Contact", "LampBatch", "Integrate",
                 "Scatter", "Disc", "Visibility", "Resolve", "Copy", "Background" })
@@ -360,11 +360,11 @@ public sealed class SkyLightRenderer : IDisposable
         device.RasterizerState = RasterizerState.CullNone;
         effect.Parameters["SkyU"].SetValue((worldX - new Vector4(0, 0, area.Left, 0)) / (area.Right - area.Left));
         effect.Parameters["SkyV"].SetValue((worldY - new Vector4(0, 0, area.Top, 0)) / (area.Bottom - area.Top));
-        effect.Parameters["VisibilityMap"].SetValue(illumination);
+        effect.Parameters["BallisticVisibility"].SetValue(illumination);
         effect.Parameters["Materials"].SetValue(material);
         try { Full("Background", sky); }
         finally {
-            effect.Parameters["VisibilityMap"].SetValue((Texture2D)null);
+            effect.Parameters["BallisticVisibility"].SetValue((Texture2D)null);
             effect.Parameters["InputTexture"].SetValue((Texture2D)null);
             Unbind();
         }

@@ -380,7 +380,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         if (passLayer <= 0.5f && (!mask || profileAtlas.UploadedRows == 0))
         {
             long prevAtlasBytes = profileAtlas.UploadedBytes;
-            profileAtlas.SyncFromField(snow, view);
+            profileAtlas.SyncFromField(snow, view, (float)Timing.Alpha);
             UploadedBytes += profileAtlas.UploadedBytes - prevAtlasBytes;
         }
         chainMesh.Build(topo, profileAtlas, snow);

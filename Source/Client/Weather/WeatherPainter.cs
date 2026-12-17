@@ -46,6 +46,13 @@ namespace Vostok.Weather {
             ColorSourceBlend = Blend.One, ColorDestinationBlend = Blend.InverseSourceAlpha,
             AlphaSourceBlend = Blend.One, AlphaDestinationBlend = Blend.InverseSourceAlpha
         };
+        // Preserve the world coverage restored after the water pass.
+        // RGB = world * transmittance + coverage * premultiplied scatter.
+        // The uncovered fraction receives its own sky haze in DrawSkyBehind.
+        private readonly BlendState scatterOnWorld = new() {
+            ColorSourceBlend = Blend.DestinationAlpha, ColorDestinationBlend = Blend.InverseSourceAlpha,
+            ColorWriteChannels = ColorWriteChannels.Red | ColorWriteChannels.Green | ColorWriteChannels.Blue
+        };
         private readonly Effect fog, skyShader;
         private readonly EffectTechnique weatherTech, flakeTech;
         private readonly EffectParameter transform, fogColor, fogSettings, windSettings, cameraSettings, snowSettings, crystals, weatherPhase, weatherCycle, cameraBasis, maskBounds, fogTexture, gustTexture, gustBounds, materialPass, particleTint, flakeAtlasParam, sceneLighting, lightScreen, airSource;
@@ -99,7 +106,7 @@ namespace Vostok.Weather {
                 fogTexture = Param(fog, "Texture");
                 sceneLighting = Param(fog, "SceneLighting");
                 airSource = Param(fog, "AirSource");
-                lightScreen = Param(fog, "LightScreen");
+                lightScreen = Param(fog, "IncidentScreen");
                 gustTexture = Param(fog, "GustTexture"); gustBounds = Param(fog, "GustBounds");
                 materialPass = Param(fog, "MaterialPass"); particleTint = Param(fog, "ParticleTint"); flakeAtlasParam = Param(fog, "FlakeAtlas");
                 tileTexture = Param(fog, "WindTile"); zoneWindow = Param(fog, "ZoneWindow");
@@ -360,7 +367,7 @@ namespace Vostok.Weather {
             cover.DrawContactEffects(snow, view, world, WeatherService.UnitsPerMetre, pixelsPerMetre);
         internal RenderTarget2D BloomSource(RenderTarget2D source, Snow.SnowField snow, WeatherParticles pool, int active, in WeatherState state, double seconds, Matrix world, float units, float pixelsPerMetre, bool immersed, bool drawSnow) {
             bool hasAtmo = immersed && (weatherBatch.Count > 0 ||
-                drawSnow && (state.Extinction > .03f || state.Drifting > .08f || state.Snowfall > .05f));
+                WeatherLight.Composited && drawSnow && (state.Extinction > .03f || state.Drifting > .08f || state.Snowfall > .05f));
             // Work from the already lit, LOS-composited scene. Replaying
             // character and inventory draw calls here breaks occlusion,
             // masks held sources and allocates for every wearable.
@@ -372,8 +379,9 @@ namespace Vostok.Weather {
         // lighting pass. The original DrawMap target remains untouched.
         internal void DrawBloomMask(RenderTarget2D target, in WeatherState state, in Matrix world,
             float units, float pixelsPerMetre) {
-            DrawAtmosphere(target.Width, target.Height, new Rectangle(0, 0, target.Width, target.Height),
-                state, visualAge, pixelsPerMetre, world, units, mask: true);
+            if (WeatherLight.Composited)
+                DrawAtmosphere(target.Width, target.Height, new Rectangle(0, 0, target.Width, target.Height),
+                    state, visualAge, pixelsPerMetre, world, units, mask: true);
             if (weatherBatch.Count > 0) DrawPreparedFlakes(state, world, units, pixelsPerMetre, mask: true);
         }
         public void DrawBlood(SpriteBatch batch, ReadOnlySpan<SnowBloodDrop> drops, float units, float pixelsPerMetre) {
@@ -524,7 +532,7 @@ namespace Vostok.Weather {
                     crystals.SetValue(new Vector4(PolarSky.DiamondDust(state), sunDirection.X, sunDirection.Y,
                         Math.Clamp(sunDirection.Y * 4 + .5f, 0, 1)));
                     fog.CurrentTechnique = weatherTech;
-                    screenBatch.Begin(SpriteSortMode.Immediate, scatterOver, SamplerState.LinearClamp,
+                    screenBatch.Begin(SpriteSortMode.Immediate, mask ? scatterOver : scatterOnWorld, SamplerState.LinearClamp,
                         DepthStencilState.None, RasterizerState.CullNone, fog);
                     try {
                         screenBatch.Draw(maskArea.Right > maskArea.Left ? this.mask : white, screen, Color.White);
@@ -535,7 +543,7 @@ namespace Vostok.Weather {
 
         public void Dispose() {
             device.DeviceResetting -= Reset;
-            cover?.Dispose(); scatterOver.Dispose(); weatherBatch?.Dispose();
+            cover?.Dispose(); scatterOnWorld.Dispose(); scatterOver.Dispose(); weatherBatch?.Dispose();
             flakeAtlas?.Dispose(); screenBatch?.Dispose(); sky?.Dispose(); atmosphere?.Dispose();
             mask?.Dispose(); gustMask?.Dispose(); windTile?.Dispose(); radial?.Dispose(); white?.Dispose();
             fog?.Dispose(); skyShader?.Dispose();

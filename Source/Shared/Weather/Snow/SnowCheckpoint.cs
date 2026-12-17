@@ -186,7 +186,11 @@ namespace Vostok.Weather.Snow
         internal void Adopt(SnowField source,bool smooth,uint confirmedTick,float lagSeconds)
         {
             if(source.Topology!=Topology) throw new InvalidOperationException();
+#if CLIENT
+            FinishProfileTick();
+#endif
             lastConfirmedTick=confirmedTick;
+            hasConfirmedTick=true; // Zero is a valid initial snapshot boundary.
             bool anyPredCleared=false;
             for(int i=0;i<Count;i++)
             {

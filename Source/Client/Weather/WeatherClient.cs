@@ -534,16 +534,16 @@ namespace Vostok.Weather {
         // A single, unconditional scene boundary. Barotrauma's LOS, injury,
         // character foreground and post effects run after this callback.
         internal static void DrawLitAtmosphere(SpriteBatch batch) {
-            if (drawing && covered && painter != null && immersed) {
+            if (drawing && covered && painter != null && immersed && WeatherLight.Composited) {
                 Camera cam = GameMain.GameScreen.Cam;
                 Matrix transform = WeatherMap.DrawTransform(cam.Transform);
                 SnowLiveTrace.RenderState("weather.atmosphere.before", batch.GraphicsDevice);
                 if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnLitBeforeAtmosphere(GameMain.GameScreen);
                 long started = System.Diagnostics.Stopwatch.GetTimestamp();
-                if (WeatherLight.Composited) WeatherLight.Renderer.DrawSkyBehind(painter.Sky, painter.SkyRegion);
                 painter.DrawAtmosphere(GameMain.GraphicsWidth, GameMain.GraphicsHeight,
                     new Rectangle(0, 0, GameMain.GraphicsWidth, GameMain.GraphicsHeight), WeatherService.Current,
                     WeatherService.Clock.Seconds, PixelsPerMetre(cam), transform, WeatherService.UnitsPerMetre);
+                WeatherLight.Renderer.DrawSkyBehind(painter.Sky, painter.SkyRegion);
                 frameAtmosphereTicks = System.Diagnostics.Stopwatch.GetTimestamp() - started;
                 AtmosphereMilliseconds = SmoothElapsed(AtmosphereMilliseconds, frameAtmosphereTicks);
                 SnowLiveTrace.RenderState("weather.atmosphere.after", batch.GraphicsDevice);

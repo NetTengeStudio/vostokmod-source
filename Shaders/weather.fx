@@ -33,7 +33,7 @@ texture AirSource;
 sampler AirSampler : register(s4) = sampler_state {
     Texture=<AirSource>; MinFilter=LINEAR; MagFilter=LINEAR; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
 };
-float4 LightScreen;
+float4 IncidentScreen;
 sampler SceneSampler : register(s2) = sampler_state {
     Texture = <SceneLighting>;
     MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE;
@@ -142,8 +142,8 @@ float4 FlakePS(Projected input) : COLOR0 {
     // The CPU already integrated fractional exposure at the centre. This
     // per-fragment aperture gate just trims the quad at solid walls.
     float path = tex2D(SceneSampler, input.Field.zw).a;
-    float air = lerp(1, path, LightScreen.w * smoothstep(0, .35, edge));
-    float gate = lerp(1, saturate(16 * min(open, air)), step(0, edge));
+    float air = lerp(1, path, IncidentScreen.w);
+    float gate = lerp(1, saturate(16 * min(open, air)), smoothstep(0, .35, edge));
     float alpha = saturate(texel.a * input.Color.a * gate);
     // Straight albedo + independent coverage. The native LightMap multiplication
     // is still ahead of us. Its RGB must not be sampled in this material.
@@ -161,17 +161,17 @@ float4 Potential(float2 p) {
 float4 PS(Output input) : COLOR0 {
     float2 p = CameraBasis.xy * (input.Uv.x - .5) + CameraBasis.zw * (input.Uv.y - .5);
     float edge = ZoneDistance(p);
-    float zone = step(0, edge);
+    float zone = smoothstep(0, .35, edge);
     // Match the native/custom crossfade in skylight.fx ResolvePS.
-    float resolved = LightScreen.w * smoothstep(0, .35, edge);
-    float2 screenUV = CameraSettings.xy + input.Uv * LightScreen.xy;
+    float resolved = IncidentScreen.w * zone;
+    float2 screenUV = CameraSettings.xy + input.Uv * IncidentScreen.xy;
     float4 incident = tex2D(SceneSampler, screenUV);
     float4 local = min(65504, tex2D(AirSampler, screenUV)) * (resolved * ParticleTint.w);
     float4 mask = tex2D(TextureSampler, MapUV(p, MaskBounds, FieldExtent.xy, FlakeProfile.z));
     float gust = tex2D(GustSampler, MapUV(p, GustBounds, FieldExtent.zw, FlakeProfile.w)).r;
     gust = lerp(.5, gust, zone);
     // Native alpha outside the custom solve is not an air mask.
-    float exposure = lerp(step(ZoneWindow.y - 40, p.y), min(mask.r, lerp(1, incident.a, resolved)), zone);
+    float exposure = zone * min(mask.r, lerp(1, incident.a, IncidentScreen.w));
 
     float2 path = p - FogSettings.yz;
     float distance = sqrt(dot(path,path) + FogSettings.w * FogSettings.w);
@@ -215,7 +215,7 @@ float4 PS(Output input) : COLOR0 {
     float3 albedo = lerp(cloud, ParticleTint.rgb, .36 * ground / max(.0001, column + ground));
     float peak = max(local.r, max(local.g, local.b));
     float3 hue = local.rgb / max(.0001, peak);
-    float2 alongView = LightScreen.xy * (input.Uv - .5) * (.135 / max(.1,distance));
+    float2 alongView = IncidentScreen.xy * (input.Uv - .5) * (.135 / max(.1,distance));
     float outward = min(65504,tex2Dlod(AirSampler,float4(screenUV+alongView,0,0)).a);
     float inward = min(65504,tex2Dlod(AirSampler,float4(screenUV-alongView,0,0)).a);
     float forward = clamp(4*(outward-inward) / (.01 + outward + inward),-.85,.85);
@@ -223,7 +223,7 @@ float4 PS(Output input) : COLOR0 {
     float beam = local.a * (.56 + .44*lobe);
     float direct = beam / (1 + beam);
     float scatter = saturate((.29 * peak / (1 + peak) + .65 * direct) * SnowSettings.w);
-    float3 field = incident.rgb * LightScreen.z;
+    float3 field = incident.rgb * IncidentScreen.z;
     float3 radiance = lerp(field, hue * max(field.r, max(field.g, field.b)), scatter);
 
     float glint = pow(saturate(sin(WeatherCycle.x * 91 + eddy.a * 27)), 20);
@@ -231,7 +231,9 @@ float4 PS(Output input) : COLOR0 {
     albedo = lerp(albedo, ParticleTint.rgb, saturate(.52 * scatter + glint));
     // Premultiplied over. Nothing can bypass the open-air path or the
     // subsequent native LOS. The corresponding bloom mask is black above.
-    return float4(saturate(albedo * radiance) * alpha, alpha);
+    // Bound a bright beam without clipping the channels independently.
+    float3 source = max(0, albedo * radiance);
+    return float4(source * (alpha / max(1, max(source.r, max(source.g, source.b)))), alpha);
 }
 
 technique Weather {

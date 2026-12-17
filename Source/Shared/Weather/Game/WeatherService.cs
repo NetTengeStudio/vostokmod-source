@@ -71,6 +71,9 @@ namespace Vostok.Weather {
         private static void StepBlood() => WeatherBlood.Step(frameSeconds);
         private static void SimulateSnow() {
             if (Authority) {
+#if CLIENT
+                SnowRuntime.Field?.BeginProfileTick();
+#endif
                 var journal=SnowRuntime.Field?.Journal;
                 if (journal != null) {
                     journal.SyncWeatherControls(Director);

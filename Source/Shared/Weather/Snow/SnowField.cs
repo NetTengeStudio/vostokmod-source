@@ -52,6 +52,48 @@ public sealed partial class SnowField
     private const ulong FnvPrime = 1099511628211UL;
     internal const int ProfileBlockSize = 32;
 
+#if CLIENT
+    // Only the local authoritative field needs a second render endpoint.
+    // Journal replicas already reconcile through Adopt and visualErrorOffset.
+    // First write wins, including when several contacts share one node.
+    private (float Back, float Tread)[] previousHeight;
+    private bool[] captured;
+    private int[] capturedNodes;
+    private int capturedCount;
+    internal ulong ProfileTickStart { get; private set; } = ulong.MaxValue;
+
+    internal void BeginProfileTick()
+    {
+        previousHeight ??= new (float, float)[Count];
+        captured ??= new bool[Count];
+        capturedNodes ??= new int[Count];
+        FinishProfileTick();
+        ProfileTickStart = surfaceClock;
+    }
+
+    private void FinishProfileTick()
+    {
+        // Settle even if the last frame used alpha < 1 and this tick has
+        // no writes. The atlas may be off screen for any number of ticks.
+        for (int j = 0; j < capturedCount; ++j)
+        {
+            int i = capturedNodes[j];
+            captured[i] = false;
+            TouchNode(i);
+        }
+        capturedCount = 0;
+        ProfileTickStart = ulong.MaxValue;
+    }
+
+    internal float ProfileHeight(int i, bool tread, float alpha)
+    {
+        float now = DisplayHeight(i, tread);
+        if (alpha >= 1 || captured == null || !captured[i]) return now;
+        float before = tread ? previousHeight[i].Tread : previousHeight[i].Back;
+        return before + (now - before) * alpha;
+    }
+#endif
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float CohesiveWallSlope(float density, float crust, float stepH, float baseRepose, float columnH) =>
         SurfaceYieldSlope(SnowMaterial.CompactionMetric(density), crust, baseRepose, 0f);
@@ -109,6 +151,7 @@ public sealed partial class SnowField
     private readonly List<int> activePredNodes = new(128);
     private readonly uint[] predTick;
     private uint lastConfirmedTick;
+    private bool hasConfirmedTick;
 
     public readonly double[] PowderMass, CompactedMass;
     public readonly float[] MeltFilm, HFront;
@@ -392,6 +435,14 @@ public sealed partial class SnowField
     // the load. Never destroy mass by clamping the resulting bulk density.
     private void Store(int i, float back, float tread, double mass, double packed, bool press = false)
     {
+#if CLIENT
+        if (ProfileTickStart != ulong.MaxValue && !captured[i])
+        {
+            capturedNodes[capturedCount++] = i;
+            captured[i] = true;
+            previousHeight[i] = (HBack[i], HTread[i]);
+        }
+#endif
         if (mass <= 0)
         {
             pressedTread[i] = false;
@@ -1080,6 +1131,9 @@ public sealed partial class SnowField
 
     private void ResetFieldOverlays()
     {
+#if CLIENT
+        FinishProfileTick();
+#endif
         Array.Clear(footPredictions);
         Array.Clear(elasticDepth);
         elasticCount = 0;
@@ -1093,6 +1147,8 @@ public sealed partial class SnowField
         Array.Clear(predictionHold);
         Array.Clear(predTick);
         lastConfirmedTick = 0;
+        hasConfirmedTick = false;
+        ClearPresentation();
         gravityClock = 0;
         Flights.Clear();
         Revision++;
@@ -3196,7 +3252,7 @@ public sealed partial class SnowField
             if (predictionHold[idx] > 0f) continue;
             // Do not fade while the first journal span covering this stamp
             // is still in flight. Bound the extension on a disconnected link.
-            if (lastConfirmedTick != 0 && unchecked((int)(lastConfirmedTick - predTick[idx])) < SnowJournal.Interval &&
+            if (hasConfirmedTick && unchecked((int)(lastConfirmedTick - predTick[idx])) < SnowJournal.Interval &&
                 predictionHold[idx] > -(MaxPredictionHoldTicks * SnowJournal.Dt - DefaultPredictionHold)) continue;
 #if SNOW_RD
             float oldVisB = VisualBack(idx), oldVisT = VisualTread(idx);

@@ -120,10 +120,11 @@ internal static class SnowTyreMaterial
         float bow = MathF.Min(plastic, MathF.Max(0, plowWork) * workToDepth);
         if (!(plastic + scour > 0)) return 0;
         nextTread = MathF.Max(0, depth - plastic - scour);
-        // Keep the unloaded side of the cross-section, up to the shoulder
-        // slope the material can sustain across half the combined tyre width.
+        // Pressure shortens the whole load-bearing strip. Scour is local
+        // to the tread. Preserve an existing transverse shoulder only within
+        // the friction cone; a second pass must not rebuild it from depth.
         float shoulder = width * .5f * MathF.Tan(SnowMaterial.InternalFrictionAngle(column.Density));
-        nextBack = MathF.Min(back, nextTread + shoulder);
+        nextBack = Math.Clamp(back - plastic, nextTread, nextTread + shoulder);
         double fraction = Math.Clamp((scour + bow) / depth, 0f, 1f);
         double lockup = mass - (double)nextTread * column.Length * SnowMaterial.MaxDensity;
         double removed = Math.Clamp(Math.Max(mass * fraction, lockup), 0, mass);

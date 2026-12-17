@@ -23,8 +23,9 @@ internal static class WheeledDynamics
             return;
         }
         Body body = physics.FarseerBody;
-        if (GameMain.World == null || body.BodyType != BodyType.Dynamic ||
-            !float.IsFinite(body.Position.X + body.Position.Y + body.LinearVelocity.X + body.LinearVelocity.Y + body.Rotation +
+        if (!CanSolve(body, GameMain.World))
+        { if (drive.WheelContacts != null) Array.Clear(drive.WheelContacts); return; }
+        if (!float.IsFinite(body.Position.X + body.Position.Y + body.LinearVelocity.X + body.LinearVelocity.Y + body.Rotation +
                 body.AngularVelocity + throttle + brake + seconds) || seconds <= 0)
         { drive.Reset(); return; }
         if (!body.Awake && (MathF.Abs(throttle) > .01f || MathF.Abs(drive.BeltSpeed) > .02f)) body.Awake = true;
@@ -53,6 +54,12 @@ internal static class WheeledDynamics
     }
 #endif
 
+    // The engine owns both world and chassis. A detached/remote body may
+    // still be referenced for presentation during a network hand-off.
+    private static bool CanSolve(Body body, World world) =>
+        world is { Enabled: true, IsLocked: false } && body is { Enabled: true, BodyType: BodyType.Dynamic } &&
+        ReferenceEquals(body.World, world);
+
     private struct ProbeResult
     {
         internal bool Hit;
@@ -66,6 +73,11 @@ internal static class WheeledDynamics
         bool engineRunning, float projection)
     {
         telemetry = default;
+        if (!CanSolve(body, world) || !float.IsFinite(dt) || dt <= 0)
+        {
+            if (state.WheelContacts != null) Array.Clear(state.WheelContacts);
+            return;
+        }
         int count = spec.Geometry.RoadWheelCount;
         Span<WheelContact> contacts = stackalloc WheelContact[count];
         Span<ProbeResult> probed = stackalloc ProbeResult[count];
@@ -89,7 +101,7 @@ internal static class WheeledDynamics
             float ratio = itemScale / spec.Geometry.NominalScale;
             drag = GroundAerodynamics.Force(body.LinearVelocity - air.Wind, air.AirDensity, spec.Geometry.BodyDragArea * ratio * ratio);
         }
-        Vector2 acceleration = gravity + drag / body.Mass;
+        Vector2 acceleration = (body.IgnoreGravity ? Vector2.Zero : gravity) + drag / body.Mass;
         float emptyMass = state.WheeledEmptyMass > 0 ? state.WheeledEmptyMass : body.Mass;
         Vector2 emptyCenter = state.WheeledEmptyMass > 0 ? state.WheeledEmptyCenter : body.LocalCenter;
         float wheelRadius = spec.Geometry.WheelRadius * scale;
@@ -147,7 +159,7 @@ internal static class WheeledDynamics
                 probed[i] = new ProbeResult { Hit = true, Length = length, Point = point, Normal = normal,
                     SurfaceVelocity = probe.SurfaceVelocity, SurfacePoint = probe.SurfacePoint };
                 Vector2 relative = body.GetLinearVelocityFromWorldPoint(point) - probe.SurfaceVelocity;
-                Vector2 surfaceGravity = probe.SurfaceBody.BodyType == BodyType.Dynamic
+                Vector2 surfaceGravity = probe.SurfaceBody.BodyType == BodyType.Dynamic && !probe.SurfaceBody.IgnoreGravity
                     ? world.Gravity * probe.SurfaceBody.GravityScale : Vector2.Zero;
                 spring.Length = length;
                 spring.Support = Vector2.Dot(normal, up);
@@ -279,7 +291,7 @@ internal static class WheeledDynamics
         if (activeTyres && up.Y > .2f && !inWater && count >= 2)
             Belly(body, frameOffset, axles[0] * direction, axles[count - 1] * direction,
                 spec.Geometry.WidthMetres * itemScale / spec.Geometry.NominalScale - contactWidth,
-                gravity, inertia, dt, contacts);
+                acceleration, inertia, dt, contacts);
 
         if (Vostok.Weather.WeatherService.Authority && vehicle?.GetComponent<VostokVehicleComponent>() is { } tracked && spec.Wheeled != null && count <= WheeledSnow.Axles)
         {
@@ -381,7 +393,7 @@ internal static class WheeledDynamics
     }
 
     private static void Belly(Body body, Vector2 frame, float firstX, float lastX, float width,
-        Vector2 gravity, float inertia, float dt, ReadOnlySpan<WheelContact> wheels)
+        Vector2 acceleration, float inertia, float dt, ReadOnlySpan<WheelContact> wheels)
     {
         if (!(width > 0) || !WeatherBridge.HasWheelLoad) return;
         // Eight narrow strips follow the actual pitch and skid ramps. Solve
@@ -392,7 +404,7 @@ internal static class WheeledDynamics
         float pitch = (end - start) / strips;
         float half = pitch * MathF.Abs(MathF.Cos(body.Rotation)) * .5f;
         if (!(half > 0)) return;
-        Vector2 velocity = body.LinearVelocity + gravity * dt;
+        Vector2 velocity = body.LinearVelocity + acceleration * dt;
         float spin = body.AngularVelocity;
         foreach (ref readonly WheelContact c in wheels)
         {

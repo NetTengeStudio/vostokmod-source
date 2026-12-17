@@ -18,21 +18,35 @@ internal struct WheelSpring
     {
         if (!(Support > .2f) || !(Rate > 0) || !(dt > 0)) return 0f;
         float length = Length - height / Support;
-        if (length > MaxTravel || length > Rest) return 0f;
-        float elastic = Rate * (Rest - length);
+        if (length > MaxTravel) return 0f;
+        float compression = Rest - length;
+        float bump = Rest - BumpLength;
+        float elastic = Rate * compression + BumpRate * MathF.Max(0, compression - bump);
         float rate = Rate;
-        if (length < BumpLength)
-        {
-            rate += BumpRate;
-            elastic += BumpRate * (BumpLength - length);
-        }
-        // The sign of velocity after the elastic impulse selects the branch,
-        // not noise in the pre-step velocity of a parked truck.
         float damper = velocity * Support + inverseMass * dt * elastic < 0 ? CompressionDamper : ReboundDamper;
+
+        // Free travel can end inside this step. Only the part after touchdown
+        // does damping work: c*(-u)*contactFraction = c*compressionEnd/dt.
+        // This meets the fully engaged branch continuously at zero stroke.
+        if (compression < 0)
+        {
+            if (compression * Support <= velocity * dt) return 0;
+            rate += CompressionDamper / dt;
+            damper = 0;
+        }
         float impedance = damper + dt * rate;
-        float numerator = elastic * Support - impedance * velocity;
+        float numerator = rate * compression * Support - impedance * velocity;
         float denominator = Support * Support + impedance * dt * inverseMass;
-        return Math.Clamp(numerator / denominator, 0f, Maximum);
+        float load = numerator / denominator;
+        // Test the end stroke, including all other rows' impulses. If it
+        // crosses the stop, solve the new linear branch at the same dt.
+        if ((compression - bump) * Support > dt * (velocity + dt * inverseMass * load))
+        {
+            numerator += BumpRate * ((compression - bump) * Support - dt * velocity);
+            denominator += BumpRate * dt * dt * inverseMass;
+            load = numerator / denominator;
+        }
+        return Math.Clamp(load, 0f, Maximum);
     }
 }
 

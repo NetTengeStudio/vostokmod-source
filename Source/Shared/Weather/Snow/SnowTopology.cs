@@ -1424,6 +1424,11 @@ public sealed class SnowTopology
         return !geo.SnowSegmentClear(new Vec2(b.X + 0.005f, highY), new Vec2(c.X - 0.005f, highY), includeGates: false, ignoreThinVertical: true);
     }
 
+    // Keep the lattice phase identical to the layout used by existing saves.
+    // Dividing by .04f instead can round opposite ways at half-cell spans.
+    internal static int SegmentSamples(float spanX, int count) =>
+        spanX <= GeometryEps ? 0 : Math.Max(count == 1 ? 2 : 1, (int)MathF.Round(spanX * InvNodeSpacing));
+
     private static void SampleChainNodes(
         WeatherGrid grid, WeatherGeometry geo, List<SnowChainSegment> segments,
         int segStart, int segCount, int chainId, SnowEndKind leftEnd, SnowEndKind rightEnd,
@@ -1439,8 +1444,8 @@ public sealed class SnowTopology
         {
             SnowChainSegment seg = segments[s];
             float spanX = seg.B.X - seg.A.X;
-            if (spanX <= GeometryEps) continue;
-            int steps = Math.Max(segCount == 1 ? 2 : 1, (int)MathF.Round(spanX * InvNodeSpacing));
+            int steps = SegmentSamples(spanX, segCount);
+            if (steps == 0) continue;
             float stepX = spanX / steps;
             float segArc = seg.ArcLength;
             float stepArc = segArc / steps;

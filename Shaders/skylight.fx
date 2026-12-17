@@ -18,7 +18,7 @@ float Extinction;
 float Reach;
 float3 Sky, Sun, Moon;
 
-texture InputTexture, Lamps, Emitters, Materials, VisibilityMap, RadialDepth;
+texture InputTexture, Lamps, Emitters, Materials, BallisticVisibility, RadialDepth;
 sampler Image : register(s0) = sampler_state {
     Texture=<InputTexture>; MinFilter=LINEAR; MagFilter=LINEAR; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
 };
@@ -32,7 +32,7 @@ sampler Surface : register(s3) = sampler_state {
     Texture=<Materials>; MinFilter=POINT; MagFilter=POINT; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
 };
 sampler Visible : register(s4) = sampler_state {
-    Texture=<VisibilityMap>; MinFilter=LINEAR; MagFilter=LINEAR; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
+    Texture=<BallisticVisibility>; MinFilter=LINEAR; MagFilter=LINEAR; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
 };
 sampler Horizon : register(s5) = sampler_state {
     Texture=<RadialDepth>; MinFilter=POINT; MagFilter=POINT; MipFilter=NONE; AddressU=WRAP; AddressV=CLAMP;
@@ -276,7 +276,7 @@ float ZoneWeight(float2 uv) {
 float4 ResolvePS(Varying i) : COLOR0 {
     float4 m = tex2D(Surface, i.uv);
     float4 v = saturate(tex2D(Image, i.uv));
-    float wall = m.r, room = m.g, zenith = m.b;
+    float wall = m.r, room = m.g;
     float4 original = tex2D(Native, i.uv);
     float3 localPower = max(0, tex2D(Local, i.uv).rgb);
 
@@ -287,8 +287,11 @@ float4 ResolvePS(Varying i) : COLOR0 {
     float3 solar = Sun * Sun, lunar = Moon * Moon;
     float3 direct = solar * v.g + lunar * v.b;
     float3 diffuse = dome * v.r + transfer * (.55 * dome + .10 * (solar + lunar));
-    float aperture = saturate(zenith + .65 * v.r);
-    float3 sky = diffuse * lerp(1, .34 + .66 * aperture, room) + direct;
+    // A single overhead ray is discontinuous at every roof edge. Use
+    // integrated open solid angle for both shelter and extinction.
+    float aperture = smoothstep(.012, .43, v.r);
+    float shelter = room * (1 - aperture);
+    float3 sky = diffuse * (1 - .66 * shelter) + direct;
     sky = lerp(sky, dome * (.55 * v.r) + direct * .23, wall);
     float2 tangent = GroundAxis;
     float contact = m.a * .36 + .22 * (tex2D(Surface,i.uv+tangent).a + tex2D(Surface,i.uv-tangent).a)
@@ -304,11 +307,11 @@ float4 ResolvePS(Varying i) : COLOR0 {
 
     // This alpha controls the optical path, NOT the visibility of the
     // player or destination coverage. Fully enclosed receivers have no fog.
-    float exterior = max(zenith, smoothstep(.012,.43,v.r));
-    float roomAir = saturate(.18 * v.r + .08 * transfer + .10 * zenith);
-    float air = lerp(exterior, roomAir, room) * (1 - wall);
-    float4 result = float4(EncodeLightMap(basePower + localPower), air);
-    return lerp(original, result, ZoneWeight(i.uv));
+    float roomAir = saturate(.18 * v.r + .08 * transfer);
+    float air = lerp(aperture, roomAir, shelter) * (1 - wall);
+    // Native alpha has no atmospheric meaning. Weather applies the zone
+    // weight once to the whole optical depth, including the open-air mask.
+    return float4(lerp(original.rgb, EncodeLightMap(basePower + localPower), ZoneWeight(i.uv)), air);
 }
 
 float4 BackgroundPS(Varying i) : COLOR0 {
@@ -317,9 +320,12 @@ float4 BackgroundPS(Varying i) : COLOR0 {
     float3 sky = tex2D(Image, uv).rgb;
     float4 m = tex2D(Surface, i.uv);
     float4 v = tex2D(Visible, i.uv);
-    float horizon = max(m.b, smoothstep(.002, .060, v.a));
+    // A hull is a lighting volume, not an opaque rectangle. Only a
+    // ballistic aperture can reveal the background. Diffuse transfer
+    // around a corner must never open a view through the ceiling.
+    float horizon = smoothstep(.002, .060, v.r);
     float3 rock = float3(.029,.049,.078);
-    return float4(lerp(rock, sky, horizon * (1 - m.r) * (1 - m.g)), 1);
+    return float4(lerp(rock, sky, horizon * (1 - m.r)), 1);
 }
 
 technique Response { pass P0 { VertexShader = compile VS_PROFILE ScreenVS(); PixelShader = compile PS_PROFILE ResponsePS(); } }

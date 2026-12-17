@@ -14,8 +14,7 @@ internal sealed class TruckVisualPose
     private struct Axles { private float first; }
 
     private Axles offsets, previousOffsets, shownOffsets, angles, increments, shownAngles;
-    private Vector2 origin;
-    private float rotation, seconds, scale, sag, rest, spinScale, turnScale;
+    private float scale, sag, rest, spinScale, turnScale;
     private float turn, turnStep, shownTurn, previousHeading, elapsed, remaining;
     private bool local, remote, initialized;
     private byte lastSequence;
@@ -25,11 +24,13 @@ internal sealed class TruckVisualPose
     internal float DrawOffset(int axle) => shownOffsets[axle];
     internal float Angle(int axle, bool positiveZ) => shownAngles[axle] + (positiveZ ? shownTurn : -shownTurn);
 
-    private float Offset(int i, ReadOnlySpan<WheelContact> solved, byte mask, ulong packed)
+    internal static float SuspensionOffset(int i, ReadOnlySpan<WheelContact> solved, byte mask, ulong packed,
+        float rest, float sag, float scale, float previous, float alpha)
     {
         float compression = i < solved.Length && (mask & 1 << i) != 0 && solved[i].Load > 0 && float.IsFinite(solved[i].Compression)
             ? solved[i].Compression : (byte)(packed >> (8 * i)) * (rest / 255f);
-        return (sag - compression) * scale;
+        float target = (sag - compression) * scale;
+        return alpha >= 1 ? target : MathHelper.Lerp(previous, target, alpha);
     }
 
     internal void Update(Item item, in VehicleSpec spec, in TrackVisualMotion motion, ulong packed, bool sampled, byte sequence, float dt)
@@ -43,9 +44,6 @@ internal sealed class TruckVisualPose
         previousHeading = Heading;
         Heading = DrawHeading = steering?.Heading ?? 0;
         if (reset) previousHeading = Heading;
-        origin = item.body.SimPosition;
-        rotation = item.body.Rotation;
-        seconds = dt;
         scale = ConvertUnits.ToDisplayUnits(1f) / item.Scale;
         float omega = MathF.Tau * spec.Suspension.FrequencyHz;
         sag = (GameMain.World?.Gravity.Length() ?? 9.80665f) * MathF.Abs(item.body.FarseerBody.GravityScale) / (omega * omega);
@@ -64,7 +62,8 @@ internal sealed class TruckVisualPose
         ReadOnlySpan<WheelContact> solved = local ? Plugin.TruckContacts(item.ID) : default;
         for (int i = 0; i < WheelDriveline.Axles; ++i)
         {
-            float target = sampled ? Offset(i, solved, motion.ContactMask, packed) : 0f;
+            float target = sampled ? SuspensionOffset(i, solved, motion.ContactMask, packed,
+                rest, sag, scale, 0, 1) : 0f;
             previousOffsets[i] = reset ? target : offsets[i];
             offsets[i] = shownOffsets[i] = MathHelper.Lerp(previousOffsets[i], target, blend);
             increments[i] = motion.WheelSpeed(i) * spinScale;
@@ -74,7 +73,7 @@ internal sealed class TruckVisualPose
 
     internal void Prepare(Item item)
     {
-        float alpha = (float)Timing.Alpha;
+        float alpha = Math.Clamp((float)Timing.Alpha, 0f, 1f);
         if (local && Plugin.TryGetVehicleTelemetry(item.ID, out VehicleTelemetry latest))
         {
             float now = item.GetComponent<VostokVehicleComponent>()?.Steering.Heading ?? Heading;
@@ -82,23 +81,14 @@ internal sealed class TruckVisualPose
             DrawHeading = Heading + alpha * delta;
             shownTurn = turn + alpha * delta * turnScale;
             ReadOnlySpan<WheelContact> solved = Plugin.TruckContacts(item.ID);
-            Vector2 translation = (item.body.SimPosition - origin) * alpha;
-            float tilt = Timing.InterpolateRotation(rotation, item.body.Rotation);
-            (float s, float c) = MathF.SinCos(tilt - rotation);
-            Vector2 up = new(-MathF.Sin(tilt), MathF.Cos(tilt));
+            // Item.Update latched the previous solve before World.Step.
+            // Match PhysicsBody.DrawPosition's two endpoints, even at lift-off.
+            // Drawing never moves hubs to chase the previous ground plane.
             for (int i = 0; i < WheelDriveline.Axles; ++i)
             {
-                shownOffsets[i] = Offset(i, solved, latest.ContactMask, latest.PackedCompressions);
+                shownOffsets[i] = SuspensionOffset(i, solved, latest.ContactMask, latest.PackedCompressions,
+                    rest, sag, scale, offsets[i], alpha);
                 shownAngles[i] = angles[i] + alpha * WheelDriveline.Speed(latest.WheelSpeeds, i) * spinScale;
-                if (i >= solved.Length || (latest.ContactMask & 1 << i) == 0 || !(solved[i].Load > 0)) continue;
-                ref readonly WheelContact contact = ref solved[i];
-                float support = Vector2.Dot(up, contact.Normal);
-                if (!(support > .2f)) continue;
-                Vector2 arm = contact.Hub - origin;
-                Vector2 arc = new((c - 1f) * arm.X - s * arm.Y, s * arm.X + (c - 1f) * arm.Y);
-                Vector2 shift = translation + arc - contact.SurfaceVelocity * (seconds * alpha);
-                float excess = Vector2.Dot(shift, contact.Normal) / support;
-                if (MathF.Abs(excess) < rest) shownOffsets[i] += excess * scale;
             }
             return;
         }
