@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType>
+    <GameVersion Condition="'$(GameVersion)'==''">1.15.40.0</GameVersion><TreatWarningsAsErrors>true</TreatWarningsAsErrors><ImplicitUsings>enable</ImplicitUsings><PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all"/>
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all"/>
+    <PackageReference Include="HarmonyX" Version="[2.16.0]"/><PackageReference Include="Mono.Cecil" Version="[0.11.6]"/>
+    <PackageReference Include="System.Collections.Immutable" Version="[9.0.0]"/><PackageReference Include="SharpDX.Direct3D11" Version="[4.2.0]"/>
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Windows/BarotraumaCore.dll;$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Windows/Barotrauma.dll"/>
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/XNATypes.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/MonoGame.Framework.Windows.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Farseer.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Lidgren.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Facepunch.Steamworks.Win64.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Concentus.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/SharpFont.NetStandard.dll"/>
+  </ItemGroup>
+</Project>

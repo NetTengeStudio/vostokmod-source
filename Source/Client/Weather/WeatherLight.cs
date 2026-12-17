@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Barotrauma;
 using Barotrauma.Lights;
 using HarmonyLib;
+using Vostok.Rendering.LightingV2;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 #if CLIENT && SNOW_RD
@@ -82,7 +83,9 @@ namespace Vostok.Weather {
         // All offscreen work happens after native lamps/gaps/clear, while no RT is
         // bound. Only mod targets are written; native light is ALWAYS available.
         internal static void AfterLightMap(LightManager __instance, GraphicsDevice graphics, Camera cam) {
-            if (!ReferenceEquals(__instance, GameMain.LightManager) || !__instance.LightingEnabled) return;
+            if(!ReferenceEquals(__instance,GameMain.LightManager)) return;
+            LightingPipelineV2.ObserveNativeLightCall();
+            if (WeatherClient.NestedMap || !__instance.LightingEnabled) return;
 #if CLIENT && SNOW_RD
             var sink = SceneInspection.Sink;
             bool inspect = sink?.Wants(InspectLayer.Light) == true;
@@ -111,6 +114,7 @@ namespace Vostok.Weather {
             // capture pixels or make an inspector-only copy in the producer.
             if (inspect) sink.Target(InspectPass.NativeLight, map);
 #endif
+            if (prepared && grid != null && LightingPipelineV2.Stage(graphics,cam,__instance)) return;
             if (!prepared || grid == null || (ReferenceEquals(failedDevice, graphics) && Timing.TotalTime < retryAt)) return;
             try {
                 if (renderer != null && !renderer.Usable(graphics)) {

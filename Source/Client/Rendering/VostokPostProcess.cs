@@ -17,7 +17,7 @@ internal static class VostokPostProcess
 
     internal static Texture2D Apply(GraphicsDevice graphics, Texture2D source)
     {
-        if (!CanStart(graphics, source)) return source;
+        if (LightingV2.LightingPipelineV2.SkipLegacyBloom(graphics) || !CanStart(graphics, source)) return source;
         BloomSettings settings = BloomSettings.FromVisualSettings();
         var result = settings.IsActive ? Run(graphics, source, in settings) : source;
 #if CLIENT && SNOW_RD
@@ -33,7 +33,7 @@ internal static class VostokPostProcess
 
     internal static Texture2D Apply(GraphicsDevice graphics, Texture2D source, in BloomSettings settings)
     {
-        return settings.IsActive && CanStart(graphics, source) ? Run(graphics, source, in settings) : source;
+        return !LightingV2.LightingPipelineV2.SkipLegacyBloom(graphics) && settings.IsActive && CanStart(graphics, source) ? Run(graphics, source, in settings) : source;
     }
 
     // The audited DrawMap boundary has already unbound renderTargetFinal.

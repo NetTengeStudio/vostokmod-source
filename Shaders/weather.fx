@@ -24,6 +24,14 @@ float4 WeatherPhase;
 float2 WeatherCycle;
 float MaterialPass;
 float4 ParticleTint;
+// Optional extension on the REAL particle material: 0=legacy; 1=geometry shelter with legacy
+// colour; 2=geometry + locally backlit ice, SceneLighting@2 now reads a *verified actor-free*
+// safe background. Nothing in this path takes the unlit playable image or the native LOS.
+float V2FlakeMode;
+texture V2CabTexture;
+sampler V2CabSampler : register(s6) = sampler_state {
+    Texture=<V2CabTexture>; MinFilter=POINT; MagFilter=POINT; MipFilter=NONE; AddressU=CLAMP; AddressV=CLAMP;
+};
 float4 DebrisPhase;
 texture Texture;
 texture GustTexture;
@@ -102,6 +110,8 @@ struct Projected {
     float4 Field : TEXCOORD1;
 };
 
+float FlakeDecode(float x) { return x<=.04045?x/12.92:pow((x+.055)/1.055,2.4); }
+float FlakeEncode(float x) { return x<=.0031308?12.92*x:1.055*pow(max(0,x),1.0/2.4)-.055; }
 Projected FlakeVS(Grain input) {
     Projected output;
     float3 id = floor(input.Sample.rgb * 255 + .5);
@@ -146,7 +156,54 @@ float4 FlakePS(Projected input) : COLOR0 {
     float4 texel = tex2D(FlakeSampler, input.Uv);
     float weight = ZoneWeight(input.Field.xy);
     float2 maskUV = MapUV(input.Field.xy, MaskBounds, FieldExtent.xy, FlakeProfile.z);
-    float open = ReceiverAir(maskUV, tex2D(TextureSampler, maskUV).r);
+    float filtered=tex2D(TextureSampler,maskUV).r;
+    if (V2FlakeMode>.5) {
+        float4 receiver=tex2D(V2CabSampler,input.Field.zw);
+        // Precipitation particles have no proof of being in front of this steel/cab/pane.
+        // Never paint a white grain over it. Fractional volume density was already integrated
+        // at the real particle centre; only a shelter veto is required at the fragment.
+        float outdoor=saturate(1-receiver.r-receiver.g-receiver.b);
+        float gate=weight*step(.5/255.0,min(filtered,receiver.a))*outdoor;
+        // A missing sky certificate does not substitute a generic dark material or sky
+        // colour. Restore the authentic V1 aperture and scene-alpha path; the ONLY further
+        // restriction on an otherwise live V2 receiver is its certified geometric shelter.
+        [branch] if (V2FlakeMode<1.5) {
+            float oldOpen=ReceiverAir(maskUV,filtered);
+            float oldPath=tex2D(SceneSampler,input.Field.zw).a;
+            gate=weight*saturate(16*min(oldOpen,lerp(1,saturate(oldPath),LightScreen.w)))*
+                 step(.5/255.0,receiver.a)*outdoor;
+        }
+        float3 grain=texel.rgb*input.Color.rgb;
+        [branch] if (V2FlakeMode>1.5) {
+            // Mode 2: just the co-registered private ArcticAtmosphere.Sky, never native
+            // background, playable scene, LightMap or LOS. Measures the incident sky ray,
+            // not the colour of an arbitrary white wall or another foreground object.
+            float4 skyRay=tex2D(SceneSampler,input.Field.zw);
+            float rayY=dot(float3(FlakeDecode(skyRay.r),FlakeDecode(skyRay.g),FlakeDecode(skyRay.b)),
+                           float3(.2126,.7152,.0722));
+            // Broad white ice can return ~0.62..0.84 of the relative diffuse-light anchor.
+            // Only a brighter, certified incoming background ray makes the shadowed side
+            // observable. Unknown and ordinary grey/dark incident sky retains V1 albedo.
+            float backlit=step(.999,skyRay.a)*smoothstep(.62,.84,rayY);
+            float2 tile=floor(input.Uv*float2(4,2)), local=2*frac(input.Uv*float2(4,2))-1;
+            // Recover the crystal's true world-space long axis from the submitted quad:
+            // this follows its interpolated shutter vector, not screen Y or cam roll.
+            float2 ux=ddx(input.Uv),uy=ddy(input.Uv);
+            float2 axis=(ddx(input.Field.xy)*uy.y-ddy(input.Field.xy)*ux.y)*
+                         sign(ux.x*uy.y-ux.y*uy.x);
+            float axisY=axis.y*rsqrt(max(1e-14,dot(axis,axis)));
+            float tilt=.23+.69*abs(sin(.79*(tile.x+4*tile.y)+.31+.56*axisY));
+            float fres=.018+.982*pow(1-tilt,5); // air/ice Fresnel within a finite rough aggregate
+            float3 ice=lerp((.33+.22*tilt)*ParticleTint.rgb,float3(.64,.74,.85),fres);
+            float rim=smoothstep(.32,.96,dot(local,local));
+            float3 underside=texel.rgb*float3(FlakeEncode(ice.r),FlakeEncode(ice.g),FlakeEncode(ice.b))*
+                             input.Color.rgb*(1-.12*rim);
+            grain=lerp(grain,underside,backlit);
+        }
+        // Unchanged projected alpha, never a denser outline or an extra layer of particles.
+        return float4(grain*(1-MaterialPass),saturate(texel.a*input.Color.a*gate));
+    }
+    float open = ReceiverAir(maskUV, filtered);
     // The CPU already integrated fractional exposure at the centre. This
     // per-fragment aperture gate just trims the quad at solid walls.
     float path = tex2D(SceneSampler, input.Field.zw).a;

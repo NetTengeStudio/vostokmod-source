@@ -61,6 +61,12 @@ namespace Vostok.Weather
                 !HasLightingBranch(code, beginAfterLighting))
                 throw new InvalidOperationException("Vostok weather: unexpected native LightMap/LOS layout; no scene hooks installed.");
 
+#if CLIENT
+            // A V1-safe site need not be a V2-safe S2/S3 site. Leave the old graph
+            // untouched when only the extra renderTargetFinal/water/front proof fails.
+            Vostok.Rendering.LightingV2.LightingPipelineV2.RecordLayout(
+                WeatherBackdropContract.FinalWindow(code,beginAfterLighting-3,losLookup));
+#endif
             code[beginAfterLighting - 2] = new CodeInstruction(code[beginAfterLighting - 2]) { operand = apply };
             code[beginAfterLighting] = new CodeInstruction(code[beginAfterLighting]);
             // Redirect the branch for LightingEnabled == false as well. Arg 2 is

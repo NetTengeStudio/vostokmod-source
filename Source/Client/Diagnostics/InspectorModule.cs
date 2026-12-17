@@ -9,6 +9,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Vostok.Contracts;
 using Vostok.Core;
+using Vostok.Rendering.LightingV2;
 
 namespace Vostok.Diagnostics;
 
@@ -19,6 +20,9 @@ internal sealed class InspectorModule : IModule, IRoundEnd
     private static InspectorModule live;
     private InspectorFrame frame;
     private InspectorRenderer hud;
+    private readonly LightingInspectorV2 lightFrame = new();
+    private LightingInspectorV2Hud lightHud;
+    private bool lightV2 = true, explicitV2;
     private GameScreen screen;
     private GameSession session;
     private GraphicsDevice device, observed;
@@ -29,7 +33,7 @@ internal sealed class InspectorModule : IModule, IRoundEnd
     private int layers = InspectorFrame.All;
     private long serial;
     private InspectPass left = InspectPass.NativeLight, right = InspectPass.ResolvedLight;
-    internal const string Usage = "F8 | vostok_inspect [on|off|light [map|scene|power]|snow|truck|camera] (local SP only)";
+    internal const string Usage = "F8 | vostok_inspect [on|off|light [map|scene|power|v2]|snow|truck|camera] (local SP only)";
 
     public void Attach(Harmony owner)
     {
@@ -82,6 +86,7 @@ internal sealed class InspectorModule : IModule, IRoundEnd
         if (mode == "light") {
             (InspectPass a, InspectPass b) pair;
             switch (args.Length == 2 ? args[1].ToLowerInvariant() : "map") {
+                case "v2": pair = (InspectPass.NativeLight, InspectPass.PostLosScene); break;
                 case "map": pair = (InspectPass.NativeLight, InspectPass.ResolvedLight); break;
                 case "scene": pair = (InspectPass.PostLosScene, InspectPass.PostBloomScene); break;
                 case "power": pair = (InspectPass.LocalPower, InspectPass.ResolvedLight); break;
@@ -96,6 +101,8 @@ internal sealed class InspectorModule : IModule, IRoundEnd
         };
         if (mask == 0) { ModLog.Message(Usage); return; }
         if (mode == "on") { left = InspectPass.NativeLight; right = InspectPass.ResolvedLight; }
+        explicitV2 = mode == "light" && args.Length == 2 && string.Equals(args[1], "v2", StringComparison.OrdinalIgnoreCase);
+        lightV2 = mode == "on" || explicitV2;
         layers = mask;
         hud?.ResetStatistics();
         SetEnabled(true);
@@ -145,6 +152,10 @@ internal sealed class InspectorModule : IModule, IRoundEnd
         if (s.mapSeen || !s.Matches(__instance, graphics) || SceneInspection.Sink != null) { s.DropFrame(); return; }
         s.mapSeen = true;
         s.frame.Begin(graphics, s.layers, ++s.serial);
+        if (s.lightV2 && s.frame.Wants(InspectLayer.Light) && LightingInspectionV2.Sink == null) {
+            s.lightFrame.Begin(graphics);
+            LightingInspectionV2.Sink = s.lightFrame;
+        }
         SceneInspection.Sink = s.frame;
     }
 
@@ -159,6 +170,7 @@ internal sealed class InspectorModule : IModule, IRoundEnd
                     // optional bloom. The render owner checks that it is unbound.
                     if (s.frame.Wants(InspectLayer.Light)) Rendering.VostokPostProcess.PublishPostLos(__instance);
                     if (s.frame.Wants(InspectLayer.Snow)) Weather.WeatherClient.PublishSnowInspection(__instance.Cam, s.device.Viewport);
+                    s.lightFrame.Seal();
                     s.completed = true;
                 } catch (Exception ex) { s.Fail(ex); }
                 finally { s.Unpublish(); s.frame?.Seal(); }
@@ -172,7 +184,13 @@ internal sealed class InspectorModule : IModule, IRoundEnd
         var s = __state;
         if (s == null || !__runOriginal || !s.completed || !s.Matches(__instance, graphics) ||
             graphics.RenderTargetCount != 0 || __instance.Cam == null || GUIStyle.SmallFont == null || GUI.DisableHUD) return;
+        bool usingV2 = s.lightV2 && (s.explicitV2 || s.lightFrame.Completed);
         try {
+            if (usingV2) {
+                s.lightHud ??= new LightingInspectorV2Hud(graphics);
+                s.lightHud.Draw(s.lightFrame, s.frame.Texture(InspectPass.PostLosScene), s.serial);
+                return;
+            }
             if (s.hud == null || !s.hud.Uses(graphics)) {
                 s.hud?.Dispose();
                 s.hud = new InspectorRenderer(graphics);
@@ -181,7 +199,7 @@ internal sealed class InspectorModule : IModule, IRoundEnd
         } catch (Exception ex) {
             // If a draw into the native framebuffer was attempted, do not report
             // an intact frame or retry after a GPU fault. Keep the original error.
-            bool abort = s.hud?.Submitted == true;
+            bool abort = usingV2 ? s.lightHud?.Submitted == true : s.hud?.Submitted == true;
             s.Fail(ex);
             if (abort) throw;
         }
@@ -194,11 +212,15 @@ internal sealed class InspectorModule : IModule, IRoundEnd
     private static Exception FinishDraw(InspectorModule __state, Exception __exception)
     { __state?.DropFrame(); return __exception; }
 
-    private void Unpublish() { if (ReferenceEquals(SceneInspection.Sink, frame)) SceneInspection.Sink = null; }
+    private void Unpublish() {
+        if (ReferenceEquals(SceneInspection.Sink, frame)) SceneInspection.Sink = null;
+        if (ReferenceEquals(LightingInspectionV2.Sink, lightFrame)) LightingInspectionV2.Sink = null;
+    }
     private void DropFrame()
     {
         Unpublish();
         frame?.Clear();
+        lightFrame.Clear();
         screen = null; session = null; device = null;
         insideDraw = mapSeen = completed = false;
     }
@@ -229,6 +251,9 @@ internal sealed class InspectorModule : IModule, IRoundEnd
             old.DeviceResetting -= DeviceInvalidated;
             old.DeviceLost -= DeviceInvalidated;
         }
+        var oldLighting = lightHud;
+        lightHud = null;
+        if (oldLighting != null) Assets.AssetLifecycle.RunUi(oldLighting.Dispose);
         var retired = hud;
         hud = null;
         if (retired != null) Assets.AssetLifecycle.RunUi(retired.Dispose);

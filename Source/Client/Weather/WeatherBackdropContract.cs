@@ -90,6 +90,38 @@ internal static class WeatherBackdropContract
         for (int i = blend + 1; i < light; i++) if (code[i].Calls(setBlend)) throw Layout();
     }
 
+    // Before the native multiply there is exactly one final bind in this window; its
+    // contents are water + air + damageable + front structures + particles. Require that the
+    // original quad and engine foreground/LOS still operate on that same final until LOS.
+    internal static bool FinalWindow(List<CodeInstruction> c,int light,int los)
+    {
+        if(light<1 || los<=light+3 || los>=c.Count)return false;
+        int final=-1,water=-1,air=-1,front=-1,character=-1,detach=-1,lightPass=-1,safe=-1;
+        for(int i=1;i<los;i++){
+            if(c[i].operand is not MethodInfo m || c[i].opcode!=OpCodes.Call && c[i].opcode!=OpCodes.Callvirt)continue;
+            if(m.DeclaringType==typeof(GraphicsDevice) && m.Name is "SetRenderTarget" or "SetRenderTargets"){
+                if(i>light)return false;
+                detach=i;
+                if(c[i-1].opcode==OpCodes.Ldfld && c[i-1].operand is FieldInfo {Name:"renderTargetBackground"} bg && bg.DeclaringType==typeof(GameScreen)){
+                    if(safe>=0)return false; safe=i;
+                }
+                if(c[i-1].opcode==OpCodes.Ldfld && c[i-1].operand is FieldInfo {Name:"renderTargetFinal"} f && f.DeclaringType==typeof(GameScreen)){
+                    if(final>=0)return false; final=i;
+                }
+            }
+            if(m.DeclaringType==typeof(LightManager) && m.Name==nameof(LightManager.RenderLightMap)){
+                if(lightPass>=0||detach<1||c[detach-1].opcode!=OpCodes.Ldnull||
+                    c[i-1].opcode!=OpCodes.Ldfld||c[i-1].operand is not FieldInfo {Name:"renderTargetDamageable"} damage||damage.DeclaringType!=typeof(GameScreen))return false;
+                lightPass=i;
+            }
+            if(m.DeclaringType==typeof(WaterRenderer) && m.Name==nameof(WaterRenderer.RenderWater)){if(water>=0)return false;water=i;}
+            if(m.DeclaringType==typeof(WaterRenderer) && m.Name==nameof(WaterRenderer.RenderAir)){if(air>=0)return false;air=i;}
+            if(m.DeclaringType==typeof(Submarine) && m.Name==nameof(Submarine.DrawFront)){if(front>=0)return false;front=i;}
+            if(m.DeclaringType==typeof(Character) && m.Name==nameof(Character.DrawFront)){if(character>=0)return false;character=i;}
+        }
+        return lightPass>0 && lightPass<safe && safe<final && detach==final && final<water && water<air && air<front && front<light && light+2<character && character<los;
+    }
+
     private static bool Literal(CodeInstruction i, string text) => i.opcode == OpCodes.Ldstr && Equals(i.operand, text);
     private static void Mark(ref int location, int value) { if (location >= 0) throw Layout(); location = value; }
     private static InvalidOperationException Layout() =>

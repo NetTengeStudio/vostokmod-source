@@ -738,6 +738,8 @@
     }
     root.append(A(E("header","a-hero"),E("div","a-kick","ВИЗУАЛЬНАЯ ДИАГНОСТИКА V2"),E("h2","","Свет без смешения причин"),
       E("p","","Сначала пространственная гребёнка и читаемость снега. Затем трасса реальных проходов и вторичный тест тонмаппинга. Граф показывает код, а не работающий экземпляр Barotrauma."),chips));
+    const v2=E("a","a-chip is-new","Lighting V2: измеренные пары, проходы F8 и границы результата →");
+    v2.href="lighting-v2/index.html"; root.append(v2);
     container.replaceChildren(root);
     archEvidence(root,manifest);
     contrast(root);

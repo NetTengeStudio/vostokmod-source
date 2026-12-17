@@ -23,6 +23,9 @@
   <ItemGroup>
     <Compile Include="$(SourceRootPath)/Shared/**/*.cs" />
     <Compile Include="$(SourceRootPath)/$(BuildTarget)/**/*.cs" />
+    <!-- The install/ship project must mirror these *client-only* globs. Never put pre-LOS
+         source or diagnostics in the server assembly. The inspector file itself requires SNOW_RD. -->
+    <Compile Include="$(SourceRootPath)/Rendering/LightingV2/**/*.cs;$(SourceRootPath)/Debug/LightingInspectorV2*.cs" Condition="'$(BuildTarget)' == 'Client'" />
     <PackageReference Include="Barotrauma.ReferenceAssemblies.Vanilla" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
     <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="[$(GameVersion)]" GeneratePathProperty="true" ExcludeAssets="all" />
     <PackageReference Include="Krafs.Publicizer" Version="[2.3.2]" PrivateAssets="all" IncludeAssets="build" />

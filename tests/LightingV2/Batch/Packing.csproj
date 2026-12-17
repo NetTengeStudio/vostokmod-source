@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><DefineConstants>CLIENT</DefineConstants><SourceRootPath Condition="'$(SourceRootPath)'==''">$(MSBuildProjectDirectory)/../../../Source</SourceRootPath><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(SourceRootPath)/Client/Weather/VostokWeatherBatch.cs" Link="VostokWeatherBatch.cs"/>
+    <Compile Include="$(SourceRootPath)/Rendering/LightingV2/Shadows/ShadowPolar.cs" Link="ShadowPolar.cs"/>
+    <PackageReference Include="Barotrauma.ReferenceAssemblies.Libraries" Version="[1.15.40.0]" GeneratePathProperty="true" ExcludeAssets="all"/>
+    <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/XNATypes.dll"/>
+  </ItemGroup>
+</Project>

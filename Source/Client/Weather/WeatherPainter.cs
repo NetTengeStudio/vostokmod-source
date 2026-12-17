@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Vostok.Core;
 using Vostok.Rendering;
+using Vostok.Rendering.LightingV2;
 
 namespace Vostok.Weather {
     public sealed class WeatherPainter : IDisposable {
@@ -50,6 +51,51 @@ namespace Vostok.Weather {
             AlphaSourceBlend = Blend.One, AlphaDestinationBlend = Blend.InverseSourceAlpha
         };
         private readonly Effect fog, skyShader;
+        private readonly EffectParameter v2CabTexture, v2FlakeMode;
+        internal bool LightingV2FlakeReady { get; }
+        // Research only, read ONCE per client process. Never enable automatically for a bright
+        // map: an unrelated dark foreground in front of a bright sky loses local signal.
+        private static readonly bool backlitExperiment=ReadBacklitExperiment();
+        private static bool ReadBacklitExperiment() {
+            try { return Environment.GetEnvironmentVariable("VOSTOK_EXPERIMENTAL_BACKLIT_FLAKES")=="1"; }
+            catch (System.Security.SecurityException) { return false; }
+        }
+        internal static float LightingV2FlakeMaterialMode(bool certified) =>
+            backlitExperiment && certified ? 2f : 1f; // no committed receiver => mode 0 / unmodified V1
+        // Borrow neither native nor private contents across frames. Weak references are identity
+        // witnesses only; the private GPU pool owns the resources. An aborted stage cannot pass
+        // the additional live L2 flake lease, even if it succeeded in rendering a private sky.
+        private readonly WeakReference<RenderTarget2D> flakeSky = new(null), flakeCab = new(null);
+        private LightView flakeSkyView;
+        private ulong flakeFieldRevision, flakeGustRevision;
+        internal void StampLightingV2Sky(in LightView v, RenderTarget2D completed, RenderTarget2D cab) {
+            flakeSkyView=v;
+            flakeFieldRevision=uploadedRevision; flakeGustRevision=uploadedGustRevision;
+            flakeSky.SetTarget(completed); flakeCab.SetTarget(cab);
+        }
+        internal static bool MatchesFlakeSkyView(in LightView source,in LightView current) =>
+            source.Frame!=0 && source.Frame==current.Frame && source.Path!=LightPath.NativeLdr &&
+            source.Path==current.Path && source.Quality==current.Quality && source.Width==current.Width &&
+            source.Height==current.Height && source.OriginX==current.OriginX && source.OriginY==current.OriginY &&
+            source.Uv00==current.Uv00 && source.UvDu==current.UvDu && source.UvDv==current.UvDv &&
+            source.ZoneLbrt==current.ZoneLbrt && source.Seconds==current.Seconds &&
+            source.Grid!=null && ReferenceEquals(source.Grid,current.Grid);
+        private RenderTarget2D CertifiedFlakeSky(in LightView live,RenderTarget2D cab) {
+            // Call ONLY after the host authenticates the current DrawMap/camera/final attachment.
+            // No native "safe background" is read: native particles/foreign draws might exist
+            // there. This is solely our completed, full-resolution ArcticAtmosphere.Sky output.
+            if (disposed || restoreTextures || !MatchesFlakeSkyView(flakeSkyView,live) ||
+                !flakeCab.TryGetTarget(out var witness) || !ReferenceEquals(witness,cab) ||
+                !ReferenceEquals(uploadedField,WeatherClient.PreparedField) || uploadedField==null ||
+                !uploadedField.CurrentFor(live.Grid,WeatherClient.Airflow) || flakeFieldRevision!=uploadedRevision ||
+                flakeGustRevision!=uploadedGustRevision || uploadedRevision!=uploadedField.Revision ||
+                uploadedGustRevision!=uploadedField.GustRevision || !flakeSky.TryGetTarget(out var candidate) ||
+                candidate is not {Format:SurfaceFormat.Color,LevelCount:1,MultiSampleCount:0,DepthStencilFormat:DepthFormat.None} ||
+                candidate.Width!=live.Width || candidate.Height!=live.Height ||
+                ReferenceEquals(candidate,cab) || !CanSample(candidate)) return null;
+            return candidate;
+        }
+        private bool disposed;
         private readonly EffectTechnique weatherTech, flakeTech;
         private readonly EffectParameter transform, fogColor, layerOptics, windSettings, cameraSettings, snowSettings, crystals, weatherPhase, weatherCycle, cameraBasis, maskBounds, fogTexture, gustTexture, gustBounds, materialPass, particleTint, flakeAtlasParam, sceneLighting, lightScreen, airSource;
         private readonly EffectParameter tileTexture, zoneWindow, activeArea, flakeProfile, minimumPixels, debrisPhase;
@@ -128,6 +174,16 @@ namespace Vostok.Weather {
                 weatherPhase = Param(fog, "WeatherPhase"); weatherCycle = Param(fog, "WeatherCycle");
                 weatherTech = fog.Techniques["ColumnOver"] ?? throw new InvalidOperationException("Weather MGFX missing ColumnOver");
                 flakeTech = fog.Techniques["ApertureFlakes"] ?? throw new InvalidOperationException("Weather MGFX missing ApertureFlakes");
+                // Only V2 requires the extension. An older, otherwise valid weather v8 effect still
+                // renders V1; neither its parameter collection nor its bound SRVs are modified.
+                v2CabTexture = fog.Parameters["V2CabTexture"];
+                v2FlakeMode = fog.Parameters["V2FlakeMode"];
+                if (v2CabTexture?.ParameterType is EffectParameterType.Texture or EffectParameterType.Texture2D && v2FlakeMode != null) {
+                    try { LightingV2FlakeReady = LightingEffectSchema.FlakeExtension(fog); }
+                    catch (Exception ex) when (ex is not (OutOfMemoryException or AccessViolationException or StackOverflowException)) {
+                        LightingV2FlakeReady = false;
+                    }
+                }
                 fog.CurrentTechnique = weatherTech;
                 skyShader = new Effect(device, skyBytes);
                 skyTransform = Param(skyShader, "MatrixTransform"); sunMoon = Param(skyShader, "SunMoon"); rayleigh = Param(skyShader, "Rayleigh"); mie = Param(skyShader, "Mie"); observer = Param(skyShader, "Observer");
@@ -205,6 +261,51 @@ namespace Vostok.Weather {
             }
             uploadedField = field;
         }
+        // A non-owning, revision-matched lease on the SAME bounded air/gust upload used by the
+        // actual snow draw. Never sample the 512/129 power-of-two backing beyond its active data.
+        internal bool TryLightingV2Field(GraphicsDevice graphics, in LightView v, out AirInputsV2 inputs) {
+            inputs = default;
+            WeatherViewField f = uploadedField;
+            if (disposed || !LightingV2FlakeReady || restoreTextures || !ReferenceEquals(graphics, device) || f == null ||
+                !ReferenceEquals(f,WeatherClient.PreparedField) || !f.CurrentFor(v.Grid,WeatherClient.Airflow) ||
+                v.Grid.SurfaceCount <= 0 || !float.IsFinite(skylineY) || uploadedRevision != f.Revision ||
+                uploadedGustRevision != f.GustRevision || mask.IsDisposed || gustMask.IsDisposed ||
+                mask.Format != SurfaceFormat.Color || gustMask.Format != SurfaceFormat.Single ||
+                !double.IsFinite(v.Seconds) || !double.IsFinite(windTravel+verticalTravel) ||
+                Math.Abs(v.OriginX-drawOriginX)>1e-5 || Math.Abs(v.OriginY-drawOriginY)>1e-5 ||
+                !double.IsFinite(v.OriginX+v.OriginY) || !float.IsFinite(v.Uv00.X+v.Uv00.Y+v.UvDu.X+v.UvDu.Y+v.UvDv.X+v.UvDv.Y) ||
+                !AirAtlasV2.Try(maskArea,f.Width,f.Height,mask.Width,mask.Height,out var fieldMap) ||
+                !AirAtlasV2.Try(gustArea,f.GustWidth,f.GustHeight,gustMask.Width,gustMask.Height,out var flowMap)) return false;
+            var z=v.Grid.Bounds;
+            Vector2 a=v.Uv00,b=a+v.UvDu,c=a+v.UvDv,d=b+v.UvDv;
+            Vector2 lo=Vector2.Min(Vector2.Min(a,b),Vector2.Min(c,d)),hi=Vector2.Max(Vector2.Max(a,b),Vector2.Max(c,d));
+            var observed=z.Intersect(new WeatherRect(lo.X,lo.Y,hi.X,hi.Y));
+            if (!(observed.Left<observed.Right && observed.Bottom<observed.Top) ||
+                !Covers(maskArea,observed) || !Covers(gustArea,observed)) return false;
+            var weather=v.Weather; // WeatherState.Extinction = 3.912023 / visibility m.
+            if (!float.IsFinite(weather.Extinction+weather.Snowfall+weather.Drifting+weather.Wind.X+weather.Wind.Y+
+                weather.SkyIlluminance+weather.Cloud+v.Sun.Altitude+v.Sun.Twilight+v.Sun.MoonAltitude+v.Sun.MoonPhase)) return false;
+            float drift=Math.Clamp(weather.Drifting,0,1)*(.35f+.65f*Math.Clamp(weather.Wind.Length()/14,0,1));
+            Vector4 phase=new(ArcticAirV2.Phase(v.OriginX-windTravel,.095),
+                ArcticAirV2.Phase(v.OriginY-verticalTravel,.13),drift,Math.Clamp(weather.Snowfall,0,1));
+            Vector4 skyAir=new(skylineY,ArcticAirV2.Phase(v.OriginX,.022),weather.Extinction,
+                WeatherService.Config?.DaySkyBrightness??.84f);
+            float cloud=Math.Clamp(weather.Cloud,0,1), tw=Math.Clamp(v.Sun.Twilight,0,1);
+            Vector4 skyState=new(v.Sun.Altitude,tw,cloud,PolarSky.AuroraActivity(seed,v.Seconds));
+            // Relative LINEAR hemispheric incident light, calibrated from astronomical illuminance.
+            // Not the scene's/native LightMap amplitude; night has only bounded ambient/moonlight.
+            float day=WeatherLighting.Brightness(weather.SkyIlluminance);
+            float moon=Math.Max(0,MathF.Sin(v.Sun.MoonAltitude))*Math.Clamp(v.Sun.MoonPhase,0,1);
+            Vector3 irradiance=Vector3.Lerp(new Vector3(.51f,.69f,.91f),new Vector3(.79f,.84f,.90f),cloud)*
+                (.006f+.018f*moon*(1-cloud)+.68f*day) +
+                new Vector3(.046f,.013f,0)*tw*(1-Math.Clamp(v.Sun.Altitude*4,0,1));
+            inputs=new AirInputsV2(mask,gustMask,fieldMap,flowMap,phase,skyAir,skyState,irradiance,WeatherNoise.Unit(seed));
+            return true;
+        }
+
+        private static bool Covers(in WeatherRect outer,in WeatherRect inner) =>
+            outer.Left<=inner.Left && outer.Right>=inner.Right && outer.Bottom<=inner.Bottom && outer.Top>=inner.Top;
+
         private static Color[] BuildFlakeAtlas() {
             const int tile = 64, cols = 4, rows = 2, w = tile * cols, h = tile * rows;
             var pixels = new Color[w * h];
@@ -253,6 +354,7 @@ namespace Vostok.Weather {
 #if CLIENT && SNOW_RD
             submittedSamples = -1;
 #endif
+            flakeSkyView=default; flakeSky.SetTarget(null); flakeCab.SetTarget(null);
             uploadedField = null; cachedSun = float.NaN; skyDrawnAt = double.NaN;
             restoreTextures = true;
             preparedFlakes = false;
@@ -457,7 +559,20 @@ namespace Vostok.Weather {
 
         private void DrawPreparedFlakes(in WeatherState state, in Matrix world, float units, float pixelsPerMetre, bool mask) {
             Viewport target = device.Viewport;
-            using (GraphicsPass.CaptureInPlace(device, 6)) {
+            Texture2D cab = null;
+            RenderTarget2D safe = null;
+            bool extended = false;
+            if (!mask && LightingV2FlakeReady && LightingParts.ReadFlake is {} lease &&
+                lease(device,out cab,out LightView frame)) {
+                if (cab is not RenderTarget2D receiver || !CanSample(receiver) || receiver.Format!=SurfaceFormat.Color ||
+                    receiver.Width!=target.Width || receiver.Height!=target.Height || frame.Width!=target.Width ||
+                    frame.Height!=target.Height || !ReferenceEquals(frame.Grid,WeatherService.Grid))
+                    throw new InvalidOperationException("V2 particle receiver changed after commit.");
+                extended=true;
+                if (backlitExperiment) safe=CertifiedFlakeSky(in frame,receiver);
+                // null => V1 albedo/aperture; never look at native scene RGB.
+            }
+            using (GraphicsPass.CaptureInPlace(device, LightingV2FlakeReady ? 7 : 6)) {
                 device.BlendState = cover.MaterialBlend;
                 device.DepthStencilState = DepthStencilState.None;
                 device.RasterizerState = RasterizerState.CullNone;
@@ -471,10 +586,28 @@ namespace Vostok.Weather {
                     Matrix.CreateOrthographicOffCenter(0, target.Width, target.Height, 0, 0, 1));
                 BindField(batchCentre, state, pixelsPerMetre, mask, Vector2.One, flakes: true);
                 try {
+                    if (extended) {
+                        v2CabTexture.SetValue(cab);
+                        v2FlakeMode.SetValue(LightingV2FlakeMaterialMode(safe!=null));
+                        if (safe!=null) sceneLighting.SetValue(safe);
+                    }
                     fog.CurrentTechnique = flakeTech;
                     flakeTech.Passes[0].Apply();
+                    if (extended && (!ReferenceEquals(device.Textures[6],cab) ||
+                        device.SamplerStates[6]?.Filter is not (TextureFilter.Point or TextureFilter.PointMipLinear) ||
+                        device.SamplerStates[6].AddressU!=TextureAddressMode.Clamp ||
+                        device.SamplerStates[6].AddressV!=TextureAddressMode.Clamp))
+                        throw new InvalidOperationException("V2 particle cab sampler changed after Apply.");
+                    if (safe!=null && (!ReferenceEquals(device.Textures[2],safe) ||
+                        device.SamplerStates[2]?.Filter is not (TextureFilter.Linear or TextureFilter.LinearMipPoint) ||
+                        device.SamplerStates[2].AddressU!=TextureAddressMode.Clamp ||
+                        device.SamplerStates[2].AddressV!=TextureAddressMode.Clamp))
+                        throw new InvalidOperationException("V2 particle safe background changed after Apply.");
                     weatherBatch.Draw();
-                } finally { ReleaseLights(); }
+                } finally {
+                    if (extended) { v2FlakeMode.SetValue(0f); v2CabTexture.SetValue((Texture2D)null); device.Textures[6]=null; }
+                    ReleaseLights();
+                }
             }
         }
 
@@ -571,6 +704,8 @@ namespace Vostok.Weather {
         }
 
         public void Dispose() {
+            if (disposed) return; disposed = true;
+            flakeSkyView=default; flakeSky.SetTarget(null); flakeCab.SetTarget(null);
             device.DeviceResetting -= Reset;
             cover?.Dispose(); scatterOver.Dispose(); weatherBatch?.Dispose();
             flakeAtlas?.Dispose(); screenBatch?.Dispose(); sky?.Dispose(); atmosphere?.Dispose();
