@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -74,13 +75,15 @@ internal sealed class MenuCanvas
     }
 }
 
-internal sealed class MenuLabel
+internal sealed class MenuLabel : IDisposable
 {
-    private readonly record struct Glyph(Texture2D Atlas, Vector2 Offset, Vector2 Size, Vector4 UV);
+    private readonly record struct Glyph(Texture2D Atlas, Vector2 Offset, Vector2 Size, Vector4 UV, int Start);
     private readonly Glyph[] glyphs;
     private readonly int count;
     private readonly Vector2 center, extent;
     internal readonly string Text;
+    private Texture2D glow;
+    private Vector2 glowSize;
 
     internal MenuLabel(ScalableFont font, string text)
     {
@@ -100,7 +103,7 @@ internal sealed class MenuLabel
                 Vector2 size = new(src.Width, src.Height);
                 glyphs[count++] = new(atlas, pos, size, new Vector4(
                     (float)src.Left / atlas.Width, (float)src.Top / atlas.Height,
-                    (float)src.Right / atlas.Width, (float)src.Bottom / atlas.Height));
+                    (float)src.Right / atlas.Width, (float)src.Bottom / atlas.Height), src.Top * atlas.Width + src.Left);
                 min = Vector2.Min(min, pos);
                 max = Vector2.Max(max, pos + size);
             }
@@ -108,6 +111,44 @@ internal sealed class MenuLabel
         }
         center = (min + max) * .5f;
         extent = max - min;
+    }
+
+    public void Dispose()
+    {
+        glow?.Dispose();
+        glow = null;
+    }
+
+    internal void BakeBloom(Dictionary<Texture2D, uint[]> pages)
+    {
+        if (glow != null || !Ready) return;
+        const int cap = 32, pad = 23;
+        float density = cap / extent.Y;
+        int w = (int)MathF.Ceiling(extent.X * density) + 2 * pad, h = cap + 2 * pad;
+        if (w <= 0 || w > 2048) return;
+        var mask = new float[w * h];
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly Glyph g = ref glyphs[i];
+            var tex = g.Atlas;
+            if (!pages.TryGetValue(tex, out uint[] pixels))
+            {
+                pixels = new uint[tex.Width * tex.Height];
+                tex.GetData(pixels);
+                pages.Add(tex, pixels);
+            }
+            int start = g.Start;
+            Vector2 origin = (g.Offset - center + new Vector2(.5f)) * density + new Vector2(w, h) * .5f;
+            for (int y = 0; y < (int)g.Size.Y; y++)
+            {
+                int row = (int)(origin.Y + y * density) * w;
+                for (int x = 0; x < (int)g.Size.X; x++)
+                    mask[row + (int)(origin.X + x * density)] += (pixels[start + x] >> 24) * (density * density / 255);
+                start += tex.Width;
+            }
+        }
+        glowSize = new Vector2(w, h) / density;
+        glow = MenuMotionEffects.BuildBloom(glyphs[0].Atlas.GraphicsDevice, mask, w, h);
     }
 
     internal bool Ready
@@ -121,7 +162,7 @@ internal sealed class MenuLabel
     }
 
     internal Rectangle Draw(MenuCanvas canvas, SpriteBatch batch, Texture2D white, MenuBox box,
-        MenuPose pose, bool quit, bool enabled, bool reduced = false)
+        MenuPose pose, bool quit, bool enabled, bool reduced = false, bool bloom = true)
     {
         float fit = MathF.Min(box.Height * .54f / extent.Y, box.Width * .84f / extent.X);
         float scale = fit * pose.Scale;
@@ -129,13 +170,21 @@ internal sealed class MenuLabel
         float alpha = pose.Opacity * (enabled ? 1 : .45f);
         float light = pose.Light;
         Color ink = quit ? new Color(243, 109, 109) : Color.White;
-        Color rail = Color.Lerp(new Color(41, 41, 41), quit ? new Color(112, 52, 50) : new Color(70, 87, 97), light);
+        float tone = quit ? light : reduced ? 0 : pose.Sweep;
+        Color rail = Color.Lerp(new Color(41, 41, 41), quit ? new Color(112, 52, 50) : new Color(70, 87, 97), tone);
         rail.A = (byte)(alpha * 255);
         // Shrinking the hit area on press would cancel edge clicks.
         float railScale = fit * (pose with { Press = 0 }).Scale;
         float padding = box.Height * (reduced ? .72f : .72f + .22f * light);
         Vector2 bar = new(extent.X * railScale + padding, box.Height * .28f);
         MenuMotionEffects.DrawRail(canvas, batch, white, anchor, bar, rail, pose, reduced);
+        int strength = (int)(MenuMotionEffects.BloomLimit * alpha * pose.Hover);
+        if (bloom && !reduced && enabled && strength > 0 && glow is { IsDisposed: false })
+        {
+            Vector2 size = glowSize * scale;
+            Color tint = new(ink.R, ink.G, ink.B, (byte)strength);
+            canvas.Quad(batch, glow, anchor - size * .5f, size, new Vector4(0, 0, 1, 1), tint, tint);
+        }
         Color shadow = new(0, 0, 0, (int)(alpha * 184));
         Color top = new(ink.R, ink.G, ink.B, (byte)(alpha * 255));
         float shade = (quit ? .60f : .40f) * (1 - light);

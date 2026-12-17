@@ -7,6 +7,7 @@ namespace Vostok.Menu;
 
 internal static class MenuRuntime
 {
+    internal const string BloomKey = "menu.bloom";
     private static Harmony harmony;
     private static readonly PluginHandleEscapeKeyDelegate escape = MainMenuView.HandleEscape;
     internal static bool Attached => harmony != null;
@@ -24,6 +25,7 @@ internal static class MenuRuntime
             harmony = new Harmony("vostok.menu");
             MainMenuView.Attach(harmony);
             VostokServices.Hooks?.RegisterHook(escape);
+            ModCommands.Register("vostok_menubloom", "client: toggle menu hover bloom [on|off]", SetBloom);
             ModCommands.Register("createlobby", "client: open the native host-server dialog", MainMenuView.Host);
         }
         catch (Exception error)
@@ -31,6 +33,18 @@ internal static class MenuRuntime
             Stop();
             ModLog.Error("Main menu hook failed: " + error.Message);
         }
+    }
+
+    private static void SetBloom(string[] args)
+    {
+        if (args.Length > 1 || args.Length == 1 && args[0] is not ("on" or "off"))
+        {
+            ModLog.Message("vostok_menubloom [on|off]");
+            return;
+        }
+        bool on = args.Length == 0 ? !Prefs.Flag(BloomKey, true) : args[0] == "on";
+        Prefs.Set(BloomKey, on ? "1" : "0");
+        ModLog.Message(on ? "menu bloom on" : "menu bloom off");
     }
 
     public static void OnGameLoaded()

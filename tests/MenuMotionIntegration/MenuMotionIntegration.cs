@@ -37,6 +37,8 @@ internal sealed class MenuMotionIntegration : Game
     private int checks, clicks, quads;
     private double textCenter;
     private float textY, railLeft, railRight;
+    private Color tint;
+    private Texture2D observedMask;
     private readonly Color[] pixels = new Color[1280 * 720];
     private readonly FieldInfo display = Field<MainMenuView>("display");
 
@@ -151,6 +153,7 @@ internal sealed class MenuMotionIntegration : Game
         {
             labels[i] = new MenuLabel(font, text[i]);
             Check(labels[i].Ready, "font atlas");
+            labels[i].BakeBloom(new() { [font.textures[^1]] = font.currentDynamicPixelBuffer });
         }
         typeof(MainMenuView).GetMethod("Mount", All).Invoke(view, null);
         panel = (GUICustomComponent)Field<MainMenuView>("panel").GetValue(view);
@@ -160,8 +163,10 @@ internal sealed class MenuMotionIntegration : Game
         using var target = new RenderTarget2D(GraphicsDevice, screen.Width, screen.Height);
         batch = sb;
         surface = target;
-        RunChecks();
+        RunChecks(font);
+        var masks = labels.Select(label => (Texture2D)Field<MenuLabel>("glow").GetValue(label)).ToArray();
         MainMenuView.Release();
+        Check(masks.All(mask => mask.IsDisposed), "glyph mask leaked");
         Check(buttons.Visible, "native controls not restored");
     }
 
@@ -206,10 +211,12 @@ internal sealed class MenuMotionIntegration : Game
         railLeft = float.MaxValue;
         railRight = float.MinValue;
         quads = batch._batcher._batchItemCount;
+        tint = default;
         for (int i = 0; i < quads; i++)
         {
             var item = batch._batcher._batchItemList[i];
             var v = item.vertexTL;
+            if (item.Texture == observedMask) tint = v.Color;
             float y = (v.Position.Y - panel.Rect.Y) / panel.Rect.Height;
             if (y is < .39f or >= .46f) continue;
             if (item.Texture == GUI.WhiteTexture)
@@ -344,6 +351,95 @@ internal sealed class MenuMotionIntegration : Game
         }
     }
 
+    private void CheckBloom(ScalableFont font)
+    {
+        var flag = Field<MainMenuView>("bloom");
+        var plain = new Color[pixels.Length];
+        surface.GetData(plain);
+        flag.SetValue(view, true);
+        Check(Render() == 0, "idle bloom allocation");
+        surface.GetData(pixels);
+        Check(plain.AsSpan().SequenceEqual(pixels), "idle bloom");
+        var point = targets[1].MouseRect.Center;
+        for (int i = 0; i < 90; i++) Tick(point.X, point.Y);
+        flag.SetValue(view, false);
+        Render();
+        int baseline = quads;
+        var hit = targets[1].MouseRect;
+        surface.GetData(plain);
+        flag.SetValue(view, true);
+        Check(Render() == 0 && quads == baseline + 1, "glyph bloom budget");
+        Check(targets[1].MouseRect == hit, "glyph bloom hitbox");
+        surface.GetData(pixels);
+        int changed = 0, outside = 0, core = 0, lost = 0, peak = 0;
+        var frame = hit;
+        frame.Inflate(2, hit.Height / 4);
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            int x = i % screen.Width, y = i / screen.Width;
+            if (plain[i] == Color.White && hit.Contains(x, y))
+            {
+                core++;
+                if (pixels[i] != Color.White) lost++;
+            }
+            if (plain[i] == pixels[i]) continue;
+            if (!frame.Contains(x, y)) outside++;
+            peak = Math.Max(peak, Math.Abs(plain[i].R - pixels[i].R));
+            changed++;
+        }
+        Check(core > 100 && lost == 0 && outside == 0 && changed > 500, "glyph bloom footprint");
+        Check(peak > 5 && peak <= MenuMotionEffects.BloomLimit, "glyph bloom strength");
+        var rail = new Color(41, 41, 41);
+        Check(pixels[point.Y * screen.Width + hit.Left] == rail &&
+            pixels[point.Y * screen.Width + hit.Right - 1] == rail, "original hover plate");
+        for (int i = 0; i < 30; i++) Tick(point.X, point.Y);
+        Render();
+        surface.GetData(plain);
+        Check(plain.AsSpan().SequenceEqual(pixels), "pulsing bloom");
+        var labels = (MenuLabel[])Field<MainMenuView>("labels").GetValue(view);
+        var original = labels[1];
+        using var gap = new MenuLabel(font, "О        И");
+        gap.BakeBloom(new());
+        labels[1] = gap;
+        Render();
+        surface.GetData(pixels);
+        Check(pixels[point.Y * screen.Width + point.X] == rail, "bloom crossed space");
+        labels[1] = original;
+        for (int i = 0; i < labels.Length; i++)
+        {
+            var mask = (Texture2D)Field<MenuLabel>("glow").GetValue(labels[i]);
+            observedMask = mask;
+            var data = new Color[mask.Width * mask.Height];
+            mask.GetData(data);
+            Check(data.All(p => p.R == 255 && p.G == 255 && p.B == 255), "non-neutral glyph mask");
+            var p = targets[i].MouseRect.Center;
+            for (int n = 0; n < 90; n++) Tick(p.X, p.Y);
+            Render();
+            surface.GetData(pixels);
+            Rectangle row = targets[i].MouseRect;
+            Color edge = i == 3 ? new Color(112, 52, 50) : rail;
+            Check(pixels[p.Y * screen.Width + row.Left] == edge &&
+                pixels[p.Y * screen.Width + row.Right - 1] == edge, "hover plate");
+            Check(tint == (i == 3 ? new Color(243, 109, 109, MenuMotionEffects.BloomLimit)
+                : new Color(255, 255, 255, MenuMotionEffects.BloomLimit)), "glow does not match ink");
+        }
+        Field<MainMenuView>("reduced").SetValue(view, true);
+        Tick(point.X, point.Y);
+        Render();
+        surface.GetData(plain);
+        flag.SetValue(view, false);
+        Render();
+        surface.GetData(pixels);
+        Check(plain.AsSpan().SequenceEqual(pixels), "reduced bloom");
+        var reduced = targets[1].MouseRect;
+        Check(pixels[point.Y * screen.Width + reduced.Left] == rail, "reduced plate");
+        Field<MainMenuView>("reduced").SetValue(view, false);
+        flag.SetValue(view, true);
+        for (int n = 0; n < 90; n++) Tick();
+        Render();
+        Console.WriteLine($"bloom {changed} changed, peak {peak}, core {core}, lost {lost}, outside {outside}");
+    }
+
     private void InputChecks()
     {
         Point p = targets[1].MouseRect.Center;
@@ -382,7 +478,7 @@ internal sealed class MenuMotionIntegration : Game
         Tick(); Render();
     }
 
-    private void RunChecks()
+    private void RunChecks(ScalableFont font)
     {
         foreach (int fps in new[] { 30, 60, 144 }) Trace(fps);
         CompareTicks();
@@ -407,6 +503,7 @@ internal sealed class MenuMotionIntegration : Game
         Render(0, Rectangle.Empty);
         Check(targets.All(t => t.MouseRect.IsEmpty), "empty clip");
         Render();
+        CheckBloom(font);
         InputChecks();
         foreach (var (w, h, dpi) in new[] { (1063, 597, .75f), (945, 630, 1.25f), (520, 690, 2f) })
         {

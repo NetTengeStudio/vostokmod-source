@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using Barotrauma;
 using HarmonyLib;
@@ -34,7 +35,7 @@ internal sealed class MainMenuView
     private double sampleOffset;
     private Rectangle presentedFrame;
     private int armed = -1;
-    private bool reduced;
+    private bool reduced, bloom;
     private int prefsRevision;
 
     private sealed class HitTarget : GUICustomComponent
@@ -95,6 +96,7 @@ internal sealed class MainMenuView
             view.panel.RemoveFromGUIUpdateList();
             view.panel.Parent?.RemoveChild(view.panel);
         }
+        foreach (var label in view.labels) label?.Dispose();
         view.shelf.Restore();
         People.ProfileLibraryWindow.Close();
     }
@@ -166,15 +168,29 @@ internal sealed class MainMenuView
         logo = TextureStore.Optional(LogoPath) ?? throw new InvalidOperationException(LogoPath);
         icon = TextureStore.Optional(IconPath) ?? throw new InvalidOperationException(IconPath);
         var face = FontStore.Optional(FontPath, FontStore.Atlas) ?? throw new InvalidOperationException(FontPath);
+        Dictionary<Texture2D, uint[]> pages = null;
         for (int i = 0; i < labels.Length; i++)
         {
             string text = TextManager.Get(Tags[i]).Value;
             if (face == font && labels[i]?.Text == text && labels[i].Ready) continue;
-            var label = new MenuLabel(face, text);
+            var source = face;
+            var label = new MenuLabel(source, text);
             if (!label.Ready && GUIStyle.LargeFont.GetFontForStr(text) is { } fallback)
-                label = new MenuLabel(fallback, text);
+            {
+                source = fallback;
+                label = new MenuLabel(source, text);
+            }
             if (!label.Ready) throw new InvalidOperationException(Tags[i]);
+            labels[i]?.Dispose();
             labels[i] = label;
+            try
+            {
+                pages ??= new();
+                if (source.currentDynamicPixelBuffer is { } data && source.textures.Count > 0)
+                    pages[source.textures[^1]] = data;
+                label.BakeBloom(pages);
+            }
+            catch (Exception error) { ModLog.Warning("menu bloom unavailable: " + error.Message); }
         }
         font = face;
         language = GameSettings.CurrentConfig.Language;
@@ -185,6 +201,7 @@ internal sealed class MainMenuView
     {
         prefsRevision = Prefs.Revision;
         reduced = Prefs.Flag("motion.reduced", false);
+        bloom = Prefs.Flag(MenuRuntime.BloomKey, true);
     }
 
     private void Mount()
@@ -355,7 +372,7 @@ internal sealed class MainMenuView
             if (!pose.Visible) continue;
             if (!labels[i].Ready) { pending = true; targets[i].CanBeFocused = false; continue; }
             var row = labels[i].Draw(canvas, batch, GUI.WhiteTexture, pose.Visual(frame, i),
-                pose, i == labels.Length - 1, Enabled(i), reduced);
+                pose, i == labels.Length - 1, Enabled(i), reduced, bloom && targets[i].CanBeFocused);
             targets[i].Presented = Rectangle.Intersect(clip, row);
         }
         presentedFrame = frame;

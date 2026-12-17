@@ -145,6 +145,8 @@ sealed class CpuBatch
         for (int i = 0; i < labels.Length; i++)
         {
             labels[i] = new MenuLabel(font, names[i]);
+            Field(labels[i], "glow").SetValue(labels[i], texture);
+            Field(labels[i], "glowSize").SetValue(labels[i], new Vector2(80 * names[i].Length + 160, 260));
             if (!labels[i].Ready) throw new InvalidOperationException("Glyph fixture");
         }
     }
