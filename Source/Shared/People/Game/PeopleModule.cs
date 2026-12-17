@@ -34,8 +34,11 @@ namespace Vostok.People {
         }
 
         public void RoundEnd() {
+#if SERVER
+            try { PeopleHost.Save(); }
+            finally { PeopleHost.RoundStart(); }
+#else
             RoundStart();
-#if CLIENT
             ProfileLibraryWindow.Close(); ProfilePanel.Release();
 #endif
         }

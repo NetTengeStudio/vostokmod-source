@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Linq;
 using Barotrauma;
 using Barotrauma.Plugins;
 using HarmonyLib;
@@ -16,28 +17,38 @@ namespace Vostok.Core {
         void RoundEnd();
     }
 
+    internal interface IContentModule {
+        void OnContentLoaded(Harmony owner);
+    }
+
     public static class ModuleHost {
-        private sealed class Entry {
-            public readonly IModule Module;
-            public readonly Harmony Harmony;
-            public Entry(IModule module, Harmony harmony) { Module = module; Harmony = harmony; }
+        private sealed class Entry(ModuleSpec spec, Harmony owner) {
+            internal readonly ModuleSpec Spec = spec;
+            internal readonly Harmony Owner = owner;
+            internal bool Started, Closed;
         }
 
         private static readonly List<Entry> modules = new();
+        private static readonly HashSet<string> live = new(StringComparer.Ordinal);
         private static readonly List<string> failures = new();
         private static Harmony hostHarmony;
-        private static bool roundActive;
-        private static PluginRoundStartedDelegate onRoundStart;
-        private static PluginRoundEndedDelegate onRoundEnd;
-
+        private static RoundBinding rounds;
+        [ThreadStatic] private static Entry registering;
+        internal static object Registration => registering;
+        internal static bool RestartRequired { get; private set; }
+        internal static ulong RoundGeneration { get; private set; }
         public static IReadOnlyList<string> Failures => failures;
-        public static int AttachedCount => modules.Count;
+        public static int AttachedCount => live.Count;
 
         public static void ReportFailure(string feature, Exception error) {
             string detail = error.InnerException != null ? $"{error.Message} ({error.InnerException.GetType().Name}: {error.InnerException.Message})" : error.Message;
             string message = feature + ": " + detail;
             if (!failures.Contains(message)) failures.Add(message);
-            ModLog.Error(message);
+            try { ModLog.Error(message); }
+            catch (Exception loggerError) {
+                string unavailable = "diagnostics unavailable: " + loggerError.Message;
+                if (!failures.Contains(unavailable)) failures.Add(unavailable);
+            }
         }
 
         public static HarmonyMethod Bind(Type owner, string name) =>
@@ -60,116 +71,200 @@ namespace Vostok.Core {
             return null;
         }
 
-        public static void Attach(string harmonyId, params IModule[] set) {
-            if (hostHarmony != null) return;
-            CharacterRuntime.Reset();
+        internal static void Attach(ModuleSpec[] plan) {
+            if (hostHarmony != null || RestartRequired) throw new InvalidOperationException("module host is not available");
             failures.Clear();
-            hostHarmony = new Harmony(harmonyId + ".host");
-
-            if (VostokServices.Hooks is { } hooks) {
-                onRoundStart = OnRoundStarted;
-                onRoundEnd = OnRoundEnded;
-                hooks.RegisterHook(onRoundStart);
-                hooks.RegisterHook(onRoundEnd);
-            } else {
-                ReportFailure("simple hook service", new InvalidOperationException("ISimpleHookService unavailable"));
-            }
-
-            try { VostokComponentMigration.Attach(hostHarmony); }
-            catch (Exception error) { ReportFailure("component migration", error); }
-            try { Tagged.Attach(hostHarmony); }
-            catch (Exception error) { ReportFailure("tag registry", error); }
-            try { Humans.Attach(hostHarmony); }
-            catch (Exception error) { ReportFailure("human registry", error); }
-
-            for (int i = 0; i < set.Length; i++) {
-                IModule module = set[i];
-                if (module == null) continue;
-                bool duplicate = false;
-                for (int j = 0; j < modules.Count; j++) {
-                    if (ReferenceEquals(modules[j].Module, module)) { duplicate = true; break; }
-                }
-                if (duplicate) { ModLog.Once($"{Name(module)} is already attached"); continue; }
-                var feature = new Harmony(harmonyId + "." + module.GetType().FullName + "." + i);
-                try {
-                    module.Attach(feature);
-                    modules.Add(new Entry(module, feature));
-                    PatchGuard.Cover(feature);
-                } catch (Exception error) {
-                    ReportFailure(Name(module), error);
-                    Rollback(feature);
-                    Retreat(module);
-                }
+            CharacterRuntime.Reset();
+            hostHarmony = new Harmony("vostok.host");
+            rounds = new RoundBinding(VostokServices.Hooks ?? throw new InvalidOperationException("round hooks unavailable"));
+            rounds.Attach();
+            VostokComponentMigration.Attach(hostHarmony);
+            Tagged.Attach(hostHarmony);
+            Humans.Attach(hostHarmony);
+            ModuleCatalog.DeclareDocuments();
+            foreach (var spec in plan) {
+                if (Blocked(spec)) continue;
+                var entry = new Entry(spec, new Harmony("vostok." + spec.Id));
+                modules.Add(entry);
+                if (Enter(entry, false)) live.Add(spec.Id);
+                else Close(entry);
             }
             PatchGuard.Cover(hostHarmony);
             PatchGuard.WatchOverrides(hostHarmony);
         }
 
-        public static void Release() {
-            EndRoundPostfix();
-            if (VostokServices.Hooks is { } hooks) {
-                if (onRoundStart != null) hooks.DeregisterHook(onRoundStart);
-                if (onRoundEnd != null) hooks.DeregisterHook(onRoundEnd);
+        private static bool Blocked(ModuleSpec spec) {
+            if (spec.Requires == null) return false;
+            foreach (string id in spec.Requires) {
+                if (live.Contains(id)) continue;
+                ReportFailure(spec.Id + " blocked", new InvalidOperationException("requires " + id));
+                return true;
             }
-            onRoundStart = null;
-            onRoundEnd = null;
-
-            for (int i = modules.Count - 1; i >= 0; i--) {
-                Entry entry = modules[i];
-                Rollback(entry.Harmony);
-                Retreat(entry.Module);
-            }
-            modules.Clear();
-            Humans.Release();
-            Tagged.Release();
-            VostokComponentMigration.Release();
-            Rollback(hostHarmony);
-            hostHarmony = null;
-            PatchGuard.Reset();
-            CharacterRuntime.Reset();
+            return false;
         }
 
-        private static void OnRoundStarted(GameSession session) => StartRoundPostfix();
-        private static void OnRoundEnded(GameSession session) => EndRoundPostfix();
+        private static bool Enter(Entry entry, bool content) {
+            registering = entry;
+            try {
+                if (content) ((IContentModule)entry.Spec.Module).OnContentLoaded(entry.Owner);
+                else entry.Spec.Module.Attach(entry.Owner);
+                PatchGuard.Cover(entry.Owner);
+                VostokNet.CommitRoutes(entry);
+                ModCommands.Commit(entry);
+                return true;
+            } catch (Exception error) {
+                Cleanup(entry.Spec.Id, () => VostokNet.RemoveRoutes(entry));
+                ModCommands.Remove(entry);
+                ReportFailure(entry.Spec.Id + (content ? " content" : " attach"), error);
+                return false;
+            } finally {
+                registering = null;
+            }
+        }
 
-        public static void StartRoundPostfix() {
-            EndRoundPostfix();
-            roundActive = true;
+        internal static void ContentLoaded() {
+            foreach (var entry in modules) {
+                if (entry.Closed || entry.Spec.Module is not IContentModule) continue;
+                if (!Enter(entry, true)) Disable(entry);
+            }
+#if CLIENT
+            VostokNet.ClientContentLoaded();
+#endif
+            rounds.Open();
+        }
+
+        private static void Disable(Entry failed) {
+            live.Remove(failed.Spec.Id);
+            foreach (var entry in modules) {
+                if (!entry.Closed && live.Contains(entry.Spec.Id) && Blocked(entry.Spec)) live.Remove(entry.Spec.Id);
+            }
+            for (int i = modules.Count - 1; i >= 0; i--) {
+                if (!live.Contains(modules[i].Spec.Id)) Close(modules[i]);
+            }
+        }
+
+        private static void StartRound() {
+            RoundGeneration++;
             CharacterRuntime.Reset();
-            for (int i = 0; i < modules.Count; i++) {
-                IModule module = modules[i].Module;
-                try { module.RoundStart(); }
-                catch (Exception error) { ReportFailure(Name(module) + " round start", error); }
+            foreach (var entry in modules) {
+                if (entry.Closed) continue;
+                entry.Started = true;
+                try { entry.Spec.Module.RoundStart(); }
+                catch (Exception error) {
+                    ReportFailure(entry.Spec.Id + " round start", error);
+                    Disable(entry);
+                }
             }
 #if CLIENT
             VostokNet.RoundStarted();
 #endif
         }
 
-        public static void EndRoundPostfix() {
-            if (!roundActive) return;
-            roundActive = false;
+        private static void EndRound() {
 #if CLIENT
             VostokNet.RoundEnded();
 #endif
             for (int i = modules.Count - 1; i >= 0; i--) {
-                if (modules[i].Module is not IRoundEnd ending) continue;
-                try { ending.RoundEnd(); }
-                catch (Exception error) { ReportFailure(Name(modules[i].Module) + " round end", error); }
+                if (!End(modules[i])) Disable(modules[i]);
             }
         }
 
-        private static void Rollback(Harmony harmony) {
-            if (harmony == null) return;
-            try { harmony.UnpatchSelf(); }
-            catch (Exception error) { ModLog.Error($"harmony rollback failed: {error.Message}"); }
+        private static bool End(Entry entry) {
+            if (!entry.Started) return true;
+            entry.Started = false;
+            if (entry.Spec.Module is not IRoundEnd ending) return true;
+            try { ending.RoundEnd(); return true; }
+            catch (Exception error) { ReportFailure(entry.Spec.Id + " round end", error); return false; }
         }
 
-        private static void Retreat(IModule module) {
-            try { module.Release(); }
-            catch (Exception error) { ModLog.Error($"{Name(module)} does not release: {error.Message}"); }
+        internal static void Cleanup(string feature, Action release) {
+            try { release(); }
+            catch (Exception error) {
+                RestartRequired = true;
+                ReportFailure(feature + " cleanup", error);
+            }
         }
 
-        private static string Name(IModule module) => module.GetType().Name;
+        private static void Unpatch(Harmony owner) {
+            Cleanup(owner.Id, () => {
+                foreach (var target in owner.GetPatchedMethods().ToArray())
+                    Cleanup(owner.Id, () => owner.Unpatch(target, HarmonyPatchType.All, owner.Id));
+            });
+        }
+
+        private static void Close(Entry entry) {
+            if (entry.Closed) return;
+            entry.Closed = true;
+            string id = entry.Spec.Id;
+            live.Remove(id);
+            Cleanup(id, () => VostokNet.RemoveRoutes(entry));
+            ModCommands.Remove(entry);
+            End(entry);
+            Unpatch(entry.Owner);
+            PatchGuard.Forget(entry.Owner);
+            Cleanup(id, entry.Spec.Module.Release);
+        }
+
+        internal static void Release() {
+            if (hostHarmony == null) return;
+            var binding = rounds;
+            rounds = null;
+            binding?.Dispose();
+            for (int i = modules.Count - 1; i >= 0; i--) Close(modules[i]);
+            modules.Clear();
+            live.Clear();
+            Cleanup("humans", Humans.Release);
+            Cleanup("tags", Tagged.Release);
+            Cleanup("migration", VostokComponentMigration.Release);
+            Unpatch(hostHarmony);
+            hostHarmony = null;
+            PatchGuard.Reset();
+            CharacterRuntime.Reset();
+        }
+
+        private sealed class RoundBinding(ISimpleHookService hooks) {
+            private GameSession session;
+            private Level level;
+            private bool ready, active;
+
+            internal void Attach() {
+                hooks.RegisterHook((PluginRoundStartedDelegate)Start);
+                hooks.RegisterHook((PluginRoundEndedDelegate)Stop);
+            }
+
+            internal void Open() {
+                ready = true;
+                Start(GameMain.GameSession);
+            }
+
+            private void Start(GameSession current) {
+                if (rounds != this || current?.IsRunning != true || !ReferenceEquals(current, GameMain.GameSession)) return;
+                if (active && ReferenceEquals(session, current) && ReferenceEquals(level, current.Level)) return;
+                if (active) Finish();
+                session = current;
+                level = current.Level;
+                if (!ready) return;
+                active = true;
+                StartRound();
+            }
+
+            private void Stop(GameSession current) {
+                if (rounds == this && ReferenceEquals(session, current) && current?.IsRunning == false) Finish();
+            }
+
+            private void Finish() {
+                session = null;
+                level = null;
+                if (!active) return;
+                active = false;
+                EndRound();
+            }
+
+            internal void Dispose() {
+                Cleanup("round end hook", () => hooks.DeregisterHook((PluginRoundEndedDelegate)Stop));
+                Cleanup("round start hook", () => hooks.DeregisterHook((PluginRoundStartedDelegate)Start));
+                Finish();
+            }
+        }
     }
 }

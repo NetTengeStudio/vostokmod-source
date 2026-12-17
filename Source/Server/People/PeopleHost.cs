@@ -61,7 +61,6 @@ namespace Vostok.People {
         private static bool lobbyDirty;
         private static double nextTick;
         private static int lastClients = -1;
-        private static PluginRoundEndedDelegate roundEndedHook;
 
         public static IReadOnlyDictionary<ushort, Record> Live => live;
 
@@ -98,8 +97,6 @@ namespace Vostok.People {
                 postfix: ModuleHost.Bind(typeof(PeopleHost), nameof(CreatePostfix)));
             harmony.Patch(AccessTools.Method(typeof(GameServer), nameof(GameServer.Update)),
                 postfix: ModuleHost.Bind(typeof(PeopleHost), nameof(ServerUpdatePostfix)));
-            roundEndedHook = _ => Save();
-            VostokServices.Hooks?.RegisterHook(roundEndedHook);
 
             ModCommands.Register("vostok_people", "lists characters of this round with real names and accounts", _ => ModLog.Message(Report()));
             ModCommands.Register("vostok_profilelock", "on/off: forbid or allow players to edit character profiles", Lock);
@@ -115,7 +112,6 @@ namespace Vostok.People {
         }
 
         public static void Release() {
-            if (roundEndedHook != null) { VostokServices.Hooks?.DeregisterHook(roundEndedHook); roundEndedHook = null; }
             Save();
             diskWriter?.Dispose();
             diskWriter = null;

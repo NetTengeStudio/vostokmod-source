@@ -1,124 +1,101 @@
+using System;
 using Barotrauma;
 using Barotrauma.Plugins;
-using Vostok.Auth;
-using Vostok.Blink;
 using Vostok.Core;
-using Vostok.Docs;
-using Vostok.Inv;
-using Vostok.Life;
-using Vostok.Med;
-using Vostok.Paper;
-using Vostok.Pc;
-using Vostok.People;
-using Vostok.Rec;
-using Vostok.Rp;
-using Vostok.Stamina;
 #if CLIENT
-using Vostok.Ambient;
-using Vostok.Footsteps;
+using Vostok.Assets;
 using Vostok.Hud;
 using Vostok.Menu;
-using Vostok.Assets;
 #endif
 
 namespace Vostok;
 
 public sealed class VostokPlugin : IBarotraumaPlugin
 {
-    private const string HarmonyId = "vostok";
-    private Vehicles.VehiclesModule vehicles;
-    private bool initialized, loaded;
+    private enum Stage { Idle, Mounting, Attached, Loading, Ready, Closing }
+    private static VostokPlugin owner;
+    private Stage stage;
 
     public void Init()
     {
-        if (initialized) return;
-        initialized = true;
-        VostokServices.Mount();
-        ModLog.Mount(VostokServices.Console);
-        ModAssets.Mount(VostokServices.ContentPackage);
-        VostokServices.ItemComponents?.RegisterAllItemComponents();
-        ModLog.Message("VostokMod assembly " + typeof(VostokPlugin).Assembly.FullName + " MVID=" + typeof(VostokPlugin).Module.ModuleVersionId + " package=" + ModAssets.Root + " game=" + GameMain.Version);
-#if CLIENT
-        VisualSettings.Mount(VostokServices.Settings);
-        Vehicles.VehicleClientSettings.Mount(VostokServices.Settings);
-        MenuRuntime.Start();
-#endif
-        VostokNet.Mount();
-        vehicles = new Vehicles.VehiclesModule();
-        ModuleHost.Attach(HarmonyId, new Maps.MapModule(), new VanillaHudModule(),
-#if CLIENT
-            new Ui.UiModule(), new InvModule(), new AssetLifecycle(),
-#endif
-            new InvCheck(),
-#if CLIENT
-            new HudModule(),
-#endif
-            new PeopleModule(), new EmoteModule(), new RpModule(), new AuthModule(), new MedModule(), new LifeModule(),
-#if CLIENT
-            new VanillaAudioModule(),
-#endif
-            new CharacterControlModule(), new StaminaModule(), new BlinkModule(),
-#if CLIENT
-            new FootstepsModule(), new AmbientModule(), new Fire.BarrelFireModule(),
-#endif
-            new PaperModule(), new PcModule(), new Pool.PoolModule(), new Bath.BathModule(), new RecModule(), new DocNet(), new Diagnostics.EngineDiagnostics(),
-            vehicles,
-            new Weather.WeatherModule(), new Thermal.ThermalModule(), new Meteo.MeteoModule(), new Cinematics.CinematicModule(), new Intro.IntroModule(), new GunfireAcoustics());
-#if CLIENT
-        VostokNet.RoutesAttached();
-#endif
-        ModCommands.Register("vostok_status", "reports loaded Vostok modules and diagnostics", _ =>
+        if (stage != Stage.Idle) return;
+        if (owner != null || ModuleHost.RestartRequired) throw new InvalidOperationException("vostok already active or restart required");
+        var plan = ModuleCatalog.Build();
+        owner = this;
+        stage = Stage.Mounting;
+        try
         {
-            ModLog.Message("Vostok attached modules: " + ModuleHost.AttachedCount);
+            VostokServices.Mount();
+            ModLog.Mount(VostokServices.Console);
+            ModAssets.Mount(VostokServices.ContentPackage);
+            VostokServices.ItemComponents?.RegisterAllItemComponents();
+            ModLog.Message("vostok assembly " + typeof(VostokPlugin).Assembly.FullName + " mvid=" + typeof(VostokPlugin).Module.ModuleVersionId + " package=" + ModAssets.Root + " game=" + GameMain.Version);
 #if CLIENT
-            ModLog.Message("Vostok menu hook: " + (MenuRuntime.Attached ? "attached" : "MISSING") + "; UI " + AssetLifecycle.Phase);
-            ModLog.Message("Vostok multiplayer readiness: " + VostokNet.JoinStatus);
+            VisualSettings.Mount(VostokServices.Settings);
+            Vehicles.VehicleClientSettings.Mount(VostokServices.Settings);
 #endif
-            foreach (string failure in ModuleHost.Failures) { ModLog.Error("MISSING: " + failure); }
-        });
-        if (ModuleHost.Failures.Count > 0) { ModLog.Error("VostokMod is partially loaded: " + string.Join("; ", ModuleHost.Failures)); }
+            VostokNet.Mount();
+            ModuleHost.Attach(plan);
+#if CLIENT
+            VostokNet.RoutesAttached();
+#endif
+            ModCommands.Register("vostok_status", "reports loaded modules and diagnostics", _ => Status());
+            if (ModuleHost.Failures.Count > 0) ModLog.Error("vostok partially loaded: " + string.Join("; ", ModuleHost.Failures));
+            stage = Stage.Attached;
+        }
+        catch { Dispose(); throw; }
+    }
+
+    private void Status()
+    {
+        ModLog.Message($"vostok stage={stage.ToString().ToLowerInvariant()} modules={ModuleHost.AttachedCount} round={ModuleHost.RoundGeneration}");
+#if CLIENT
+        ModLog.Message("vostok menu: " + (MenuRuntime.Attached ? "attached" : "missing") + "; ui " + AssetLifecycle.Phase);
+        ModLog.Message("vostok multiplayer readiness: " + VostokNet.JoinStatus);
+#endif
+        foreach (string failure in ModuleHost.Failures) ModLog.Error("missing: " + failure);
+        if (ModuleHost.RestartRequired) ModLog.Error("cleanup incomplete, restart required");
     }
 
     public void OnContentLoaded()
     {
-        if (!initialized || loaded) return;
-        loaded = true;
-        vehicles?.OnContentLoaded();
-#if CLIENT
-        VanillaWorldHighlights.OnModsLoaded();
-        MenuRuntime.OnGameLoaded();
-        AssetLifecycle.Changed();
-        VostokNet.ClientContentLoaded();
-#endif
-        if (GameMain.GameSession?.IsRunning == true) ModuleHost.StartRoundPostfix();
+        if (stage != Stage.Attached) return;
+        stage = Stage.Loading;
+        try
+        {
+            ModuleHost.ContentLoaded();
+            stage = Stage.Ready;
+        }
+        catch { Dispose(); throw; }
     }
 
     public void Dispose()
     {
-        if (!initialized) return;
-        initialized = loaded = false;
+        if (!ReferenceEquals(owner, this) || stage == Stage.Closing) return;
+        stage = Stage.Closing;
 #if CLIENT
-        VostokNet.CloseIngress();
-        AssetLifecycle.RunUi(MenuRuntime.Stop);
+        ModuleHost.Cleanup("client ingress", VostokNet.CloseIngress);
 #endif
-        ModuleHost.Release();
-        vehicles = null;
-        VostokNet.Release();
-        Watchers.Clear();
-        ModCommands.Release();
-        ModAssets.Release();
+        ModuleHost.Cleanup("routes", VostokNet.CloseRoutes);
+        ModuleHost.Cleanup("modules", ModuleHost.Release);
+        ModuleHost.Cleanup("network", VostokNet.Release);
+        ModuleHost.Cleanup("watchers", Watchers.Clear);
+        ModuleHost.Cleanup("commands", ModCommands.Release);
+        ModuleHost.Cleanup("assets", ModAssets.Release);
 #if CLIENT
-        VisualSettings.Release();
-        Vehicles.VehicleClientSettings.Dispose();
-        AssetLifecycle.RunUi(static () =>
+        ModuleHost.Cleanup("visual settings", VisualSettings.Release);
+        ModuleHost.Cleanup("vehicle settings", Vehicles.VehicleClientSettings.Dispose);
+        ModuleHost.Cleanup("ui", () => AssetLifecycle.RunUi(static () =>
         {
-            HudDock.Clear();
-            TextureStore.Release();
-            SoundStore.Release();
-            FontStore.Release();
-        });
+            ModuleHost.Cleanup("hud", HudDock.Clear);
+            ModuleHost.Cleanup("textures", TextureStore.Release);
+            ModuleHost.Cleanup("sounds", SoundStore.Release);
+            ModuleHost.Cleanup("fonts", FontStore.Release);
+        }));
 #endif
         ModLog.Release();
         VostokServices.Release();
+        stage = Stage.Idle;
+        owner = null;
     }
 }

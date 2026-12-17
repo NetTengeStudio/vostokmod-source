@@ -26,7 +26,6 @@ internal sealed class Plugin : IVehicleInputSink
 
     private static Plugin activeInstance;
     internal static bool CinematicAvailable => activeInstance != null;
-    private readonly Harmony harmony = new("vostok.vehicles.physics");
     private readonly VehicleFleet fleet = new();
     private readonly VehicleProjectileFlight projectileFlight = new();
     internal static bool TeleportVehicle(Item vehicle, Vector2 targetWorld) => activeInstance?.fleet.Teleport(vehicle, targetWorld) == true;
@@ -45,8 +44,6 @@ internal sealed class Plugin : IVehicleInputSink
         return travelled < 0f || spec.RealDistance(travelled) >= spec.ArmingDistanceMetres;
     }
     private VehicleGmCommands gmCommands;
-    private PluginRoundStartedDelegate onRoundStartHook;
-    private PluginRoundEndedDelegate onRoundEndHook;
 #if CLIENT
     private PluginMidRoundSyncReceiveCompletedDelegate onMidRoundSyncHook;
 #endif
@@ -115,10 +112,8 @@ internal sealed class Plugin : IVehicleInputSink
             : null;
     }
 
-    internal void PreInitPatching()
+    internal void PreInitPatching(Harmony harmony)
     {
-        activeInstance = this;
-        harmony.UnpatchSelf();
         VehiclePlatformMotion.Install(harmony);
         VehicleProjectileContactPolicy.Install(harmony);
         HumanoidPoseDriver.Install(harmony);
@@ -397,7 +392,6 @@ internal sealed class Plugin : IVehicleInputSink
     internal void Initialize()
     {
         gmCommands = new VehicleGmCommands();
-        activeInstance = this;
         VehicleConfigChannel.Initialize();
         VehicleInputChannel.Initialize(this);
         VehicleTurretInputChannel.Initialize();
@@ -427,17 +421,11 @@ internal sealed class Plugin : IVehicleInputSink
         VehicleIgnitionChannel.Initialize();
         VehicleModuleChannel.Initialize();
         VehicleProjectileChannel.Initialize();
-        if (VostokServices.Hooks is { } hooks)
-        {
-            onRoundStartHook = _ => OnRoundStart();
-            onRoundEndHook = _ => OnRoundEnd();
-            hooks.RegisterHook(onRoundStartHook);
-            hooks.RegisterHook(onRoundEndHook);
 #if CLIENT
-            onMidRoundSyncHook = OnServerConnected;
-            hooks.RegisterHook(onMidRoundSyncHook);
+        onMidRoundSyncHook = OnServerConnected;
+        VostokServices.Hooks.RegisterHook(onMidRoundSyncHook);
 #endif
-        }
+        activeInstance = this;
     }
 
     private static void ResetModules()
@@ -739,9 +727,16 @@ internal sealed class Plugin : IVehicleInputSink
 
     public void Dispose()
     {
+        if (ReferenceEquals(activeInstance, this)) activeInstance = null;
+#if CLIENT
+        if (onMidRoundSyncHook != null)
+        {
+            ModuleHost.Cleanup("vehicle sync", () => VostokServices.Hooks.DeregisterHook(onMidRoundSyncHook));
+            onMidRoundSyncHook = null;
+        }
+#endif
         ResetModules();
-        gmCommands?.Dispose(); gmCommands = null;
-        harmony.UnpatchSelf();
+        gmCommands?.Reset(); gmCommands = null;
         projectileFlight.Clear();
         VehicleMachineGunFlight.Reset();
         fleet.Clear();
@@ -775,24 +770,10 @@ internal sealed class Plugin : IVehicleInputSink
         VehicleIgnitionChannel.Dispose();
         VehicleModuleChannel.Dispose();
         VehicleProjectileChannel.Dispose();
-        if (VostokServices.Hooks is { } hooks)
-        {
-            if (onRoundStartHook != null) hooks.DeregisterHook(onRoundStartHook);
-            if (onRoundEndHook != null) hooks.DeregisterHook(onRoundEndHook);
-#if CLIENT
-            if (onMidRoundSyncHook != null) hooks.DeregisterHook(onMidRoundSyncHook);
-#endif
-        }
-        onRoundStartHook = null;
-        onRoundEndHook = null;
-#if CLIENT
-        onMidRoundSyncHook = null;
-#endif
 #if CLIENT
         Vostok.Rendering.VostokPostProcess.Dispose();
         VehicleOptics.Dispose();
         VehicleCrewHud.Dispose();
-        VehicleClientSettings.Dispose();
         VehicleTacticalVisuals.Dispose();
         VehicleCrewBarks.Dispose(); VehicleAuxiliaryAudio.Dispose();
         TrackedVisualAssets.Dispose();
@@ -803,7 +784,6 @@ internal sealed class Plugin : IVehicleInputSink
         VehicleProjectileTrails.Dispose();
 #endif
         VehicleProjectileCatalog.Reset();
-        if (ReferenceEquals(activeInstance, this)) { activeInstance = null; }
     }
 }
 
