@@ -40,6 +40,17 @@ internal static class C4310Passage
         return x + radius <= geometry.FrontExtent || x - radius >= geometry.RearExtent;
     }
 
+    // Ground queries hit the rigid bed. Tyres can rest higher on a packed
+    // layer. Keep the dry tolerance and account only for measured cover on
+    // the low side. A missing raycast, wall or step still fails separately.
+    internal static bool GroundMatches(Vector2 ground, Vector2 up, float offset)
+    {
+        const float tolerance = 14f;
+        if (MathF.Abs(offset) <= tolerance) return true;
+        return offset < 0 && WeatherBridge.ReadBelly(ground + up * 2f, out var cover) &&
+            -offset <= tolerance + ConvertUnits.ToDisplayUnits(cover.Depth);
+    }
+
     private static bool Floor(Item vehicle, VehicleWorldClearance path, float x, float height, out Vector2 ground)
     {
         Vector2 centre = VehicleAccessGeometry.World(vehicle, new(x, VehicleClimbPlan.GroundLocal(vehicle)));
@@ -47,7 +58,7 @@ internal static class C4310Passage
         Vector2 span = up * (height * vehicle.Scale * .5f);
         bool hit = path.Floor(centre + span, centre - span, up, out float fraction);
         ground = centre + span * (1f - 2f * fraction);
-        return hit && Vector2.DistanceSquared(ground, centre) <= 14f * 14f;
+        return hit && GroundMatches(ground, up, Vector2.Dot(ground - centre, up));
     }
 
     internal static bool RearPath(Item vehicle, Character worker, int seat, Vector2 start, VehicleWorldClearance path, bool sweep)

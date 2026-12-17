@@ -166,7 +166,7 @@ internal sealed class ShadowGeometry
     {
         var g=grid.LightGeometry;
         if (g.Count>query.Length) return false;
-        foreach (var room in grid.SnowHulls) if (bounds.Overlaps(room) && grid.HasRoomAir(room) && !Rect(room,Room,lamps)) return false;
+        foreach (var room in grid.OpticalRooms) if (bounds.Overlaps(room) && !Rect(room,Room,lamps)) return false;
         int count=g.Overlapping(bounds,query);
         Span<Vector2> p=stackalloc Vector2[128];
         for (int i=0;i<count;i++)

@@ -274,7 +274,7 @@ namespace Vostok.Weather {
             }
             // Budget is a density target, not a crop of the first rows.
             // Keep space for samples fading out when a quality tier changes.
-            int target = (int)MathF.Ceiling(particles.Capacity * quality * VisualSettings.CosmeticParticleScale);
+            int target = (int)MathF.Ceiling(particles.Capacity * MathF.Min(quality, VisualSettings.CosmeticParticleScale));
             particles.Frame(state, elapsed, target, seen, snow, airflow);
             active = particles.Capacity;
             if (!overlapsZone) return;
@@ -506,12 +506,17 @@ namespace Vostok.Weather {
             if (graphics.RenderTargetCount != 1 || background is not { IsDisposed: false, IsContentLost: false } ||
                 !Vostok.Rendering.GraphicsPass.IsCurrentTarget(graphics, background) ||
                 background.Width != graphics.Viewport.Width || background.Height != graphics.Viewport.Height) return;
-            drawing = LightingPipelineV2.Present(batch,background) || WeatherLight.Present(background,painter);
+            drawing = WeatherLight.Present(batch, background, painter);
         }
 
         internal static void ApplyLightMap(Texture2D map) {
-            if(NestedMap || LightingPipelineV2.Capture(map)) GraphicsQuad.UseBasicEffect(map);
-            else GraphicsQuad.UseBasicEffect(map is RenderTarget2D native ? WeatherLight.SceneMap(native) : map);
+            // Capture validates the native receiver. Both paths use the same
+            // published sunlight + station map in Barotrauma's single multiply.
+            if (!NestedMap) {
+                LightingPipelineV2.Capture(map);
+                if (map is RenderTarget2D native) map = WeatherLight.SceneMap(native);
+            }
+            GraphicsQuad.UseBasicEffect(map);
         }
         private static void BackgroundAfter(SpriteBatch spriteBatch, bool editing) {
             // Native DrawMap submits the last background batch before any character pass.

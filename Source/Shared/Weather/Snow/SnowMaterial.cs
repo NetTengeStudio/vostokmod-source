@@ -49,6 +49,10 @@ public static class SnowMaterial
         return (75f + 420f * CompactionMetric(density) + 360f * Math.Clamp(crustBond, 0f, 1f)) * tempScale;
     }
 
+    // A sliding metal underbody has no lugs. The pressure of a bank
+    // against its leading edge is accounted for separately by bulldozing.
+    internal static float SkidFriction(float density) => .18f - .08f * CompactionMetric(density);
+
     public static float SurfaceFriction(float density, float tempC = -15f)
     {
         float coldGrip = tempC < -18f ? 1.06f : tempC > -2f ? 0.84f : 1.0f;

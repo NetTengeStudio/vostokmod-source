@@ -8,7 +8,7 @@ namespace Vostok.Vehicles.Core;
 internal sealed class WheeledSpec
 {
     internal readonly float ClutchTorque, LaunchRpm, GovernorSeconds, ThrottleRise, ThrottleFall;
-    internal readonly float TireRelaxation, ShiftHoldSeconds;
+    internal readonly float TireRelaxation, ShiftHoldSeconds, LowRangeRatio;
     internal readonly float ImpactSafeSpeed, ImpactEnergyPerHealth, CrewCrushStroke;
     internal readonly int SolverIterations, Cylinders;
     internal readonly float FuelDensity;
@@ -22,6 +22,7 @@ internal sealed class WheeledSpec
         InertiaShare = Distribution(source, "inertiaDistribution", true);
         if (source.Attribute("contactWidthMetres") == null) throw new ArgumentException("Wheeled.contactWidthMetres is required.");
         ContactWidthMetres = Read(source, "contactWidthMetres", 0, .2f, 3f);
+        LowRangeRatio = Read(source, "lowRangeRatio", 1f, 1f, 4f);
         ClutchTorque = Read(source, "clutchTorqueNm", 1100, 100, 10000);
         LaunchRpm = Read(source, "launchRpm", 1000, 200, 5000);
         GovernorSeconds = Read(source, "governorSeconds", .18f, .02f, 2);

@@ -166,8 +166,8 @@ namespace Vostok.Vehicles
             if(truck?.Spec.Geometry is not {Name:"c4310",VehiclePrefab:"bovc4310"} g || truck.Spec.Wheeled==null) return false;
             bound=GetBaseReach(g);
             if(!Frames.TryGet(owner,out Frame f) || !ReferenceEquals(f.Owner,owner) || !ReferenceEquals(f.Geometry,g) || f.Tracked!=truck ||
-                !f.Ready || f.Wrecked || f.Visual is not { Removed:false } || f.Target is not { IsDisposed:false,IsContentLost:false } ||
-                f.LastRenderedFrame!=frameClock || f.RenderedSignature!=f.Signature) return false;
+                !f.HasPicture || f.Wrecked || f.Visual is not { Removed:false } || f.Target is not { IsDisposed:false,IsContentLost:false } ||
+                f.LastRenderedFrame!=frameClock || f.RenderedSignature==0) return false;
             mesh=g.MeshFile;
             if(VehicleClientSettings.MeshQuality<2) {
                 if(!LodPaths.TryGetValue(g,out string lod)) return false;

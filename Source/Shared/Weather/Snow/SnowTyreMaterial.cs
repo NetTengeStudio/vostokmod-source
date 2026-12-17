@@ -12,7 +12,7 @@ internal readonly struct TyreColumn
 {
     internal const int Capacity = 128;
     internal readonly int Node;
-    internal readonly float Offset, Length, Depth, Envelope, Density, Bond, Friction, Cohesion, Yield;
+    internal readonly float Offset, Length, Depth, Envelope, Density, Bond, Friction, Cohesion, Yield, Bearing;
 
     internal TyreColumn(int node, float offset, float length, float depth, float bedRise, float radius,
         float density, float bond, float wetness)
@@ -21,6 +21,10 @@ internal readonly struct TyreColumn
         // Rationalized sagitta avoids cancellation near the bottom of the tread.
         float rise = offset * offset / (radius + MathF.Sqrt(MathF.Max(0, radius * radius - offset * offset)));
         Envelope = depth + bedRise - rise;
+        // Project bed-normal strain onto the tread and the reaction back
+        // onto the bed. Powder at the vertical face ploughs aside instead
+        // of carrying the same vertical load as a strip below the hub.
+        Bearing = radius > 0f ? Math.Clamp(1f - offset * offset / (radius * radius), 0f, 1f) : 0f;
         Density = Math.Clamp(density, SnowMaterial.MinDensity, SnowMaterial.MaxDensity);
         Bond = Math.Clamp(bond, 0, 1);
         Friction = SnowMaterial.SurfaceFriction(Density);
@@ -32,7 +36,7 @@ internal readonly struct TyreColumn
     internal float Stroke(float height) => Math.Clamp(Envelope - height, 0f, Depth);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal float Pressure(float height) => SnowTyreMaterial.Pressure(Depth, Density, Bond, Yield, Stroke(height));
+    internal float Pressure(float height) => Bearing * SnowTyreMaterial.Pressure(Depth, Density, Bond, Yield, Stroke(height));
 }
 
 internal static class SnowTyreMaterial
@@ -136,7 +140,7 @@ internal static class SnowTyreMaterial
 }
 
 internal readonly record struct BellySample(float NormalX, float NormalY, float Depth, float Stroke, float Density,
-    float Yield, float Cohesion, float Friction)
+    float Yield, float Cohesion, float Friction, float ShoulderHeight = 0f)
 {
     internal float Reaction(float area, float normalSpeed, float inverseMass, float dt)
     {
@@ -144,7 +148,11 @@ internal readonly record struct BellySample(float NormalX, float NormalY, float 
         // penetration is irreversibly compacted or expelled from the strip.
         float elasticRange = Depth * SnowTyreMaterial.YieldStrain;
         float elastic = Stroke - SnowTyreMaterial.PermanentStroke(Depth, Stroke);
-        float limit = Yield * area;
+        // Integrate over the portion of the linear cross-section actually
+        // submerged. The flat case retains the full bearing width.
+        float fraction = ShoulderHeight > 1e-6f
+            ? Math.Clamp((Stroke - normalSpeed * dt) / ShoulderHeight, 0f, 1f) : 1f;
+        float limit = Yield * area * fraction;
         return limit * Math.Clamp((elastic - normalSpeed * dt) /
             MathF.Max(1e-8f, elasticRange + dt * dt * inverseMass * limit), 0f, 1f);
     }

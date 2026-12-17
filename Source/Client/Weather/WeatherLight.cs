@@ -114,7 +114,6 @@ namespace Vostok.Weather {
             // capture pixels or make an inspector-only copy in the producer.
             if (inspect) sink.Target(InspectPass.NativeLight, map);
 #endif
-            if (prepared && grid != null && LightingPipelineV2.Stage(graphics,cam,__instance)) return;
             if (!prepared || grid == null || (ReferenceEquals(failedDevice, graphics) && Timing.TotalTime < retryAt)) return;
             try {
                 if (renderer != null && !renderer.Usable(graphics)) {
@@ -133,7 +132,10 @@ namespace Vostok.Weather {
                 renderer.Stage(map, grid, view, lightTransform, WeatherService.UnitsPerMetre,
                     frameLight, WeatherService.Current.Extinction * (cfg?.HazeStrength ?? .72f));
                 if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnBeforeSkyComposite(map);
-                if (!renderer.CompositeWithLightMap(map, frameLight)) return;
+                // Skylight, station exposure and the sky texture belong to this
+                // receiver even when V2 owns direct beams and participating media.
+                bool deferred = LightingPipelineV2.Stage(graphics, cam, __instance);
+                if (!renderer.CompositeWithLightMap(map, frameLight, drawEmitters: !deferred)) return;
                 candidate = true; nativeMap = map;
                 if (Diagnostics.GpuPipelineProbe.Capturing)
                     Diagnostics.GpuPipelineProbe.OnAfterSkyComposite(renderer.ResolvedMap, renderer.IlluminationTarget);
@@ -142,7 +144,7 @@ namespace Vostok.Weather {
             }
         }
 
-        internal static bool Present(RenderTarget2D background, WeatherPainter painter) {
+        internal static bool Present(SpriteBatch batch, RenderTarget2D background, WeatherPainter painter) {
             var graphics = background.GraphicsDevice;
             if (!candidate || published || !SameReceiver() || !WholeViewport(graphics) ||
                 background.Format != SurfaceFormat.Color || background.Width != receiverWidth || background.Height != receiverHeight ||
@@ -157,7 +159,8 @@ namespace Vostok.Weather {
 #if SNOW_RD
                 if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnEarlySky(GameMain.GameScreen, false);
 #endif
-                renderer.PresentBackdrop(sky, area, ref writeAttempted);
+                if (!LightingPipelineV2.Present(batch, background, ref writeAttempted))
+                    renderer.PresentBackdrop(sky, area, ref writeAttempted);
                 published = true; failedDevice = null;
             } catch (Exception failure) when (failure is not (OutOfMemoryException or StackOverflowException or AccessViolationException)) {
                 Disable(graphics, failure, writeAttempted);

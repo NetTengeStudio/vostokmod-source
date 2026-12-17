@@ -254,14 +254,14 @@ internal static class LightingPipelineV2
         }catch(Exception e)when(LightingGpuV2.Recoverable(e)){phase=Phase.Aborted;quarantined=true;Rejected(e.Message,true);return false;}
         finally{Array.Clear(faces);}
     }
-    internal static bool Present(SpriteBatch b,RenderTarget2D bg)
+    internal static bool Present(SpriteBatch b,RenderTarget2D bg,ref bool writeAttempted)
     {
         if(phase!=Phase.Staged)return false;
         if(!ReferenceEquals(batch,b)||!LightingNativeState.BatchActive(b)||LightingNativeState.BatchMode(b)!=SpriteSortMode.BackToFront||!ReferenceEquals(bg,background)||
            !SameReceiver()||!gpu.IsSole(background)||!LightingOwnersV2.Exclusive()||!LightingOwnersV2.LegacyCompatible(in view)){phase=Phase.Aborted;return false;}
         using(state.Save(device,false)){
             gpu.Fx(FxV2.ArcticAtmosphere).Parameters["SkyTex"].SetValue(gpu.Target(BufV2.Sky));
-            phase=Phase.Sky;critical=true; // The following native write cannot be undone if submission fails.
+            phase=Phase.Sky;critical=writeAttempted=true; // The following native write cannot be undone if submission fails.
             gpu.Full(FxV2.ArcticAtmosphere,"PresentSky",gpu.SkyOver);
         }
         return true;
@@ -277,14 +277,14 @@ internal static class LightingPipelineV2
             gpu.Copy(final,gpu.Target(BufV2.SceneAlbedo)); // bind private output; detach original Discard exactly once
             gpu.Copy(gpu.Target(BufV2.SceneAlbedo),gpu.Target(BufV2.NativeLit)); // stays bound for the engine quad
         }
-        return true; // Caller selects original map with GraphicsQuad.UseBasicEffect. The original Render remains in IL.
+        return true; // Caller selects the published scene map with GraphicsQuad.UseBasicEffect. The original Render remains in IL.
     }
     internal static bool Resolve(SpriteBatch b)
     {
         if(critical && phase!=Phase.Multiply)Fail("lighting branch or generation changed after sky handoff");
         if(phase!=Phase.Multiply)return false;
         if(!ReferenceEquals(b,batch)||LightingNativeState.BatchActive(b)||!SameReceiver()||!gpu.IsSole(gpu.Target(BufV2.NativeLit))||
-           !ReferenceEquals(device.Textures[0],map)||!ReferenceEquals(device.BlendState,CustomBlendStates.Multiplicative))Fail("S3 incomplete native multiply/receiver");
+           !ReferenceEquals(device.Textures[0],WeatherLight.SceneMap(map))||!ReferenceEquals(device.BlendState,CustomBlendStates.Multiplicative))Fail("S3 incomplete native multiply/receiver");
         var effective=device.SamplerStates[0];nativeSampler=new(effective.Filter,effective.AddressU,effective.AddressV);
         using(state.Save(device,false)){
             gpu.Bind(BufV2.DirectLight); // unbind completed NativeLit; never resume a private Discard for accumulation

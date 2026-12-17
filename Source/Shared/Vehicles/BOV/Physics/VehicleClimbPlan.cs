@@ -163,7 +163,8 @@ internal readonly struct VehicleClimbPlan
         Vector2 point = VehicleAccessGeometry.World(vehicle, candidate - new Vector2(0, height));
         if (!Support(clearance, point, up, reach, out float correction)) return false;
         float floor = candidate.Y - height + correction / vehicle.Scale;
-        if (MathF.Abs(floor - GroundLocal(vehicle)) > 28f) return false;
+        if (!C4310Passage.GroundMatches(point + up * correction, up,
+            (floor - GroundLocal(vehicle)) * vehicle.Scale)) return false;
         float a = MathF.Min(candidate.X, C4310CabMotion.StepX * C4310CabMotion.Units);
         float b = MathF.Max(candidate.X, C4310CabMotion.StanceX * C4310CabMotion.Units);
         int n = Math.Max(1, (int)MathF.Ceiling((b - a) * vehicle.Scale / 20f));

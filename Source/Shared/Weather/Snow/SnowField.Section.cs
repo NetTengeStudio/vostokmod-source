@@ -27,6 +27,16 @@ public sealed partial class SnowField
 
     // Each face belongs to its left node. A wide stencil can move snow
     // through an intervening ridge, closed gate or compressed contact.
+    private float RimSupport(int receiver)
+    {
+        // The depression of the rear lip is part of the compacted print.
+        // Setback is split between the lip (.32) and remaining cavity (.68).
+        // Loose powder above this shoulder can still flow into the print.
+        if (!LockedWall(receiver)) return 0f;
+        return MathF.Min(.06f, (HBack[receiver] - HTread[receiver]) *
+            Topology.Nodes[receiver].InvNormalY * (.32f / .68f));
+    }
+
     private bool YieldSection(int i, bool body = false)
     {
         int j = i + 1;
@@ -43,7 +53,7 @@ public sealed partial class SnowField
         if (!(distance > 0) || LockedWall(from) || PowderMass[from] <= 0) return false;
         float repose = Math.Clamp(Config?.Repose ?? SnowMaterial.ReposeTangent, .42f, .62f);
         float yield = SurfaceYieldSlope(CompactionAt(from), Crust[from], repose, snowWetness);
-        float excess = MathF.Abs(head) - yield * distance;
+        float excess = MathF.Abs(head) - yield * distance - RimSupport(to);
         if (excess <= .0006f) return false;
 
         ref readonly var donor = ref Topology.Nodes[from];

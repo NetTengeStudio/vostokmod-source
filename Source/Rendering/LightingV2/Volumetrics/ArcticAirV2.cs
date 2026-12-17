@@ -131,14 +131,17 @@ internal sealed class ArcticAirV2 : IAirV2
         e["HalfTexel"].SetValue(new Vector2(1f/hw,1f/hh));
         gpu.Full(FxV2.VolumetricBeams,"Reconstruct",BlendState.Opaque);
 
+        // Reproject the prepared polar sky with the same station-to-screen
+        // transform as the shared light map. The flake witness and background
+        // presentation must see identical radiance, including at zone edges.
+        var area = painter.SkyRegion;
+        if (WeatherLight.Renderer is not { } renderer ||
+            painter.Sky is not RenderTarget2D { IsDisposed:false, IsContentLost:false } source ||
+            !ReferenceEquals(source.GraphicsDevice,sky.GraphicsDevice) || ReferenceEquals(source,sky) ||
+            !(area.Right > area.Left && area.Top > area.Bottom)) return false;
         gpu.Bind(BufV2.Sky);
-        var s=backdrop.Parameters;
-        s["Uv00"].SetValue(view.Uv00); s["UvDu"].SetValue(view.UvDu); s["UvDv"].SetValue(view.UvDv);
-        s["ZoneLbrt"].SetValue(view.ZoneLbrt); s["SkyState"].SetValue(input.SkyState);
-        s["WindPhase"].SetValue(input.WindPhase); s["SkyAir"].SetValue(input.SkyAir);
-        gpu.Full(FxV2.ArcticAtmosphere,"Sky",BlendState.Opaque);
-        // Only this pass writes the private Sky. A separate committed L2 receiver lease
-        // and a same-frame/cab/resource identity witness will both be required at draw time.
+        bool submitted = false;
+        renderer.PresentBackdrop(source, area, ref submitted);
         painter.StampLightingV2Sky(in view,sky,region);
         return true;
     }

@@ -9,7 +9,7 @@ namespace Vostok.Vehicles.Physics;
 internal readonly struct TruckAxleFrame
 {
     internal readonly Vector2 Station, Up, Anchor;
-    internal readonly float Rest, Sag, FreeCompression, StepSeconds;
+    internal readonly float Rest, Sag, FreeCompression, Rocker, StepSeconds;
     internal bool Valid => Rest > 0f;
 
     internal static float StaticSag(float acceleration, float frequencyHz)
@@ -22,10 +22,16 @@ internal readonly struct TruckAxleFrame
         axle == 1 ? articulation : axle == 2 ? -articulation : 0f;
 
     internal TruckAxleFrame(Vector2 origin, Vector2 up, Vector2 station, float signedProjection,
-        float rest, float sag, float rockerOffset, float dt)
+        float rest, float sag, float rockerOffset, float dt, float travel = 0f)
     {
         Station = station; Up = up; Rest = rest; Sag = sag;
-        FreeCompression = -rockerOffset; StepSeconds = dt;
+        Rocker = rockerOffset;
+        // The beam moves the spring seat. The chassis still limits the axle
+        // at full extension. On the raised side the beam also takes up travel.
+        float extension = MathF.Max(0, travel - rest);
+        FreeCompression = -MathF.Min(extension, extension + rockerOffset);
+        if (travel <= 0f) FreeCompression = -rockerOffset;
+        StepSeconds = dt;
         Anchor = StationPoint(origin, up, station, signedProjection, rest - sag);
     }
 
@@ -49,7 +55,14 @@ internal readonly struct TruckAxleFrame
         return Math.Clamp(predicted, MathF.Min(FreeCompression, compression), MathF.Max(Rest, compression));
     }
 
-    // Existing 3 x 8-bit wire contract. Never reinterpret other bits (tread).
+    // Encode the whole strut stroke in the existing three low bytes.
+    // Upper bits still belong to tread snow. No load or grip is inferred
+    // from pose: only ContactMask designates a force-bearing wheel.
+    internal static byte StrokeByte(float compression, float rest, float travel) =>
+        LegacyByte(compression + MathF.Max(0, travel - rest), MathF.Max(rest, travel));
+    internal static float Stroke(ulong packed, int axle, float rest, float travel) =>
+        LegacyCompression(packed, axle, MathF.Max(rest, travel)) - MathF.Max(0, travel - rest);
+
     internal static byte LegacyByte(float compression, float rest) =>
         (byte)Math.Clamp(MathF.Round(compression / rest * 255f), 0f, 255f);
     internal static float LegacyCompression(ulong packed, int axle, float rest) =>

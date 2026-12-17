@@ -28,6 +28,7 @@ internal static partial class VehicleMeshRenderer
     private readonly struct DrawCommand(Part part, Matrix world, VertexBuffer buffer, int count, float spin = 0f, float fade = 1f, Vector4 rotorBlur = default, Vector4 anglesA = default, Vector4 anglesB = default)
     {
         internal readonly float Fade = fade, Spin = spin;
+        internal bool Translucent => Part.Alpha * Fade < .9995f;
         internal readonly Vector4 RotorBlur = rotorBlur, RotorAnglesA = anglesA, RotorAnglesB = anglesB;
         internal readonly Part Part = part;
         internal readonly Matrix World = world;
@@ -622,23 +623,21 @@ internal static partial class VehicleMeshRenderer
 
     private static void EnsureLightCache() => lightIndex.EnsureCurrent(frameClock);
 
-    private static void PrepareSurface(GraphicsDevice graphics, Model model, Item item, VostokVehicleComponent tracked, Frame frame)
+    private static ulong PrepareSurface(GraphicsDevice graphics, Model model, Item item, VostokVehicleComponent tracked, Frame frame, int width, int height, out bool translucent)
     {
         // ContentPackage.Dir allocates a fresh directory name on every access.
         if (!SurfaceReady(graphics))
             EnsureSurface(graphics, VehicleModelCatalog.PackageRoot(item.Prefab.ContentPackage.Dir));
 
         PartFilterContext ctx = new(item, tracked, frame);
-        if (!BuildDrawCommands(in ctx, CollectionsMarshal.AsSpan(model.Parts), item, frame, out Vector3 minimum, out Vector3 maximum))
-            return;
+        BuildDrawCommands(in ctx, CollectionsMarshal.AsSpan(model.Parts), item, frame, out Vector3 minimum, out Vector3 maximum);
 
         SelectLight(item, frame);
         UpdateSurfaceCondition(item, tracked, in ctx, frame);
 
         int quality = VehicleClientSettings.ShadowQuality;
-        frame.Signature = Signature(frame, quality, out _);
-
-        UpdateShadowMap(graphics, item, in ctx, frame, quality, minimum, maximum);
+        UpdateShadowMap(graphics, item, in ctx, frame, quality, minimum, maximum, width, height);
+        return Signature(frame, quality, out translucent);
     }
 
     private static bool BuildDrawCommands(in PartFilterContext ctx, ReadOnlySpan<Part> parts, Item item, Frame frame, out Vector3 minimum, out Vector3 maximum)
@@ -810,6 +809,7 @@ internal static partial class VehicleMeshRenderer
         if (frame.Wrecked) frame.Charred = Math.Max(frame.Charred, 192);
 
         Temperatures(item, tracked, out float engineTemp, out float barrelTemp);
+        frame.EngineTemperature = engineTemp; frame.BarrelTemperature = barrelTemp;
         frame.EngineMelt = Math.Clamp((engineTemp - 28f) / 65f, 0f, 1f);
         frame.BarrelMelt = Math.Clamp((barrelTemp - 25f) / 80f, 0f, 1f);
         frame.Snow = ctx.Visual?.WheelSnow;
@@ -843,9 +843,10 @@ internal static partial class VehicleMeshRenderer
         Frame frame,
         int quality,
         Vector3 minimum,
-        Vector3 maximum)
+        Vector3 maximum,
+        int width, int height)
     {
-        if (quality == 0 || minimum.X > maximum.X || frame.Target == null || frame.Target.IsDisposed)
+        if (quality == 0 || minimum.X > maximum.X || width <= 0 || height <= 0)
         {
             ShadowPool.Return(ref frame.Shadow, resourceDevice);
             frame.ShadowResolution = 0;
@@ -857,7 +858,7 @@ internal static partial class VehicleMeshRenderer
         ulong shadowShape = CoarseShadowShape(frame, quality, item.ID == VehicleOptics.LocalVehicleId);
         ComputeFootprintBounds(ctx.Geometry, frame, minimum, maximum);
 
-        int resolution = PictureResolution.ShadowExtent(frame.Target.Width, frame.Target.Height, quality, frame.ShadowResolution);
+        int resolution = PictureResolution.ShadowExtent(width, height, quality, frame.ShadowResolution);
         if (frame.ShadowSignature == shadowShape
             && frame.ShadowResolution == resolution
             && frame.Shadow is { IsDisposed: false, IsContentLost: false })
@@ -1005,8 +1006,10 @@ internal static partial class VehicleMeshRenderer
         }
     }
 
-    private static ulong Signature(Frame frame, int shadowQuality, out ulong shape)
+    private static ulong Signature(Frame frame, int shadowQuality, out bool translucent)
     {
+        translucent = false;
+        ulong wheels = 0;
         var fingerprint = new SurfaceFingerprint();
         ReadOnlySpan<DrawCommand> commands = CollectionsMarshal.AsSpan(frame.Commands);
         Span<Vector4> shutter = stackalloc Vector4[3];
@@ -1017,7 +1020,9 @@ internal static partial class VehicleMeshRenderer
             ReadOnlySpan<Vector4> poses = cmd.Part.Kind == TrackBeltKind && frame.TrackPoses.TryGetValue(cmd.Part, out Vector4[] values)
                 ? values
                 : ReadOnlySpan<Vector4>.Empty;
-            fingerprint.Add((ulong)cmd.Part.GetHashCode(), in cmd.World, cmd.Fade, cmd.Part.Alpha * cmd.Fade >= .9995f, poses);
+            translucent |= cmd.Translucent;
+            if (cmd.Part.Kind == WheelKind) wheels = Mix(wheels, BitConverter.SingleToUInt32Bits(cmd.Spin));
+            fingerprint.Add((ulong)cmd.Part.GetHashCode(), in cmd.World, cmd.Fade, !cmd.Translucent, poses);
             if (cmd.RotorBlur.W > .005f)
             {
                 shutter[0] = cmd.RotorBlur;
@@ -1027,7 +1032,8 @@ internal static partial class VehicleMeshRenderer
             }
         }
 
-        ulong h = fingerprint.Finish(frame.LightDirection, shadowQuality, frame.DecalRevision, frame.ModuleRevision, out shape);
+        ulong h = fingerprint.Finish(frame.LightDirection, shadowQuality, frame.DecalRevision, frame.ModuleRevision, out _);
+        h = Mix(Mix(h, wheels), frame.ShadowSignature);
         h = Mix(h, frame.AddOnLost);
         h = Mix(h, frame.AddOnDamaged);
         h = Mix(h, Bits(MathF.Round(frame.LightColor.X * 64f), MathF.Round(frame.LightColor.Y * 64f)));

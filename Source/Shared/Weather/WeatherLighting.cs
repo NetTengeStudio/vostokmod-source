@@ -51,8 +51,8 @@ namespace Vostok.Weather {
     }
 
     public static class WeatherLighting {
-        public const float AdaptLux = 50f, FullLux = 110000f, MoonlessShare = .38f, SnowReflection = .08f, CloudBreathing = .08f;
-        public const float NoonLightMap = .40f;
+        public const float AdaptLux = 50f, FullLux = 110000f, MoonlessShare = .60f, SnowReflection = .14f, CloudBreathing = .08f;
+        public const float NoonLightMap = .58f;
         public const float AdaptUpSeconds = 1.2f, AdaptDownSeconds = 3.5f;
         private static readonly LightColor Overcast = new LightColor(.74f, .83f, .95f), SkyBlue = new LightColor(.44f, .68f, 1f), Moon = new LightColor(.50f, .68f, 1f);
         private static readonly LightColor LowSun = new LightColor(1f, .65f, .35f), HighSun = new LightColor(1f, .95f, .84f);
@@ -72,7 +72,7 @@ namespace Vostok.Weather {
             float snow = 1 + SnowReflection * Math.Clamp(state.Snowfall, 0, 1.2f);
             float moon = MathF.Max(0, MathF.Sin(sun.MoonAltitude)) * sun.MoonPhase * (1 - .6f * Math.Clamp(state.Cloud, 0, 1));
             float night = moonlight * (moonlessShare + (1 - moonlessShare) * MathF.Min(1, 2 * moon));
-            float level = day * breathing * snow * dayLight + night * (1 - day);
+            float level = night + (1 - night) * day * breathing * snow * dayLight;
             LightColor lit = tint * MathF.Min(1, level);
             float aurora = AuroraLight * PolarSky.AuroraActivity(seed, seconds) * (1 - sun.Twilight) * (1 - .9f * Math.Clamp(state.Cloud, 0, 1));
             return new LightColor(lit.R + Aurora.R * aurora, lit.G + Aurora.G * aurora, lit.B + Aurora.B * aurora);
@@ -99,7 +99,7 @@ namespace Vostok.Weather {
             LightColor moonCol = LightColor.Lerp(outdoor, Moon * (luma / MathF.Max(1e-4f, Moon.Luma)), .62f);
             float clearSunShare = Math.Clamp(solar * 1.15f, 0f, 0.62f);
             Vec2 moon = new Vec2(-MathF.Sin(sun.MoonAzimuth) * MathF.Cos(sun.MoonAltitude), MathF.Sin(sun.MoonAltitude));
-            return new SkyLightEnvironment(ambientCol * MathF.Max(0, 1 - clearSunShare - lunar) * 0.84f, sunCol * (clearSunShare * sunContrast), new Vec2(-sun.Sun.X, sun.Sun.Y), moonCol * (lunar * 1.05f), moon,
+            return new SkyLightEnvironment(ambientCol * MathF.Max(0, 1 - clearSunShare - lunar) * 0.94f, sunCol * (clearSunShare * sunContrast), new Vec2(-sun.Sun.X, sun.Sun.Y), moonCol * (lunar * 1.05f), moon,
                 MathF.Cos(sun.Azimuth) * MathF.Cos(sun.Altitude), MathF.Cos(sun.MoonAzimuth) * MathF.Cos(sun.MoonAltitude));
         }
 

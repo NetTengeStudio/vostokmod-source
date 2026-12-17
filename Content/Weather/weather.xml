@@ -1,10 +1,10 @@
 <?xml version='1.0' encoding='utf-8'?>
 <Weather map="*" blendSeconds="90" warningSeconds="120" startRegime="Snowfall">
-  <Cycle latitude="-78.4645" altitude="3488" dayOfYear="265" season="Equinox" minutesPerDay="120" startHour="11" lockTime="false" moonlight="0.075" />
-  <Lighting dayLight="0.40" daySkyBrightness="0.84" sunContrast="1.14" moonlessShare="0.38" indoorDarkFloor="0.002" hazeStrength="0.72" />
+  <Cycle latitude="-78.4645" altitude="3488" dayOfYear="265" season="Equinox" minutesPerDay="120" startHour="11" lockTime="false" moonlight="0.25" />
+  <Lighting dayLight="0.58" daySkyBrightness="1.00" sunContrast="1.14" moonlessShare="0.60" indoorDarkFloor="0" hazeStrength="0.72" />
   <Snow cellMetres="0.3" marginMetres="80" depositionMetresPerSecond="0.00012" initialDepth="0.68" initialDensity="155" spinUpSeconds="300" spinUpWind="13" maximumDepth="3" transportPerSecond="3" windThreshold="5" carryDepth="0.00015" reposeSlope="0.55" fallSpeedMetresPerSecond="0.8" />
   <Gameplay indoorTemperature="18" flightWindLimit="17" flightVisibility="150" blockedDoorDepth="0.55" deepSnowDepth="0.6" snowSupport="true" />
-  <Quality particles="16000" maskWidth="192" maximumCells="12000000" />
+  <Quality particles="20480" maskWidth="192" maximumCells="12000000" />
   <Audio wind="Content/Weather/Audio/wind.ogg" gust="Content/Weather/Audio/gust.ogg" siren="Content/Weather/Audio/siren.ogg" whistle="Content/Weather/Audio/whistle.ogg" windGain="0.95" gustGain="0.82" sirenGain="0.5" whistleGain="0.58" indoorTransmission="0.16" muffleBelowExposure="0.58" />
   <Profile id="Clear" temperature="-42" wind="1.5" direction="67.5" gustiness="0.12" snowfall="0" drifting="0" visibility="35000" cloud="0.04" humidity="0.15" frost="0.15" pressure="640" minimum="60" maximum="200">
     <To regime="Snowfall" weight="0.6" /><To regime="Drifting" weight="0.4" />

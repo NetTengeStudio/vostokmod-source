@@ -11,7 +11,7 @@ namespace Vostok.Vehicles.Physics;
 internal struct WheelSpring
 {
     internal float Length, Rest, MaxTravel, BumpLength, BumpRate, Rate, CompressionDamper, ReboundDamper;
-    internal float Support, FreeVelocity, Maximum, Width, TravelX;
+    internal float Sag, Support, FreeVelocity, Maximum, Width, TravelX;
     internal int ColumnStart, ColumnCount;
     internal float Radius { get; set; }
 
@@ -22,9 +22,23 @@ internal struct WheelSpring
     {
         if (!(Support > .2f) || !(Rate > 0) || !(dt > 0)) return 0f;
         float length = Length - height / Support;
-        if (length > MaxTravel || length > Rest) return 0f;
-        float elastic = Rate * (Rest - length);
+        if (length > MaxTravel) return 0f;
+        float compression = Rest - length;
+        float elastic = Rate * compression;
         float rate = Rate;
+        float droop = MaxTravel - Rest;
+        // A tender spring takes over in rebound. Match both force and
+        // tangent stiffness at the design sag, and reach zero at the stop.
+        // This leaves ride height, bump rate and payload sag unchanged.
+        if (droop > 0f && Sag > 0f && compression < Sag)
+        {
+            float span = Sag + droop;
+            float u = Math.Clamp((Sag - compression) / span, 0f, 1f);
+            float ratio = Sag / (Sag + droop * u);
+            elastic = Rate * Sag * (1f - u) * ratio;
+            rate = Rate * ratio * ratio;
+        }
+        else if (compression < 0f) return 0f;
         if (length < BumpLength)
         {
             rate += BumpRate;
@@ -33,7 +47,9 @@ internal struct WheelSpring
         // The sign of velocity after the elastic impulse selects the branch,
         // not noise in the pre-step velocity of a parked truck.
         float damper = velocity * Support + inverseMass * dt * elastic < 0 ? CompressionDamper : ReboundDamper;
-        float impedance = damper + dt * rate;
+        // Critical damping scales with sqrt(k). A rebound damper cannot
+        // carry a nearly unloaded axle at the stiffness of the main pack.
+        float impedance = damper * MathF.Sqrt(MathF.Min(1f, rate / Rate)) + dt * rate;
         float numerator = elastic * Support - impedance * velocity;
         float denominator = Support * Support + impedance * dt * inverseMass;
         return Math.Clamp(numerator / denominator, 0f, Maximum);
@@ -174,7 +190,8 @@ internal static class WheelSupportSolver
         if (!(ceiling > 0 && capacity > 0)) return new WheelSupport { Load = hard };
         if (hard >= capacity)
             return new WheelSupport { Load = hard, SnowLoad = capacity, Sinkage = ceiling };
-        if (!(spring.Load(ceiling, free, inverseMass, dt) > 0)) return default;
+        if (!(spring.Load(ceiling, free, inverseMass, dt) > 0))
+            return new WheelSupport { Height = ceiling }; // touching without normal impulse
 
         // The spring demand rises with h, while the column reaction falls.
         // This brackets the common root; there is no prescribed snow pad.
@@ -195,6 +212,25 @@ internal static class WheelSupportSolver
         return new WheelSupport { Height = height, Sinkage = ceiling - height, Load = load, SnowLoad = load };
     }
 
+    // Average the circular tread slope over the finite strip at the leading
+    // edge. Charging the full column when its centre first entered the wheel
+    // made work / travel unbounded on a slow start in deep snow.
+    internal static float SweptStroke(float radius, float offset, float length, float travel)
+    {
+        if (travel == 0 || !(radius > 0)) return 0;
+        float x = MathF.CopySign(1f, travel) * offset;
+        float step = MathF.Abs(travel);
+        float span = MathF.Max(step, length);
+        float centre = x + .5f * step;
+        if (!(centre > 0)) return 0;
+        float a = Math.Clamp(centre - .5f * span, 0, radius);
+        float b = MathF.Min(radius, centre + .5f * span);
+        if (!(b > a)) return 0;
+        float chord = MathF.Sqrt(MathF.Max(0, radius * radius - a * a)) +
+            MathF.Sqrt(MathF.Max(0, radius * radius - b * b));
+        return (b - a) * (b + a) * (step / span) / MathF.Max(chord, 1e-6f);
+    }
+
     private static void Integrate(ReadOnlySpan<TyreColumn> columns, float width, float radius, float travel, ref WheelSupport result)
     {
         float area = 0, weight = 0, leading = 0, faceDensity = 0, faceCohesion = 0;
@@ -213,27 +249,37 @@ internal static class WheelSupportSolver
             result.Compaction += SnowMaterial.CompactionMetric(c.Density) * load;
             // Coulomb strength is a CAP. Actual traction is the constrained
             // tyre impulse, not a second multiplication by yesterday's slip.
-            result.Traction += c.Cohesion * strip + c.Friction * load;
+            // Shear acts on the compressed footprint. Reconstruct the
+            // bearing density before the field is mutated, including the
+            // leading wheel's very first pass through fresh powder.
             float stroke = SnowTyreMaterial.PermanentStroke(c.Depth, c.Stroke(result.Height));
-            float previousX = c.Offset + travel;
-            float swept = previousX * previousX - c.Offset * c.Offset;
-            if (swept > 0 && stroke > 0)
+            float packed = c.Density * c.Depth / MathF.Max(1e-6f, c.Depth - stroke);
+            float friction = SnowMaterial.SurfaceFriction(MathF.Min(SnowMaterial.MaxDensity, packed));
+            result.Traction += c.Cohesion * strip * c.Bearing + friction * load;
+            float flow = MathF.Max(0, stroke - c.Depth * (1 - c.Density / SnowMaterial.MaxDensity));
+            if (stroke > 0)
             {
-                float remaining = radius * radius - previousX * previousX;
-                float shortening = remaining > 0 ? MathF.Min(stroke, swept /
-                    ((MathF.Sqrt(remaining) + MathF.Sqrt(remaining + swept)) * (1 - SnowTyreMaterial.YieldStrain))) : stroke;
-                float flow = MathF.Max(0, stroke - c.Depth * (1 - c.Density / SnowMaterial.MaxDensity));
+                float sweep = SweptStroke(radius, c.Offset, c.Length, travel);
+                float shortening = MathF.Min(stroke, sweep / (1 - SnowTyreMaterial.YieldStrain));
                 if (shortening > flow)
                 {
                     float baseHeight = result.Height + flow * (1 - SnowTyreMaterial.YieldStrain);
                     float range = (shortening - flow) * (1 - SnowTyreMaterial.YieldStrain);
-                    work += .5f * strip * (shortening - flow) * (c.Pressure(baseHeight + .21132487f * range) +
+                    float crush = .5f * strip * (shortening - flow) * (c.Pressure(baseHeight + .21132487f * range) +
                         c.Pressure(baseHeight + .78867513f * range));
+                    // A steep bank will shear sideways before the leading
+                    // face can mobilise unlimited horizontal compaction work.
+                    // Mohr-Coulomb bound on this strip only, in Joules.
+                    float shear = c.Cohesion * strip + load * MathF.Tan(SnowMaterial.InternalFrictionAngle(c.Density));
+                    work += MathF.Min(crush, shear * MathF.Abs(travel));
                 }
             }
-            if (c.Offset * travel >= 0 && c.Depth - result.Height > leading)
+            // Compaction below the axle is already charged in the integral.
+            // The bow wave comes from displaced grains and snow above the hub.
+            float face = MathF.Max(flow, c.Depth - result.Height - radius);
+            if (c.Offset * travel > 0 && face > leading)
             {
-                leading = c.Depth - result.Height;
+                leading = face;
                 faceDensity = c.Density;
                 faceCohesion = c.Cohesion;
             }

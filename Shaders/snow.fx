@@ -345,7 +345,8 @@ float4 ChainCoverPS(ChainVertexOut v) : COLOR0 {
     float2 n = float2((1-2*left)*facet-slope*inv*(1-facet),inv*(1-facet));
     float pack = material.x;
     float loose = (1-pack)*(1-.67*state.x);
-    float edgeNoise = fold * (.007 + .024*loose) * saturate(17*surface);
+    // Band-limit centimetre-scale folds as their footprint shrinks below a pixel.
+    float edgeNoise = fold * (.005 + .013*loose) * saturate(17*surface) * saturate(.012 / max(.001,PixelMetres));
     // edgeNoise is measured vertically in metres. sd is normal distance:
     // applying it unscaled amplified the outline by sqrt(1+slope^2) at a rut.
     sd -= edgeNoise * inv;
@@ -357,32 +358,37 @@ float4 ChainCoverPS(ChainVertexOut v) : COLOR0 {
     clip((float4)(alpha-.015));
     float3 color = 0;
     [branch] if (MaterialPass < .5) {
-        SnowLighting light = ReadSnowLighting(v.LightUv,state.z);
-        float depth = max(0,surface-y);
+        // The two draws describe a single snow cross section. Use one
+        // bulk depth to avoid painting a full-height stripe below every rut.
+        float depth = max(0,h.x-y);
         float skin = exp2(14*min(0,sd));
+        // Tread data describes the top layer. Below it, phase out the
+        // per-column material and normals without moving either contact plane.
+        float imprint = exp2(-28 * max(0,belowFront));
+        SnowLighting light = ReadSnowLighting(v.LightUv,lerp(1,state.z,imprint));
         float burial = max(0,h.x-y);
         float cavity = smoothstep(.002,.047,opening);
         float inside = saturate(burial/(opening+.003));
         // Fade footprint cavity shading below the depressed tread floor so deep snow beneath a rut
         // never develops a dark vertical column down to the foundation slab.
-        float cavityWall = inside * inside * exp2(-max(0, belowFront) * 18.0);
-        float bed = cavity * lerp(cavityWall, skin, PassLayer);
+        float cavityWall = inside * inside * imprint;
+        float bed = cavity * lerp(cavityWall, skin * imprint, PassLayer);
         float2 horizons = saturate((float2(a.y,d.y)-h.y)*v.Profile.y*.56);
         float horizon = lerp(horizons.x,horizons.y,.5+.5*light.direction.x);
         float broken = saturate(abs(sb.x-sc.x)*2.8 + state.x*cavity*abs(slopes.x-slopes.y));
         float fine = v.Slope.z;
         float grit = (grain.r-.5) + (pores.r-.5)*fine;
-        float rough = saturate(.20 + .72*loose + .58*broken - .34*bed);
+        float rough = lerp(.55,saturate(.20 + .72*loose + .58*broken - .34*bed),imprint);
         float2 micro = ((grain.gb-.5) + (pores.gb-.5)*fine) * (.22+.38*rough);
         float2 normal = lerp(n,float2(-slopes.y-v.Slope.x,1),bed*.62);
         float3 N = normalize(float3(normal*skin + micro,1-.38*skin));
         float incidence = saturate(dot(N,light.direction));
         float relief = light.contrast * (incidence-.59) * (.12+.29*skin);
-        float occlusion = bed * (.19 + .18*horizon + .13*pack);
+        float occlusion = bed * (.12 + .10*horizon + .07*pack);
         occlusion += .13 * horizon * light.contrast * skin * cavity;
         occlusion += .16 * (1-saturate(y*17)) * (1-skin);
-        float packed = saturate(pack*(.46+.54*skin) + .37*bed);
-        color = lerp(float3(.689,.764,.832),float3(.938,.958,.984),exp2(-5.4*depth));
+        float packed = saturate(pack*(.46*imprint+.54*skin) + .37*bed);
+        color = lerp(float3(.689,.764,.832),float3(.938,.958,.984),exp2(-11*depth));
         color *= 1 + relief + grit*(.051+.095*rough) - occlusion;
         color *= 1 - float3(.147,.104,.062)*packed;
         color *= 1 - float3(.40,.35,.29)*state.w*max(skin,bed);

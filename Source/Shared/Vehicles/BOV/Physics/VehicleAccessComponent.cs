@@ -59,15 +59,30 @@ public sealed class VostokVehicleAccessComponent : ItemComponent
     private byte NearestFreeEntry(Character character, VehicleEntryKind entry)
     {
         byte seat = VehicleSeats.Exit;
-        float closest = entry == VehicleEntryKind.Door ? DoorSelectDistance / item.Scale : float.PositiveInfinity;
+        bool truck = entry == VehicleEntryKind.Door && C4310Passage.IsTruck(item);
+        float closest = entry == VehicleEntryKind.Door && !truck ? DoorSelectDistance / item.Scale : float.PositiveInfinity;
         Vector2 local = VehicleAccessGeometry.Local(item, character.WorldPosition);
         VehicleGeometry geometry = VehicleGeometry.For(item);
+        float targetX = local.X;
+        if (truck)
+        {
+            // Use the clicked door group. Mirrored vehicles use the same local
+            // coordinates. Keyboard/AI selection falls back to the actor.
+            var cursor = VehicleAccessGeometry.Local(item, character.CursorWorldPosition);
+            if (cursor.X >= geometry.FrontExtent && cursor.X <= geometry.RearExtent &&
+                cursor.Y >= geometry.SweepLower && cursor.Y <= geometry.SweepUpper)
+                targetX = cursor.X;
+        }
+        VehicleEntryFrame frame = new(geometry.FrontExtent, geometry.RearExtent, geometry.RearClimb, item.Scale, geometry.FrontClimb);
         bool turretGone = item.GetComponent<VostokVehicleComponent>()?.TurretDetached == true;
         for (byte i = 0; i < geometry.SeatCount; i++)
         {
             if (geometry.Seats[i].Entry != entry || turretGone && geometry.Seats[i].Turret || VostokVehicleRiderComponent.Occupant(item, i) != null ||
                 !VehicleBoardingService.AvailableTo(item, i, character) || !C4310Hatches.CanTraverse(item, i)) continue;
-            float distance = MathF.Abs(local.X - VehicleAccessGeometry.HatchLocal(item, i).X);
+            Vector2 sill = VehicleAccessGeometry.HatchLocal(item, i);
+            if (truck && VehicleEntryReach.Door(in frame, local.X, local.Y, sill.X, sill.Y, out _) == VehicleEntryVerdict.TooFar)
+                continue;
+            float distance = MathF.Abs(targetX - sill.X);
             if (distance < closest) { closest = distance; seat = i; }
         }
         return seat;

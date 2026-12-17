@@ -105,7 +105,7 @@ internal static class WheeledDynamics
             axles[i] = station.X;
             ref WheelContact c = ref contacts[i];
             c.Axle = new TruckAxleFrame(body.Position, up, station, direction * projection, spec.Suspension.RestLength,
-                staticCompression, TruckAxleFrame.RockerOffset(i, state.BogieArticulation), dt);
+                staticCompression, TruckAxleFrame.RockerOffset(i, state.BogieArticulation), dt, spec.Suspension.ProbeTravel);
             c.RadiusRatio = TyreRadius(spec.Wheeled, damage.Tyres(i));
             c.RadiusMetres = wheelRadius * c.RadiusRatio;
             c.Compression = c.Axle.FreeCompression; // even a completely unloaded axle has a pose
@@ -134,9 +134,11 @@ internal static class WheeledDynamics
                 float emptyShare = WheelSupportSolver.AxleShare(axles, emptyCenter.X * direction, i);
                 float loadedShare = WheelSupportSolver.AxleShare(axles, body.LocalCenter.X * direction, i);
                 ref WheelSpring spring = ref springs[i];
-                spring.Rest = suspension.RestLength - contacts[i].Axle.FreeCompression;
-                spring.MaxTravel = suspension.ProbeTravel + MathF.Abs(rocker) * rockerLimit;
-                spring.BumpLength = suspension.BumpStopLength - contacts[i].Axle.FreeCompression;
+                ref readonly TruckAxleFrame frame = ref contacts[i].Axle;
+                spring.Sag = staticCompression;
+                spring.Rest = suspension.RestLength + frame.Rocker;
+                spring.MaxTravel = suspension.RestLength - frame.FreeCompression;
+                spring.BumpLength = suspension.BumpStopLength + frame.Rocker;
                 spring.Width = contactWidth;
                 spring.ColumnStart = i * TyreColumn.Capacity;
                 WheelSupportSolver.SetRates(ref spring, emptyMass * emptyShare, body.Mass * loadedShare,
@@ -192,11 +194,17 @@ internal static class WheeledDynamics
             {
                 ref readonly WheelSupport soil = ref loads[i];
                 float load = soil.Load;
-                if (!(load > 0) || !float.IsFinite(load)) continue;
+                if (!probed[i].Hit || !(springs[i].Support > .2f)) continue;
                 ref readonly ProbeResult hit = ref probed[i];
                 ref readonly WheelSpring spring = ref springs[i];
-                Body surface = probe.SupportBody(i);
                 float lift = soil.Height / spring.Support;
+                // Unilateral contact: during rebound the damper can remove
+                // the entire reaction while the tyre still touches the bed.
+                // Keep its geometric pose, never invent a friction impulse.
+                float compression = MathF.Max(contacts[i].Axle.FreeCompression, suspension.RestLength - hit.Length + lift);
+                contacts[i].Compression = compression;
+                if (!(load > 0) || !float.IsFinite(load)) continue;
+                Body surface = probe.SupportBody(i);
                 Vector2 point = hit.Point + up * lift;
                 Vector2 normal = hit.Normal;
                 Vector2 tangent = new(normal.Y, -normal.X);
@@ -213,7 +221,6 @@ internal static class WheeledDynamics
                 float x = Vector2.Dot(relative, tangent);
                 float longitudinal = projection * x + depthProjection * state.DepthSpeed;
                 float tyreHealth = damage.Tyres(i);
-                float compression = suspension.RestLength - hit.Length + lift;
                 VehicleSurfaceDefinition material = VehicleProjectileCatalog.ResolveSurface(probe.SupportFixture(i), hit.SurfacePoint, inWater);
                 bool soft = material.Kind is VehicleSurfaceKind.Dirt or VehicleSurfaceKind.Sand or VehicleSurfaceKind.Mud or VehicleSurfaceKind.Snow;
                 float roadGrip = material.Grip * (1 - material.Slip * .5f) * suspension.Grip *
@@ -255,7 +262,7 @@ internal static class WheeledDynamics
         if (mask != 0)
             WheelSupportSolver.BuildSupportRows(contacts, probe.WheelSupports, probe.WheelSupportPoints, world.Gravity, dt);
         for (int i = 0; i < count; ++i)
-            telemetry.PackedCompressions |= (ulong)TruckAxleFrame.LegacyByte(contacts[i].Compression, spec.Suspension.RestLength) << (i * 8);
+            telemetry.PackedCompressions |= (ulong)TruckAxleFrame.StrokeByte(contacts[i].Compression, spec.Suspension.RestLength, spec.Suspension.ProbeTravel) << (i * 8);
         float speed = totalLoad > 0 ? weightedSpeed / totalLoad : Vector2.Dot(body.LinearVelocity, forward);
         WheeledDrive.Step(ref state, in spec.Drivetrain, spec.Wheeled, contacts, mask, throttle, brake, engineRunning && activeTyres,
             damage.EngineOutput, damage.TransmissionEfficiency, projection, body.Mass, inertia,
@@ -372,16 +379,16 @@ internal static class WheeledDynamics
         telemetry.ContactCount = (byte)System.Numerics.BitOperations.PopCount(mask);
     }
 
-    // Sample the lower collision outline, not the sprite or an arbitrary
-    // fraction of the wheel radius. Only the chassis can ride on snow here:
-    // tyres already have their own load path above.
+    // The C-4310 full hull is tagged Roof because its upper face is
+    // walkable. The auxiliary suspension stop is a hard-floor safeguard,
+    // not a skid plate. Loading it on snow unloads the steer axle twice.
     private static bool BellyBottom(Body body, float low, float high, out float bottom)
     {
         bottom = float.PositiveInfinity;
         for (int i = 0; i < body.FixtureList.Count; ++i)
         {
             Fixture f = body.FixtureList[i];
-            if (f.IsSensor || f.UserData is not (VehicleFixtureRole.Hull or VehicleFixtureRole.SuspensionStop) ||
+            if (f.IsSensor || f.UserData is not (VehicleFixtureRole.Hull or VehicleFixtureRole.Roof) ||
                 f.Shape is not FarseerPhysics.Collision.Shapes.PolygonShape shape) continue;
             var vertices = shape.Vertices;
             for (int j = 0; j < vertices.Count; ++j)
@@ -394,10 +401,12 @@ internal static class WheeledDynamics
         float projection, Vector2 gravity, float inertia, float dt, ReadOnlySpan<WheelContact> wheels)
     {
         if (!(width > 0) || !WeatherBridge.HasWheelLoad) return;
-        // Eight narrow strips follow the actual pitch and skid ramps. Solve
-        // their impulses after the wheels, against the predicted velocity,
-        // never against a fresh copy of the chassis momentum per strip.
-        const int strips = 8;
+        // Resolve the underbody in narrow strips. Read them all before
+        // stamping: a berm from one strip cannot lift a neighbour this tick.
+        const int strips = 16;
+        Span<Vector2> stamps = stackalloc Vector2[strips];
+        Span<float> speeds = stackalloc float[strips];
+        int stampCount = 0;
         var footprint = new TruckBellyFootprint(firstX, lastX, width, projection);
         float pitch = footprint.Span / strips;
         float half = pitch * MathF.Abs(MathF.Cos(body.Rotation)) * .5f;
@@ -443,8 +452,11 @@ internal static class WheeledDynamics
             body.ApplyForce(force, point);
             velocity += force * (dt / body.Mass);
             spin += WheeledDrive.Cross(arm, force) * dt / inertia;
-            WeatherBridge.LoadBelly(world, half, speed * tangent.X, dt);
+            stamps[stampCount] = world;
+            speeds[stampCount++] = speed * tangent.X;
         }
+        for (int i = 0; i < stampCount; ++i)
+            WeatherBridge.LoadBelly(stamps[i], half, speeds[i], dt);
     }
 
     private static int Quantize(float value, float maximum) => (int)Math.Clamp(MathF.Round(value / maximum * 255), 0, 255);

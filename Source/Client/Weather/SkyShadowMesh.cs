@@ -49,7 +49,7 @@ namespace Vostok.Weather {
         private void UploadStatic(WeatherGrid grid) {
             WeatherGeometry geometry = grid.LightGeometry;
             WeatherRect bounds = grid.Bounds;
-            ReadOnlySpan<WeatherRect> rooms = grid.SnowHulls;
+            ReadOnlySpan<WeatherRect> rooms = grid.OpticalRooms;
             int needed = checked(rooms.Length * 6);
             float left = bounds.Left, right = bounds.Right, bottom = bounds.Bottom, top = bounds.Top;
             for (int i = 0; i < geometry.Count; i++) {
@@ -93,10 +93,6 @@ namespace Vostok.Weather {
 
             // 3. Room interior hulls (written independently to Green channel)
             foreach (var room in rooms) {
-                // WeatherGrid.Seal already excluded outdoor atmosphere hulls.
-                // Never reclassify a room when a hatch opens, on a light-only
-                // rebuild or because a sparse grid sample hit a thin wall.
-                if (!grid.HasRoomAir(room)) continue;
                 Vec2 a = new(room.Left, room.Top), b = new(room.Right, room.Top);
                 Vec2 c = new(room.Right, room.Bottom), d = new(room.Left, room.Bottom);
                 Emit(ref count, a, 99f, Vector2.Zero); Emit(ref count, b, 99f, Vector2.Zero); Emit(ref count, c, 99f, Vector2.Zero);

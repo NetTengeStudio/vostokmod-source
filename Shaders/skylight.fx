@@ -63,8 +63,9 @@ float4 White(Varying i) : COLOR0 { return 1; }
 float4 CopyPS(Varying i) : COLOR0 { return tex2D(Image, i.uv); }
 
 float4 IntegratePS(Varying i) : COLOR0 {
-    float q = dot(tex2D(Image, i.uv), .0625);
-    return float4(q, q, 0, .25);
+    // Eight RGBA batches integrate 32 evenly spaced directions.
+    float q = dot(tex2D(Image, i.uv), .03125);
+    return float4(q, q, 0, .125);
 }
 float FluxStep(float4 centre, float4 west, float4 east, float4 south, float4 north) {
     float2 sum = west.ga + east.ga + south.ga + north.ga;
@@ -112,7 +113,15 @@ float4 VisibilityPS(Varying i) : COLOR0 {
     float3 air = (c00.rgb * aw.x + c10.rgb * aw.y + c01.rgb * aw.z + c11.rgb * aw.w) / max(aSum, 1e-4);
     air *= step(1e-4, aSum);
     float wallSky = c00.r * w.x + c10.r * w.y + c01.r * w.z + c11.r * w.w;
-    float isWall = tex2D(Surface, i.uv).r;
+    float3 receiver = tex2D(Surface, i.uv).rgb;
+    float isWall = receiver.r;
+    // A subcell strip of open air against an oblique wall can have four
+    // blocked neighbours. Fade to the continuous cap irradiance there.
+    // The full-resolution zenith and room mask prohibit crossing a ceiling.
+    float exposed = receiver.b * (1 - receiver.g);
+    float confidence = smoothstep(0,.35,aSum);
+    float cap = max(wallSky,.5*exposed);
+    air.rg = lerp(cap.xx,air.rg,lerp(1,confidence,exposed));
     // Keep ballistic and diffuse paths distinct. In particular spreading a
     // corner's indirect light must not create visibility of the solar disc.
     return float4(lerp(air.r, wallSky, isWall), 0, 0, lerp(air.g, wallSky, isWall));
@@ -244,7 +253,9 @@ float4 ContactPS(Varying i) : COLOR0 {
         a += tex2D(Image,tap).a * 2 + tex2D(Image,tap + dx).a + tex2D(Image,tap - dx).a;
     }
     float coverage = smoothstep(.05,.70,a / 24);
-    return coverage * smoothstep(.10,.74,i.uv.y) * (1 - smoothstep(.83,1,i.uv.y));
+    // UV.y measures depth below the actual receiver. The strip ends at
+    // the bed, so this attenuation cannot shade a band of empty air.
+    return coverage * (1 - smoothstep(0,1,i.uv.y));
 }
 
 // This is an SDR compatibility operator, not an inverse camera response.

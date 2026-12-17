@@ -270,9 +270,9 @@ internal sealed class SnowVolume
         Capacity = capacity; this.seed = seed;
         int far = capacity * 40 / 100, near = capacity * 14 / 100, mid = capacity - far - near;
         planes = [
-            new Plane(seed, 1, 0, far, .63f, .013f, .60f),
-            new Plane(seed, 0, far, mid, 1f, .022f, .94f),
-            new Plane(seed, 3, far + mid, near, 1.27f, .030f, .83f)
+            new Plane(seed, 1, 0, far, .63f, .018f, .76f),
+            new Plane(seed, 0, far, mid, 1f, .028f, .96f),
+            new Plane(seed, 3, far + mid, near, 1.27f, .038f, .93f)
         ];
         Gusts = new SnowWindTile(seed);
     }
@@ -396,7 +396,7 @@ internal sealed class SnowVolume
         {
             // Rank budget is continuous across dyadic boundaries. Lattice
             // membership controls opacity only and never feeds integration.
-            double fraction = Math.Min(1, b.ReferenceArea * 12.8 * Math.Sqrt(density) / Capacity) * (budget / Capacity);
+            double fraction = Math.Min(1, b.ReferenceArea * 19.2 * Math.Sqrt(density) / Capacity) * (budget / Capacity);
             float need = (float)(p.Count*fraction);
             int end = Math.Min(p.Count, (int)MathF.Ceiling(need));
             float rampWidth = 1f/MathF.Max(1f, .12f*need);

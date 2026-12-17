@@ -83,7 +83,7 @@ namespace Vostok.Weather {
         private RenderTarget2D CertifiedFlakeSky(in LightView live,RenderTarget2D cab) {
             // Call ONLY after the host authenticates the current DrawMap/camera/final attachment.
             // No native "safe background" is read: native particles/foreign draws might exist
-            // there. This is solely our completed, full-resolution ArcticAtmosphere.Sky output.
+            // there. This is solely our completed, full-resolution polar sky projection.
             if (disposed || restoreTextures || !MatchesFlakeSkyView(flakeSkyView,live) ||
                 !flakeCab.TryGetTarget(out var witness) || !ReferenceEquals(witness,cab) ||
                 !ReferenceEquals(uploadedField,WeatherClient.PreparedField) || uploadedField==null ||
@@ -289,7 +289,7 @@ namespace Vostok.Weather {
             Vector4 phase=new(ArcticAirV2.Phase(v.OriginX-windTravel,.095),
                 ArcticAirV2.Phase(v.OriginY-verticalTravel,.13),drift,Math.Clamp(weather.Snowfall,0,1));
             Vector4 skyAir=new(skylineY,ArcticAirV2.Phase(v.OriginX,.022),weather.Extinction,
-                WeatherService.Config?.DaySkyBrightness??.84f);
+                WeatherService.Config?.DaySkyBrightness??1f);
             float cloud=Math.Clamp(weather.Cloud,0,1), tw=Math.Clamp(v.Sun.Twilight,0,1);
             Vector4 skyState=new(v.Sun.Altitude,tw,cloud,PolarSky.AuroraActivity(seed,v.Seconds));
             // Relative LINEAR hemispheric incident light, calibrated from astronomical illuminance.
@@ -416,16 +416,21 @@ namespace Vostok.Weather {
                 skyCrystals.SetValue(new Vector4(PolarSky.DiamondDust(state), state.Snowfall, StarScale, 0));
                 float drift = state.Drifting / MathF.Max(.05f, state.Drifting + state.Snowfall + state.Cloud * .5f);
                 float hazeScale = WeatherService.Config?.HazeStrength ?? .72f;
-                float daySky = WeatherService.Config?.DaySkyBrightness ?? .84f;
-                // Additional, far column behind the action plane; no perspective
-                // air-mass multiplier on this authored weather thickness.
-                skyHaze.SetValue(new Vector4(state.Extinction * hazeScale * WeatherNoise.Mix(DriftLayerMetres, BackdropMetres, MathF.Pow(1 - Math.Clamp(drift, 0, 1), 3)), FogAlbedo.X * LightMapGain * sceneLight.R, FogAlbedo.Y * LightMapGain * sceneLight.G, FogAlbedo.Z * LightMapGain * sceneLight.B));
+                float daySky = WeatherService.Config?.DaySkyBrightness ?? 1f;
+                // Visibility is measured near the surface. Integrate the falling
+                // layer only up to the cloud base, keeping the clear-air and
+                // windblown end points. The shader handles angular air mass.
+                float precipitation = Math.Clamp(state.Snowfall, 0, 1);
+                float layer = 1f / WeatherNoise.Mix(1f / BackdropMetres, 1f / 85f, precipitation);
+                float path = WeatherNoise.Mix(DriftLayerMetres, layer, MathF.Pow(1 - Math.Clamp(drift, 0, 1), 3));
+                skyHaze.SetValue(new Vector4(state.Extinction * hazeScale * path, FogAlbedo.X * LightMapGain * sceneLight.R, FogAlbedo.Y * LightMapGain * sceneLight.G, FogAlbedo.Z * LightMapGain * sceneLight.B));
                 Radiance up = cachedZenith;
                 ambient.SetValue(Colour(up)); sunlight.SetValue(Colour(cachedSunlight));
                 Vector3 blue = new Vector3(up.R, up.G, up.B) / MathF.Max(1e-5f, MathF.Max(up.R, MathF.Max(up.G, up.B)));
                 skyTint = Vector3.Lerp(Vector3.Lerp(Vector3.One, blue, .3f), new Vector3(.92f, .94f, .97f), Math.Clamp(state.Cloud, 0, 1));
-                // Sky is radiance, composited behind lit surface coverage.
-                emission.SetValue(new Vector4(daySky, daySky * 1.015f, daySky * 1.035f, 1));
+                // Compensate for the light map just as the original Sky pass did.
+                // Keep optical depth independent of the ambient exposure.
+                emission.SetValue(new Vector4(UnlitRgb(sceneLight) * daySky, 1));
                 if (atmosphere != null && airChanged) {
                     device.Textures[0] = null; device.SetRenderTarget(atmosphere);
                     skyShader.CurrentTechnique = skyShader.Techniques["Atmosphere"];
@@ -454,7 +459,22 @@ namespace Vostok.Weather {
             Array.Copy(key, skyDrawnKey, key.Length); skyDrawnAt = seconds;
             return true;
         }
-        public const float LightMapGain = 2;
+        public const float LightMapGain = 2, DarkestLightMap = .055f;
+        private static Vector3 UnlitRgb(LightColor sceneLight) {
+            // The background passes through the native 2x multiply once.
+            // At night converge to luminance to avoid tinting the aurora.
+            float luma = MathF.Max(DarkestLightMap, sceneLight.Luma);
+            float nightBlend = Math.Clamp((0.18f - sceneLight.Luma) / 0.13f, 0f, 1f);
+            float r = MathF.Max(DarkestLightMap, sceneLight.R + (luma - sceneLight.R) * (nightBlend * 0.88f));
+            float g = MathF.Max(DarkestLightMap, sceneLight.G + (luma - sceneLight.G) * (nightBlend * 0.88f));
+            float b = MathF.Max(DarkestLightMap, sceneLight.B + (luma - sceneLight.B) * (nightBlend * 0.88f));
+            const float MaxNightGain = 6.5f;
+            return new Vector3(
+                MathF.Min(MaxNightGain, 1f / (LightMapGain * r)),
+                MathF.Min(MaxNightGain, 1f / (LightMapGain * g)),
+                MathF.Min(MaxNightGain, 1f / (LightMapGain * b)));
+        }
+
         public const float FieldOfView = 2.6f;
         public Texture2D Sky => sky;
         internal WeatherRect SkyRegion => skyRegion;

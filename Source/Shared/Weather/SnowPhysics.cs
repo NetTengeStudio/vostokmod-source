@@ -60,6 +60,9 @@ public static class SnowPhysics
         // The hull edge may split a raster cell. Classify the exact point
         // before falling back to the cell, so a far flake on the sealed side
         // can't be projected into an outdoor pixel at a subcell boundary.
+        // Open pressure hulls can include exposed walkways and portions of
+        // the sky. Only the sealed volume can veto an unobstructed sky ray.
+        if (grid.OpenSky(cell) && !grid.IsInterior(cell)) return air;
         bool interior = grid.IsInterior(cell);
         foreach (ref readonly var room in grid.SnowHulls) {
             if (!room.Contains(local.X, local.Y)) continue;

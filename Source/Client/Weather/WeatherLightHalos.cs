@@ -74,9 +74,8 @@ internal static class WeatherLightHalos
         }
     }
 
-    // Ownership is declared by the prefab, not observed brightness. A native
-    // bulb may be off, flickering, culled, or only drawing its light sprite.
-    // None of those states hands its emission to a second light solver.
+    // A sprite-only native bulb is still owned by the item. Never
+    // synthesize a second light solely because its range was set to zero.
     internal static bool NativeOwns(Item item, out bool requested)
     {
         requested = false;

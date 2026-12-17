@@ -137,11 +137,14 @@ Projected FlakeVS(Grain input) {
     float2 axis = speed > .00001 ? shutter / max(.00001, speed) : float2(1, 0);
     float aspect = FlakeProfile.y + 1.65 * smoothstep(.015, .18, speed)
                  + .75 * layers.z + 2.45 * wake;
-    float stretch = min(speed, diameter * aspect);
+    // Keep the original crystal width and opacity in the falling layers.
+    // Only drift, rotor wash and debris need a long exposure.
+    float airborne = saturate(layers.x + layers.y + layers.w);
+    float stretch = min(speed, diameter * lerp(aspect,FlakeProfile.y,airborne));
     float ratio = diameter / max(.000001, diameter + stretch);
     float2 s = (corner - .5) * FlakeProfile.x;
     float2 position = origin + s.x * (diameter + stretch) * axis
-        + s.y * diameter * (.77 + .23 * ratio) * float2(-axis.y, axis.x);
+        + s.y * diameter * lerp(.77 + .23 * ratio,1,airborne) * float2(-axis.y, axis.x);
     output.Position = mul(float4(position, 0, 1), MatrixTransform);
     output.Field = float4(position, output.Position.xy * float2(.5, -.5) + .5);
     float2 tile = float2(frac(id.y * .25) * 4, floor(id.y * .25));
@@ -149,7 +152,7 @@ Projected FlakeVS(Grain input) {
     float3 albedo = lerp(float3(.995, .998, 1), ParticleTint.rgb, .16 + .28 * layers.y + .28 * wake);
     albedo *= 1 - .06 * layers.y - .04 * layers.z - .05 * wake;
     albedo *= 1 - (debris-dust)*float3(.133,.096,.045);
-    output.Color = float4(albedo, input.Sample.a * opacity * sqrt(ratio));
+    output.Color = float4(albedo, input.Sample.a * opacity * lerp(sqrt(ratio),1,airborne));
     return output;
 }
 float4 FlakePS(Projected input) : COLOR0 {
@@ -237,7 +240,10 @@ float4 PS(Output input) : COLOR0 {
     float4 local = min(65504, tex2D(AirSampler, screenUV)) * (resolved * ParticleTint.w);
     float2 maskUV = MapUV(p, MaskBounds, FieldExtent.xy, FlakeProfile.z);
     float4 mask = tex2D(TextureSampler, maskUV);
-    mask.r = ReceiverAir(maskUV, mask.r);
+    // The resolved per-pixel aperture below owns walls and closed rooms.
+    // Quantizing the atmospheric density to a second, coarser tile creates
+    // rectangular fog steps along sloped terrain and roof edges.
+    if (LightScreen.w < .5) mask.r = ReceiverAir(maskUV, mask.r);
     float gust = tex2D(GustSampler, MapUV(p, GustBounds, FieldExtent.zw, FlakeProfile.w)).r;
     gust = lerp(.5, gust, zone);
     // Native alpha outside the custom solve is not an air mask.

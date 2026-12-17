@@ -193,9 +193,7 @@ float4 PS(Output input) : COLOR0 {
     sky = lerp(sky,Ambient.rgb * float3(.6,.66,.74),smoothstep(0,.25,-el));
     float haze = exp(-Haze.x / max(.25,.25+4*rd.y));
     float veil = saturate(1 - haze);
-    float skyVeil = veil * lerp(1.0, .68, smoothstep(.02, .38, max(el, 0.0)));
-    float3 hazeTint = Haze.yzw * lerp(.80, 1.04, exp(-max(el, 0.0) * 3.8));
-    float3 color = lerp(Expose(sky), hazeTint, skyVeil);
+    float3 color = lerp(Expose(sky), Haze.yzw, veil);
 
     float clear = above * through * haze;
     float discLight = clear * (1-smoothstep(.000017,.000034,sun2)) * smoothstep(0,.01,sd.y);
@@ -227,8 +225,7 @@ float4 PS(Output input) : COLOR0 {
     color += night * float3(.015,.021,.045) * (1-.6*cloud);
     float3 lit = max(0,color*Emission.rgb);
     float peak = max(.0001,max(lit.x,max(lit.y,lit.z)));
-    float tail = max(0,peak-.60);
-    float3 mapped = lit * ((min(.60,peak) + .26*tail/(.26+tail))/peak);
+    float3 mapped = lit * ((1 - exp(-peak)) / peak);
     mapped = lerp(mapped, float3(1,.987,.930), discLight);
     float dither = frac(52.9829189 * frac(dot(floor(input.Uv * float2(1920,1080)),float2(.06711056,.00583715))));
     return float4(saturate(mapped + (dither-.5)/255),1);
@@ -241,17 +238,13 @@ float4 PS(Output input) : COLOR0 {
     float el = clamp(View.z + (0.5 - uv.y) * View.y, -1.5, 1.5);
     float3 rd = Direction(az, el), sd = Direction(SunMoon.x, SunMoon.y), md = Direction(SunMoon.z, SunMoon.w);
     float cloud = Conditions.x, night = Conditions.y, aurora = Conditions.z;
-    float discLight = 0;
     float3 transmit = 1;
-    float3 radiance = Atmosphere(az, max(el, .000001), transmit);
-    // Transmittance comes from the same view LUT as sky radiance.
-    // Keep the irradiance on the cloud layer independent of camera rays.
+    float3 radiance = 0;
+    if (el >= 0) radiance = Atmosphere(az, el, transmit);
     float3 sunLight = Sunlight.rgb;
     float sunAngle = acos(clamp(dot(rd, sd), -1, 1));
     float3 skyUp = Ambient.rgb;
-    if (el < 0) {
-        radiance = lerp(radiance, skyUp * float3(.60,.66,.74), smoothstep(.0,.25,-el));
-    }
+    if (el < 0) radiance = skyUp * 0.86;
     else {
         float cover = saturate(cloud * 1.05);
         float thickness = 0, alpha = 0;
@@ -276,10 +269,9 @@ float4 PS(Output input) : COLOR0 {
             float haze = 1 - exp(-height * 0.012);
             cloudy = lerp(cloudy, radiance, haze * 0.7);
         }
-        float disc = 1 - smoothstep(0.0042, 0.0058, sunAngle);
-        float limb = sqrt(saturate(1 - square(sunAngle / .0047)));
-        discLight = disc * (.8 + .2 * limb) * exp(-thickness * 3.0) * smoothstep(0,.01,sd.y);
-        radiance += sunLight * (0.35 * exp(-sunAngle / 0.012) + 0.05 * exp(-sunAngle / 0.06)) * exp(-thickness * 3.0);
+        float disc = (1 - smoothstep(0.0042, 0.0058, sunAngle));
+        float limb = sqrt(saturate(1 - square(sunAngle / 0.0047)));
+        radiance += sunLight * (120.0 * disc * (0.6 + 0.4 * limb) + 0.35 * exp(-sunAngle / 0.012) + 0.05 * exp(-sunAngle / 0.06)) * exp(-thickness * 3.0);
         float dust = Crystals.x * (1 - cover);
         float ring = exp(-square((sunAngle - 0.384) / 0.012));
         float inner = exp(-square((sunAngle - 0.376) / 0.008));
@@ -291,18 +283,8 @@ float4 PS(Output input) : COLOR0 {
     }
     float airMass = el > 0 ? 1.0 / max(sin(el) * 4.0 + 0.25, 0.25) : lerp(4.0, 1.0, smoothstep(0.0, GroundFade, -el));
     float veil = 1 - exp(-Haze.x * airMass);
-    // Keep vertical atmospheric depth overhead even in heavy snowfall/blizzard so sky never collapses to a flat rectangle.
-    float skyVeil = saturate(veil) * lerp(1.0, .68, smoothstep(.02, .38, max(el, 0.0)));
-    float3 hazeTint = Haze.yzw * lerp(.80, 1.04, exp(-max(el, 0.0) * 3.8));
-    float3 color = lerp(Expose(radiance), hazeTint, skyVeil);
+    float3 color = lerp(Expose(radiance), Haze.yzw, saturate(veil));
     if (el > 0) {
-        // Thin high-altitude ice veils, stretched across the wind.
-        float2 ice = float2(az * 2.4 + Motion.y * .28, el * 17 + Motion.z * .16);
-        float bend = noise(ice * .35);
-        float veilShape = .6 * noise(ice + bend * 2.2) + .4 * noise(ice * 2.3 + bend);
-        float veilAlpha = smoothstep(.45, .90, veilShape) * smoothstep(.01,.13,el) * (1 - cloud);
-        float3 iceLight = lerp(float3(.72,.80,.93), float3(1,.63,.40), exp(-abs(sd.y) * 10));
-        color = lerp(color, iceLight, veilAlpha * (.18 - .15 * night) * (1 - saturate(veil)));
         float sinLat = sin(Observer.z), cosLat = cos(Observer.z);
         float absolute = -az + Crystals.w;
         float dec = asin(clamp(sinLat * sin(el) + cosLat * cos(el) * cos(absolute), -1, 1));
@@ -328,23 +310,22 @@ float4 PS(Output input) : COLOR0 {
             float fold2 = fbm(float2(az * 3.4 - time * 0.011, 8.7)) * 1.6;
             float rays1 = noise(float2(az * 58.0 + fold1 * 9.0, time * 0.24)) * 0.58 + noise(float2(az * 155.0 + fold1 * 21.0, time * 0.42)) * 0.42;
             float rays2 = noise(float2(az * 72.0 + fold2 * 11.0, time * 0.19 + 4.1)) * 0.65 + noise(float2(az * 185.0 - fold2 * 17.0, time * 0.35)) * 0.35;
-            float base1 = 0.28 + (fold1 - 1.0) * 0.16 + .045 * sin(az * 6.2 + time * .04);
+            float base1 = 0.28 + (fold1 - 1.0) * 0.12;
             float base2 = 0.42 + (fold2 - 0.8) * 0.11;
             float fringe = exp(-square((el - (base1 - 0.012)) / 0.022));
             float curtain1 = smoothstep(base1 - 0.022, base1 + 0.028, el) * exp(-max(el - base1, 0.0) * 6.8);
             float curtain2 = smoothstep(base2 - 0.025, base2 + 0.035, el) * exp(-max(el - base2, 0.0) * 5.8) * 0.55;
             float crown = smoothstep(base1 + 0.11, base1 + 0.29, el) * exp(-max(el - base1 - 0.29, 0.0) * 4.8);
-            float3 glow1 = float3(0.24, 0.34, 0.62) * fringe * 0.22 + float3(0.14, .87, 0.58) * curtain1 + float3(0.76, 0.22, 0.34) * crown * 0.44;
+            float3 glow1 = float3(0.24, 0.34, 0.62) * fringe * 0.22 + float3(0.14, 1.0, 0.48) * curtain1 + float3(0.76, 0.22, 0.34) * crown * 0.44;
             float3 glow2 = float3(0.12, 0.86, 0.78) * curtain2;
             float3 auroraGlow = glow1 * (0.34 + 0.66 * rays1) + glow2 * (0.38 + 0.62 * rays2);
             color += auroraGlow * aurora * night * (1 - cloud * 0.88) * 0.92 * (1 - saturate(veil));
         }
         float moonAngle = acos(clamp(dot(rd, md), -1, 1));
         float moonUp = smoothstep(-0.02, 0.02, SunMoon.w);
-        float moonDisc = 1 - smoothstep(0.0042, 0.0048, moonAngle);
-        float3 side = sd - md * dot(sd, md);
-        side *= rsqrt(max(1e-9, dot(side, side)));
-        float phaseEdge = dot(rd - md, side) * rsqrt(max(1e-9, dot(rd - md, rd - md)));
+        float moonDisc = smoothstep(0.0048, 0.0042, moonAngle);
+        float3 side = normalize(sd - md * dot(sd, md) + float3(1e-4, 0, 0));
+        float phaseEdge = dot(normalize(rd - md + float3(1e-5, 0, 0)), side);
         float litPart = smoothstep(-0.1, 0.1, phaseEdge - (1 - 2 * Motion.w));
         float crater = 0.8 + 0.2 * noise((rd.xy - md.xy) * 900.0);
         color += float3(0.92, 0.93, 0.98) * moonDisc * litPart * crater * moonUp * (1 - cloud) * night;
@@ -353,10 +334,7 @@ float4 PS(Output input) : COLOR0 {
     color += (float3(0.012, 0.018, 0.04) + float3(0.02, 0.035, 0.03) * exp(-max(el, 0.0) * 8.0)) * night * (1 - cloud * 0.6);
     float3 lifted = color * Emission.rgb;
     float peak = max(max(lifted.r, lifted.g), max(lifted.b, 1e-4));
-    float excess = max(0, peak - .60);
-    color = lifted * ((min(peak,.60) + .26 * excess / (.26 + excess)) / peak);
-    // The solar disc shares the veil but retains a luminous centre.
-    color = lerp(color, float3(1,.987,.930), discLight * (1 - saturate(veil)));
+    color = lifted * ((1 - exp(-peak)) / peak);
     // Gjol (GDC 2016) exact inverse-CDF T-PDF IGN dithering eliminates 8-bit polar twilight banding
     float2 skyPx = floor(uv * float2(1920.0, 1080.0));
     float dU = frac(52.9829189 * frac(dot(skyPx, float2(0.06711056, 0.00583715))));

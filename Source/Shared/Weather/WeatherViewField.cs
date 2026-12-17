@@ -295,7 +295,7 @@ internal sealed class WeatherViewField
                 bool inside=room.Contains(p.X,p.Y);
                 if (inside) {
                     int pCell=grid.Index(p.X,p.Y);
-                    if (pCell>=0 && grid.OpenSky(pCell)) continue;
+                    if (!grid.IsRoomReceiver(pCell)) continue;
                 }
                 if (inside && !aperture) { exposure[i]=-1; continue; }
                 if (!inside || MathF.Min(MathF.Min(p.X-room.Left,room.Right-p.X),

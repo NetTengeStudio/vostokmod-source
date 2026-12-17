@@ -17,7 +17,7 @@ internal struct TrackedDriveState
     internal sbyte Gear;
     internal float EngineTorque, ClutchTorque, AppliedBrake, FuelRack;
     internal Vostok.Vehicles.Core.WheelDriveBuffer Wheels;
-    internal bool WheelsInitialized;
+    internal bool WheelsInitialized, LowRange;
     internal WheelContact[] WheelContacts;
     internal bool WheeledInitialized;
     internal float WheeledEmptyMass;
@@ -46,7 +46,7 @@ internal struct TrackedDriveState
         BogieArticulation = BogieRate = DepthSpeed = CorneringForce = 0f;
         WheeledInitialized = false;
         Wheels = default;
-        WheelsInitialized = false;
+        WheelsInitialized = LowRange = false;
     }
 }
 

@@ -25,8 +25,12 @@ public sealed partial class SnowField
             if (volume > 0) rho = (float)Math.Clamp(Mass(center) / volume, SnowMaterial.MinDensity, SnowMaterial.MaxDensity);
             if (HBack[center] > 0) bond *= Math.Clamp(depth / HBack[center], 0f, 1f);
         }
+        // The tall shoulder and the tread span one trapezoid. A chassis
+        // skimming its high edge cannot stand on a full-width solid slab.
+        float tread = predicted ? VisualTread(center) : HTread[center];
         sample = new BellySample(node.NormalX, node.NormalY, depth, depth - height, rho,
-            SnowMaterial.YieldPressure(rho, bond), SnowMaterial.Cohesion(rho, bond), SnowMaterial.SurfaceFriction(rho));
+            SnowMaterial.YieldPressure(rho, bond), SnowMaterial.Cohesion(rho, bond),
+            SnowMaterial.SkidFriction(rho), MathF.Max(0, depth - tread));
         return true;
     }
 
@@ -155,7 +159,10 @@ public sealed partial class SnowField
         }
         if (!predicted)
         {
-            float side = MathF.Sign(slip != 0 ? slip : travel);
+            // Slip changes sign at rolling equilibrium. Only the direction
+            // of rim motion determines where the lugs release swept snow.
+            // Using the slip sign built a fresh wall in front on every coast.
+            float side = MathF.Sign(MathF.Abs(rim) > .01f ? rim : travel);
             if (side == 0)
             {
                 // Squeezed-out powder at standstill has no preferred end.
@@ -175,7 +182,10 @@ public sealed partial class SnowField
         if (bank.Mass <= 0) return;
         // Put the heap outside the wheel arc. Deposits return their unused
         // payload at a chain edge or hard cap, never silently delete it.
-        float spread = MathF.Max(.16f, MathF.Abs(offset) * .65f);
+        // Spread the windrow over at least the run required by the
+        // angle of repose for a triangular cross-section of this volume.
+        float run = MathF.Sqrt((float)bank.Volume / SnowMaterial.ReposeTangent);
+        float spread = Math.Clamp(MathF.Max(MathF.Abs(offset), run / .78f), .16f, 2.4f);
         float x = bed.X + offset * Topology.Nodes[center].NormalY + MathF.CopySign(spread, offset);
         int target = chain.NodeStart + Topology.BinarySearchChainX(in chain, x);
         DepositPayload(new Vec2(x, bed.Y), spread, ref bank, target);

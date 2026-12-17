@@ -14,7 +14,7 @@ internal sealed class TruckVisualPose
     private struct Axles { private float first; }
 
     private Axles offsets, previousOffsets, shownOffsets, angles, increments, shownAngles;
-    private float scale, sag, rest, spinScale, turnScale;
+    private float scale, sag, rest, travel, spinScale, turnScale;
     private float turn, turnStep, shownTurn, previousHeading, elapsed, remaining;
     private bool local, remote, initialized;
     private byte lastSequence;
@@ -28,7 +28,7 @@ internal sealed class TruckVisualPose
     {
         if (i < solved.Length && solved[i].Axle.Valid)
             return (solved[i].Axle.Sag - solved[i].Compression) * scale;
-        return (sag - TruckAxleFrame.LegacyCompression(packed, i, rest)) * scale;
+        return (sag - TruckAxleFrame.Stroke(packed, i, rest, travel)) * scale;
     }
 
     internal void Update(Item item, in VehicleSpec spec, in TrackVisualMotion motion, ulong packed, bool sampled, byte sequence, float dt)
@@ -46,6 +46,7 @@ internal sealed class TruckVisualPose
         sag = TruckAxleFrame.StaticSag((GameMain.World?.Gravity.Length() ?? 9.80665f) *
             MathF.Abs(item.body.FarseerBody.GravityScale), spec.Suspension.FrequencyHz);
         rest = spec.Suspension.RestLength;
+        travel = spec.Suspension.ProbeTravel;
         spinScale = -scale * dt / spec.Geometry.WheelRadius;
         turnScale = spec.Geometry.TrackGaugeMetres * .5f / (spec.Geometry.WheelRadius * spec.Geometry.NominalScale * .01f);
         float yaw = MathHelper.WrapAngle(Heading - previousHeading);

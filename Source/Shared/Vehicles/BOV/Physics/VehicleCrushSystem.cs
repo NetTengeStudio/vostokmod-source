@@ -126,7 +126,9 @@ internal sealed class VehicleCrushSystem
             if (distance < closest) { closest = distance; wheel = i; }
         }
         if ((telemetry.ContactMask & (1 << wheel)) == 0) return false;
-        float compression = ((byte)(telemetry.PackedCompressions >> (wheel * 8))) / 255f * component.Spec.Suspension.RestLength;
+        float compression = component.Spec.Wheeled != null
+            ? TruckAxleFrame.Stroke(telemetry.PackedCompressions, wheel, component.Spec.Suspension.RestLength, component.Spec.Suspension.ProbeTravel)
+            : TruckAxleFrame.LegacyCompression(telemetry.PackedCompressions, wheel, component.Spec.Suspension.RestLength);
         float groundY = component.Spec.Chassis.ContactHeight - component.Spec.Suspension.RestLength + compression;
         return local.Y >= groundY - .18f;
     }

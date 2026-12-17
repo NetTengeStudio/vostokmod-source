@@ -608,9 +608,15 @@ internal sealed class Plugin : IVehicleInputSink
         bool onVehicle = VehiclePlatformMotion.IsStandingOn(character, vehicle);
         if (!alreadyInside && !onVehicle)
         {
-            Vector2 hatch = vehicle.WorldPosition + new Vector2(0f, 50f * vehicle.Scale);
-            bool los = new VehicleWorldClearance(character, vehicle).HasLineOfSight(character.WorldPosition, hatch) ||
-                       new VehicleWorldClearance(character, vehicle).HasLineOfSight(character.WorldPosition, vehicle.WorldPosition);
+            // The cab and rear entrance can be several metres from the
+            // origin. Validate the selected entrance in the same frame as Begin.
+            bool truckDoor = C4310Passage.IsTruck(vehicle) && seat < Core.VehicleGeometry.For(vehicle).SeatCount;
+            Vector2 hatch = truckDoor ? VehicleAccessGeometry.World(vehicle, VehicleAccessGeometry.HatchLocal(vehicle, seat))
+                : vehicle.WorldPosition + new Vector2(0f, 50f * vehicle.Scale);
+            var clearance = new VehicleWorldClearance(character, vehicle);
+            bool los = clearance.HasLineOfSight(character.WorldPosition, hatch) ||
+                (truckDoor ? VehicleAccessGeometry.CanReach(character, vehicle, out _, clearance)
+                           : clearance.HasLineOfSight(character.WorldPosition, vehicle.WorldPosition));
             if (!los) return VehicleBoardingService.Deny(character, vehicle, seat, VehicleAccessFailure.Obstructed);
         }
         if (seat == Core.VehicleSeats.Deck)

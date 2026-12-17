@@ -186,7 +186,7 @@ internal static class WheeledDrive
                 float slipCeiling = snowContact ? .28f : 1 / drivetrain.SlipGain;
                 float reserveFactor = snowContact ? 1.32f : 1.15f;
                 bool rpmSafe = nextRpm >= drivetrain.ShiftDownRpm * .82f || (gear == 1 && state.EngineRpm >= drivetrain.ShiftUpRpm * 1.02f);
-                if (state.EngineRpm > drivetrain.ShiftUpRpm && gear < count && state.Clutch > .80f && state.FuelDemand > .2f &&
+                if (!state.LowRange && state.EngineRpm > drivetrain.ShiftUpRpm && gear < count && state.Clutch > .80f && state.FuelDemand > .2f &&
                     contactMask != 0 && slip <= slipCeiling && synchronized && transmissionHealth > 0 && rpmSafe &&
                     nextTorque * nextRatio * drivetrain.Efficiency > MathF.Max(0, opposition) * reserveFactor)
                     Shift(ref state, (sbyte)(state.Gear + Math.Sign(state.Gear)), drivetrain.ShiftTime * .75f);
@@ -195,6 +195,32 @@ internal static class WheeledDrive
                     (request == 0 || currentForce <= MathF.Max(0, opposition))) &&
                     MathF.Abs(state.BeltSpeed) / drivetrain.SprocketRadius * drivetrain.GearRatio(gear - 1) * drivetrain.FinalDrive < drivetrain.RedlineRpm * RadiansPerRpm)
                     Shift(ref state, (sbyte)(state.Gear - Math.Sign(state.Gear)), drivetrain.ShiftTime * .75f);
+            }
+        }
+        // Automatic reduction in first or reverse. Engage only at crawl
+        // speed on loaded snow. The same shaft ratio sets torque, clutch
+        // slip, reflected inertia and top speed. Keep it through a short
+        // loss of contact, then return to high when there is reserve.
+        if (Math.Abs(state.Gear) != 1 || state.PendingGear != 0 || !running || spec.LowRangeRatio <= 1f)
+            state.LowRange = false;
+        else if (contactMask != 0 && request > 0f)
+        {
+            float high = drivetrain.GearRatio(state.Gear) * drivetrain.FinalDrive / drivetrain.SprocketRadius;
+            float peakForce = MathF.Min(drivetrain.PeakTorque * engineOutput, spec.ClutchTorque * transmissionHealth)
+                * high * drivetrain.Efficiency;
+            float lowRpm = MathF.Max(MathF.Abs(groundSpeed), MathF.Abs(state.BeltSpeed))
+                * high * spec.LowRangeRatio / RadiansPerRpm;
+            bool engage = snowContact && opposition > .55f * peakForce && lowRpm < drivetrain.PeakTorqueRpm;
+            // Wheelspin is not road speed. Never open the clutch just
+            // because a spinning axle reached the shift point in a rut.
+            float roadRpm = MathF.Max(0, groundSpeed * direction) * high * spec.LowRangeRatio / RadiansPerRpm;
+            bool release = roadRpm > drivetrain.ShiftUpRpm && opposition < .80f * peakForce ||
+                roadRpm > spec.LaunchRpm && (!snowContact || opposition < .32f * peakForce);
+            if (state.LowRange ? release : engage)
+            {
+                state.LowRange = !state.LowRange;
+                state.Clutch = 0f;
+                state.GearHoldTime = spec.ShiftHoldSeconds;
             }
         }
         float demand = running && !reversing && brake < .8f && state.PendingGear == 0 ? request : 0;
@@ -208,7 +234,7 @@ internal static class WheeledDrive
         float combustionCapacity = available + lossTorque;
         float governor = Math.Clamp((drivetrain.RedlineRpm - state.EngineRpm) / MathF.Max(1, drivetrain.RedlineRpm - drivetrain.RatedRpm), 0, 1);
         float ratio = state.Gear == 0 ? 0 : drivetrain.GearRatio(state.Gear) * drivetrain.FinalDrive /
-            drivetrain.SprocketRadius * Math.Sign(state.Gear);
+            drivetrain.SprocketRadius * Math.Sign(state.Gear) * (state.LowRange ? spec.LowRangeRatio : 1f);
         float targetOmega = idle, launchOmega = idle, loadTorque = 0;
         bool launching = demand > 0 && supportLoad > 0 && Math.Abs(state.Gear) == 1;
         if (launching)
@@ -458,6 +484,7 @@ internal static class WheeledDrive
 
     internal static void Neutral(ref TrackedDriveState state)
     {
+        state.LowRange = false;
         state.Gear = state.PendingGear = 0;
         state.ShiftTimer = state.GearHoldTime = state.Clutch = state.FuelDemand = 0;
     }

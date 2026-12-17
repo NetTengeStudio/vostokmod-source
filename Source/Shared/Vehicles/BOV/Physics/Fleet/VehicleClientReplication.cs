@@ -47,6 +47,7 @@ internal sealed class VehicleClientReplication
             binding.RemoteBody = remoteBody;
             hot.Drive.DepthSpeed = hot.Drive.CorneringForce = 0;
             hot.Drive.BogieArticulation = hot.Drive.BogieRate = 0;
+            hot.Drive.LowRange = false;
             for (int axle = 0; axle < WheelDriveline.Axles; ++axle) hot.Drive.Wheels[axle].Deflection = 0;
             body.Awake = true;
         }

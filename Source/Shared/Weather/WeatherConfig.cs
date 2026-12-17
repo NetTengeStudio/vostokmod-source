@@ -44,6 +44,7 @@ namespace Vostok.Weather {
         public readonly WeatherSchedule[] Schedule;
         public readonly string[] Maps;
         public readonly string Map, WindSound, GustSound, SirenSound, WhistleSound;
+        internal const float DefaultIndoorFloor = 0f;
         public readonly float Moonlight, DayLight, DaySkyBrightness, SunContrast, MoonlessShare, IndoorDarkFloor, HazeStrength;
         public readonly float Altitude, Latitude, DayOfYear, MinutesPerDay, StartHour, BlendSeconds, WarningSeconds;
         public readonly bool LockTime, SnowSupport;
@@ -64,10 +65,10 @@ namespace Vostok.Weather {
             float cycleMoon = cycle.Attribute("moonlight") == null ? .03f : N(cycle, "moonlight", .03f, .4f);
             Moonlight = lighting?.Attribute("moonlight") == null ? cycleMoon : N(lighting, "moonlight", .03f, .4f);
             DayLight = lighting?.Attribute("dayLight") == null ? WeatherLighting.NoonLightMap : N(lighting, "dayLight", .15f, .75f);
-            DaySkyBrightness = lighting?.Attribute("daySkyBrightness") == null ? .84f : N(lighting, "daySkyBrightness", .35f, 1.35f);
+            DaySkyBrightness = lighting?.Attribute("daySkyBrightness") == null ? 1f : N(lighting, "daySkyBrightness", .35f, 1.35f);
             SunContrast = lighting?.Attribute("sunContrast") == null ? 1.14f : N(lighting, "sunContrast", .5f, 2f);
             MoonlessShare = lighting?.Attribute("moonlessShare") == null ? WeatherLighting.MoonlessShare : N(lighting, "moonlessShare", .05f, .8f);
-            IndoorDarkFloor = lighting?.Attribute("indoorDarkFloor") == null ? .002f : N(lighting, "indoorDarkFloor", 0f, .05f);
+            IndoorDarkFloor = lighting?.Attribute("indoorDarkFloor") == null ? DefaultIndoorFloor : N(lighting, "indoorDarkFloor", 0f, .05f);
             HazeStrength = lighting?.Attribute("hazeStrength") == null ? .72f : N(lighting, "hazeStrength", 0f, 2f);
             StartRegime = root.Attribute("startRegime") == null ? WeatherRegime.Clear : Enum.Parse<WeatherRegime>((string)root.Attribute("startRegime"), false);
             LockTime = (string)cycle.Attribute("lockTime") == "true";
@@ -83,7 +84,7 @@ namespace Vostok.Weather {
             IndoorTemperature = N(play, "indoorTemperature", 0, 30);
             StormWind = N(play, "flightWindLimit", 5, 50); FlightVisibility = N(play, "flightVisibility", 5, 5000);
             DoorDepth = N(play, "blockedDoorDepth", .1f, 2); DeepSnow = N(play, "deepSnowDepth", .1f, 2); SnowSupport = (string)play.Attribute("snowSupport") != "false";
-            Particles = Integer(quality, "particles", 128, 16384); MaskWidth = Integer(quality, "maskWidth", 64, 1024); MaximumCells = Integer(quality, "maximumCells", 65536, 16000000);
+            Particles = Integer(quality, "particles", 128, WeatherParticles.DrawBudget); MaskWidth = Integer(quality, "maskWidth", 64, 1024); MaximumCells = Integer(quality, "maximumCells", 65536, 16000000);
             WindSound = Asset(audio, "wind"); GustSound = Asset(audio, "gust"); SirenSound = Asset(audio, "siren"); WhistleSound = Asset(audio, "whistle");
             WindGain = N(audio, "windGain", 0, 1); GustGain = N(audio, "gustGain", 0, 1); SirenGain = N(audio, "sirenGain", 0, 1); WhistleGain = N(audio, "whistleGain", 0, 1);
             IndoorTransmission = N(audio, "indoorTransmission", 0, 1); MuffleBelowExposure = N(audio, "muffleBelowExposure", 0, 1);

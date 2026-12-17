@@ -60,6 +60,8 @@ namespace Vostok.Weather
         private int editedCount;
         private readonly List<WeatherRect> hullRects = new();
         private readonly List<WeatherRect> roomRects = new();
+        private readonly List<WeatherRect> opticalRooms = new();
+        internal ReadOnlySpan<WeatherRect> OpticalRooms => CollectionsMarshal.AsSpan(opticalRooms);
         internal ReadOnlySpan<WeatherRect> SnowHulls => CollectionsMarshal.AsSpan(roomRects);
         private readonly uint[] airTiles;
         private readonly int[] attenuatedTiles;
@@ -244,6 +246,7 @@ namespace Vostok.Weather
             editedCount = 0;
             hullRects.Clear();
             roomRects.Clear();
+            opticalRooms.Clear();
             gatesDirty = false;
             Array.Clear(gateOpened);
         }
@@ -718,6 +721,7 @@ namespace Vostok.Weather
                 topSurfaces[x] = columnStarts[x] < columnStarts[x + 1] ? columnSlots[columnStarts[x + 1] - 1] : -1;
 
             ClassifyRooms();
+            BuildOpticalRooms();
             building = true;
 
             Array.Fill(distance, (byte)Far);
@@ -766,6 +770,48 @@ namespace Vostok.Weather
             DropFades();
             RebuildAirCache();
         }
+
+        // Pressure hulls may extend above a pitched roof or below an outdoor
+        // ramp. Clip to the sealed topology once, before live gates update.
+        // Merge equal horizontal runs vertically. Keep authored subcell edges.
+        private void BuildOpticalRooms()
+        {
+            opticalRooms.Clear();
+            // A run has a unique starting column within each row.
+            var lastRun = new int[Width];
+            foreach (var hull in roomRects)
+            {
+                int left = Math.Max(0, (int)MathF.Floor((hull.Left - Origin.X) * invCell));
+                int right = Math.Min(Width, (int)MathF.Ceiling((hull.Right - Origin.X) * invCell));
+                int bottom = Math.Max(0, (int)MathF.Floor((hull.Bottom - Origin.Y) * invCell));
+                int top = Math.Min(Height, (int)MathF.Ceiling((hull.Top - Origin.Y) * invCell));
+                int first = opticalRooms.Count;
+                for (int y = bottom; y < top; y++)
+                {
+                    int row = y * Width;
+                    for (int x = left; x < right;)
+                    {
+                        if (!IsRoomReceiver(row + x)) { x++; continue; }
+                        int start = x++;
+                        while (x < right && IsRoomReceiver(row + x)) x++;
+                        float l = MathF.Max(hull.Left, Origin.X + start * Cell);
+                        float r = MathF.Min(hull.Right, Origin.X + x * Cell);
+                        float b = MathF.Max(hull.Bottom, Origin.Y + y * Cell);
+                        float t = MathF.Min(hull.Top, Origin.Y + (y + 1) * Cell);
+                        if (!(l < r && b < t)) continue;
+                        int k = lastRun[start] - 1;
+                        if (k >= first && opticalRooms[k].Top == b && opticalRooms[k].Right == r)
+                            opticalRooms[k] = new WeatherRect(l, opticalRooms[k].Bottom, r, t);
+                        else {
+                            opticalRooms.Add(new WeatherRect(l, b, r, t));
+                            lastRun[start] = opticalRooms.Count;
+                        }
+                    }
+                }
+            }
+        }
+
+        internal bool IsRoomReceiver(int at) => IsInterior(at) && !OpenSky(at);
 
         private void ClassifyRooms()
         {

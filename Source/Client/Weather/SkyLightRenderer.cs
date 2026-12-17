@@ -147,7 +147,7 @@ public sealed class SkyLightRenderer : IDisposable
             field.Y, field.Y + field.W, 0, -1);
         effect.Parameters["MatrixTransform"].SetValue(ortho);
         effect.Parameters["Cell"].SetValue(new Vector4(1f / Columns, 1f / Rows, pitch, MathF.Exp(-pitch / 1.5f)));
-        const int groups = 4;
+        const int groups = 8;
         for (int g = 0; g < groups; g++) {
             FieldTarget(directions, BlendState.Opaque);
             device.Clear(Color.White);
@@ -211,7 +211,7 @@ public sealed class SkyLightRenderer : IDisposable
         if (!float.IsFinite(cx + cy + dx + dy)) throw new ArgumentException("Nonfinite station transform");
         // Preserve the lattice phase on every pan. Only views wider than
         // the entire cache require a coarser integral number of centimetres.
-        float pitch = MathF.Max(.125f, MathF.Ceiling(100 * MathF.Max((dx + 12) / Columns, (dy + 12) / Rows)) * .01f);
+        float pitch = MathF.Max(.0625f, MathF.Ceiling(100 * MathF.Max((dx + 12) / Columns, (dy + 12) / Rows)) * .01f);
         float w = Columns * pitch, h = Rows * pitch;
         bool dirty = !ReferenceEquals(grid, bound) || revision != grid.LightGeometry.Revision;
         if (dirty) mesh.Upload(grid);
@@ -277,7 +277,7 @@ public sealed class SkyLightRenderer : IDisposable
 
     private static Vector3 Rgb(LightColor c) => new(c.R, c.G, c.B);
 
-    internal bool CompositeWithLightMap(RenderTarget2D map, in SkyLightEnvironment light)
+    internal bool CompositeWithLightMap(RenderTarget2D map, in SkyLightEnvironment light, bool drawEmitters = true)
     {
 #if SNOW_RD
         using var cost = Diagnostics.FrameCosts.LightResolve.Measure();
@@ -288,7 +288,7 @@ public sealed class SkyLightRenderer : IDisposable
         try {
             Target(lampPower, sum);
             device.Clear(Color.Transparent);
-            Lights.Draw(device, effect);
+            if (drawEmitters) Lights.Draw(device, effect);
             Target(discOrResolve, BlendState.Opaque);
             effect.Parameters["Lamps"].SetValue(map);
             effect.Parameters["Emitters"].SetValue(lampPower);
@@ -298,7 +298,7 @@ public sealed class SkyLightRenderer : IDisposable
             effect.Parameters["ExposureEV"].SetValue(VisualSettings.SupplementalLightEV);
             // Resolve attenuates the room contribution by .34. Keep the configured
             // floor in LightMap units, independent of the exterior engine clear.
-            float floor = WeatherService.Config?.IndoorDarkFloor ?? .002f;
+            float floor = WeatherService.Config?.IndoorDarkFloor ?? WeatherConfig.DefaultIndoorFloor;
             effect.Parameters["RoomAmbient"].SetValue(new Vector3(.85f, .96f, 1.15f) * (floor / .34f));
             effect.Parameters["Materials"].SetValue(material);
             // Environment decomposes one metered exterior amplitude into

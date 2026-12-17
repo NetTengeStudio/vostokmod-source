@@ -114,7 +114,19 @@ internal static partial class VehicleMeshRenderer
         internal int SnowWheel;
         internal byte Flags;
         internal bool HasWorld, HasTint, HasMaterialParams, HasThermalColor, HasWheelParams, HasBodySnowMelt, HasRotorBlur;
-        internal static RenderPassState Create() => new() { Flags = 0xFF, SnowWheel = -1 };
+        private bool hasFlags;
+        internal static RenderPassState Create() => new() { SnowWheel = -1 };
+
+        // Effect parameters survive technique and vehicle changes. The first draw must
+        // write both true and false, irrespective of how the previous pass ended.
+        internal byte ChangeFlags(byte next)
+        {
+            byte changed = hasFlags ? (byte)(next ^ Flags) : byte.MaxValue;
+            Flags = next;
+            hasFlags = true;
+            return changed;
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal void ResetBindings() { Buffer = null; Indices = null; }
     }
@@ -156,50 +168,127 @@ internal static partial class VehicleMeshRenderer
         }
     }
 
+    // Geometry writes depth and can use MSAA. The straight-alpha conversion only
+    // writes one RGBA sample per pixel, so its outputs never need a depth buffer.
+    private readonly record struct TargetSpec(int Width, int Height, bool Mips, int Samples, DepthFormat Depth)
+    {
+        internal static TargetSpec From(RenderTarget2D rt) =>
+            new(rt.Width, rt.Height, rt.LevelCount > 1, rt.MultiSampleCount, rt.DepthStencilFormat);
+
+        internal TargetSpec Supported => this with
+        {
+            Mips = Mips && deviceSupportsMips,
+            Samples = Math.Min(Samples, deviceMaxMsaa)
+        };
+
+        // GPU storage estimate, excluding driver alignment. A multisampled surface
+        // has a separate resolved texture. Single-sample color is counted just once.
+        internal long StorageBytes()
+        {
+            long pixels = (long)Width * Height;
+            long bytes = pixels * 4;
+            if (Mips)
+            {
+                int w = Width, h = Height;
+                while (w > 1 || h > 1)
+                {
+                    w = Math.Max(1, w / 2);
+                    h = Math.Max(1, h / 2);
+                    bytes += (long)w * h * 4;
+                }
+            }
+            if (Samples > 1) bytes += pixels * Samples * 4;
+            if (Depth != DepthFormat.None) bytes += pixels * Math.Max(1, Samples) * 4;
+            return bytes;
+        }
+    }
+
+    private readonly record struct PicturePass(TargetSpec Output, int GeometrySamples, bool Thermal)
+    {
+        internal bool ResolveAlpha => Output.Depth == DepthFormat.None;
+        internal TargetSpec Raster => ResolveAlpha
+            ? new(Output.Width, Output.Height, false, GeometrySamples, DepthFormat.Depth24)
+            : Output;
+
+        internal static PicturePass Plan(int width, int height, int quality, bool truck, bool translucent, bool thermal)
+        {
+            int requested = thermal ? (quality >= 2 ? 2 : 0)
+                : quality <= 0 ? 0 : truck || quality == 1 ? 2 : 4;
+            int samples = Math.Min(requested, deviceMaxMsaa);
+            bool mips = !thermal && quality > 0 && samples == 0 && deviceSupportsMips;
+            return new(new(width, height, mips, translucent ? 0 : samples,
+                translucent ? DepthFormat.None : DepthFormat.Depth24), samples, thermal);
+        }
+    }
+
+    private static bool Usable(RenderTarget2D rt, GraphicsDevice device) =>
+        rt is { IsDisposed: false, IsContentLost: false } && ReferenceEquals(rt.GraphicsDevice, device);
+
     private sealed class RenderTargetPool
     {
         private struct Entry
         {
             internal RenderTarget2D Target;
+            internal TargetSpec Spec;
             internal uint LastUsedFrame;
             internal long Bytes;
-            internal byte Quality;
         }
 
-        private readonly List<Entry> entries = new();
+        private readonly List<Entry> entries = new(MaxPooledTargets);
         private long totalBytes;
-        internal int Count => entries.Count;
 
-        internal RenderTarget2D Rent(GraphicsDevice graphics, int width, int height, bool mipMap, int msaa)
+        internal bool Ensure(GraphicsDevice graphics, ref RenderTarget2D target, TargetSpec spec)
         {
-            mipMap &= deviceSupportsMips;
-            msaa = Math.Min(msaa, deviceMaxMsaa);
-            byte q = EncodeQuality(mipMap, msaa);
+            spec = spec.Supported;
+            if (Usable(target, graphics) && TargetSpec.From(target) == spec) return false;
+            Return(ref target);
+            target = Rent(graphics, spec);
+            return true;
+        }
+
+        internal RenderTarget2D Rent(GraphicsDevice graphics, TargetSpec spec)
+        {
+            spec = spec.Supported;
             for (int i = entries.Count - 1; i >= 0; i--)
             {
                 Entry e = entries[i];
-                RenderTarget2D rt = e.Target;
-                if (rt.IsDisposed || !ReferenceEquals(rt.GraphicsDevice, graphics)) { SwapRemove(i); if (!rt.IsDisposed) rt.Dispose(); continue; }
-                if (rt.Width == width && rt.Height == height && e.Quality == q) { SwapRemove(i); return rt; }
+                if (!Usable(e.Target, graphics))
+                {
+                    SwapRemove(i);
+                    if (!e.Target.IsDisposed) e.Target.Dispose();
+                    continue;
+                }
+                if (e.Spec == spec) { SwapRemove(i); return e.Target; }
             }
-            return CreateTarget(graphics, width, height, mipMap, msaa);
+            return CreateTarget(graphics, spec);
         }
 
-        internal void Return(ref RenderTarget2D target, GraphicsDevice ownerDevice, uint currentFrame, byte quality = 0)
+        internal void Warm(GraphicsDevice graphics, TargetSpec spec, int count)
+        {
+            spec = spec.Supported;
+            foreach (Entry entry in entries)
+                if (entry.Spec == spec && Usable(entry.Target, graphics)) count--;
+            while (count-- > 0)
+            {
+                RenderTarget2D rt = CreateTarget(graphics, spec.Supported);
+                Return(ref rt);
+            }
+        }
+
+        internal void Return(ref RenderTarget2D target)
         {
             RenderTarget2D rt = target;
             target = null;
             if (rt == null || rt.IsDisposed) return;
-            if (!ReferenceEquals(rt.GraphicsDevice, ownerDevice)) { rt.Dispose(); return; }
+            if (!Usable(rt, resourceDevice)) { rt.Dispose(); return; }
 
-            bool hasMips = (quality & 16) != 0 || rt.LevelCount > 1;
-            int actualMsaa = Math.Max(quality & 15, rt.MultiSampleCount);
-            long pixels = (long)rt.Width * rt.Height;
-            long bytes = pixels * (hasMips ? 5L : 4L) + pixels * 8L * Math.Max(1, actualMsaa);
+            // Index by what the driver actually created, including after a fallback.
+            TargetSpec spec = TargetSpec.From(rt);
+            long bytes = spec.StorageBytes();
             if (bytes > MaxPooledBytes) { rt.Dispose(); return; }
 
-            while (entries.Count > 0 && (entries.Count >= MaxPooledTargets || totalBytes + bytes > MaxPooledBytes)) EvictOldest(currentFrame);
-            entries.Add(new Entry { Target = rt, LastUsedFrame = currentFrame, Bytes = bytes, Quality = quality != 0 ? quality : EncodeQuality(hasMips, rt.MultiSampleCount) });
+            while (entries.Count > 0 && (entries.Count >= MaxPooledTargets || totalBytes + bytes > MaxPooledBytes)) EvictOldest(frameClock);
+            entries.Add(new Entry { Target = rt, Spec = spec, LastUsedFrame = frameClock, Bytes = bytes });
             totalBytes += bytes;
         }
 
@@ -208,7 +297,7 @@ internal static partial class VehicleMeshRenderer
             for (int i = entries.Count - 1; i >= 0; i--)
             {
                 Entry e = entries[i];
-                if (e.Target.IsDisposed || unchecked(currentFrame - e.LastUsedFrame) > PoolIdleEvictFrames)
+                if (!Usable(e.Target, resourceDevice) || unchecked(currentFrame - e.LastUsedFrame) > PoolIdleEvictFrames)
                 {
                     SwapRemove(i);
                     if (!e.Target.IsDisposed) e.Target.Dispose();
@@ -223,25 +312,25 @@ internal static partial class VehicleMeshRenderer
             totalBytes = 0;
         }
 
-        internal static RenderTarget2D CreateTarget(GraphicsDevice graphics, int width, int height, bool mipMap, int msaa)
+        internal static RenderTarget2D CreateTarget(GraphicsDevice graphics, TargetSpec spec)
         {
-            try
+            while (true)
             {
-                RenderTarget2D rt = new(graphics, width, height, mipMap, SurfaceFormat.Color, DepthFormat.Depth24, msaa, RenderTargetUsage.DiscardContents);
-                if (rt.MultiSampleCount < msaa) deviceMaxMsaa = rt.MultiSampleCount;
-                if (mipMap && rt.LevelCount <= 1) deviceSupportsMips = false;
-                return rt;
-            }
-            catch
-            {
-                if (msaa > 0)
+                try
                 {
-                    deviceMaxMsaa = 0;
-                    try { return new RenderTarget2D(graphics, width, height, mipMap, SurfaceFormat.Color, DepthFormat.Depth24, 0, RenderTargetUsage.DiscardContents); }
-                    catch { }
+                    RenderTarget2D rt = new(graphics, spec.Width, spec.Height, spec.Mips, SurfaceFormat.Color,
+                        spec.Depth, spec.Samples, RenderTargetUsage.DiscardContents);
+                    if (rt.MultiSampleCount < spec.Samples) deviceMaxMsaa = rt.MultiSampleCount;
+                    if (spec.Mips && rt.LevelCount <= 1) deviceSupportsMips = false;
+                    return rt;
                 }
-                if (mipMap) deviceSupportsMips = false;
-                return new RenderTarget2D(graphics, width, height, false, SurfaceFormat.Color, DepthFormat.Depth24);
+                catch (Exception ex) when ((spec.Samples > 0 || spec.Mips) &&
+                    ex is ArgumentException or NotSupportedException or InvalidOperationException)
+                {
+                    if (spec.Samples > 0) deviceMaxMsaa = 0;
+                    else deviceSupportsMips = false;
+                    spec = spec.Supported;
+                }
             }
         }
 
@@ -279,7 +368,7 @@ internal static partial class VehicleMeshRenderer
             for (int i = entries.Count - 1; i >= 0; i--)
             {
                 RenderTarget2D rt = entries[i];
-                if (rt.IsDisposed || !ReferenceEquals(rt.GraphicsDevice, graphics))
+                if (!Usable(rt, graphics))
                 {
                     entries.RemoveAt(i);
                     if (!rt.IsDisposed) rt.Dispose();
@@ -299,7 +388,7 @@ internal static partial class VehicleMeshRenderer
             RenderTarget2D rt = target;
             target = null;
             if (rt == null || rt.IsDisposed) return;
-            if (!ReferenceEquals(rt.GraphicsDevice, ownerDevice) || entries.Count >= MaxEntries) { rt.Dispose(); return; }
+            if (!Usable(rt, ownerDevice) || entries.Count >= MaxEntries) { rt.Dispose(); return; }
             entries.Add(rt);
         }
 
@@ -368,12 +457,16 @@ internal static partial class VehicleMeshRenderer
         internal VostokVehicleComponent Tracked;
         internal VostokVehicleVisualComponent Visual;
         internal VehiclePicture Picture;
-        internal RenderTarget2D Target, Heat, Shadow;
-        internal readonly RenderTarget2D[] CabinSlices = new RenderTarget2D[VehicleSeats.Max + 1];
+        // Layer zero is always the primary picture, including with occupied seats.
+        // Ghosts also own exactly one layer and use the same release path.
+        internal readonly RenderTarget2D[] ColorLayers = new RenderTarget2D[VehicleSeats.Max + 1];
+        internal RenderTarget2D Target { get => ColorLayers[0]; set => ColorLayers[0] = value; }
+        internal RenderTarget2D Heat, Shadow;
         internal readonly float[] CabinPlanes = new float[VehicleSeats.Max];
         internal readonly byte[] CabinBands = new byte[VehicleSeats.Max];
         internal int CabinCount;
-        internal byte TargetQuality, HeatQuality, CabinQuality;
+        internal float EngineTemperature, BarrelTemperature;
+        private Model boundModel;
         internal WheelSnowVisuals Snow;
         internal readonly Vector4[] TyrePicture = new Vector4[3];
         internal Vector4 BodySnow;
@@ -393,7 +486,7 @@ internal static partial class VehicleMeshRenderer
         internal bool Ready, Supersampled;
         internal uint LastRenderedFrame;
         internal double RetryAt;
-        internal ulong Signature, ShadowSignature, RenderedSignature, HeatSignature;
+        internal ulong ShadowSignature, RenderedSignature, HeatSignature;
         internal uint DecalRevision, ModuleRevision;
         internal bool DamagePrepared, AddOnsKnown;
         internal ulong AddOnLost, AddOnDamaged;
@@ -404,15 +497,58 @@ internal static partial class VehicleMeshRenderer
         internal readonly Dictionary<Part, int> HoleCounts = new();
         internal readonly ulong[] TrackSideSignature = new ulong[2];
 
+        internal bool HasPicture
+        {
+            get
+            {
+                if (!Ready) return false;
+                for (int i = 0; i <= CabinCount; i++)
+                    if (!Usable(ColorLayers[i], resourceDevice)) return false;
+                return true;
+            }
+        }
+
+        internal void BindModel(Model model)
+        {
+            if (ReferenceEquals(boundModel, model)) return;
+            // Parts are reference keys. A new LOD can have the same decal revision
+            // and wheel phase but completely different part buffers.
+            if (boundModel != null) ReleaseParts();
+            boundModel = model;
+            DamagePrepared = false;
+            ShadowSignature = RenderedSignature = HeatSignature = 0;
+        }
+
+        private void ReleaseParts()
+        {
+            Commands.Clear();
+            DamageHoles.Clear();
+            HoleCounts.Clear();
+            foreach (VertexBuffer buffer in TrackBuffers.Values) buffer?.Dispose();
+            TrackBuffers.Clear();
+            TrackVertices.Clear();
+            TrackPoses.Clear();
+            Array.Clear(TrackSideSignature);
+        }
+
+        internal bool EnsureLayers(GraphicsDevice graphics, TargetSpec spec)
+        {
+            bool replaced = false;
+            for (int i = 0; i <= CabinCount; i++)
+                replaced |= TargetPool.Ensure(graphics, ref ColorLayers[i], spec);
+            for (int i = CabinCount + 1; i < ColorLayers.Length && ColorLayers[i] != null; i++)
+                TargetPool.Return(ref ColorLayers[i]);
+            return replaced;
+        }
+
         public void Dispose()
         {
-            TargetPool.Return(ref Target, resourceDevice, frameClock, TargetQuality);
-            TargetPool.Return(ref Heat, resourceDevice, frameClock, HeatQuality);
-            for (int i = 0; i < CabinSlices.Length; i++) TargetPool.Return(ref CabinSlices[i], resourceDevice, frameClock, CabinQuality);
+            Ready = false;
+            for (int i = 0; i < ColorLayers.Length; i++) TargetPool.Return(ref ColorLayers[i]);
+            TargetPool.Return(ref Heat);
             ShadowPool.Return(ref Shadow, resourceDevice);
-            DamageHoles.Clear(); HoleCounts.Clear();
-            foreach (VertexBuffer buffer in TrackBuffers.Values) buffer.Dispose();
-            TrackBuffers.Clear(); TrackVertices.Clear(); TrackPoses.Clear();
+            ReleaseParts();
+            boundModel = null;
             Tracked = null; Visual = null;
         }
     }
@@ -459,49 +595,51 @@ internal static partial class VehicleMeshRenderer
     private static readonly List<Candidate> Candidates = new();
     private static readonly RenderTargetPool TargetPool = new();
     private static readonly ShadowTargetPool ShadowPool = new();
-    private struct StagingSlot { internal RenderTarget2D Target; internal uint LastUsed; internal byte Quality; }
+    // Scratch targets are shared by all layers. They never enter a frame or the
+    // output pool, even when their dimensions and sample counts happen to match.
+    private struct StagingSlot { internal RenderTarget2D Target; internal uint LastUsed; }
     private static readonly StagingSlot[] StagingCache = new StagingSlot[4];
 
-    private static RenderTarget2D AcquireStaging(GraphicsDevice graphics, int width, int height, int msaa)
+    private static RenderTarget2D AcquireStaging(GraphicsDevice graphics, TargetSpec spec)
     {
-        msaa = Math.Min(msaa, deviceMaxMsaa);
-        byte q = EncodeQuality(false, msaa);
-        int freeSlot = -1, oldestSlot = 0;
+        spec = spec.Supported;
+        int free = -1, oldest = 0;
         uint oldestAge = 0;
         for (int i = 0; i < StagingCache.Length; i++)
         {
-            RenderTarget2D rt = StagingCache[i].Target;
-            if (rt == null) { if (freeSlot < 0) freeSlot = i; continue; }
-            if (rt.IsDisposed || !ReferenceEquals(rt.GraphicsDevice, graphics))
+            ref StagingSlot slot = ref StagingCache[i];
+            if (!Usable(slot.Target, graphics))
             {
-                if (!rt.IsDisposed) rt.Dispose();
-                StagingCache[i] = default;
-                if (freeSlot < 0) freeSlot = i;
+                if (free < 0) free = i;
                 continue;
             }
-            if (rt.Width == width && rt.Height == height && StagingCache[i].Quality == q)
+            if (TargetSpec.From(slot.Target) == spec)
             {
-                StagingCache[i].LastUsed = frameClock;
-                return rt;
+                slot.LastUsed = frameClock;
+                return slot.Target;
             }
-            uint age = unchecked(frameClock - StagingCache[i].LastUsed);
-            if (age >= oldestAge) { oldestAge = age; oldestSlot = i; }
+            uint age = unchecked(frameClock - slot.LastUsed);
+            if (age >= oldestAge) { oldestAge = age; oldest = i; }
         }
-        int slot = freeSlot >= 0 ? freeSlot : oldestSlot;
-        if (StagingCache[slot].Target is { IsDisposed: false } evicted) evicted.Dispose();
-        RenderTarget2D created = RenderTargetPool.CreateTarget(graphics, width, height, false, msaa);
-        StagingCache[slot] = new StagingSlot { Target = created, LastUsed = frameClock, Quality = q };
-        return created;
+        ref StagingSlot next = ref StagingCache[free >= 0 ? free : oldest];
+        if (next.Target is { IsDisposed: false }) next.Target.Dispose();
+        next = default;
+        next.Target = RenderTargetPool.CreateTarget(graphics, spec);
+        next.LastUsed = frameClock;
+        return next.Target;
     }
 
-    private static void ClearStagingCache()
+    private static void TrimStaging(bool all)
     {
-        for (int i = 0; i < StagingCache.Length; i++)
+        foreach (ref StagingSlot slot in StagingCache.AsSpan())
         {
-            if (StagingCache[i].Target is { IsDisposed: false } rt) rt.Dispose();
-            StagingCache[i] = default;
+            if (slot.Target == null) continue;
+            if (!all && Usable(slot.Target, resourceDevice) && unchecked(frameClock - slot.LastUsed) <= PoolIdleEvictFrames) continue;
+            if (!slot.Target.IsDisposed) slot.Target.Dispose();
+            slot = default;
         }
     }
+
     private static readonly RenderTargetSnapshot PreparedTargets = new();
     private static FrameWorkBudget workBudget;
     private static readonly VertexPositionTexture[] PictureQuad =
@@ -536,9 +674,6 @@ internal static partial class VehicleMeshRenderer
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static byte EncodeQuality(bool mipMap, int msaa) => (byte)((mipMap ? 16 : 0) | (msaa & 15));
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static float GetBaseReach(VehicleGeometry geometry) =>
         PictureReach.TryGetValue(geometry, out float reach) ? MathF.Max(reach, geometry.DrawRadius) : geometry.DrawRadius;
 
@@ -562,14 +697,8 @@ internal static partial class VehicleMeshRenderer
     private static void FlushCabinOverlays(SpriteBatch spriteBatch, bool editing) => CabinOverlays.Flush(spriteBatch, editing);
 
     internal static int CabinBand(Item vehicle, int seat) =>
-        (uint)seat < VehicleSeats.Max && Frames.TryGet(vehicle, out Frame frame) && frame.Ready &&
+        (uint)seat < VehicleSeats.Max && Frames.TryGet(vehicle, out Frame frame) && frame.HasPicture &&
         frame.CabinCount > 0 && frame.CabinBands[seat] != byte.MaxValue ? frame.CabinBands[seat] : -1;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static RenderTarget2D RentRenderTarget(GraphicsDevice graphics, int width, int height) => TargetPool.Rent(graphics, width, height, false, 0);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void ReturnRenderTarget(ref RenderTarget2D rt) => TargetPool.Return(ref rt, resourceDevice, frameClock);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void EnsureGraphicsDevice(GraphicsDevice graphics)
@@ -588,16 +717,6 @@ internal static partial class VehicleMeshRenderer
         AddressV = TextureAddressMode.Wrap,
         MaxAnisotropy = 8
     };
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void SelectTargetQuality(int meshQuality, bool thermal, bool limitMsaa, out bool mipMap, out int msaa)
-    {
-        if (thermal) { mipMap = false; msaa = meshQuality >= 2 ? Math.Min(2, deviceMaxMsaa) : 0; return; }
-        if (meshQuality <= 0) { mipMap = false; msaa = 0; return; }
-        int desired = limitMsaa ? 2 : (meshQuality == 1 ? 2 : 4);
-        msaa = Math.Min(desired, deviceMaxMsaa);
-        mipMap = msaa == 0 && deviceSupportsMips;
-    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static uint HashVertex(in MeshVertex v)
@@ -1376,7 +1495,7 @@ internal static partial class VehicleMeshRenderer
             if (wreck?.Owner is { } owner && !ContainsCandidate(owner, vehicleCount)) Collect(owner, null, viewCenter, view, camZoom);
 
         Frames.End();
-        if ((frameClock & 63u) == 0u) TargetPool.TrimIdle(frameClock);
+        if ((frameClock & 63u) == 0u) { TargetPool.TrimIdle(frameClock); TrimStaging(false); }
 
         int count = Candidates.Count;
         if (count == 0) { if (roundWarmPending) roundWarmPending = HasUnreadyRoundVehicles(); return; }
@@ -1398,7 +1517,7 @@ internal static partial class VehicleMeshRenderer
             int costBudget = baseBudget * 2, unready = 0;
             for (int i = 0; i < count; i++)
             {
-                if (Frames.TryGet(Candidates[i].Item, out Frame known) && known.Ready) continue;
+                if (Frames.TryGet(Candidates[i].Item, out Frame known) && known.HasPicture) continue;
                 if (unready != i) (Candidates[unready], Candidates[i]) = (Candidates[i], Candidates[unready]);
                 unready++;
             }
@@ -1470,21 +1589,8 @@ internal static partial class VehicleMeshRenderer
                     int divisor = quality <= 0 ? 2 : 1;
                     int width = PictureResolution.Extent(model.Picture.Width, divisor);
                     int height = PictureResolution.Extent(model.Picture.Height, divisor);
-                    SelectTargetQuality(quality, false, true, out bool mipMap, out int msaa);
-                    byte qKey = EncodeQuality(mipMap, msaa);
-
-                    // Pre-populate TargetPool with main target + 2 cabin slices (prevents boarding RT spike)
-                    if (TargetPool.Count < 3)
-                    {
-                        RenderTarget2D rt0 = TargetPool.Rent(graphics, width, height, mipMap, msaa);
-                        RenderTarget2D rt1 = TargetPool.Rent(graphics, width, height, mipMap, msaa);
-                        RenderTarget2D rt2 = TargetPool.Rent(graphics, width, height, mipMap, msaa);
-                        TargetPool.Return(ref rt0, graphics, frameClock, qKey);
-                        TargetPool.Return(ref rt1, graphics, frameClock, qKey);
-                        TargetPool.Return(ref rt2, graphics, frameClock, qKey);
-                    }
-                    // Pre-populate StagingCache & ShadowTargetPool
-                    _ = AcquireStaging(graphics, width, height, msaa);
+                    var pass = PicturePass.Plan(width, height, quality, true, false, false);
+                    TargetPool.Warm(graphics, pass.Output, 3);
                     int shadowQuality = VehicleClientSettings.ShadowQuality;
                     if (shadowQuality > 0)
                     {
@@ -1509,8 +1615,8 @@ internal static partial class VehicleMeshRenderer
             using GraphicsStateGuard guard = new(graphics, PreparedTargets);
             try
             {
-                RenderTarget2D tinyColor = TargetPool.Rent(graphics, 64, 64, false, 0);
-                RenderTarget2D tinyResolve = TargetPool.Rent(graphics, 64, 64, false, 0);
+                RenderTarget2D tinyColor = TargetPool.Rent(graphics, new TargetSpec(64, 64, false, 0, DepthFormat.Depth24));
+                RenderTarget2D tinyResolve = TargetPool.Rent(graphics, new TargetSpec(64, 64, false, 0, DepthFormat.None));
                 RenderTarget2D tinyShadow = ShadowPool.Rent(graphics, 64);
                 try
                 {
@@ -1554,8 +1660,8 @@ internal static partial class VehicleMeshRenderer
                 }
                 finally
                 {
-                    TargetPool.Return(ref tinyColor, graphics, frameClock, 0);
-                    TargetPool.Return(ref tinyResolve, graphics, frameClock, 0);
+                    TargetPool.Return(ref tinyColor);
+                    TargetPool.Return(ref tinyResolve);
                     ShadowPool.Return(ref tinyShadow, graphics);
                 }
             }
@@ -1591,18 +1697,8 @@ internal static partial class VehicleMeshRenderer
             bool supersample = !isWheeledTruck && Vostok.Core.VisualSettings.AllowVehicleSupersampling && quality >= 2 && (isLocal || zoom >= ssThresh) && width * 2 <= MaxTargetExtent && height * 2 <= MaxTargetExtent;
             if (supersample) { width *= 2; height *= 2; }
 
-            SelectTargetQuality(quality, false, isWheeledTruck, out bool mipMap, out int msaa);
-            byte qKey = EncodeQuality(mipMap, msaa);
-            if (frame?.Target == null || frame.Target.IsDisposed || frame.Target.Width != width || frame.Target.Height != height || frame.TargetQuality != qKey)
-            {
-                RenderTarget2D target = TargetPool.Rent(graphics, width, height, mipMap, msaa);
-                if (frame == null) Frames.Replace(item, frame = new Frame { Owner = item, Wrecked = wrecked, Geometry = geometry, Tracked = tracked });
-                TargetPool.Return(ref frame.Target, resourceDevice, frameClock, frame.TargetQuality);
-                TargetPool.Return(ref frame.Heat, resourceDevice, frameClock, frame.HeatQuality);
-                for (int i = 0; i < frame.CabinSlices.Length; i++) TargetPool.Return(ref frame.CabinSlices[i], resourceDevice, frameClock, frame.CabinQuality);
-                frame.Target = target; frame.TargetQuality = qKey; frame.RenderedSignature = frame.HeatSignature = 0;
-            }
-
+            if (frame == null) Frames.Replace(item, frame = new Frame { Owner = item, Wrecked = wrecked, Geometry = geometry, Tracked = tracked });
+            frame.BindModel(model);
             frame.Supersampled = supersample; frame.Geometry = geometry; frame.Tracked = tracked;
             if (frame.Visual == null || frame.Visual.Removed) frame.Visual = item.GetComponent<VostokVehicleVisualComponent>();
             frame.Picture = model.Picture; frame.ResolutionDivisor = divisor; frame.Ready = false;
@@ -1612,23 +1708,41 @@ internal static partial class VehicleMeshRenderer
             // this frame's interpolated transform before hashing the wheel poses.
             if (tracked?.Spec.Wheeled != null && frame.Visual != null)
                 frame.Visual.MeshMotion.RegisterSnowContacts(item, in tracked.Spec);
-            PrepareCabin(graphics, item, tracked, geometry, frame, width, height, mipMap, msaa, qKey);
             if (tracked != null)
             {
                 PrepareDamage(graphics, model, item, tracked, geometry, frame);
                 if (!geometry.IsRotorcraft) PrepareTracks(graphics, model, item, tracked, geometry, frame);
             }
-            PrepareSurface(graphics, model, item, tracked, frame);
-
-            bool didGpu = false;
-            if (NeedsColorRender(frame))
+            ulong signature = PrepareSurface(graphics, model, item, tracked, frame, width, height, out bool translucent);
+            translucent &= pictureAlphaEffect != null;
+            PrepareCabin(item, tracked, geometry, frame);
+            PicturePass color = PicturePass.Plan(width, height, quality, isWheeledTruck, translucent, false);
+            ulong colorKey = Mix(signature, (uint)color.GeometrySamples);
+            bool didGpu = frame.EnsureLayers(graphics, color.Output) || frame.RenderedSignature != colorKey;
+            if (didGpu)
             {
-                Temperatures(item, tracked, out float engine, out float barrel);
-                Render(graphics, model, geometry, engine, barrel, frame, frame.Target);
-                frame.RenderedSignature = frame.Signature;
-                didGpu = true;
+                Render(graphics, model, geometry, frame.EngineTemperature, frame.BarrelTemperature,
+                    frame, frame.Target, geometryMsaa: color.GeometrySamples);
+                frame.RenderedSignature = colorKey;
             }
-            didGpu |= RenderThermal(graphics, model, item, tracked, geometry, frame);
+            if (VehicleOptics.ThermalEnabled)
+            {
+                PicturePass heat = PicturePass.Plan(width, height, quality, isWheeledTruck, translucent, true);
+                ulong heatKey = Mix(Mix(signature, (uint)heat.GeometrySamples),
+                    Bits(MathF.Round(frame.EngineTemperature), MathF.Round(frame.BarrelTemperature)));
+                if (TargetPool.Ensure(graphics, ref frame.Heat, heat.Output) || frame.HeatSignature != heatKey)
+                {
+                    Render(graphics, model, geometry, frame.EngineTemperature, frame.BarrelTemperature,
+                        frame, frame.Heat, true, heat.GeometrySamples);
+                    frame.HeatSignature = heatKey;
+                    didGpu = true;
+                }
+            }
+            else
+            {
+                TargetPool.Return(ref frame.Heat);
+                frame.HeatSignature = 0;
+            }
 
             frame.Ready = true; frame.LastRenderedFrame = frameClock;
             ReportFirstPicture(item, model, frame);
@@ -1644,21 +1758,7 @@ internal static partial class VehicleMeshRenderer
         }
     }
 
-    private static bool NeedsColorRender(Frame frame)
-    {
-        if (frame.RenderedSignature != frame.Signature) return true;
-        if (frame.CabinCount > 0)
-        {
-            for (int i = 0; i <= frame.CabinCount; i++)
-                if (frame.CabinSlices[i] == null || frame.CabinSlices[i].IsDisposed || frame.CabinSlices[i].IsContentLost) return true;
-            return false;
-        }
-        return frame.Target.IsContentLost;
-    }
-
-    private static void PrepareCabin(
-        GraphicsDevice graphics, Item item, VostokVehicleComponent tracked, VehicleGeometry geometry,
-        Frame frame, int width, int height, bool mipMap, int msaa, byte qKey)
+    private static void PrepareCabin(Item item, VostokVehicleComponent tracked, VehicleGeometry geometry, Frame frame)
     {
         Span<Vector3> seats = stackalloc Vector3[VehicleSeats.Max];
         Span<byte> indices = stackalloc byte[VehicleSeats.Max];
@@ -1691,17 +1791,6 @@ internal static partial class VehicleMeshRenderer
         mapped.CopyTo(frame.CabinBands);
         frame.CabinCount = count;
 
-        bool qualityChanged = frame.CabinQuality != qKey;
-        for (int i = 0; i < frame.CabinSlices.Length; i++)
-        {
-            if (count > 0 && i <= count)
-            {
-                if (qualityChanged || frame.CabinSlices[i] is not { IsDisposed: false } sl || sl.Width != width || sl.Height != height)
-                { TargetPool.Return(ref frame.CabinSlices[i], resourceDevice, frameClock, frame.CabinQuality); frame.CabinSlices[i] = TargetPool.Rent(graphics, width, height, mipMap, msaa); frame.RenderedSignature = 0; }
-            }
-            else TargetPool.Return(ref frame.CabinSlices[i], resourceDevice, frameClock, frame.CabinQuality);
-        }
-        frame.CabinQuality = qKey;
     }
 
     private static Vector3 SeatPosition(Item item, VehicleGeometry geometry, int seat)
@@ -1714,31 +1803,6 @@ internal static partial class VehicleMeshRenderer
     {
         engine = tracked?.EngineTemperatureC ?? 30f; barrel = tracked?.BarrelTemperatureC ?? 30f;
         if (VehiclePresentationChannel.TryGet(item.ID, out VehiclePresentationState state)) { engine = state.EngineTemperatureC; barrel = state.BarrelTemperatureC; }
-    }
-
-    private static void RenderThermal(GraphicsDevice graphics, Model model, Item item, VostokVehicleComponent tracked, Frame frame) =>
-        RenderThermal(graphics, model, item, tracked, frame.Geometry ?? VehicleGeometry.For(item), frame);
-
-    private static bool RenderThermal(GraphicsDevice graphics, Model model, Item item, VostokVehicleComponent tracked, VehicleGeometry geometry, Frame frame)
-    {
-        if (!VehicleOptics.ThermalEnabled) { TargetPool.Return(ref frame.Heat, resourceDevice, frameClock, frame.HeatQuality); frame.HeatSignature = 0; return false; }
-
-        SelectTargetQuality(VehicleClientSettings.MeshQuality, true, frame.Supersampled, out bool mipMap, out int msaa);
-        byte qKey = EncodeQuality(mipMap, msaa);
-        int w = frame.Target.Width, h = frame.Target.Height;
-        if (frame.Heat is not { IsDisposed: false } ht || ht.Width != w || ht.Height != h || frame.HeatQuality != qKey)
-        {
-            TargetPool.Return(ref frame.Heat, resourceDevice, frameClock, frame.HeatQuality);
-            frame.Heat = TargetPool.Rent(graphics, w, h, mipMap, msaa);
-            frame.HeatQuality = qKey; frame.HeatSignature = 0;
-        }
-
-        Temperatures(item, tracked, out float engine, out float barrel);
-        ulong sig = Mix(Mix(frame.Signature, BitConverter.SingleToUInt32Bits(MathF.Round(engine))), BitConverter.SingleToUInt32Bits(MathF.Round(barrel)));
-        if (sig == frame.HeatSignature && !frame.Heat.IsContentLost) return false;
-        Render(graphics, model, geometry, engine, barrel, frame, frame.Heat, true);
-        frame.HeatSignature = sig;
-        return true;
     }
 
     private static void PrepareDamage(GraphicsDevice graphics, Model model, Item item, VostokVehicleComponent tracked, Frame frame) =>
@@ -1798,7 +1862,7 @@ internal static partial class VehicleMeshRenderer
             if (prevCount != count) { partChanged = true; if (prevCount > count) Array.Clear(holes, count, prevCount - count); prevCount = count; }
             anyChanged |= partChanged;
         }
-        if (anyChanged) frame.RenderedSignature = 0;
+        if (anyChanged) frame.RenderedSignature = frame.HeatSignature = 0;
     }
 
     private static void ObserveAddOns(Item item, VostokVehicleComponent tracked, VehicleModuleState modules, Frame frame)
@@ -1948,7 +2012,7 @@ internal static partial class VehicleMeshRenderer
 
     private static void Render(
         GraphicsDevice graphics, Model model, VehicleGeometry shading, float engineTemperature, float barrelTemperature,
-        Frame frame, RenderTarget2D target, bool thermal = false)
+        Frame frame, RenderTarget2D target, bool thermal = false, int geometryMsaa = 0)
     {
         if (surface == null) throw new InvalidOperationException("surface shader not ready");
 
@@ -2020,7 +2084,7 @@ internal static partial class VehicleMeshRenderer
             ReadOnlySpan<int> opaqueSpan = opaqueIdx[..opaqueCount], translucentSpan = translucentIdx[..translucentCount];
 
             if (pictureAlphaEffect != null && translucentCount > 0)
-                staging = AcquireStaging(graphics, target.Width, target.Height, target.MultiSampleCount);
+                staging = AcquireStaging(graphics, new TargetSpec(target.Width, target.Height, false, Math.Max(geometryMsaa, target.MultiSampleCount), DepthFormat.Depth24));
 
             if (layers > 0)
             {
@@ -2029,13 +2093,13 @@ internal static partial class VehicleMeshRenderer
                 for (int layer = 0; layer < layers; layer++)
                 {
                     Vector2 slice = layer == 0 ? firstSlice : CabinDepth.Slice(frame.CabinPlanes, frame.CabinCount, layer);
-                    graphics.SetRenderTarget(staging ?? frame.CabinSlices[layer]);
+                    graphics.SetRenderTarget(staging ?? frame.ColorLayers[layer]);
                     graphics.Clear(Color.Transparent);
                     state.ResetBindings();
                     surface.DepthSlice.SetValue(slice);
                     RenderBucket(graphics, frame, opaqueSpan, false, DepthStencilState.Default, straightAlpha, ref state, cullZ, slice.X, slice.Y);
                     RenderBucket(graphics, frame, translucentSpan, false, DepthStencilState.DepthRead, straightAlpha, ref state, cullZ, slice.X, slice.Y);
-                    if (staging != null) ResolvePicture(graphics, staging, frame.CabinSlices[layer]);
+                    if (staging != null) ResolvePicture(graphics, staging, frame.ColorLayers[layer]);
                 }
             }
             else
@@ -2192,7 +2256,7 @@ internal static partial class VehicleMeshRenderer
             }
             else { dst.WorldMinZ = float.NegativeInfinity; dst.WorldMaxZ = float.PositiveInfinity; }
 
-            if (alpha < .9995f) translucentIdx[translucentCount++] = c; else opaqueIdx[opaqueCount++] = c;
+            if (command.Translucent) translucentIdx[translucentCount++] = c; else opaqueIdx[opaqueCount++] = c;
         }
     }
 
@@ -2222,10 +2286,9 @@ internal static partial class VehicleMeshRenderer
             if (!state.HasTint || cmd.Tint != state.Tint) { state.HasTint = true; state.Tint = cmd.Tint; surface.Tint.SetValue(state.Tint); }
             if (!state.HasMaterialParams || cmd.MaterialParams != state.MaterialParams) { state.HasMaterialParams = true; state.MaterialParams = cmd.MaterialParams; surface.MaterialParams?.SetValue(state.MaterialParams); }
 
-            byte diff = (byte)(cmd.Flags ^ state.Flags);
+            byte diff = state.ChangeFlags(cmd.Flags);
             if (diff != 0)
             {
-                state.Flags = cmd.Flags;
                 if ((diff & FlagVertexAlbedo) != 0) surface.VertexAlbedo.SetValue((cmd.Flags & FlagVertexAlbedo) != 0 ? 1f : 0f);
                 if ((diff & FlagWheelFixed) != 0) surface.WheelFixed.SetValue((cmd.Flags & FlagWheelFixed) != 0 ? 1f : 0f);
                 if ((diff & FlagWheelSnow) != 0) surface.WheelSnowEnabled.SetValue((cmd.Flags & FlagWheelSnow) != 0 ? 1f : 0f);
@@ -2267,47 +2330,74 @@ internal static partial class VehicleMeshRenderer
         }
     }
 
-    private static readonly VertexPositionColorTexture[] contact = new VertexPositionColorTexture[4];
+    private const int ContactSegments = 96;
+    private static readonly VertexPositionColorTexture[] contact = new VertexPositionColorTexture[ContactSegments * 6];
 
     internal static void ProjectContact(GraphicsDevice graphics, Effect effect, Item item, Vector2 station)
     {
-        if (!Frames.TryGet(item, out Frame frame) || !frame.Ready || frame.Target is not { IsDisposed: false }) return;
-        var texture = frame.CabinCount > 0 ? frame.CabinSlices[0] : frame.Target;
-        if (texture == null || texture.IsDisposed) return;
+        if (!Frames.TryGet(item, out Frame frame) || !frame.HasPicture ||
+            Weather.SnowRuntime.Field is not { } field) return;
+        var texture = frame.Target;
+        const float units = Weather.WeatherService.UnitsPerMetre;
         Vector2 origin = PictureOrigin(frame);
-        Vector2 scale = PictureScale(frame, item.Scale / frame.Geometry.NominalScale);
-        float ground = frame.Geometry.SweepLower * item.Scale;
-        for (int k = 0; k < 4; k++)
+        Vector2 scale = PictureScale(frame, item.Scale / frame.Geometry.NominalScale) / units;
+        Vector2 centre = (item.body.DrawPosition - station) / units;
+        Matrix rotation = Matrix.CreateRotationZ(item.body.DrawRotation);
+        float ground = frame.Geometry.SweepLower * item.Scale / units;
+        int written = 0, previousChain = -1;
+        VertexPositionColorTexture upper = default, lower = default;
+        for (int k = 0; k <= ContactSegments; k++)
         {
-            Vector2 uv = new(k & 1, k >> 1);
-            Vector2 q = (uv * new Vector2(texture.Width, texture.Height) - origin) * scale;
-            q.Y = ground + (-q.Y - ground) * .17f;
-            Vector2 world = item.body.DrawPosition + Vector2.TransformNormal(q, Matrix.CreateRotationZ(item.body.DrawRotation));
-            contact[k] = new VertexPositionColorTexture(new Vector3((world - station) / Weather.WeatherService.UnitsPerMetre, 0), Color.White, uv);
+            float u = k / (float)ContactSegments;
+            Vector2 probe = centre + Vector2.TransformNormal(new Vector2(
+                (u * texture.Width - origin.X) * scale.X, ground), rotation);
+            // Reject gaps and disconnected decks. Bind to the visible front
+            // profile rather than transforming a flat shadow with chassis pitch.
+            if (!field.TopUnder(probe.X, probe.Y + .65f, 1.65f, out _, out int node))
+            {
+                previousChain = -1;
+                continue;
+            }
+            ref readonly var n = ref field.Topology.Nodes[node];
+            float bed = n.GroundAt(probe.X);
+            float top = field.FrontHeightAtX(node, probe.X);
+            float gap = MathF.Max(0, probe.Y - top);
+            float depth = MathF.Min(top - bed, .16f + .12f * gap);
+            if (depth <= .002f || gap >= .85f) { previousChain = -1; continue; }
+            var a = new VertexPositionColorTexture(new Vector3(probe.X, top, 0), Color.White,
+                new Vector2(u, gap / .85f));
+            var b = new VertexPositionColorTexture(new Vector3(probe.X, top - depth, 0), Color.White, new Vector2(u, 1));
+            if (previousChain == n.ChainId && MathF.Abs(top - upper.Position.Y) < .24f)
+            {
+                contact[written++] = upper; contact[written++] = lower; contact[written++] = a;
+                contact[written++] = a; contact[written++] = lower; contact[written++] = b;
+            }
+            previousChain = n.ChainId;
+            upper = a;
+            lower = b;
         }
+        if (written == 0) return;
         effect.Parameters["InputTexture"].SetValue(texture);
         effect.CurrentTechnique = effect.Techniques["Contact"];
         effect.CurrentTechnique.Passes[0].Apply();
-        graphics.DrawUserPrimitives(PrimitiveType.TriangleStrip, contact, 0, 2);
+        graphics.DrawUserPrimitives(PrimitiveType.TriangleList, contact, 0, written / 3);
     }
 
     internal static bool Draw(SpriteBatch batch, Item item, float depth, Color color, bool thermal = false)
     {
-        if (item?.body == null || !Frames.TryGet(item, out Frame frame) || !frame.Ready || frame.Target is not { IsDisposed: false }) return false;
+        if (item?.body == null || !Frames.TryGet(item, out Frame frame) || !frame.HasPicture) return false;
 
         VehicleGeometry geometry = frame.Geometry ?? VehicleGeometry.For(item);
         float drawDepth = depth < 0f ? item.GetDrawDepth() : depth;
 
         Vector2 drawPos = new(item.body.DrawPosition.X, -item.body.DrawPosition.Y), origin = PictureOrigin(frame), scale = PictureScale(frame, item.Scale / geometry.NominalScale);
         float rot = -item.body.DrawRotation;
-        Texture2D mainTex = thermal
-            ? (frame.Heat is { IsDisposed: false } ? frame.Heat : (frame.CabinCount > 0 && frame.CabinSlices[0] is { IsDisposed: false } ts0 ? ts0 : frame.Target))
-            : (frame.CabinCount > 0 && frame.CabinSlices[0] is { IsDisposed: false } s0 ? s0 : frame.Target);
+        Texture2D mainTex = thermal && Usable(frame.Heat, resourceDevice) ? frame.Heat : frame.Target;
         if (!thermal && geometry.IsRotorcraft && Vostok.Diagnostics.SnowLiveTrace.SampleFrame)
             Vostok.Diagnostics.SnowLiveTrace.Write("aircraft.sprite", $"item={item.ID} x={drawPos.X:F1} y={-drawPos.Y:F1} slices={frame.CabinCount + 1} size={mainTex.Width}x{mainTex.Height} lost={(mainTex is RenderTarget2D rt && rt.IsContentLost)}");
         if (!thermal && geometry.IsRotorcraft && Vostok.Diagnostics.GpuPipelineProbe.Capturing && GameMain.GameScreen?.Cam is { } camera)
             Vostok.Diagnostics.GpuPipelineProbe.CaptureAircraft(item, mainTex,
-                frame.CabinCount > 0 ? frame.CabinSlices[frame.CabinCount] : null, color,
+                frame.CabinCount > 0 ? frame.ColorLayers[frame.CabinCount] : null, color,
                 camera.WorldToScreen(new Vector2(drawPos.X, -drawPos.Y)));
         if (!thermal && geometry.IsRotorcraft && Screen.Selected is GameScreen)
         {
@@ -2318,7 +2408,7 @@ internal static partial class VehicleMeshRenderer
             if (frame.CabinCount > 0)
             {
                 for (int layer = 1; layer <= frame.CabinCount; layer++)
-                    if (frame.CabinSlices[layer] is { IsDisposed: false } sl)
+                    if (frame.ColorLayers[layer] is { IsDisposed: false } sl)
                         CabinOverlays.Enqueue(sl, drawPos, origin, scale, color, rot, VehicleDrawLayers.CabinSurface(drawDepth, layer, frame.CabinCount));
             }
             return true;
@@ -2329,7 +2419,7 @@ internal static partial class VehicleMeshRenderer
         if (!thermal && frame.CabinCount > 0)
         {
             for (int layer = 1; layer <= frame.CabinCount; layer++)
-                if (frame.CabinSlices[layer] is { IsDisposed: false } sl)
+                if (frame.ColorLayers[layer] is { IsDisposed: false } sl)
                     CabinOverlays.Enqueue(sl, drawPos, origin, scale, color, rot, VehicleDrawLayers.CabinSurface(drawDepth, layer, frame.CabinCount));
         }
         return true;
@@ -2350,7 +2440,7 @@ internal static partial class VehicleMeshRenderer
     internal static bool ReadTyreBottom(Item item, int axle, SpriteBatch probeBatch, out Vector2 bottom, out string detail)
     {
         bottom = default; detail = "no tyre pose";
-        if (item == null || !Frames.TryGet(item, out Frame f) || !f.Ready || f.Target is not { IsDisposed: false } tex || !TyreScreenPose(f, item, axle, out Vector2 hub, out float r)) return false;
+        if (item == null || !Frames.TryGet(item, out Frame f) || !f.HasPicture || f.Target is not { } tex || !TyreScreenPose(f, item, axle, out Vector2 hub, out float r)) return false;
         float rot = item.body.DrawRotation;
         (float s, float c) = MathF.SinCos(rot);
         Vector2 origin = PictureOrigin(f), scale = PictureScale(f, item.Scale / f.Geometry.NominalScale);
@@ -2376,7 +2466,7 @@ internal static partial class VehicleMeshRenderer
                 try
                 {
                     for (int layer = 0; layer <= f.CabinCount; layer++)
-                        if ((f.CabinCount > 0 ? f.CabinSlices[layer] : tex) is { IsDisposed: false } image)
+                        if (f.ColorLayers[layer] is { IsDisposed: false } image)
                             probeBatch.Draw(image, Vector2.Zero, rect, Color.White);
                 }
                 finally { probeBatch.End(); }
@@ -2409,7 +2499,7 @@ internal static partial class VehicleMeshRenderer
     internal static bool DrawHud(SpriteBatch batch, ushort id, Vector2 center, float scale, Color color)
     {
         if (Entity.FindEntityByID(id) is not Item { Removed: false, body: not null } item ||
-            !Frames.TryGet(item, out Frame frame) || !frame.Ready || frame.Target is not { IsDisposed: false }) return false;
+            !Frames.TryGet(item, out Frame frame) || !frame.HasPicture) return false;
 
         VehicleGeometry geometry = frame.Geometry ?? VehicleGeometry.For(item);
         float rot = -item.body.DrawRotation;
@@ -2417,7 +2507,7 @@ internal static partial class VehicleMeshRenderer
         if (frame.CabinCount > 0)
         {
             for (int layer = 0; layer <= frame.CabinCount; layer++)
-                if (frame.CabinSlices[layer] is { IsDisposed: false } sl)
+                if (frame.ColorLayers[layer] is { IsDisposed: false } sl)
                     batch.Draw(sl, center, null, color, rot, origin, picScale, SpriteEffects.None, 0f);
         }
         else batch.Draw(frame.Target, center, null, color, rot, origin, picScale, SpriteEffects.None, 0f);
@@ -2478,7 +2568,7 @@ internal static partial class VehicleMeshRenderer
         Frames.Dispose();
         TargetPool.Clear();
         ShadowPool.Clear();
-        ClearStagingCache();
+        TrimStaging(true);
         psoWarmed = false;
         Candidates.Clear();
         workBudget = default;

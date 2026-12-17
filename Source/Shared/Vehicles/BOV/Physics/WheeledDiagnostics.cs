@@ -40,10 +40,10 @@ internal static class WheeledDiagnostics
         if (!havePose && GameMain.NetworkMember != null && VehiclePresentationChannel.TryGet(item.ID, out VehiclePresentationState remote))
         { packed = remote.PackedCompressions; mask = remote.ContactMask; }
 #endif
-        text.Append(havePose ? " axles=local/preStep" : " axles=legacy/unsigned (estimated, clipped to 0..rest)");
+        text.Append(havePose ? " axles=local/preStep" : " axles=wire/full-stroke");
         for (int i = 0; i < tracked.Spec.Geometry.RoadWheelCount; i++)
         {
-            float wire = TruckAxleFrame.LegacyCompression(packed, i, tracked.Spec.Suspension.RestLength);
+            float wire = TruckAxleFrame.Stroke(packed, i, tracked.Spec.Suspension.RestLength, tracked.Spec.Suspension.ProbeTravel);
             bool loaded = (mask & 1 << i) != 0;
             text.Append(FormattableString.Invariant($" axle{i}=(loaded:{loaded} wire:{wire:F4}m"));
             if (havePose && i < contacts.Length && contacts[i].Axle.Valid)
@@ -126,7 +126,7 @@ internal static class WheeledDiagnostics
             TruckAxleFrame axle = local ? actual[i].Axle : new TruckAxleFrame(body.Position, body.GetWorldVector(Vector2.UnitY),
                 tracked.Spec.Geometry.Wheel(i, false) * scale, item.body.Dir * tracked.Steering.Projection,
                 tracked.Spec.Suspension.RestLength, sag, 0f, 0f);
-            float compression = local ? actual[i].Compression : TruckAxleFrame.LegacyCompression(telemetry.PackedCompressions, i, axle.Rest);
+            float compression = local ? actual[i].Compression : TruckAxleFrame.Stroke(telemetry.PackedCompressions, i, axle.Rest, tracked.Spec.Suspension.ProbeTravel);
             Vector2 top = axle.Anchor, hub = axle.Hub(compression);
             Color color = (telemetry.ContactMask & (1 << i)) != 0 ? Color.Lime : Color.Orange;
             GUI.DrawLine(batch, Screen(top + frame), Screen(hub + frame), color, width: 3);

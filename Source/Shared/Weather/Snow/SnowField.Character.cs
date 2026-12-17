@@ -112,7 +112,7 @@ public sealed partial class SnowField
         MarkDirty(i, true, true);
     }
 
-    private double Rim(in SnowChain ch, int edge, int side, double requested, float density, float stain, bool predicted)
+    private double Rim(in SnowChain ch, int edge, int side, double requested, float density, float stain, float shoulder, bool predicted)
     {
         if (!(requested > 0)) return 0;
         double remaining = requested;
@@ -126,7 +126,9 @@ public sealed partial class SnowField
             ref readonly var n = ref Topology.Nodes[j];
             float cap = MathF.Min(nodeHardCap[j], MaxWireDepth);
             double kgPerMetre = n.ArcWidth * density;
-            float room = MathF.Min(SnowTuning.FootRimMaxHeight, cap - rim.Back);
+            // The rim limit is measured from the adjacent undisturbed
+            // profile, not granted again for every sole sample in the tick.
+            float room = MathF.Min(cap, shoulder + SnowTuning.FootRimMaxHeight) - rim.Back;
             if (!(room > 0)) continue;
             double dm = Math.Min(remaining, Math.Min(requested * ((cells + 1 - k) * .1), kgPerMetre * room));
             float rise = (float)(dm / kgPerMetre);
@@ -210,8 +212,8 @@ public sealed partial class SnowField
                 float extrusion = Math.Clamp(.075f + .42f * shear + .045f * MathF.Max(0, descent), 0, .66f);
                 double grains = Math.Min(layers.PowderMass, displaced * extrusion);
                 float bankDensity = MathF.Max(SnowMaterial.FreshDensity, .90f * layers.Density);
-                double leftMass = Rim(in chain, first, -1, grains * (1 - right), bankDensity, Stain[i], predicted);
-                double rightMass = Rim(in chain, last, 1, grains * right, bankDensity, Stain[i], predicted);
+                double leftMass = Rim(in chain, first, -1, grains * (1 - right), bankDensity, Stain[i], q.Back, predicted);
+                double rightMass = Rim(in chain, last, 1, grains * right, bankDensity, Stain[i], q.Back, predicted);
                 q.Mass -= leftMass + rightMass;
                 q.Back -= loss;
                 q.Tread -= setback;

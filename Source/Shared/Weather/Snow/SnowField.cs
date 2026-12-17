@@ -1118,12 +1118,15 @@ public sealed partial class SnowField
                 if (open <= 0 || HBack[idx] <= 0) continue;
                 float aperture = Grid.Geometry.ExposedWidth(nd.Shape, nd.X, nd.Width, out float outlet);
                 if (aperture <= 0) continue;
-                float hash = WeatherNoise.Unit((uint)idx * 73856093u);
-                float rate = (.65f + 2.8f * open) / (1 + CompactionAt(idx));
-                float drain = aperture * rate * dt;
+                // A retracting leaf carries a column up to the support edge.
+                // Detachment releases its whole remaining section in this tick.
+                // Only a still-supported lip erodes at a rate measured in m/s.
+                float drain = Supported(idx)
+                    ? aperture * (.65f + 2.8f * open) * dt / (1 + CompactionAt(idx))
+                    : NodeVolume(idx);
                 // Start on the upper face. The sweep must cross the actual gap, including any deck below.
                 Vec2 origin = new(outlet, nd.GroundY + .02f);
-                Vec2 velocity = new((hash - .5f) * .28f, -.32f - hash * .25f);
+                Vec2 velocity = new(0f, -.42f);
                 ReleaseNodeSnowToFlight(idx, drain, origin, velocity, isEdgeCollapse: false);
             }
         }
@@ -1311,7 +1314,7 @@ public sealed partial class SnowField
             uint seed = (uint)idx * 2654435761u + (uint)p * 747796405u + Revision;
             float u = WeatherNoise.Unit(seed), v = WeatherNoise.Unit(seed ^ 0x9E3779B9u);
             Vec2 pos = origin + new Vec2(0f, isEdgeCollapse || nd.IsGate ? 0f : HBack[idx] * (p + v) / portions);
-            Vec2 velocity = baseVel + new Vec2((u - .5f) * (cohesive ? .17f : .39f), -.35f * v);
+            Vec2 velocity = nd.IsGate ? baseVel : baseVel + new Vec2((u - .5f) * (cohesive ? .17f : .39f), -.35f * v);
             bool ok = cohesive
                 ? Flights.LaunchClod(pos, velocity, (u - .5f) * 7f, .8f + .9f * v, ref chunk, nd.Width)
                 : Flights.Launch(pos, velocity, ref chunk, nd.Width);
@@ -2349,7 +2352,7 @@ public sealed partial class SnowField
                 }
 
                 ref readonly SnowTopologyNode donor = ref Topology.Nodes[hi];
-                float step = MathF.Abs(dy);
+                float step = MathF.Abs(dy) - RimSupport(lo);
                 float comp = CompactionAt(hi), bond = MathF.Max(comp, Crust[hi]);
                 float yield = dx * SurfaceYieldSlope(comp, Crust[hi], baseRepose, snowWetness);
                 bool nearGate = ch.HasGates && IsNearGate(in ch, hi);
