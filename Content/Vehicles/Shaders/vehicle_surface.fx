@@ -621,9 +621,13 @@ float4 SurfacePS(Output v) : COLOR0
     float3 envDiff = lerp(lerp(bounceLin, skyLin, upWeight), ambLin, .18) * (.80 + .20 * groundOcclusion);
     float3 R = reflect(-view, n);
     float3 envSpec = EvalEnvIBL(R, n, nv, roughness, clearcoat, F0 * msComp, skyLin, bounceLin, l, lightLin);
-    // Subtle grazing sky-rim separation along curved fuselage silhouettes (keeps aircraft/armor crisp against snow & overcast)
+    // Subtle grazing sky-rim separation along curved fuselage silhouettes + cold polar night roof rim
+    // so dark steel hulls/cabs/roofs remain readable at night without washing out daytime contrast.
     float rimFresnel = pow(1 - nv, 3.0) * (1 - roughness * .58) * (.48 + .52 * smoothstep(-.2, .6, n.y));
     float3 rimLight = lerp(bounceLin, skyLin, upWeight) * (.10 + .20 * metallic + .24 * clearcoat) * rimFresnel * (1 - .7 * Charred);
+    float nightMask = saturate(1.0 - dot(lightLin + skyLin, float3(.30, .50, .20)) * 1.15);
+    float upperRim = pow(1.0 - nv, 2.1) * smoothstep(-.16, .72, n.y) * (.42 + .58 * saturate(n.y + .30));
+    rimLight += float3(.15, .24, .38) * upperRim * nightMask * (1.0 - .65 * Charred) * (.55 + .45 * grounded);
     float3 snowSss = float3(.44, .58, .78) * ((snow + iceCover * .35) * saturate(-dot(n, l) * .45 + .55) * (.10 + .10 * (1 - shadow)) * dot(skyLin + lightLin * .30, float3(.25, .5, .25)));
     float nlWrap = saturate(lerp((dot(n, l) + .12) / 1.12, (dot(n, l) + .36) / 1.36, snow * .65));
     float3 direct = ((1 - f) * diffuseAlb * .3183099 + specular) * lightLin * nlWrap * lerp(.38, 1.0, shadow) * lerp(.82, 1, groundOcclusion);
@@ -664,9 +668,21 @@ float4 SurfacePS(Output v) : COLOR0
     float3 color = (diffuseAlb * envDiff * 1.02 + envSpec * .84 + rimLight) * aoColored + direct + localDirect * lerp(.75, 1, aoScalar) + snowSss;
     // Snow-facing panels receive broad, weakly directional return light.
     color += baseLin * (.13 + .15 * saturate(-n.y)) * aoColored;
+    float outAlpha = texel.a * Tint.a;
+    if (Tint.a < .95 && RotorBlur.w <= .005)
+    {
+        // Translucent automotive/cab glass: stay clear straight-on so seated crew read sharply,
+        // with crisp polar sky/sun Fresnel reflection along curved edges and grazing angles.
+        float glassFresnel = .04 + .96 * pow(1 - nv, 4.0);
+        float3 glassTint = lerp(float3(.48, .60, .68), baseLin * 1.35 + float3(.16, .22, .26), .35);
+        float3 glassRefl = (envSpec * 1.35 + skyLin * (.26 + .55 * glassFresnel) + direct * .85 + localDirect * .45);
+        color = glassTint * (ambLin * .38 + skyLin * .24) + glassRefl;
+        float specLuma = saturate(dot(glassRefl, float3(.25, .55, .20)) * .32);
+        outAlpha = saturate(Tint.a * .68 + glassFresnel * .44 + specLuma * .24);
+    }
     color = SoftVehicleFilmic(max(0, color));
     color = lerp(color * 12.92, 1.055 * pow(max(color, 1e-5), 1.0 / 2.4) - .055, step(.0031308, color));
-    return float4(color, texel.a * Tint.a);
+    return float4(color, outAlpha);
 }
 struct DepthOutput { float4 Position : SV_POSITION; float Depth : TEXCOORD0; float2 UV : TEXCOORD1; float2 PlatePosition : TEXCOORD2; };
 DepthOutput DepthVS(Input v)

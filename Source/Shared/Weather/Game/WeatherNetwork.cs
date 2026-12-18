@@ -31,8 +31,8 @@ internal static partial class WeatherNetwork
                 retries += peer.Link?.Retries ?? 0;
                 continue;
             }
-            if (!peer.FieldSynced && fieldBlocks != null)
-                pending += Math.Max(0, fieldBlocks.BlockCount - peer.FieldSnapshotCursor);
+            if (!peer.FieldSynced && publisher?.Blocks is { } blocks)
+                pending += Math.Max(0, blocks.BlockCount - peer.FieldSnapshotCursor);
             pending += peer.FieldUrgent.Count + peer.FieldDirty.Count;
         }
 #endif
@@ -45,8 +45,10 @@ internal static partial class WeatherNetwork
     internal static void PublishDepthPreset(float? depth = null)
     {
 #if SERVER
-        RetirePublisher();
-        StartSnowHistory(depth);
+        if (SnowRuntime.Field is { } field)
+            TransitionPublisherEpoch(field, SnowRuntime.TopologyEpoch, depth);
+        else
+            RetirePublisher();
 #endif
     }
 
@@ -378,7 +380,7 @@ internal static partial class WeatherNetwork
 
     internal static void TerrainChanged(bool sameLayout)
     {
-        if (!sameLayout || clientReplicaField!=SnowRuntime.ReplicaTarget)
+        if (!sameLayout || clientReplicaField != SnowRuntime.ReplicaTarget)
         { ClearReplica(); nextProbe = 0; snowReceivedAt = Timing.TotalTime - 4.0; }
     }
 
@@ -398,7 +400,7 @@ internal static partial class WeatherNetwork
 
     internal static void Reset()
     {
-        latestGeneration = 0;
+        latestGeneration = latestGenerationEpoch = 0;
         ResetSnowCounters();
         roundTicket = unchecked(roundTicket + 1);
         if (roundTicket == 0) roundTicket = 1;
@@ -409,7 +411,11 @@ internal static partial class WeatherNetwork
     internal static void Attach(Harmony harmony)
     {
         VostokNet.ReceiveSpan(WeatherWire.Channel, WeatherWire.MaximumPacket, Receive);
-        if(hybridEnabled) VostokNet.ReceiveSpan(SnowLink.Channel,SnowLink.Mtu,ReceiveSnow);
+        if (hybridEnabled)
+        {
+            VostokNet.ReceiveSpan(SnowLink.Channel, SnowLink.Mtu, ReceiveSnow);
+            VostokNet.ReceiveSpan(ChannelRegistry.SnowHotChannel, SnowLink.Mtu, ReceiveSnowHot);
+        }
         VostokSnowShovel.ShovelNet.Attach();
     }
     internal static void Release() => Reset();
@@ -422,6 +428,7 @@ internal static partial class WeatherNetwork
         internal int FlightCursor;
         internal bool HadFlights;
         internal uint MaterialTicket,HybridTicket,JoinTick,LastNack;
+        internal uint ReceivedOpSeq, SentAckedOpSeq, PendingAckOpSeq, PendingAckOpTick;
         internal double NextNack;
         internal SnowLink Link;
         internal bool ForceFull;
@@ -438,6 +445,7 @@ internal static partial class WeatherNetwork
         internal void ResetField()
         {
             Link=null; JoinTick=LastNack=0; NextNack=0;
+            ReceivedOpSeq=SentAckedOpSeq=PendingAckOpSeq=PendingAckOpTick=0;
             FieldTopologyHash = 0;
             FieldGeneration = 0;
             FieldSnapshotCursor = 0;
@@ -458,13 +466,31 @@ internal static partial class WeatherNetwork
     private static readonly List<int> fieldBatchScratch = new(64);
     private static bool changed;
     private static uint sequence;
-    private static SnowFieldReplication fieldBlocks;
-    private static SnowField blocksField;
+    private static SnowPublisherSession publisher;
     private static ulong fieldTopologyHash;
     private static uint fieldGeneration;
     private static double nextFieldRefresh;
 
     internal static bool SnowReady => true;
+    internal static bool HasWeatherReadyPeers()
+    {
+        uint epoch = WeatherService.Epoch;
+        foreach (var pair in peers)
+        {
+            Peer peer = pair.Value;
+            if (pair.Key?.Connection != null && peer.RoundTicket != 0 && peer.Epoch == epoch && peer.ClientAckedEpoch)
+                return true;
+        }
+        return false;
+    }
+
+    internal static bool IsClientEpochSynced(Client client) =>
+        client?.Connection != null &&
+        peers.TryGetValue(client, out Peer peer) &&
+        peer.RoundTicket != 0 &&
+        peer.Epoch == WeatherService.Epoch &&
+        peer.ClientAckedEpoch;
+
     internal static bool IsClientReady(Client client)
     {
         if (client == null) return false;
@@ -485,7 +511,9 @@ internal static partial class WeatherNetwork
 
     private static void Disconnect(Client client)
     {
-        if (client == null || !peers.Remove(client) || peers.Count != 0) return;
+        if (client == null) return;
+        VostokSnowShovel.ShovelNet.Forget(client);
+        if (!peers.Remove(client) || peers.Count != 0) return;
         RetirePublisher();
     }
 
@@ -501,12 +529,24 @@ internal static partial class WeatherNetwork
         }
     }
 
+    private static bool IsConnectedClient(Client client)
+    {
+        if (client == null || GameMain.Server?.ConnectedClients is not { } connected) return false;
+        for (int i = 0; i < connected.Count; i++)
+            if (ReferenceEquals(connected[i], client)) return true;
+        return false;
+    }
+
     private static void Receive(Client sender, uint nonce, uint sequenceNumber, ReadOnlySpan<byte> payload)
     {
-        if (!WeatherService.Active || sender.Connection == null || payload.Length == 0) return;
-        if (!peers.TryGetValue(sender, out Peer peer)) peers.Add(sender, peer = new Peer());
+        if (!WeatherService.Active || sender?.Connection == null || payload.Length == 0) return;
+        if (!peers.TryGetValue(sender, out Peer peer))
+        {
+            if (!IsConnectedClient(sender)) return;
+            peers.Add(sender, peer = new Peer());
+        }
         if (!peer.Requests.Accept(sender.Connection, nonce, sequenceNumber, payload[0] != 1, out bool connectionChanged)) return;
-        if (connectionChanged) { peer.Epoch = peer.RoundTicket = peer.ProbeSequence = peer.MaterialTicket = 0; peer.ResetField(); }
+        if (connectionChanged) { peer.Epoch = peer.RoundTicket = peer.ProbeSequence = peer.MaterialTicket = peer.HybridTicket = 0; peer.ClientAckedEpoch = peer.ForceFull = false; peer.NextResync = peer.NextCommand = 0; peer.ResetField(); }
 
         var reader = new WireReader(payload);
         byte type = reader.U8();
@@ -540,10 +580,18 @@ internal static partial class WeatherNetwork
         if(type==HybridHello && hybridEnabled)
         {
             uint ticket=reader.U32(); ulong hash=reader.U64();
-            if(!reader.Failed && reader.End && ticket!=0 && peer.RoundTicket==ticket &&
-                SnowRuntime.Field?.Topology.LayoutHash==hash && peer.HybridTicket!=ticket)
+            if(!reader.Failed && reader.End && ticket!=0 && peer.RoundTicket==ticket && peer.HybridTicket!=ticket)
             {
-                peer.HybridTicket=ticket; peer.ForceFull=false; peer.ResetField();
+                ulong serverHash = SnowRuntime.Field?.Topology.LayoutHash ?? 0UL;
+                if(serverHash != 0 && serverHash == hash)
+                {
+                    peer.HybridTicket=ticket; peer.ForceFull=false; peer.ResetField();
+                }
+                else if(serverHash != 0 && hash != 0)
+                {
+                    ModLog.RateLimited("weather.hybrid.layout",
+                        $"Rejected HybridHello from {sender.Name}: LayoutHash mismatch (client={hash:X16}, server={serverHash:X16})");
+                }
             }
             return;
         }
@@ -563,10 +611,9 @@ internal static partial class WeatherNetwork
             uint epoch = reader.U32();
             if (!reader.Failed && reader.End && epoch == WeatherService.Epoch && Timing.TotalTime >= peer.NextResync)
             {
-                // The old field probe can be in flight when HOT negotiation
-                // finishes. Only a generation-specific RESET may retire that link.
-                if(peer.Hybrid && peer.Link!=null) return;
+                // Single unified resync path: never silently ignore a resync request just because peer.Hybrid && peer.Link != null.
                 peer.NextResync = Timing.TotalTime + 1.5;
+                peer.ForceFull = true;
                 peer.ResetField();
             }
             return;
@@ -615,17 +662,38 @@ internal static partial class WeatherNetwork
     internal static void RetirePublisher()
     {
         StopPublisher();
-        fieldBlocks?.Dispose();
-        fieldBlocks = null;
-        blocksField = null;
         fieldTopologyHash = 0;
         nextFieldRefresh = 0;
         foreach (Peer peer in peers.Values) peer.ResetField();
     }
 
+    internal static void TransitionPublisherEpoch(SnowField newField, uint topologyEpoch, float? depthOverride = null)
+    {
+        if (newField == null)
+        {
+            RetirePublisher();
+            return;
+        }
+        StopPublisher();
+        var next = new SnowPublisherSession(
+            newField,
+            WeatherService.Epoch,
+            topologyEpoch,
+            WeatherService.Director?.Seed ?? 0u,
+            WeatherService.Director?.Revision ?? 0u,
+            WeatherService.Current.Wind.X,
+            depthOverride);
+        publisher = next;
+        fieldTopologyHash = next.LayoutHash;
+        if (++fieldGeneration == 0) fieldGeneration = 1;
+        nextFieldRefresh = 0;
+        foreach (Peer peer in peers.Values)
+            peer.ResetField();
+    }
+
     internal static void TerrainChanged(bool sameLayout)
     {
-        if (sameLayout) fieldBlocks?.InvalidateAll();
+        if (sameLayout) publisher?.Blocks.InvalidateAll();
         nextFieldRefresh = 0;
     }
 
@@ -644,22 +712,18 @@ internal static partial class WeatherNetwork
         }
         changed = false;
 
-        ulong hash = field.Topology.LayoutHash;
-        if (!ReferenceEquals(blocksField, field) || fieldTopologyHash != hash)
+        SnowPublisherSession pub = publisher;
+        if (pub == null || !pub.Matches(field, WeatherService.Epoch, SnowRuntime.TopologyEpoch))
         {
-            if(field.Journal!=journal) StopPublisher();
-            foreach(var pair in peers) if(pair.Value.Hybrid) pair.Value.ResetField();
-            fieldBlocks?.Dispose();
-            blocksField = field;
-            fieldTopologyHash = hash;
-            fieldBlocks = new SnowFieldReplication(field, publish: true);
-            if (++fieldGeneration == 0) fieldGeneration = 1;
-            nextFieldRefresh = 0;
+            TransitionPublisherEpoch(field, SnowRuntime.TopologyEpoch);
+            pub = publisher;
+            if (pub == null) return;
         }
 
-        bool legacy=false;
-        foreach(var pair in peers) if(!pair.Value.Hybrid) { legacy=true; break; }
-        if(!legacy) return;
+        bool legacy = false;
+        foreach (var pair in peers) if (!pair.Value.Hybrid) { legacy = true; break; }
+        if (!legacy) return;
+        var fieldBlocks = pub.Blocks;
         bool due = now >= nextFieldRefresh;
         bool contact = fieldBlocks.ContactPending;
         if (due || contact)
@@ -719,11 +783,11 @@ internal static partial class WeatherNetwork
             }
             else
             {
-                int flightCount = blocksField.Flights.Count;
+                int flightCount = pub.Field.Flights.Count;
                 if (peer.Material && flightCount <= 16)
                 {
                     if ((flightCount > 0 && now >= peer.NextFlights) || (flightCount == 0 && peer.HadFlights))
-                        SendTransferFrame(client, peer, blocksField.Flights, now);
+                        SendTransferFrame(client, peer, pub.Field.Flights, now);
                 }
                 else if (now >= peer.NextFlights) SendFlights(client, peer, now);
                 if (peer.FieldUrgent.Count > 0) SendFieldDeltaSet(client, peer, peer.FieldUrgent, maxPackets: 2);
@@ -738,6 +802,7 @@ internal static partial class WeatherNetwork
 
     private static void SendFieldSnapshotChunks(Client client, Peer peer, int maxPackets)
     {
+        if (publisher?.Blocks is not { } fieldBlocks) return;
         int totalBlocks = fieldBlocks.BlockCount;
         if (totalBlocks == 0)
         {
@@ -782,6 +847,7 @@ internal static partial class WeatherNetwork
 
     private static void SendFieldDeltaSet(Client client, Peer peer, HashSet<int> set, int maxPackets)
     {
+        if (publisher?.Blocks is not { } fieldBlocks) return;
         for (int p = 0; p < maxPackets && set.Count > 0; p++)
         {
             Header(FieldDeltaBatch);
@@ -813,6 +879,7 @@ internal static partial class WeatherNetwork
     // ordered delivery, including the empty frame after the final landing.
     private static void SendTransferFrame(Client client, Peer peer, SnowFlights flights, double now)
     {
+        if (publisher?.Blocks is not { } fieldBlocks) return;
         peer.NextFlights = now + FlightSyncInterval;
         Header(TransferFrame);
         writer.U64(fieldTopologyHash);

@@ -1,6 +1,7 @@
 using System;
 using Barotrauma;
 using Vostok.Vehicles.Core;
+using Vostok.Vehicles.Animation;
 using Vostok.Vehicles.Physics;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -19,6 +20,14 @@ internal static partial class VehicleMeshRenderer
         Matrix articulation = Matrix.Identity;
         switch (part.Kind)
         {
+            case SteeringRimKind when tracked?.Interaction.Cabin != null:
+            {
+                float steer = presentation == null ? tracked.Steering.SteerAngle :
+                    presentation.MeshMotion.TruckSteerAngle(true, tracked.Steering.SteerAngle);
+                float angle = C4310SteeringWheel.Rotation(steer / VehicleSteeringState.MaxSteerAngle);
+                articulation = MeshArticulation.About(part.Pivot, Matrix.CreateFromAxisAngle(C4310SteeringWheel.Axis, angle));
+                break;
+            }
             case 6 when (uint)part.Wheel < (uint)layout.SeatCount:
             {
                 VehicleSeatSpec seat = layout.Seats[part.Wheel];
@@ -81,7 +90,15 @@ internal static partial class VehicleMeshRenderer
             {
                 ref readonly TrackVisualMotion motion = ref presentation.MeshMotion;
                 float lift = -motion.WheelOffset(part.Wheel, true) * units;
-                articulation = MeshArticulation.RoadWheel(shape, motion.WheelAngleAt(part.Wheel, part.Pivot.Z > 0), lift);
+                float steerYaw = 0f;
+                if (tracked?.Spec.Wheeled != null && part.Wheel == 0)
+                {
+                    float centerline = motion.TruckSteerAngle(true, tracked.Steering.SteerAngle);
+                    float wheelbase = MathF.Max(2.2f, layout.LengthMetres * 0.512f);
+                    float halfTrack = MathF.Max(0.4f, MathF.Abs(part.Pivot.Z));
+                    steerYaw = MeshArticulation.AckermannWheelAngle(centerline, wheelbase, halfTrack, part.Pivot.Z > 0f);
+                }
+                articulation = MeshArticulation.RoadWheel(shape, motion.WheelAngleAt(part.Wheel, part.Pivot.Z > 0), lift, steerYaw);
                 if (tracked?.Spec.Wheeled != null && part.Wheel >= 0 && part.Wheel < layout.RoadWheelCount)
                 {
                     float radius = TruckTyreScale(item, tracked, part.Wheel);
@@ -102,6 +119,131 @@ internal static partial class VehicleMeshRenderer
             ? remote : tracked.Modules;
         VehicleModuleId module = axle == 0 ? VehicleModuleId.LeftTrack : axle == 1 ? VehicleModuleId.RightTrack : VehicleModuleId.RoadWheels;
         return WheeledDynamics.TyreRadius(tracked.Spec.Wheeled, modules.Health(module));
+    }
+
+    internal static float TruckHeading(Item item, bool draw)
+    {
+        var tracked = item?.GetComponent<VostokVehicleComponent>();
+        float fallback = tracked?.Steering.Heading ?? 0f;
+        if (tracked?.Spec.Wheeled != null && item.GetComponent<VostokVehicleVisualComponent>() is { } visual)
+            return visual.MeshMotion.TruckHeading(draw, fallback);
+        return fallback;
+    }
+
+    // Unified 3D->2D truck socket projector matching VehicleMeshRenderer's exact draw heading,
+    // pitch rotation and 200 model-units/m scale. Returns world 2D point and view-space depth (+Z towards camera).
+    internal static bool TryProjectTruck3D(Item item, Vector3 localModelUnits, bool draw, out Vector2 world, out float viewZ)
+    {
+        world = default;
+        viewZ = 0f;
+        if (item?.body is not { Enabled: true }) return false;
+        if (draw) item.body.UpdateDrawPosition();
+        float heading = TruckHeading(item, draw);
+        Vector3 rotated = Vector3.Transform(localModelUnits, Matrix.CreateRotationY(heading));
+        Vector2 origin = draw ? item.body.DrawPosition : item.WorldPosition;
+        (float sin, float cos) = MathF.SinCos(draw ? item.body.DrawRotation : item.body.Rotation);
+        world = PicturePoint(origin, item.Scale, cos, sin, new Vector2(rotated.X, rotated.Y));
+        viewZ = rotated.Z * item.Scale;
+        return true;
+    }
+
+    internal static bool TryProjectTruckDir3D(Item item, Vector3 localDir, bool draw, out Vector2 worldDir, out float dirZ)
+    {
+        worldDir = default;
+        dirZ = 0f;
+        if (item?.body is not { Enabled: true }) return false;
+        float heading = TruckHeading(item, draw);
+        Vector3 rotated = Vector3.Transform(localDir, Matrix.CreateRotationY(heading));
+        (float sin, float cos) = MathF.SinCos(draw ? item.body.DrawRotation : item.body.Rotation);
+        worldDir = new Vector2(rotated.X * cos - rotated.Y * sin, rotated.X * sin + rotated.Y * cos);
+        dirZ = rotated.Z;
+        return true;
+    }
+
+    // Ray-AABB test in C-4310 local model units (200 units = 1 m) from a lamp socket toward the camera.
+    // Prevents far-side headlights/taillights from shining through the cab, kung body, or middle wheels on 3/4 turns.
+    internal static bool IsC4310PointOccluded(Item item, Vector3 localModelUnits, bool draw)
+    {
+        if (item?.body == null) return false;
+        float heading = TruckHeading(item, draw);
+        // Camera looks from +Z toward -Z in rotated mesh space. Transform +UnitZ back to local mesh space via -heading.
+        (float s, float c) = MathF.SinCos(heading);
+        // RotateY(h) maps (x,z) -> (x*c + z*s, -x*s + z*c); inverse maps (0,0,1) -> (-s, 0, c).
+        Vector3 toCam = new(-s, 0f, c);
+        // Slight bias along view ray so lamps mounted flush on the skin don't self-occlude.
+        Vector3 start = localModelUnits + toCam * 18f;
+        // Exact model.bovmesh hull AABBs (in model units = metres * 200), slightly inset so flush lamps remain crisp.
+        return RayHitsBox(start, toCam, new Vector3(-770f, 36f, -214f), new Vector3(-364f, 472f, 214f)) || // Cab & hood
+               RayHitsBox(start, toCam, new Vector3(-246f, 144f, -238f), new Vector3(744f, 536f, 238f)) || // Kung utility body
+               RayHitsBox(start, toCam, new Vector3(-690f, 18f, -182f), new Vector3(676f, 138f, 182f));    // Chassis frame
+    }
+
+    private static bool RayHitsBox(Vector3 origin, Vector3 dir, Vector3 min, Vector3 max)
+    {
+        float tMin = 0f, tMax = 2000f;
+        if (MathF.Abs(dir.X) < 1e-6f) { if (origin.X < min.X || origin.X > max.X) return false; }
+        else
+        {
+            float inv = 1f / dir.X;
+            float t1 = (min.X - origin.X) * inv, t2 = (max.X - origin.X) * inv;
+            if (t1 > t2) (t1, t2) = (t2, t1);
+            tMin = MathF.Max(tMin, t1); tMax = MathF.Min(tMax, t2);
+            if (tMin > tMax) return false;
+        }
+        if (origin.Y < min.Y || origin.Y > max.Y) return false;
+        if (MathF.Abs(dir.Z) < 1e-6f) { if (origin.Z < min.Z || origin.Z > max.Z) return false; }
+        else
+        {
+            float inv = 1f / dir.Z;
+            float t1 = (min.Z - origin.Z) * inv, t2 = (max.Z - origin.Z) * inv;
+            if (t1 > t2) (t1, t2) = (t2, t1);
+            tMin = MathF.Max(tMin, t1); tMax = MathF.Min(tMax, t2);
+            if (tMin > tMax) return false;
+        }
+        return tMax > 0f;
+    }
+
+    internal static void TruckHubPair(Item item, in TrackVisualMotion motion, in VehicleSpec spec, int axle, bool draw,
+        out Vector2 nearHub, out Vector2 farHub, out float radius)
+    {
+        var tracked = item.GetComponent<VostokVehicleComponent>();
+        var geometry = spec.Geometry;
+        float heading = motion.TruckHeading(draw, tracked?.Steering.Heading ?? 0);
+        Matrix orientation = Matrix.CreateRotationY(heading);
+        float units = geometry.NominalScale * .01f;
+        float ratio = TruckTyreScale(item, tracked, axle);
+        Vector3 near3 = default, far3 = default;
+        bool hasNear = false, hasFar = false;
+        radius = 0;
+        bool lod = VehicleClientSettings.MeshQuality < 2;
+        if (Models.TryGetValue((geometry, lod, false), out Model model) || lod && Models.TryGetValue((geometry, false, false), out model))
+        {
+            foreach (Part part in model.Parts)
+            {
+                if (part.Kind != WheelKind || part.Wheel != axle || part.Alpha < .9995f) continue;
+                Vector3 p = Vector3.Transform(part.Pivot, orientation);
+                float r = part.WheelRadius * ratio;
+                if (r > radius) radius = r;
+                if (!hasNear || p.Z > near3.Z) { near3 = p; hasNear = true; }
+                if (!hasFar || p.Z < far3.Z) { far3 = p; hasFar = true; }
+            }
+        }
+        if (!hasNear || radius <= 0f)
+        {
+            Vector2 pt = geometry.Wheel(axle, false) * units;
+            float z = geometry.TrackGaugeMetres * .5f;
+            Vector3 pPos = Vector3.Transform(new Vector3(pt, z), orientation);
+            Vector3 pNeg = Vector3.Transform(new Vector3(pt, -z), orientation);
+            near3 = pPos.Z >= pNeg.Z ? pPos : pNeg;
+            far3 = pPos.Z >= pNeg.Z ? pNeg : pPos;
+            radius = geometry.WheelRadius * units * ratio;
+        }
+        radius *= item.Scale / geometry.NominalScale;
+        float lift = motion.WheelOffset(axle, draw);
+        Vector2 origin = draw ? item.body.DrawPosition : item.WorldPosition;
+        (float sin, float cos) = MathF.SinCos(draw ? item.body.DrawRotation : item.body.Rotation);
+        nearHub = PicturePoint(origin, item.Scale, cos, sin, new Vector2(near3.X / units, near3.Y / units - lift));
+        farHub = PicturePoint(origin, item.Scale, cos, sin, new Vector2(far3.X / units, far3.Y / units - lift));
     }
 
     internal static Vector2 TruckHub(Item item, in TrackVisualMotion motion, in VehicleSpec spec, int axle, bool draw, out float radius)

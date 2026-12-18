@@ -1,4 +1,5 @@
 captures/
+work/
 *.7z
 bin/
 obj/

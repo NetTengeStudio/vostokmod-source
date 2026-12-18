@@ -1,5 +1,6 @@
 using System;
 using Barotrauma;
+using Microsoft.Xna.Framework;
 using Vostok.Vehicles.Core;
 
 namespace Vostok.Vehicles.Physics;
@@ -15,10 +16,14 @@ internal static class VehicleCargoAccess
         VehicleGeometry geometry = VehicleGeometry.For(vehicle);
         if (geometry.CargoReach <= 0f || VehicleBoardingService.IsBoarding(character) || VehicleApproachService.IsApproaching(character)) return false;
         bool otherService = VehicleTowService.InHand(character) != null || VehicleSupplyService.InHand(character) != null || VehicleRepairService.HasWrench(character);
-        bool stationary = body.LinearVelocity.LengthSquared() <= StationarySpeedSquared && MathF.Abs(body.AngularVelocity) <= StationarySpin;
+        bool truck = C4310Passage.IsTruck(vehicle);
+        bool stationary = truck ? C4310Passage.Stationary(vehicle) : body.LinearVelocity.LengthSquared() <= StationarySpeedSquared && MathF.Abs(body.AngularVelocity) <= StationarySpin;
         if (!VehicleCargoZone.Opens(VehicleAccessGeometry.Local(vehicle, character.WorldPosition).X, geometry.RearExtent, geometry.CargoReach,
             !VehicleAccessGeometry.OnDeck(character, vehicle), otherService, stationary)) return false;
-        return !C4310Passage.IsTruck(vehicle) || vehicle.GetComponent<VostokVehicleComponent>()?.Steering.Aligned == true &&
-            VehicleAccessGeometry.CanReach(character, vehicle, out _);
+        if (!truck) return true;
+        Vector2 cursor = VehicleAccessGeometry.Local(vehicle, character.CursorWorldPosition);
+        if (character.SelectedItem != vehicle && cursor.X >= 404 && cursor.X < geometry.RearExtent - 40 &&
+            cursor.Y >= geometry.SweepLower && cursor.Y <= geometry.SweepUpper) return false;
+        return VehicleAccessGeometry.CanReach(character, vehicle, out _);
     }
 }

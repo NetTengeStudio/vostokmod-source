@@ -50,6 +50,13 @@ public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSo
         IsActive = true;
     }
 
+    public override void OnItemLoaded()
+    {
+        base.OnItemLoaded();
+        if (controllerIndex < 10 && item.GetComponent<VostokVehicleComponent>()?.Interaction.Cabin is { } cab)
+            cab.Stations[controllerIndex] = this;
+    }
+
     private static float ReadOffset(ContentXElement source, string name, float fallback)
     {
         float value = source.GetAttributeFloat(name, fallback);
@@ -120,12 +127,12 @@ public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSo
         if (character != rider || item.Removed || item.body is not { Enabled: true }) return false;
         if (Exposed(character) && item.GetComponent<VostokVehicleComponent>() is { } tracked)
             VehicleCrewPoses.Commander(skeleton, character, item, tracked.Tactical,
-                (tracked.Tactical.HatchFraction - ExposedHatchFraction) / (1 - ExposedHatchFraction), ref pose);
-        else if (VehicleGeometry.For(item) is { CrewVisibleSeated: true } geometry && controllerIndex < geometry.SeatCount && float.IsFinite(geometry.Seats[controllerIndex].Headroom))
+                (tracked.Tactical.HatchFraction - ExposedHatchFraction) / (1 - ExposedHatchFraction), ref pose, deltaTime);
+        else if (VehicleGeometry.For(item) is { IsRotorcraft: true } geometry && controllerIndex < geometry.SeatCount && float.IsFinite(geometry.Seats[controllerIndex].Headroom))
             VehicleCrewPoses.Cockpit(skeleton, character, item, SeatWorldPosition(), VehiclePoseSockets.HatchWorld(item, controllerIndex),
                 SeatPoint(SeatLocal(item, controllerIndex).X, geometry.Seats[controllerIndex].Headroom), NoseFacing(), ref pose,
-                geometry.Seats[controllerIndex].Role is VehicleSeatRole.Driver or VehicleSeatRole.Gunner, geometry.Seats[controllerIndex].SeatDepth);
-        else VehicleCrewPoses.Seated(skeleton, character, item, SeatWorldPosition(), character.AnimController.Dir, ref pose);
+                geometry.Seats[controllerIndex].Role is VehicleSeatRole.Driver or VehicleSeatRole.Gunner, geometry.Seats[controllerIndex].SeatDepth, deltaTime);
+        else VehicleCrewPoses.Seated(skeleton, character, item, SeatWorldPosition(), character.AnimController.Dir, ref pose, deltaTime);
         return true;
     }
 
@@ -146,7 +153,7 @@ public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSo
     internal static Vector2 SeatLocal(Item vehicle, int seat)
     {
         VehicleGeometry geometry = VehicleGeometry.For(vehicle);
-        if (geometry.IsRotorcraft && (uint)seat < (uint)geometry.SeatCount)
+        if (geometry.CrewVisibleSeated && (uint)seat < (uint)geometry.SeatCount)
             return new Vector2(geometry.Seats[seat].Seating.X, geometry.Seats[seat].Seating.Y);
         for (int i = 0; i < vehicle.Components.Count; i++)
             if (vehicle.Components[i] is VostokVehicleRiderComponent owner && owner.controllerIndex == seat) return owner.seatOffset;
@@ -183,7 +190,7 @@ public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSo
             if (previous.item != vehicle || !IsSeated(character)) return false;
             if (previous == owner) return true;
             if (C4310Passage.IsTruck(vehicle) && ((previous.controllerIndex < 2) != (owner.controllerIndex < 2) ||
-                !character.CanInteract || !C4310Passage.Stationary(vehicle))) return false;
+                !character.CanInteract || character.Stun > 0 || character.IsRagdolled || !C4310Passage.Stationary(vehicle))) return false;
         }
         owner.Board(character, target);
         return true;
@@ -248,7 +255,20 @@ public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSo
     {
         if (!VehicleFleetStore.IsAuthoritative || !TryGetSeat(character, out Item ride, out int seat) || ride != vehicle) return false;
         var owner = seatOwner[character];
-        if (!owner.TryFindExitPosition(character, out Vector2 exit)) return false;
+        bool truck = C4310Passage.IsTruck(vehicle);
+        if (truck && (!C4310Passage.Stopped(vehicle) || !character.CanInteract || character.Stun > 0 || character.IsRagdolled))
+            return VehicleBoardingService.Deny(character, vehicle, (byte)seat, VehicleAccessFailure.Moving);
+        if (truck && (!C4310Passage.Stationary(vehicle) || !VehicleBoardingService.Intact(character) ||
+            vehicle.GetComponent<VostokVehicleComponent>().Modules.Health(VehicleModuleId.Hatch) <= .1f))
+        {
+            // Immobilised mid-turn, rolled over or unable to climb. Only release a
+            // living occupant if an unobstructed rescue landing was found first.
+            if (!C4310Passage.Recover(vehicle, character, seat, owner.preBoardPosition))
+                return VehicleBoardingService.Deny(character, vehicle, (byte)seat, VehicleAccessFailure.Obstructed);
+            return true;
+        }
+        if (!owner.TryFindExitPosition(character, out Vector2 exit))
+            return truck && VehicleBoardingService.Deny(character, vehicle, (byte)seat, VehicleAccessFailure.ClimbBlocked);
         if (!VehicleBoardingService.BeginEmerge(character, vehicle, (byte)seat, exit))
         {
             if (C4310Passage.IsTruck(vehicle) || VehicleGeometry.For(vehicle).DoorGeometry != null) return false;
@@ -278,7 +298,7 @@ public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSo
     {
         if (character is { Removed: false, IsDead: false } && seatOwner.TryGetValue(character, out var owner) &&
             owner.rider == character && owner.item is { Removed: false, body.Enabled: true } seated &&
-            owner.controller?.User == character)
+            (owner.controller?.User == character || C4310Passage.IsTruck(seated)))
         {
             vehicle = seated;
             seatIndex = owner.controllerIndex;
@@ -310,6 +330,12 @@ public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSo
 
     internal static Character Occupant(Item vehicle, int seatIndex)
     {
+        if (C4310Passage.IsTruck(vehicle))
+        {
+            if ((uint)seatIndex >= 10) return null;
+            var slot = vehicle.GetComponent<VostokVehicleComponent>()?.Interaction.Cabin?.Stations[seatIndex];
+            return slot?.rider is { Removed: false, IsDead: false } actor && vehicle is { Removed: false, body.Enabled: true } ? actor : null;
+        }
         Character user = ControllerForSeat(vehicle, seatIndex)?.User;
         return TryGetSeat(user, out Item owner, out int seat) && owner == vehicle && seat == seatIndex ? user : null;
     }
@@ -354,6 +380,10 @@ public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSo
         if (controller.User != rider) controller.User = rider;
         if (!controller.IsActive) controller.IsActive = true;
         if (rider.SelectedItem != item) rider.SelectedItem = item;
+#if CLIENT
+        if (!VehicleFleetStore.IsAuthoritative && C4310Passage.IsTruck(item) && !HumanoidPoseDriver.IsDriven(rider))
+            HumanoidPoseDriver.Acquire(rider, this);
+#endif
     }
 
     public override void UpdateBroken(float deltaTime, Camera cam)
@@ -364,7 +394,9 @@ public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSo
 
     public override void Update(float deltaTime, Camera cam)
     {
-        if (rider is { IsDead: true } or { Removed: true } || item.Removed || item.body is not { Enabled: true })
+        if (rider is { IsDead: true } or { Removed: true } || item.Removed || item.body is not { Enabled: true } ||
+            rider != null && C4310Passage.IsTruck(item) && VehicleFleetStore.IsAuthoritative &&
+            (rider.IsIncapacitated || rider.IsRagdolled || rider.DisabledByEvent || !HumanoidPoseDriver.IsDriven(rider)))
         {
             ReleaseUnavailable();
             return;
@@ -381,9 +413,13 @@ public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSo
         Reconcile();
         if (rider == null) return;
 #if CLIENT
-        if (Exposed(rider) || VehicleGeometry.For(item).CrewVisibleSeated) { if (rider.InvisibleTimer <= HiddenRefreshTime + .001f) rider.InvisibleTimer = 0; }
-        else rider.InvisibleTimer = MathF.Max(rider.InvisibleTimer, HiddenRefreshTime);
+        if (!C4310Passage.IsTruck(item))
+        {
+            if (Exposed(rider) || VehicleGeometry.For(item).CrewVisibleSeated) { if (rider.InvisibleTimer <= HiddenRefreshTime + .001f) rider.InvisibleTimer = 0; }
+            else rider.InvisibleTimer = MathF.Max(rider.InvisibleTimer, HiddenRefreshTime);
+        }
 #endif
+        if (C4310Passage.IsTruck(item)) return;
         VehicleModuleState cabin = item.GetComponent<VostokVehicleComponent>()?.Modules;
 #if CLIENT
         if (GameMain.NetworkMember != null && VehicleModuleChannel.TryGet(item.ID, out VehicleModuleState remote)) cabin = remote;
@@ -475,7 +511,7 @@ public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSo
 #if CLIENT
     private void RestoreVisibility(Character character)
     {
-        if (character.InvisibleTimer <= HiddenRefreshTime + 0.001f)
+        if (!C4310Passage.IsTruck(item) && character.InvisibleTimer <= HiddenRefreshTime + 0.001f)
             character.InvisibleTimer = MathF.Max(0f, priorInvisibleTimer - (float)(Timing.TotalTime - boardedAt));
     }
 #endif
@@ -485,11 +521,8 @@ public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSo
         exit = preBoardPosition;
         if (C4310Passage.IsTruck(item))
         {
-            if (!character.CanInteract || !C4310Passage.Stationary(item) || !C4310Hatches.CanTraverse(item, controllerIndex)) return false;
-            float held = C4310Hatches.Held(item, controllerIndex);
-            return VehicleClimbPlan.IsCab(VehicleGeometry.For(item), controllerIndex)
-                ? VehicleClimbPlan.CabExit(item, character, (byte)controllerIndex, out exit, held)
-                : C4310Passage.RearExit(item, character, (byte)controllerIndex, out exit, held);
+            return character.CanInteract && C4310Passage.Stationary(item) && C4310Hatches.CanTraverse(item, controllerIndex) &&
+                C4310Passage.Exit(item, character, (byte)controllerIndex, out exit, C4310Hatches.Held(item, controllerIndex));
         }
         VehicleWorldClearance clearance = new(character, item.Removed ? item : null);
         if (item.body == null) return clearance.Fits(exit);
@@ -527,6 +560,8 @@ public sealed class VostokVehicleRiderComponent : ItemComponent, IHumanoidPoseSo
     protected override void RemoveComponentSpecific()
     {
         ReleaseUnavailable();
+        if (controllerIndex < 10 && item.GetComponent<VostokVehicleComponent>()?.Interaction.Cabin is { } cab &&
+            cab.Stations[controllerIndex] == this) cab.Stations[controllerIndex] = null;
         controllerCache.Remove(item);
         base.RemoveComponentSpecific();
     }

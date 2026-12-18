@@ -1,3 +1,4 @@
+#if VOSTOK_DIAG
 using System;
 using System.Text.Json;
 using Barotrauma;
@@ -171,3 +172,4 @@ internal static partial class InEngineDiagHost
             drawMs=WeatherClient.DrawMilliseconds,exceptions=WeatherService.PumpExceptions,simClock=WeatherClient.Particles.Clock},JsonOpts));
     }
 }
+#endif

@@ -43,16 +43,25 @@ internal static class MeshArticulation
 
     internal static float HatchSwing(float opening)
     {
-        const float pop = .035f, popEnd = .12f, stop = .8f, rebound = .07f;
-        opening = Math.Clamp(opening, 0, 1);
-        if (opening <= popEnd) return MathF.Max(0, pop * MathF.Sin(MathF.PI * opening / popEnd));
+        const float pop = .042f, popEnd = .12f, stop = .82f, rebound = .052f;
+        opening = Math.Clamp(opening, 0f, 1f);
+        if (opening <= 0f) return 0f;
+        if (opening >= 1f) return 1f;
+        if (opening <= popEnd)
+        {
+            float u = opening / popEnd;
+            return pop * (u * u * (3f - 2f * u));
+        }
         if (opening <= stop)
         {
             float u = (opening - popEnd) / (stop - popEnd);
-            return u * u * (2 - u);
+            // Heavy steel panel acceleration with smooth hinge arrival.
+            float s = u * u * (3f - 2f * u);
+            float power = 1f - (1f - u) * (1f - u) * (1f - u);
+            return pop + (1f - pop) * (s * 0.45f + power * 0.55f);
         }
-        float v = (opening - stop) / (1 - stop);
-        return 1 - rebound * MathF.Sin(MathF.PI * v) * (1 - v);
+        float v = (opening - stop) / (1f - stop);
+        return Math.Clamp(1f - rebound * MathF.Sin(MathF.PI * v) * (1f - v * 0.6f), 0f, 1f);
     }
 
     internal const float LidSwing = 1.62f;
@@ -153,6 +162,19 @@ internal static class MeshArticulation
         return new Matrix(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1);
     }
 
-    internal static Matrix RoadWheel(in PartShape part, float angle, float lift) =>
-        Matrix.CreateTranslation(-part.Pivot) * Matrix.CreateRotationZ(-angle) * Matrix.CreateTranslation(part.Pivot + new Vector3(0, lift, 0));
+    internal static float AckermannWheelAngle(float centerlineSteer, float wheelbase, float halfTrack, bool positiveZ)
+    {
+        float absSteer = MathF.Abs(centerlineSteer);
+        if (absSteer < 1e-4f || wheelbase <= 0.1f) return 0f;
+        float turnRadius = wheelbase / MathF.Tan(absSteer);
+        float sign = MathF.Sign(centerlineSteer);
+        bool inner = (sign > 0f) == positiveZ;
+        float radial = inner ? MathF.Max(0.45f, turnRadius - halfTrack) : turnRadius + halfTrack;
+        return sign * MathF.Atan2(wheelbase, radial);
+    }
+
+    internal static Matrix RoadWheel(in PartShape part, float angle, float lift, float steerYaw = 0f) =>
+        MathF.Abs(steerYaw) > 1e-4f
+            ? Matrix.CreateTranslation(-part.Pivot) * Matrix.CreateRotationZ(-angle) * Matrix.CreateRotationY(steerYaw) * Matrix.CreateTranslation(part.Pivot + new Vector3(0, lift, 0))
+            : Matrix.CreateTranslation(-part.Pivot) * Matrix.CreateRotationZ(-angle) * Matrix.CreateTranslation(part.Pivot + new Vector3(0, lift, 0));
 }

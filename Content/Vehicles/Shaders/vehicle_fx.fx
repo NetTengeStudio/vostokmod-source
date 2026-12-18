@@ -246,18 +246,93 @@ float4 TruckFlowPS(Out v) : COLOR0
     float snow = 1 - step(.25, abs(v.Color.a - .5));
     float dirt = step(.75, v.Color.a);
     float lateral = v.UV.x / max(.001, v.Intensity);
-    float2 q = float2(lateral * (.72 + v.Intensity), v.UV.y);
-    float drift = Noise(q * 1.1 + float2(life, -life)) - .5;
-    float twist = Noise(q.yx * 1.7 + float2(12, life * 1.9)) - .5;
-    float2 warped = q + float2(twist, drift) * (.8 + life * .75);
-    float billow = Fbm(warped * 2.3 + float2(.9 * life, .3 * life));
-    float d = abs(lateral + .54 * drift + .21 * twist);
-    float sheet = (1 - smoothstep(.18, .98, abs(lateral))) * exp2(-4.2 * d * d);
-    float depth = sheet * smoothstep(.08, .83, billow + .25 * twist) * v.Color.r;
-    float3 tint = lerp(float3(.79, .84, .89), float3(.10, .105, .11), soot);
-    tint = lerp(tint, float3(.88, .925, .97), snow);
-    tint = lerp(tint, float3(.47, .382, .27), dirt);
-    return float4(tint * (.84 + .16 * billow), 1 - exp2(-1.55 * depth));
+    float2 q = float2(lateral * (.78 + v.Intensity * 1.15), v.UV.y);
+
+    // Multi-scale curl/vorticity advection + domain warping to break up ribbon silhouettes
+    float n1 = Noise(q * 1.25 + float2(life * 1.3, -life * 1.1)) - .5;
+    float n2 = Noise(q.yx * 2.15 + float2(9.4 - life * 1.7, life * 2.2)) - .5;
+    float2 curl = float2(n2, -n1) * (.72 + life * .95);
+    float2 warped = q + curl + float2(n1, n2) * (.32 + life * .42);
+
+    float billow = Fbm(warped * 2.25 + float2(.85 * life, -.45 * life));
+    float billowUp = Fbm(warped * 2.25 + float2(.85 * life - .10, -.45 * life - .26));
+    float fine = Noise(warped * 5.2 + float2(-life * 2.4, life * 1.6));
+
+    // Eroded turbulent lateral profile (eliminates straight horizontal bar edges)
+    float d = abs(lateral + .52 * n1 + .26 * n2);
+    float core = (1 - smoothstep(.18, .98, abs(lateral))) * exp2(-2.9 * d * d);
+    float erode = smoothstep(.14 + .26 * life, .82, billow + .24 * fine + .18 * n2);
+    float density = core * erode * v.Color.r;
+    clip(density - .004);
+
+    // Volumetric density-gradient lighting: bright sky/headlight-lit top edge + shadowed underside
+    float gradLit = saturate(.46 + (billow - billowUp) * 2.1 + .28 * (fine - .45) - .24 * lateral);
+
+    // Frosty diesel exhaust: pale condensed winter vapor on lit crown, cool charcoal soot core under load
+    float3 exhaustShadow = lerp(float3(.42, .47, .53), float3(.15, .165, .19), soot);
+    float3 exhaustLit = lerp(float3(.88, .92, .96), float3(.48, .51, .55), soot * .78);
+    float3 exhaustTint = lerp(exhaustShadow, exhaustLit, gradLit);
+
+    // Snow powder spray: cool arctic blue-grey underside -> crisp lit polar white crown
+    float3 snowTint = lerp(float3(.64, .74, .85), float3(.97, .985, 1.0), saturate(.22 + .78 * gradLit));
+    float3 dirtTint = lerp(float3(.34, .27, .19), float3(.60, .50, .38), gradLit);
+
+    float3 tint = lerp(exhaustTint, snowTint, snow);
+    tint = lerp(tint, dirtTint, dirt);
+    float gain = lerp(2.15, 2.75, snow);
+    float alpha = saturate((1 - exp2(-gain * density)) * lerp(.84, .82, snow));
+    return float4(tint, alpha);
+}
+
+float4 TruckLightBeamPS(Out v) : COLOR0
+{
+    float x = saturate(v.UV.x);
+    float y = v.UV.y * 2.0 - 1.0;
+    float absY = abs(y);
+
+    // Real dipped-beam halogen profile: soft top cutoff, broad warm lower spread into snow, zero laser core
+    float topCutoff = 1.0 - smoothstep(.18, .92, -y);
+    float bottomSpread = 1.0 - smoothstep(.42, 1.0, y);
+    float radial = exp2(-1.15 * y * y) * topCutoff * bottomSpread;
+    float nearFade = smoothstep(0.0, .11, x);
+    float axial = pow(1.0 - x, 1.45) / (.78 + 1.35 * x);
+
+    // Frosty air / blowing snow suspension illuminated inside the volumetric cone
+    float2 drift = float2(Time * (.45 + abs(LightDirection.x) * .9), Time * .55);
+    float2 p1 = float2(x * 3.8, y * (1.2 + x * 2.6)) - drift * .45;
+    float2 p2 = float2(x * 8.5, y * (2.4 + x * 4.8)) + float2(-drift.x * 1.15, drift.y * .95);
+    float mist = Fbm(p1);
+    float flakes = Noise(p2) * Noise(p2 * 1.9 + 4.3);
+    float scatter = saturate(v.Intensity);
+    float suspension = (.68 + .32 * mist) * (1.0 + scatter * (.42 * mist + .55 * smoothstep(.28, .75, flakes)));
+
+    // Subtle ground-skimming snow bounce along lower edge of beam
+    float groundBounce = smoothstep(.10, .85, y) * (1.0 - smoothstep(.75, 1.0, absY)) * .22 * (1.0 - x * .55);
+    float energy = (radial * suspension + groundBounce) * nearFade * axial * v.Color.a;
+    clip(energy - .002);
+    return float4(v.Color.rgb * energy, 0.0);
+}
+
+float4 TruckLampLensPS(Out v) : COLOR0
+{
+    float2 p = v.UV * 2.0 - 1.0;
+    float r2 = dot(p, p);
+    clip(1.0 - r2);
+    float r = sqrt(r2);
+    float isTail = step(.5, v.Intensity);
+
+    // Crisp mounted glass lens core + soft physical atmospheric halo (never a blurry airbrush dot)
+    float lens = smoothstep(.22, .06, r);
+    float innerHalo = exp2(-11.5 * r2) * .65;
+    float outerHalo = exp2(-3.6 * r2) * (1.0 - smoothstep(.45, 1.0, r)) * .26;
+    float flare = exp2(-5.5 * abs(p.x) - 24.0 * abs(p.y)) * (1.0 - isTail * .65) * .35;
+    float glow = (lens * 1.15 + innerHalo + outerHalo + flare) * v.Color.a;
+
+    float3 coreColor = lerp(float3(1.0, .98, .92), float3(1.0, .42, .22), isTail);
+    float3 col = lerp(v.Color.rgb, coreColor, saturate(lens * .85));
+    return float4(col * glow, 0.0);
 }
 
 technique TruckFlow { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE TruckFlowPS(); } }
+technique TruckLightBeam { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE TruckLightBeamPS(); } }
+technique TruckLampLens { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE TruckLampLensPS(); } }

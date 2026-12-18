@@ -111,7 +111,7 @@ internal static partial class GpuPipelineProbe
             Directory.CreateDirectory(autoRootDir);
             File.AppendAllText(Path.Combine(autoRootDir, "client_probe.log"), $"[{DateTime.Now:HH:mm:ss.fff}] {msg}{Environment.NewLine}");
         }
-        catch { }
+        catch (Exception ex) { ModLog.RateLimited("gpuprobe.log", $"GpuPipelineProbe log write failed: {ex.GetType().Name}"); }
     }
 
     internal static void ArmManual(string tag = "manual")
@@ -291,6 +291,14 @@ internal static partial class GpuPipelineProbe
         CaptureTarget("07_rt_final_before_lightmap", screen.renderTargetFinal, "GameScreen.renderTargetFinal right after WeatherFront, BEFORE LightMap multiply");
     }
 
+#if SNOW_RD
+    internal static void OnSnowBoundary(string stage, Texture2D target)
+    {
+        if (capturingThisFrame && captureFullStages)
+            CaptureTarget(stage, target, "Snow/scene boundary immediately before " + stage);
+    }
+#endif
+
     internal static void OnLitBeforeAtmosphere(GameScreen screen)
     {
         if (!capturingThisFrame || !captureFullStages) return;
@@ -468,7 +476,11 @@ internal static partial class GpuPipelineProbe
         // 3. Render Pass 1 diagnostic bright-green mask cleanly AFTER DrawMap (never switches away from renderTargetFinal!)
         //    ONLY executes if WeatherClient.Cover genuinely drew Pass 1 on this exact frame!
         Color[] pass1Pixels = null;
+#if VOSTOK_DIAG
         Item captureVehicle = InEngineDiagHost.CaptureVehicle;
+#else
+        Item captureVehicle = null;
+#endif
         string maskError = null;
         int beforeFront = -1;
         float sxMask = w / (float)Math.Max(1, GameMain.GraphicsWidth);
@@ -573,7 +585,13 @@ internal static partial class GpuPipelineProbe
             int afterFront = -1;
             if (pass1Pixels != null) { afterFront = 0; foreach (var p in pass1Pixels) if (p.G >= 128) afterFront++; }
             File.WriteAllText(Path.Combine(activeDir, activeTag + "_vehicle.json"), JsonSerializer.Serialize(new {
-                pass1 = stage1Pass1Drawn, beforeFront, afterFront, maskError, readings, drive = InEngineDiagHost.InspectDrive(captureVehicle) }, JsonOptions));
+                pass1 = stage1Pass1Drawn, beforeFront, afterFront, maskError, readings,
+#if VOSTOK_DIAG
+                drive = InEngineDiagHost.InspectDrive(captureVehicle)
+#else
+                drive = (object)null
+#endif
+                }, JsonOptions));
             // Tyre captures use full-resolution pixels above, not the boot crop.
             if (activeTag.StartsWith("truck_", StringComparison.Ordinal)) return;
         }
@@ -745,11 +763,18 @@ internal static partial class GpuPipelineProbe
         stage1Pass1Drawn = false;
         stage1Pass1Painter = null;
         stage1Pass1Snow = null;
+#if VOSTOK_DIAG
         if (!InEngineDiagHost.Running)
         {
-            try { endFrameHook?.UnpatchSelf(); } catch { }
+            try { endFrameHook?.UnpatchSelf(); }
+            catch (Exception ex) { ModLog.RateLimited("gpuprobe.unpatch", $"GpuPipelineProbe unpatch failed: {ex.Message}"); }
             endFrameHook = null;
         }
+#else
+        try { endFrameHook?.UnpatchSelf(); }
+        catch (Exception ex) { ModLog.RateLimited("gpuprobe.unpatch", $"GpuPipelineProbe unpatch failed: {ex.Message}"); }
+        endFrameHook = null;
+#endif
 
         Action<string, int, bool> cb = onDiagComplete;
         onDiagComplete = null;
@@ -989,7 +1014,8 @@ internal static partial class GpuPipelineProbe
         stage1Pass1Rt?.Dispose(); stage1Pass1Rt = null;
         stage1OverlayRt?.Dispose(); stage1OverlayRt = null;
         stage1Batch?.Dispose(); stage1Batch = null;
-        try { endFrameHook?.UnpatchSelf(); } catch { }
+        try { endFrameHook?.UnpatchSelf(); }
+        catch (Exception ex) { ModLog.RateLimited("gpuprobe.unpatch", $"GpuPipelineProbe unpatch failed: {ex.Message}"); }
         endFrameHook = null;
         autoCutsceneEarlyDone = autoCutsceneMidDone = autoSkipIssued = autoGameplayDone = autoExitIssued = false;
         autoCutsceneVisibleSince = autoGameplaySince = autoDoneAt = -1;

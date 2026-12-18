@@ -72,7 +72,7 @@ public sealed partial class VostokVehicleVisualComponent : ItemComponent
     public override void Update(float deltaTime, Camera cam)
     {
         if (Screen.Selected is not GameScreen || GameMain.GameSession?.GameMode?.Paused == true)
-        { engineAudio.Stop(); rotorAudio.Stop(); return; }
+        { StopPresentation(); return; }
         vehicleComponent ??= item.GetComponent<VostokVehicleComponent>();
         controller ??= VostokVehicleRiderComponent.ControllerForSeat(item, 0);
         gunnerController ??= VostokVehicleRiderComponent.ControllerForSeat(item, 1);

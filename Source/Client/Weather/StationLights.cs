@@ -91,25 +91,56 @@ internal sealed class StationLights : IDisposable
         int n = 0;
         foreach (Item truck in WeatherLightHalos.Trucks) {
             var tracked = truck.GetComponent<VostokVehicleComponent>();
-            if (tracked == null || !tracked.IgnitionOn || truck.Condition <= 0 || truck.InWater ||
-                WeatherLightHalos.NativeOwns(truck, out _)) continue;
-            float power = Math.Clamp(tracked.Modules.Health(VehicleModuleId.Electrical) * 2f, 0, 1);
-            if (power <= 0) continue;
+            if (tracked?.Interaction.Cabin is not { } cab || truck.Condition <= 0 || truck.InWater ||
+                truck.body is not { Enabled: true } || !(cab.Lit || cab.Fan)) continue;
             truck.body.UpdateDrawPosition();
-            Matrix tilt = Matrix.CreateRotationZ(truck.body.DrawRotation);
-            // Authored coordinates in both C4310 LODs, 200 model units/m.
-            // Project the two headlights to the same plane as the cab.
-            Vector3 axis = VehiclePoseSockets.Transform(truck, new Vector3(-1, -.105f, 0), false);
-            Vector2 aim = Vector2.TransformNormal(new Vector2(axis.X, axis.Y), tilt);
+            EmitTruckLamp3D(truck, new Vector3(-560f, 265f, 0f), 1.35f,
+                new Vector3(.46f, .21f, .06f) * cab.DashboardLight);
+            if (!cab.Lit || WeatherLightHalos.NativeOwns(truck, out _)) continue;
+            // Exact 3D model.bovmesh coordinates (200 model units = 1 m) using VehicleMeshRenderer's
+            // interpolated DrawHeading + 3D body-occlusion check so lamps never detach or shine through wheels on turns.
+            if (!Vehicles.VehicleMeshRenderer.TryProjectTruckDir3D(truck, new Vector3(-1f, -0.095f, 0f), true, out Vector2 aim2D, out float aimZ))
+                continue;
+            float inPlane = aim2D.Length();
+            Vector2 beamDir = inPlane > 0.22f
+                ? aim2D / inPlane
+                : Vector2.Normalize(new Vector2(aim2D.X, MathF.Min(aim2D.Y, -0.18f)));
+            float beamAngle = MathF.Atan2(beamDir.Y, beamDir.X);
+            float forwardVisibility = Math.Clamp(inPlane, 0.28f, 1f);
+            float reachScale = 0.55f + 0.45f * forwardVisibility;
             for (int side = -1; side <= 1; side += 2) {
-                Vector3 p = VehiclePoseSockets.Transform(truck, new Vector3(-784, 68, 174 * side), false);
-                var lamp = lamps[n++ % lamps.Length];
-                lamp.Position = truck.body.DrawPosition + Vector2.TransformNormal(new Vector2(p.X, p.Y) * truck.Scale, tilt);
-                lamp.Rotation = MathF.Atan2(aim.Y, aim.X);
-                lamp.Color = new Color(1f, .853f, .645f, power * .53f);
-                CollectSupplemental(lamp);
+                // Rear taillights mounted directly on the kung lower rear bar (Part[15]: X=+3.77m, Y=+0.80m, Z=±1.02m).
+                Vector3 tailSocket = new(754f, 160f, 204f * side);
+                if (!Vehicles.VehicleMeshRenderer.IsC4310PointOccluded(truck, tailSocket, true))
+                    EmitTruckLamp3D(truck, tailSocket, .92f, new Vector3(.34f, .024f, .008f));
+
+                // Front bumper headlights (Part[0]: X=-3.92m, Y=+0.35m, Z=±0.86m).
+                Vector3 headSocket = new(-784f, 70f, 172f * side);
+                bool occluded = Vehicles.VehicleMeshRenderer.IsC4310PointOccluded(truck, headSocket, true);
+                if (occluded) continue;
+                if (!Vehicles.VehicleMeshRenderer.TryProjectTruck3D(truck, headSocket, true, out Vector2 worldHead, out _)) continue;
+                // Wide near-field snow spill right in front of bumper so snowdrifts light up smoothly without narrow SVG triangles.
+                Vector2 spillWorld = worldHead + beamDir * (2.6f * WeatherService.UnitsPerMetre * forwardVisibility);
+                Vector2 spillLocal = (spillWorld - WeatherMap.DrawFrame) / WeatherService.UnitsPerMetre;
+                Emit(new Vec2(spillLocal.X, spillLocal.Y), 4.2f * reachScale, new Vector3(.62f, .52f, .38f) * (0.45f + 0.55f * forwardVisibility));
+
+                if (inPlane > 0.26f) {
+                    var lamp = lamps[n++ % lamps.Length];
+                    lamp.Position = worldHead;
+                    lamp.Range = 2200f * reachScale;
+                    lamp.Rotation = beamAngle;
+                    lamp.Color = new Color(1f, .88f, .68f, .62f * forwardVisibility);
+                    CollectSupplemental(lamp);
+                }
             }
         }
+    }
+
+    private void EmitTruckLamp3D(Item truck, Vector3 socket, float radius, Vector3 color)
+    {
+        if (!Vehicles.VehicleMeshRenderer.TryProjectTruck3D(truck, socket, true, out Vector2 world, out _)) return;
+        Vector2 local = (world - WeatherMap.DrawFrame) / WeatherService.UnitsPerMetre;
+        Emit(new Vec2(local.X, local.Y), radius, color);
     }
 
     private void Reserve(int size) => hits = new int[size];

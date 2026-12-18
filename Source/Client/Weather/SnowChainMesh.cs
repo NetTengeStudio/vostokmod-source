@@ -19,7 +19,7 @@ public struct SnowChainVertex : IVertexType
     public Vector2 Position;            // (x, -y) station-local metres (Y-DOWN display coordinates)
     public Vector4 SegOriginAndTangent; // (A.X, A.Y, T.X, T.Y) in station-local metres (Y-UP)
     public Vector4 SegRangeAndAtlas;    // (segArcLen, chunkNodeOrigin, invNodeStep, atlasPrimaryRowV)
-    public Vector4 EaveParams;          // (arcDistToLeftEave, arcDistToRightEave, leftIsFreeEave, rightIsFreeEave)
+    public Vector4 EaveParams;          // (left/right encoded eave distances, bed slope, foundation depth)
 
     public static readonly VertexDeclaration Declaration = new(
         new VertexElement(0, VertexElementFormat.Vector2, VertexElementUsage.Position, 0),
@@ -39,6 +39,7 @@ public sealed class SnowChainMesh : IDisposable
 {
     public const float DefaultEnvelopeHeightMetres = 1.15f;
     public const float BottomSkirtMetres = 0.055f;
+    public const float GroundSlabSkirtMetres = 0.50f;
     public const float FreeEaveOverhangMargin = 0.14f;
     private const float WallEncodeBase = 50000.0f;
 
@@ -133,7 +134,7 @@ public sealed class SnowChainMesh : IDisposable
             if (ch.SegmentCount <= 0 || ch.NodeCount < 2) continue;
 
             splitScratch.Clear();
-            BuildChunkSplitSegments(in ch, atlas, invAtlasH, splitScratch);
+            BuildChunkSplitSegments(in ch, atlas, invAtlasH, field?.Grid, splitScratch);
             if (splitScratch.Count == 0) continue;
 
             int spanIndexStart = indices.Count;
@@ -142,11 +143,9 @@ public sealed class SnowChainMesh : IDisposable
             var vBot = new Vec2[m + 1];
             var vTop = new Vec2[m + 1];
             var vSlope = new float[m + 1];
+            var vSlab = new float[m + 1];
 
-            // Compute C1-continuous vertex-averaged seam slopes and STRICTLY VERTICAL interior column seams.
-            // Because snow.fx evaluates a vertical heightfield Y(x) = groundY(x) + H(x), keeping every interior
-            // joint on the exact vertical line X = pt.X guarantees bit-identical evaluation on both sides of
-            // every flat-deck -> snowdrift / roof-ridge joint (ZERO diagonal cracks, ZERO /\ | /\ clamping spikes!).
+            // Compute C1-continuous vertex-averaged seam slopes and smooth slab depth at shared vertices.
             for (int v = 0; v <= m; v++)
             {
                 Vec2 pt;
@@ -156,7 +155,7 @@ public sealed class SnowChainMesh : IDisposable
                     SubSeg first = splitScratch[0];
                     float s0 = first.T.Y / MathF.Max(0.002f, first.T.X);
                     vSlope[0] = s0;
-                    secant = 1f / MathF.Max(0.42f, first.T.X);
+                    secant = 1f / MathF.Max(0.55f, first.T.X);
                     pt = first.LeftIsFreeEave ? first.A - first.T * FreeEaveOverhangMargin : first.A;
                 }
                 else if (v == m)
@@ -164,7 +163,7 @@ public sealed class SnowChainMesh : IDisposable
                     SubSeg last = splitScratch[m - 1];
                     float sLast = last.T.Y / MathF.Max(0.002f, last.T.X);
                     vSlope[m] = sLast;
-                    secant = 1f / MathF.Max(0.42f, last.T.X);
+                    secant = 1f / MathF.Max(0.55f, last.T.X);
                     pt = last.RightIsFreeEave ? last.B + last.T * FreeEaveOverhangMargin : last.B;
                 }
                 else
@@ -175,16 +174,28 @@ public sealed class SnowChainMesh : IDisposable
                     float sPrev = prev.T.Y / MathF.Max(0.002f, prev.T.X);
                     float sNext = next.T.Y / MathF.Max(0.002f, next.T.X);
                     vSlope[v] = 0.5f * (sPrev + sNext);
-                    secant = 1f / MathF.Max(0.42f, MathF.Min(prev.T.X, next.T.X));
+                    secant = 1f / MathF.Max(0.55f, MathF.Min(prev.T.X, next.T.X));
                 }
 
-                vBot[v] = new Vec2(pt.X, pt.Y - BottomSkirtMetres * secant);
+                // Bound the quad by the deeper side. Slab ownership stays constant per
+                // physical section, so an excluded neighbour cannot taper a whole floor.
+                float slabDepth = v == 0
+                    ? splitScratch[0].GroundSlabDepth
+                    : v == m
+                        ? splitScratch[m - 1].GroundSlabDepth
+                        : MathF.Max(splitScratch[v - 1].GroundSlabDepth, splitScratch[v].GroundSlabDepth);
+                vSlab[v] = slabDepth;
+                float slabDown = MathF.Max(BottomSkirtMetres, slabDepth);
+
+                vBot[v] = new Vec2(pt.X, pt.Y - slabDown * secant);
                 vTop[v] = new Vec2(pt.X, pt.Y + envH * secant);
             }
 
+            float maxChainSlab = BottomSkirtMetres;
             for (int s = 0; s < m; s++)
             {
                 SubSeg cur = splitScratch[s];
+                maxChainSlab = MathF.Max(maxChainSlab, MathF.Max(vSlab[s], vSlab[s + 1]));
                 Vec2 botL = vBot[s];
                 Vec2 topL = vTop[s];
                 Vec2 botR = vBot[s + 1];
@@ -192,13 +203,8 @@ public sealed class SnowChainMesh : IDisposable
 
                 var segOT = new Vector4(cur.A.X, cur.A.Y, cur.T.X, cur.T.Y);
                 var segRA = new Vector4(cur.ArcLen, cur.ChunkNodeOrigin, cur.InvNodeStep, cur.AtlasRowV);
-                // EaveParams:
-                //   x = left distance (or WallEncodeBase + wallDist if Wall end)
-                //   y = right distance (or WallEncodeBase + wallDist if Wall end)
-                //   z = vertex-averaged smooth ground slope (interpolated smoothly across quad -> C1 joints!)
-                //   w = reserved (0)
-                var eaveL = new Vector4(cur.ArcDistLeft, cur.ArcDistRight, vSlope[s], 0f);
-                var eaveR = new Vector4(cur.ArcDistLeft, cur.ArcDistRight, vSlope[s + 1], 0f);
+                var eaveL = new Vector4(cur.ArcDistLeft, cur.ArcDistRight, vSlope[s], cur.GroundSlabDepth);
+                var eaveR = new Vector4(cur.ArcDistLeft, cur.ArcDistRight, vSlope[s + 1], cur.GroundSlabDepth);
 
                 int vBase = verts.Count;
                 verts.Add(new SnowChainVertex { Position = new Vector2(botL.X, -botL.Y), SegOriginAndTangent = segOT, SegRangeAndAtlas = segRA, EaveParams = eaveL });
@@ -217,7 +223,7 @@ public sealed class SnowChainMesh : IDisposable
             int primCount = (indices.Count - spanIndexStart) / 3;
             var paddedBounds = new WeatherRect(
                 ch.Bounds.Left - FreeEaveOverhangMargin - 0.15f,
-                ch.Bounds.Bottom - BottomSkirtMetres * 2.4f - 0.1f,
+                ch.Bounds.Bottom - maxChainSlab * 2.4f - 0.1f,
                 ch.Bounds.Right + FreeEaveOverhangMargin + 0.15f,
                 ch.Bounds.Top + envH * 2.4f + 0.1f);
             spans.Add(new ChainDrawSpan(c, spanIndexStart, primCount, in paddedBounds));
@@ -234,10 +240,57 @@ public sealed class SnowChainMesh : IDisposable
         public Vec2 A, B, T;
         public float ArcLen, ChunkNodeOrigin, InvNodeStep, AtlasRowV;
         public float ArcDistLeft, ArcDistRight;
+        public float GroundSlabDepth;
         public bool LeftIsFreeEave, RightIsFreeEave;
     }
 
-    private void BuildChunkSplitSegments(in SnowChain ch, SnowProfileAtlas atlas, float invAtlasH, List<SubSeg> output)
+    private static bool IsGroundFoundationSlab(WeatherGrid grid, in SnowChainSegment seg, Vec2 a, Vec2 b)
+    {
+        // A scoured foundation remains covered. Only the map's concrete deck
+        // has this skin. Terrain, other props and arbitrary dry floors do not.
+        if (grid == null || grid.Width <= 0 || !grid.Geometry.IsSnowFoundation(seg.Shape)) return false;
+        const SnowNodeFlags NonGround = SnowNodeFlags.Platform | SnowNodeFlags.Stairs | SnowNodeFlags.Gate |
+            SnowNodeFlags.IndoorReceiver;
+        if ((seg.Flags & NonGround) != 0) return false;
+        // A welded profile may cross a tiny rotated butt joint. Keep the
+        // foundation only when a physical floor actually backs that joint.
+        if ((seg.Flags & SnowNodeFlags.Bridge) != 0)
+        {
+            if (seg.LengthX > SnowTopology.NodeSpacing) return false;
+            Vec2 mid = (a + b) * .5f;
+            if (grid.Geometry.SnowSegmentClear(mid + new Vec2(0, .03f), mid - new Vec2(0, .18f))) return false;
+        }
+        ReadOnlySpan<WeatherRect> rooms = grid.OpticalRooms;
+        float ox = grid.Origin.X, invCell = 1f / grid.Cell;
+        // Verify at 3 interior sample points that this sub-segment is the lowest outdoor ground slab
+        // (never a roof above a room, never an elevated overpass/balcony, never an indoor room floor).
+        for (int k = 1; k <= 3; k++)
+        {
+            float t = k * 0.25f;
+            float sx = a.X + (b.X - a.X) * t;
+            float sy = a.Y + (b.Y - a.Y) * t;
+            for (int r = 0; r < rooms.Length; r++)
+            {
+                ref readonly WeatherRect rm = ref rooms[r];
+                if (sx >= rm.Left - 0.05f && sx <= rm.Right + 0.05f)
+                {
+                    if ((sy + 0.18f >= rm.Bottom && sy + 0.18f <= rm.Top) ||
+                        (sy - 0.35f >= rm.Bottom && sy - 0.35f <= rm.Top) ||
+                        (sy - 0.90f >= rm.Bottom && sy - 0.90f <= rm.Top))
+                        return false;
+                }
+            }
+            int col = Math.Clamp((int)MathF.Floor((sx - ox) * invCell), 0, grid.Width - 1);
+            int start = grid.ColumnStart(col), end = grid.ColumnStart(col + 1);
+            if (start >= end) return false;
+            float lowestTopY = grid.SurfaceY(grid.ColumnSlot(start));
+            if (!float.IsFinite(lowestTopY) || MathF.Abs(sy - lowestTopY) > 0.28f)
+                return false;
+        }
+        return true;
+    }
+
+    private void BuildChunkSplitSegments(in SnowChain ch, SnowProfileAtlas atlas, float invAtlasH, WeatherGrid grid, List<SubSeg> output)
     {
         int chunkBase = atlas.ChainChunkStart(ch.Id);
         int chunkTotal = atlas.ChainChunkCount(ch.Id);
@@ -297,6 +350,7 @@ public sealed class SnowChainMesh : IDisposable
                     AtlasRowV = rowV,
                     ArcDistLeft = leftFree ? arcAtSubA : (WallEncodeBase + arcAtSubA),
                     ArcDistRight = rightFree ? MathF.Max(0f, totalArc - arcAtSubB) : (WallEncodeBase + MathF.Max(0f, totalArc - arcAtSubB)),
+                    GroundSlabDepth = IsGroundFoundationSlab(grid, in seg, subA, subB) ? GroundSlabSkirtMetres : 0f,
                     LeftIsFreeEave = leftFree && s == 0 && cursorNode == segNodeStart,
                     RightIsFreeEave = rightFree && s == segCount - 1 && subEndNode == segNodeEnd
                 });

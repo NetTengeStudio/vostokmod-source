@@ -22,9 +22,24 @@ internal static class C4310HatchInput
     {
         if (VehicleUiInput.KeyboardBlocked || Cinematics.CinematicClient.BlocksInput ||
             Character.Controlled is not { IsDead: false, Removed: false, AllowInput: true } worker) return;
-        if (VehicleClientSettings.Hatch.IsHit() && VostokVehicleRiderComponent.TryGetSeat(worker, out Item item, out int seat) &&
+        if (VostokVehicleRiderComponent.TryGetSeat(worker, out Item item, out int seat) &&
             C4310Hatches.For(item) is { } inside)
-            C4310HatchChannel.Request(worker, inside, inside.InsideLeaf(seat), true, default);
+        {
+            if (worker.IsIncapacitated || worker.Stun > 0 || worker.IsRagdolled || !worker.CanInteract) return;
+            var cab = inside.Cabin;
+            if (VehicleClientSettings.Hatch.IsHit())
+                C4310HatchChannel.Request(worker, inside, inside.InsideLeaf(seat), true, default);
+            else if (seat < 2 && VehicleClientSettings.Heater.IsHit())
+                C4310HatchChannel.Switch(worker, inside, C4310Switch.Heater, !cab.Requested);
+            else if (seat == 0 && VehicleClientSettings.Parking.IsHit())
+                C4310HatchChannel.Switch(worker, inside, C4310Switch.Parking, !cab.Parking);
+            else if (seat == 0 && VehicleClientSettings.Lamps.IsHit())
+                C4310HatchChannel.Switch(worker, inside, C4310Switch.Lights, !cab.Lights);
+            else if (seat == 0 && VehicleClientSettings.Horn.IsHit())
+                C4310HatchChannel.Switch(worker, inside, C4310Switch.Horn, true);
+        }
+        else if (PlayerInput.KeyHit(InputType.Select))
+            VostokVehicleAccessComponent.ProximitySelect(worker);
         else if (PlayerInput.KeyHit(InputType.Use) && C4310Hatches.For(worker.FocusedItem) is { } doors &&
             Outside(worker, doors, out Vector2 cursor, out int index))
             C4310HatchChannel.Request(worker, doors, index, false, cursor);

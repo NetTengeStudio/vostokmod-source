@@ -162,6 +162,10 @@ internal static class VehicleClientSettings
     internal static readonly VehicleControl Commander = new("commander", Keys.D3);
     internal static readonly VehicleControl CrewSeat = new("crewSeat", Keys.D4);
     internal static readonly VehicleControl Exit = new("exit", Keys.X);
+    internal static readonly VehicleControl Heater = new("cabHeater", Keys.F);
+    internal static readonly VehicleControl Parking = new("parkingBrake", Keys.P, 0);
+    internal static readonly VehicleControl Lamps = new("truckLights", Keys.L, 0);
+    internal static readonly VehicleControl Horn = new("truckHorn", Keys.B, 0);
     internal static readonly VehicleControl Ignition = new("ignition", Keys.J, 0);
     internal static readonly VehicleControl Forward = new("forward", Keys.I, 0);
     internal static readonly VehicleControl Reverse = new("reverse", Keys.K, 0);
@@ -204,7 +208,7 @@ internal static class VehicleClientSettings
     internal static readonly VehicleControl[] Controls = [FireComputer, CorrectLeft, CorrectRight, Driver, Gunner, Commander, CrewSeat, Exit, Ignition, Forward, Reverse,
         Brake, TurnAround, Ammunition, OpticMode, TargetLock, Rangefinder, RangeIncrease, RangeDecrease, RangeClear,
         Hatch, MachineGunReload, Smoke, Launcher, RadioMode, RadioChannel, TurretLeft, TurretRight, MachineGunFire, CoaxialFire, Charge, Trajectory,
-        PedalLeft, PedalRight, LandingGear, Stabilization, Eject, MfdPage, CockpitCursor, MasterCaution, WeaponSelect, Flares, Chaff, RadarPower];
+        PedalLeft, PedalRight, LandingGear, Stabilization, Eject, MfdPage, CockpitCursor, MasterCaution, WeaponSelect, Flares, Chaff, RadarPower, Heater, Parking, Lamps, Horn];
 
     private static bool mounted;
     private static FloatSetting hud, shake, optics, engine, weapon, radio, cabinVoice, bark, environment, flash;

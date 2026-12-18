@@ -99,7 +99,7 @@ internal static class VehicleScenePostProcess
         Texture2D bloomed = Vostok.Rendering.VostokPostProcess.Apply(graphics, concussed);
         Vostok.Diagnostics.SnowLiveTrace.RenderState("scene.bloom.after", graphics);
         Texture2D composed = inCinematic ? bloomed : VehicleOptics.Compose(graphics, screen, bloomed);
-#if SNOW_RD
+#if SNOW_RD && VOSTOK_DIAG
         Vostok.Diagnostics.InEngineDiagHost.SnowSeries.Record(composed);
 #endif
         if (Vostok.Diagnostics.GpuPipelineProbe.Capturing) Vostok.Diagnostics.GpuPipelineProbe.OnAfterCompose(composed);

@@ -84,14 +84,18 @@ internal sealed class WheelSnowVisuals : IDisposable
     internal static void RegisterDrawTyres(Item item, in TrackVisualMotion motion, in VehicleSpec spec)
     {
         if (spec.Wheeled == null || TruckPlumes.Count == 0) return;
-        uint key = (uint)item.ID << 2;
+        uint keyBase = (uint)item.ID << 3;
         for (int axle = 0; axle < WheeledSnow.Axles; ++axle)
-            TruckPlumes.Anchor(key | (uint)axle, VehicleMeshRenderer.TruckHub(item, in motion, in spec, axle, true, out _));
+        {
+            VehicleMeshRenderer.TruckHubPair(item, in motion, in spec, axle, true, out Vector2 nearHub, out Vector2 farHub, out _);
+            TruckPlumes.Anchor(keyBase | (uint)axle, nearHub);
+            TruckPlumes.Anchor(keyBase | (uint)(axle + 3), farHub);
+        }
         if (item.GetComponent<VostokVehicleComponent>() is not { } truck) return;
         Vector2 mount = truck.ExhaustEmitter;
-        mount.X *= MathF.Cos(motion.TruckHeading(true, truck.Steering.Heading));
-        TruckPlumes.Anchor(key | 3, item.body.DrawPosition + Vector2.TransformNormal(mount * item.Scale,
-            Matrix.CreateRotationZ(item.body.DrawRotation)));
+        Vector3 exhaust3D = new(mount.X, mount.Y, -190f);
+        if (VehicleMeshRenderer.TryProjectTruck3D(item, exhaust3D, true, out Vector2 exWorld, out _))
+            TruckPlumes.Anchor(keyBase | 6u, exWorld);
     }
 
     internal void Update(Item item, in TrackVisualMotion motion, in VehicleSpec spec, float deltaTime)
@@ -123,7 +127,7 @@ internal sealed class WheelSnowVisuals : IDisposable
             bool dry = near && mineral && loaded && quality > 0 && !item.InWater;
             if (!active && !dry) { effects[axle] = default; continue; }
 
-            Vector2 hub = VehicleMeshRenderer.TruckHub(item, in motion, in spec, axle, false, out float r);
+            VehicleMeshRenderer.TruckHubPair(item, in motion, in spec, axle, false, out Vector2 hub, out Vector2 farHub, out float r);
             Vec2 local = WeatherMap.Local(hub);
             Vector2 arm = (hub - item.WorldPosition) / WeatherService.UnitsPerMetre;
             Vec2 velocity = new(linear.X - item.body.AngularVelocity * arm.Y, linear.Y + item.body.AngularVelocity * arm.X);
@@ -131,14 +135,25 @@ internal sealed class WheelSnowVisuals : IDisposable
             bool localSample = motion.UsesLocalContacts && c.Axle.Valid;
             WheelSnowSample s = WheelSnowSample.Read(axle, loaded, motion.WheelSnow, motion.TreadState,
                 localSample ? c.RimSpeed : motion.WheelSpeed(axle) * (r / radius), motion.GroundSpeed, in c, localSample, dt);
-            uint key = ((uint)item.ID << 2) | (uint)axle;
+            uint keyNear = ((uint)item.ID << 3) | (uint)axle;
+            uint keyFar = ((uint)item.ID << 3) | (uint)(axle + 3);
             Vec2 normal = loaded && c.Load > 0 ? new(c.Normal.X, c.Normal.Y) : up;
             Vec2 tangent = new Vec2(-normal.Y, normal.X) * projection;
+            float wheelSteer = axle == 0 ? motion.TruckSteerAngle(false, vehicle?.Steering.SteerAngle ?? 0f) : 0f;
             if (dry && s.Depth == 0)
-                TruckPlumes.Dust(key, surface, hub, r, tangent, normal, in s, quality);
+            {
+                TruckPlumes.Dust(keyNear, surface, hub, r, tangent, normal, in s, quality, behind: false);
+                TruckPlumes.Dust(keyFar, surface, farHub, r, tangent, normal, in s, quality * 0.85f, behind: true);
+            }
+            else if (active && loaded && s.Depth > SnowField.MinRenderDepth && quality > 0 && !item.InWater)
+            {
+                // Far-side tyre plumes always sort BEHIND the chassis & wheels; near-side emit from lower-rear tread patch.
+                TruckPlumes.Snow(keyNear, hub, r, tangent, normal, in s, wheelSteer, quality, behind: false);
+                TruckPlumes.Snow(keyFar, farHub, r, tangent, normal, in s, wheelSteer, quality * 0.85f, behind: true);
+            }
             if (!active) { effects[axle] = default; continue; }
             var particles = WeatherClient.Particles;
-            particles.RegisterArch(key, local, r * 1.15f, velocity,
+            particles.RegisterArch(keyNear, local, r * 1.15f, velocity,
                 s.Depth > 0 ? local.Y - r + SnowTuning.TyreCoverMetres : float.NaN, local.X);
             if (s.Depth > SnowField.MinRenderDepth && axle == (s.Ground >= 0 ? 0 : 2) && MathF.Abs(s.Ground) > .10f)
             {
@@ -149,7 +164,7 @@ internal sealed class WheelSnowVisuals : IDisposable
                     if (FootstepAudio.Audible(hub)) FootstepAudio.RollSnow(hub, s.Compact, s.Depth);
                 }
             }
-            effects[axle].Emit(particles, SnowRuntime.Field, key, local, velocity, r, tangent, normal, in s, dt * quality);
+            effects[axle].Emit(particles, SnowRuntime.Field, keyNear, local, velocity, r, tangent, normal, in s, dt * quality);
         }
     }
 }

@@ -208,6 +208,12 @@ namespace Vostok.Thermal {
                 Humidity = indoors ? .45f : weather.Humidity, Immersion = immersion, Activity = Activity(c),
                 Perfusion = Math.Clamp(1 - c.CharacterHealth.BloodlossAmount / 100, .1f, 1), Oxygen = Math.Clamp((c.CharacterHealth.OxygenAmount + 20) / 100, .1f, 1),
                 Irradiance = Irradiance(c, world), RecoveryPace = Catalog.RecoveryPace };
+            var cabin = Vostok.Vehicles.Physics.C4310Cabin.OccupiedBy(c);
+            if (cabin != null)
+            {
+                cabin.Apply(ref environment);
+                air = environment.Air;
+            }
             ThermalContact contact = default;
             for (int i = 0; i < s.Warmth.Length; i++) contact.Add(WarmthRegions[i], MathF.Min(80, s.Warmth[i] * .8f));
             contact.Add(ThermalRegion.Trunk, s.LegacyWarmth);
@@ -245,7 +251,8 @@ namespace Vostok.Thermal {
             }
             s.Body.Step(environment, protection, dt);
             double capturedRadiation = s.Body.LastBalance.SourceRadiationWatts;
-            ThermalMap.BodyHeatAt(world, s.Body.EnvironmentWatts + capturedRadiation);
+            if (cabin == null) ThermalMap.BodyHeatAt(world, s.Body.EnvironmentWatts + capturedRadiation);
+            else cabin.AddBodyHeat(s.Body.EnvironmentWatts + capturedRadiation, dt / Catalog.TimeScale);
             Span<Vector2> receiverPoints = stackalloc Vector2[1 + ThermalBody.Regions * 2];
             int pointCount = RadiationPoints(c, receiverPoints);
             ThermalMap.CaptureRadiation(receiverPoints.Slice(0, pointCount), capturedRadiation);

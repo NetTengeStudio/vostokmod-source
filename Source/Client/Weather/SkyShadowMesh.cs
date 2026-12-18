@@ -15,7 +15,7 @@ namespace Vostok.Weather {
 
         // Immutable static buffers (uploaded ONCE per round when geometry topology changes!)
         private VertexBuffer staticBuffer;
-        private int staticCaps, staticShadowEnd, staticTotal;
+        private int staticWallCaps, staticCaps, staticShadowEnd, staticTotal;
 
         // Tiny dynamic buffer strictly for O(D) moving door/hatch leaves (0 scan of static walls!)
         private DynamicVertexBuffer dynamicBuffer;
@@ -50,7 +50,7 @@ namespace Vostok.Weather {
             WeatherGeometry geometry = grid.LightGeometry;
             WeatherRect bounds = grid.Bounds;
             ReadOnlySpan<WeatherRect> rooms = grid.OpticalRooms;
-            int needed = checked(rooms.Length * 6);
+            int needed = checked(rooms.Length * 6 + (grid.Width + 4) * 6);
             float left = bounds.Left, right = bounds.Right, bottom = bounds.Bottom, top = bounds.Top;
             for (int i = 0; i < geometry.Count; i++) {
                 if (geometry.IsGate(i)) continue;
@@ -75,6 +75,10 @@ namespace Vostok.Weather {
                 ReadOnlySpan<Vec2> points = geometry.PolygonVertices(i, out _);
                 EmitWallCap(ref count, points);
             }
+            staticWallCaps = count;
+            // 1b. Continuous solid underground bedrock massif below the lowest terrain/foundation slabs.
+            // Seals sloped-slab joints and extends smoothly beneath & beyond the hangar (zero light/fog teeth, zero 90-deg box!).
+            EmitUndergroundMassif(grid, ref count);
             staticCaps = count;
 
             // 2. Shadow extrusion quads
@@ -140,6 +144,91 @@ namespace Vostok.Weather {
             if (dynShadowEnd > 0) {
                 dynamicBuffer.SetData(staging, 0, dynShadowEnd, SetDataOptions.Discard);
             }
+        }
+
+        private void EmitUndergroundMassif(WeatherGrid grid, ref int count) {
+            int cols = grid.Width;
+            if (cols <= 0) return;
+            float cell = grid.Cell, ox = grid.Origin.X;
+            var groundY = new float[cols];
+            var ceilingY = new float[cols];
+            var hasGround = new bool[cols];
+            int firstValid = -1, lastValid = -1;
+            float minGround = float.PositiveInfinity;
+
+            for (int x = 0; x < cols; x++) {
+                int start = grid.ColumnStart(x), end = grid.ColumnStart(x + 1);
+                if (start >= end) continue;
+                int lowestSlot = grid.ColumnSlot(start);
+                float topY = grid.SurfaceY(lowestSlot);
+                float botY = grid.SolidBottom(lowestSlot);
+                if (!float.IsFinite(topY)) continue;
+                // Use sub-cell exact SurfaceY to follow sloped terrain/foundation slabs smoothly (zero grid-cell staircase steps!).
+                // Only drop toward botY when the lowest solid is a tall vertical wall (thickness > 1.35 m).
+                float thickness = float.IsFinite(botY) ? (topY - botY) : 0.4f;
+                float y = thickness > 1.35f ? (botY + 0.16f) : (topY - 0.18f);
+                groundY[x] = y;
+                ceilingY[x] = topY - 0.10f;
+                hasGround[x] = true;
+                if (firstValid < 0) firstValid = x;
+                lastValid = x;
+                if (y < minGround) minGround = y;
+            }
+            if (firstValid < 0) return;
+
+            // Bridge gaps/cracks between rotated sloped foundation slabs seamlessly.
+            int prev = firstValid;
+            for (int x = firstValid + 1; x <= lastValid; x++) {
+                if (!hasGround[x]) continue;
+                if (x - prev > 1) {
+                    float y0 = groundY[prev], y1 = groundY[x];
+                    float c0 = ceilingY[prev], c1 = ceilingY[x];
+                    float invSpan = 1f / (x - prev);
+                    for (int k = prev + 1; k < x; k++) {
+                        float t = (k - prev) * invSpan;
+                        groundY[k] = y0 + (y1 - y0) * t;
+                        ceilingY[k] = c0 + (c1 - c0) * t;
+                        hasGround[k] = true;
+                    }
+                }
+                prev = x;
+            }
+            for (int x = 0; x < firstValid; x++) { groundY[x] = groundY[firstValid]; ceilingY[x] = ceilingY[firstValid]; }
+            for (int x = lastValid + 1; x < cols; x++) { groundY[x] = groundY[lastValid]; ceilingY[x] = ceilingY[lastValid]; }
+
+            // Slope-limited lower envelope (<= 48 deg) prevents isolated elevated overhangs from pulling earth upward.
+            float maxStep = cell * 1.15f;
+            for (int x = 1; x < cols; x++) groundY[x] = MathF.Min(groundY[x], groundY[x - 1] + maxStep);
+            for (int x = cols - 2; x >= 0; x--) groundY[x] = MathF.Min(groundY[x], groundY[x + 1] + maxStep);
+
+            // Light 4-pass horizontal smoothing (clamped below ceilingY) yields a silky continuous terrain contour.
+            var smooth = new float[cols];
+            for (int pass = 0; pass < 4; pass++) {
+                smooth[0] = groundY[0];
+                smooth[cols - 1] = groundY[cols - 1];
+                for (int x = 1; x < cols - 1; x++) {
+                    float avg = 0.25f * groundY[x - 1] + 0.50f * groundY[x] + 0.25f * groundY[x + 1];
+                    smooth[x] = MathF.Min(avg, ceilingY[x]);
+                }
+                Array.Copy(smooth, groundY, cols);
+            }
+
+            float deepBottom = MathF.Min(minGround, grid.Bounds.Bottom) - 240f;
+            float leftWingX = ox - 240f;
+            float rightWingX = ox + cols * cell + 240f;
+
+            void EmitBedQuad(ref int idx, float x0, float y0, float x1, float y1) {
+                Vec2 a = new(x0, y0), b = new(x1, y1), c = new(x1, deepBottom), d = new(x0, deepBottom);
+                Emit(ref idx, a, 99f, Vector2.Zero); Emit(ref idx, b, 99f, Vector2.Zero); Emit(ref idx, c, 99f, Vector2.Zero);
+                Emit(ref idx, a, 99f, Vector2.Zero); Emit(ref idx, c, 99f, Vector2.Zero); Emit(ref idx, d, 99f, Vector2.Zero);
+            }
+
+            EmitBedQuad(ref count, leftWingX, groundY[0], ox + 0.5f * cell, groundY[0]);
+            for (int x = 0; x < cols - 1; x++) {
+                float x0 = ox + (x + 0.5f) * cell;
+                EmitBedQuad(ref count, x0, groundY[x], x0 + cell, groundY[x + 1]);
+            }
+            EmitBedQuad(ref count, ox + (cols - 0.5f) * cell, groundY[cols - 1], rightWingX, groundY[cols - 1]);
         }
 
         private void EmitWallCap(ref int count, ReadOnlySpan<Vec2> points) {
@@ -218,6 +307,24 @@ namespace Vostok.Weather {
             }
         }
 
+        internal void DrawStructureWallCaps() {
+            if (staticBuffer != null && staticWallCaps > 0) {
+                device.SetVertexBuffer(staticBuffer);
+                device.DrawPrimitives(PrimitiveType.TriangleList, 0, staticWallCaps / 3);
+            }
+            if (dynamicBuffer != null && dynCaps > 0) {
+                device.SetVertexBuffer(dynamicBuffer);
+                device.DrawPrimitives(PrimitiveType.TriangleList, 0, dynCaps / 3);
+            }
+        }
+
+        internal void DrawBedrock() {
+            if (staticBuffer != null && staticCaps > staticWallCaps) {
+                device.SetVertexBuffer(staticBuffer);
+                device.DrawPrimitives(PrimitiveType.TriangleList, staticWallCaps, (staticCaps - staticWallCaps) / 3);
+            }
+        }
+
         internal void DrawRoomHulls() {
             if (staticBuffer != null && staticTotal > staticShadowEnd) {
                 device.SetVertexBuffer(staticBuffer);
@@ -230,7 +337,7 @@ namespace Vostok.Weather {
             dynamicBuffer?.Dispose(); dynamicBuffer = null;
             staging = Array.Empty<VertexPositionTexture>();
             boundStatic = null;
-            staticCaps = staticShadowEnd = staticTotal = dynCaps = dynShadowEnd = 0;
+            staticWallCaps = staticCaps = staticShadowEnd = staticTotal = dynCaps = dynShadowEnd = 0;
         }
     }
 }

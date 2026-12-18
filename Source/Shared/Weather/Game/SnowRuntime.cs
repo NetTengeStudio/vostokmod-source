@@ -13,6 +13,8 @@ internal static class SnowRuntime
 {
     internal static SnowTopology Topology { get; private set; }
     internal static SnowField Field { get; private set; }
+    internal static uint TopologyEpoch { get; private set; }
+    internal static ulong LayoutHash => Topology?.LayoutHash ?? 0UL;
     // Field belongs to simulation/readers. A new baseline is written only to
     // ReplicaTarget until all legacy blocks or the hybrid replay are complete.
     internal static SnowField ReplicaTarget { get; private set; }
@@ -85,12 +87,18 @@ internal static class SnowRuntime
             grid.SetPenetration(savedPen > 3f ? 0.6f : 6.0f);
             grid.SetPenetration(savedPen);
         }
-        var nextField = new SnowField(nextTopology, config);
-        bool sameLayout = nextTopology.SameSupports(prevTopo);
+        bool sameLayout = prevTopo != null && prevField != null && nextTopology.SameSupports(prevTopo);
+        if (sameLayout && fixedMovement.LengthSquared() == 0f)
+        {
+            // Rebuild invariance: identical LayoutHash + supports + origin keeps TopologyEpoch,
+            // SnowField, ReplicaTarget, SnowJournal, SnowAudit and clientFieldSynced intact.
+            prevField.UpdateDynamicGrid(grid);
+            prevField.RefreshGateFrontMasks();
+            return true;
+        }
 
-#if SERVER
-        if (!sameLayout) WeatherNetwork.RetirePublisher();
-#endif
+        if (++TopologyEpoch == 0) TopologyEpoch = 1;
+        var nextField = new SnowField(nextTopology, config) { TopologyEpoch = TopologyEpoch };
 
         if (WeatherService.Authority)
         {
@@ -119,6 +127,10 @@ internal static class SnowRuntime
         Topology = nextTopology;
         Field = ReplicaTarget = nextField;
         if (WeatherService.Authority) hasPublishedCover = true;
+#if SERVER
+        if (!sameLayout && WeatherService.Active)
+            WeatherNetwork.TransitionPublisherEpoch(nextField, TopologyEpoch);
+#endif
         return sameLayout;
     }
 
@@ -126,8 +138,12 @@ internal static class SnowRuntime
     // same-layout recovery. Retain the last public field until CommitReplica.
     internal static SnowField BeginReplica()
     {
-        if (Topology == null) return null;
-        return ReplicaTarget = new SnowField(Topology, Field.Config) { ExternalWind = journalWakeSampler };
+        if (Topology == null || Field == null) return null;
+        return ReplicaTarget = new SnowField(Topology, Field.Config)
+        {
+            ExternalWind = journalWakeSampler,
+            TopologyEpoch = TopologyEpoch
+        };
     }
 
     internal static bool CommitReplica(SnowField candidate)
@@ -207,6 +223,7 @@ internal static class SnowRuntime
         Field = ReplicaTarget = null;
         hasPublishedCover = false;
         Topology = null;
+        TopologyEpoch = 0;
     }
 
     internal static bool Surface(Vec2 point, float above, float below, out float low, out float high)

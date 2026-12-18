@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Override><Items>
-  <Item identifier="bovc4310" name="C-4310 Utility Truck" description="C-4310 6x6 utility truck with a workshop body. A driver and nine passengers: one in the cab and eight on benches in the body, who enter through the two side doors of the body. Stand at the tail of the stationary truck and press E to open the 36-slot cargo bay: small and medium items go in and out through the vanilla container panel. The vehicle is unarmed; engine, fuel, transmission, tyres, electrical system and occupants have functional damage." category="Machine" tags="vostok_vehicle" scale="0.5" health="350" maxstacksize="1" interactdistance="520" damagedbyprojectiles="true" spritecolor="0,0,0,0">
+  <Item identifier="bovc4310" name="C-4310 Utility Truck" description="C-4310 6x6 utility truck with a workshop body. A driver and nine passengers: one in the cab and eight on benches in the body, who enter through the two side doors of the body. Stand at the tail of the stationary truck and press E to open the 36-slot cargo bay: small and medium items go in and out through the vanilla container panel. Cab heater F, parking brake P, lights L, horn B, ignition J, door H, exit X. The vehicle is unarmed; engine, fuel, transmission, tyres, electrical system and occupants have functional damage." category="Machine" tags="vostok_vehicle" scale="0.5" health="350" maxstacksize="1" interactdistance="520" damagedbyprojectiles="true" spritecolor="0,0,0,0">
     <Sprite texture="%ModDir%/Content/Vehicles/Items/Authored/c4310/overview.png" sourcerect="0,0,1554,665" depth="0.55" origin="0.509266,0.817792" />
     <InventoryIcon texture="%ModDir%/Content/Vehicles/Items/Authored/c4310/overview.png" sourcerect="0,0,1554,665" origin="0.5,0.5" />
     <Body width="1551" height="120" density="9500" friction="0.03" restitution="0" angulardamping="0" lineardamping="0" waterdragcoefficient="5" />
     <AiTarget sightrange="1000" soundrange="0" maxsoundrange="16000" staticsight="true" fadeouttime="3" />
-    <VostokVehicleComponent ignitionon="false" machinegunrounds="0" machinegunreserve="0" smokerounds="0" />
+    <VostokVehicleComponent ignitionon="false" cabheater="false" parkingbrake="false" roadlights="true" machinegunrounds="0" machinegunreserve="0" smokerounds="0" />
     <VostokVehicleAccessComponent canbeselected="true" selectkey="Select" msg="ItemMsgInteractSelect" hudpriority="10" />
     <VostokVehicleRiderComponent seatindex="0" seatx="-580.4" seaty="186" opticx="-580.4" opticy="276" minzoom="0.75" maxzoom="1.2" />
     <VostokVehicleRiderComponent seatindex="1" seatx="-580.4" seaty="186" opticx="-580.4" opticy="276" minzoom="0.75" maxzoom="1.8" />

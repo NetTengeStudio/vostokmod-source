@@ -243,7 +243,7 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         rig.ApplyPose(shoulder, torso, facing, edge, pitch, anim.ArmLength);
 
 #if CLIENT
-#if SNOW_RD
+#if SNOW_RD && VOSTOK_DIAG
         if (ReferenceEquals(holder, Character.Controlled))
             Diagnostics.InEngineDiagHost.SnowSeries.Blade(Blade, phase);
 #endif
@@ -506,13 +506,20 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         private const int MaxPacketBytes = 960;
 #if SERVER
         private static readonly System.Collections.Generic.List<VostokSnowShovel> pending = new(16);
+        private static readonly System.Collections.Generic.List<VostokSnowShovel> deferred = new(16);
         private static readonly System.Collections.Generic.HashSet<VostokSnowShovel> queued = new();
+        private static readonly System.Collections.Generic.Dictionary<Client, double> nextSendAt = new();
         private static readonly Vostok.Net.WireWriter[] encoded = new Vostok.Net.WireWriter[32];
         private static readonly Vec2[] encodedPos = new Vec2[32];
         private static readonly Vostok.Net.WireWriter batchWriter = new(MaxPacketBytes);
+        private const double MinPeerIntervalSec = 1.0 / 20.0;
+        internal static long SentPackets { get; private set; }
+        internal static long SkippedUnready { get; private set; }
+        internal static long RateLimited { get; private set; }
 
         internal static void Attach() { }
-        internal static void Reset() { pending.Clear(); queued.Clear(); }
+        internal static void Reset() { pending.Clear(); deferred.Clear(); queued.Clear(); nextSendAt.Clear(); SentPackets = SkippedUnready = RateLimited = 0; }
+        internal static void Forget(Client client) { if (client != null) nextSendAt.Remove(client); }
         internal static void Queue(VostokSnowShovel shovel)
         {
             if (shovel != null && queued.Add(shovel)) pending.Add(shovel);
@@ -521,7 +528,7 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         {
             if (pending.Count == 0 || GameMain.Server == null || !WeatherService.Active) { pending.Clear(); queued.Clear(); return; }
             var clients = GameMain.Server.ConnectedClients;
-            if (clients.Count == 0) { pending.Clear(); queued.Clear(); return; }
+            if (clients.Count == 0 || !WeatherNetwork.HasWeatherReadyPeers()) { pending.Clear(); queued.Clear(); return; }
             int count = Math.Min(pending.Count, encoded.Length);
             // Encode-Once outside client fan-out loop
             for (int i = 0; i < count; i++)
@@ -533,11 +540,23 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
                 s.WriteCompactNet(encoded[i]);
                 encodedPos[i] = WeatherMap.Local(s.item.WorldPosition);
             }
-            float sentAt = (float)Timing.TotalTime;
+            double now = Timing.TotalTime;
+            float sentAt = (float)now;
+            bool anyRateLimited = false;
             for (int c = 0; c < clients.Count; c++)
             {
                 Client client = clients[c];
-                if (client?.Connection == null || !client.InGame) continue;
+                if (client?.Connection == null || !client.InGame || !WeatherNetwork.IsClientEpochSynced(client))
+                {
+                    SkippedUnready++;
+                    continue;
+                }
+                if (nextSendAt.TryGetValue(client, out double due) && now < due)
+                {
+                    RateLimited++;
+                    anyRateLimited = true;
+                    continue;
+                }
                 var observer = client.Character?.WorldPosition ?? client.SpectatePos;
                 Vec2 obs = observer.HasValue ? WeatherMap.Local(observer.Value) : default;
                 batchWriter.Clear();
@@ -558,9 +577,32 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
                 if (written == 0) continue;
                 batchWriter.Buffer[countAt] = written;
                 VostokNet.SendBytes(Channel, client.Connection, batchWriter.Span, DeliveryMethod.Unreliable, false);
+                nextSendAt[client] = now + MinPeerIntervalSec;
+                SentPackets++;
             }
-            pending.Clear();
-            queued.Clear();
+            if (anyRateLimited)
+            {
+                // Retain live shovels for the next tick so rate-limited peers never miss terminal Finish()/mass updates.
+                deferred.Clear();
+                for (int i = 0; i < count && deferred.Count < 32; i++)
+                {
+                    VostokSnowShovel s = pending[i];
+                    if (s.item != null && !s.item.Removed) deferred.Add(s);
+                }
+                pending.Clear();
+                queued.Clear();
+                for (int i = 0; i < deferred.Count; i++)
+                {
+                    pending.Add(deferred[i]);
+                    queued.Add(deferred[i]);
+                }
+                deferred.Clear();
+            }
+            else
+            {
+                pending.Clear();
+                queued.Clear();
+            }
         }
 #else
         internal static void Attach() => VostokNet.ReceiveSpan(Channel, 1024, Receive);
@@ -638,7 +680,7 @@ public sealed class VostokSnowShovel : ItemComponent, IServerSerializable
         // Item.Draw still visits IDrawableComponent when a holstered item's
         // body is disabled. Respect the same visibility rule as the steel pan.
         if (item.body is not { Enabled: true } || item.HiddenInGame || !WeatherService.Active) return;
-#if SNOW_RD
+#if SNOW_RD && VOSTOK_DIAG
         if (!overrideColor.HasValue) Diagnostics.InEngineDiagHost.SnowSeries.BladeDraw(item, BladeOffset * WeatherService.UnitsPerMetre);
 #endif
         if (snowSim.VisualLoad <= .002f && shownVolume == 0 && snowSim.FrostFilm <= .02f && snowSim.ActiveShedCount == 0) return;
@@ -1571,8 +1613,8 @@ internal sealed class ShovelSnowSurface : IDisposable
                 float alpha = fade * .68f;
                 Color tint = ResolveSnowTint(overrideColor, alpha);
                 float pixelScale = 1f / MathF.Max(.1f, GameMain.GameScreen?.Cam?.Zoom ?? 1f);
-                float grow = Math.Clamp(1f - t * .18f, .95f * pixelScale / (ClumpTileSize * p.ScaleX),
-                    3.2f * pixelScale / (ClumpTileSize * p.ScaleX));
+                float denom = MathF.Max(1e-4f, ClumpTileSize * MathF.Abs(p.ScaleX));
+                float grow = Math.Clamp(1f - t * .18f, .95f * pixelScale / denom, 3.2f * pixelScale / denom);
                 spriteBatch.Draw(clumpTex, new Vector2(p.Position.X, -p.Position.Y),
                     ClumpRects[idx], tint, p.Rotation, origin,
                     new Vector2(p.ScaleX * grow, p.ScaleY * grow), SpriteEffects.None, depth - .00029f);

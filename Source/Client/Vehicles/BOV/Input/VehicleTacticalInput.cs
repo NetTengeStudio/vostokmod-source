@@ -9,17 +9,46 @@ namespace Vostok.Vehicles;
 internal static class VehicleTacticalInput
 {
     private static double nextShot;
-    private static double nextAim, nextCoaxial;
+    private static double nextAim, nextCoaxial, nextWinchPulse;
     private static ushort owner;
+    private static sbyte lastWinchDrive;
     internal static void Update()
     {
-        if (!VostokVehicleRiderComponent.TryGetSeat(Character.Controlled, out Item item, out int seat)) { VehicleCockpitInput.Follow(null, -1); return; }
+        if (!VostokVehicleRiderComponent.TryGetSeat(Character.Controlled, out Item item, out int seat)) { VehicleCockpitInput.Follow(null, -1); lastWinchDrive = 0; return; }
         VehicleCockpitInput.Follow(item, seat);
         RotorcraftCockpitView.Update(item, seat);
         if (VehicleUiInput.KeyboardBlocked) return;
-        if (owner != item.ID) { owner = item.ID; nextShot = nextCoaxial = 0; }
+        if (owner != item.ID) { owner = item.ID; nextShot = nextCoaxial = nextWinchPulse = 0; lastWinchDrive = 0; }
         if (VehicleClientSettings.RadioMode.IsHit()) VehicleTacticalChannel.Send(item, VehicleTacticalCommand.RadioMode);
         if (VehicleClientSettings.RadioChannel.IsHit()) VehicleTacticalChannel.Send(item, VehicleTacticalCommand.RadioChannel);
+        if (C4310Passage.IsTruck(item))
+        {
+            if (seat == 0)
+            {
+                // Built-in K-4310 hydraulic winch:
+                // G = attach/detach toward cursor (or nearest solid anchor), R = reel in, V = pay out slack.
+                if (VehicleClientSettings.Smoke.IsHit() && Screen.Selected?.Cam != null)
+                {
+                    Vector2 aimWorld = Screen.Selected.Cam.ScreenToWorld(PlayerInput.MousePosition);
+                    VehicleTowChannel.SendWinchToggle(item, aimWorld);
+                }
+                sbyte drive = (sbyte)((VehicleClientSettings.Rangefinder.IsDown() ? 1 : 0) - (VehicleClientSettings.Trajectory.IsDown() ? 1 : 0));
+                if (VehicleTowService.HasBuiltInWinch(item))
+                {
+                    if (drive != lastWinchDrive || (drive != 0 && Timing.TotalTime >= nextWinchPulse))
+                    {
+                        VehicleTowChannel.SendWinchDrive(item, drive);
+                        lastWinchDrive = drive;
+                        nextWinchPulse = Timing.TotalTime + 0.12;
+                    }
+                }
+                else if (lastWinchDrive != 0)
+                {
+                    lastWinchDrive = 0;
+                }
+            }
+            return;
+        }
         if (VehicleClientSettings.Smoke.IsHit() && Core.VehicleGeometry.For(item).SmokeLaunchers) VehicleTacticalChannel.Send(item, VehicleTacticalCommand.Smoke);
         var vehicleTracked = item.GetComponent<VostokVehicleComponent>();
         if (seat == 1 && vehicleTracked?.Rotor == null && !VehicleUiInput.PointerBlocked && Screen.Selected?.Cam != null && Timing.TotalTime >= nextAim)

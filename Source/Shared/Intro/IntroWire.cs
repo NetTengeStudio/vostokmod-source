@@ -26,18 +26,27 @@ public struct IntroSnapshot
     public double ServerTime;
     public double ClientEchoTime;
     public uint DisembarkedMask;
+    public byte ReadyCount;
+    public byte TotalCount;
     public IntroStride[] Actors;
 }
 
 public static class IntroWire
 {
     public const string Channel = "vostok.intro";
-    public const byte Version = 4;
-    public const int MaximumPacket = 192;
+    public const byte Version = 5;
+    public const int MaximumPacket = 208;
 
     public const byte OpSnapshot = 1;
     public const byte OpClientPing = 2;
     public const byte OpSkipRequest = 3;
+    public const byte OpClientHello = 4;
+
+    public const byte HelloFlagOnGameScreen = 1;
+    public const byte HelloFlagLocalReady = 2;
+    public const byte HelloFlagWeatherReady = 4;
+    public const byte HelloFlagSnowReady = 8;
+    public const byte HelloFlagVehiclesReady = 16;
 
     public static void WriteSnapshot(WireWriter writer, in IntroSnapshot s)
     {
@@ -63,6 +72,8 @@ public static class IntroWire
         writer.U64(BitConverter.DoubleToUInt64Bits(s.ServerTime));
         writer.U64(BitConverter.DoubleToUInt64Bits(s.ClientEchoTime));
         writer.U32(s.DisembarkedMask);
+        writer.U8(s.ReadyCount);
+        writer.U8(s.TotalCount);
         int count = s.Actors?.Length ?? 0;
         writer.U8((byte)count);
         for (int i = 0; i < count; i++)
@@ -105,6 +116,8 @@ public static class IntroWire
         s.ServerTime = BitConverter.UInt64BitsToDouble(r.U64());
         s.ClientEchoTime = BitConverter.UInt64BitsToDouble(r.U64());
         s.DisembarkedMask = r.U32();
+        s.ReadyCount = r.U8();
+        s.TotalCount = r.U8();
         int count = r.U8();
         if (count > 16 || (count > 0 && s.State is not (IntroState.Disembark or IntroState.Handoff))) return false;
         s.Actors = count == 0 ? Array.Empty<IntroStride>() : new IntroStride[count];
@@ -160,5 +173,28 @@ public static class IntroWire
         if (r.U8() != Version || r.U8() != OpSkipRequest) return false;
         epoch = r.U32();
         return !r.Failed && r.End;
+    }
+
+    public static void WriteClientHello(WireWriter writer, uint epoch, double clientTime, byte readyFlags)
+    {
+        writer.Clear();
+        writer.U8(Version);
+        writer.U8(OpClientHello);
+        writer.U32(epoch);
+        writer.U64(BitConverter.DoubleToUInt64Bits(clientTime));
+        writer.U8(readyFlags);
+    }
+
+    public static bool ReadClientHello(ReadOnlySpan<byte> payload, out uint epoch, out double clientTime, out byte readyFlags)
+    {
+        epoch = 0;
+        clientTime = 0;
+        readyFlags = 0;
+        var r = new WireReader(payload);
+        if (r.U8() != Version || r.U8() != OpClientHello) return false;
+        epoch = r.U32();
+        clientTime = BitConverter.UInt64BitsToDouble(r.U64());
+        readyFlags = r.U8();
+        return !r.Failed && r.End && double.IsFinite(clientTime) && clientTime >= 0;
     }
 }

@@ -255,16 +255,22 @@ internal static class VostokNetProtocol
     }
 }
 
-internal sealed class ChannelRouter
-{
+    internal sealed class ChannelRouter
+    {
+        private sealed class ScopeState
+        {
+            internal readonly object Owner;
+            internal bool DirtyWords, DirtyPayloads, DirtyFrames;
+            internal ScopeState(object owner) { Owner = owner; }
+        }
 #if CLIENT
-    internal readonly record struct WordEntry(string Id, uint Mask, int Bytes, Action<uint> Handler);
-    internal readonly record struct PayloadEntry(string Id, int MaxBytes, VostokNet.SpanReceived SpanHandler, Action<byte[]> BytesHandler) { internal bool IsSpan => SpanHandler != null; }
-    internal readonly record struct FrameEntry(string Id, Action<IReadMessage> Handler);
+        internal readonly record struct WordEntry(string Id, uint Mask, int Bytes, Action<uint> Handler);
+        internal readonly record struct PayloadEntry(string Id, int MaxBytes, VostokNet.SpanReceived SpanHandler, Action<byte[]> BytesHandler) { internal bool IsSpan => SpanHandler != null; }
+        internal readonly record struct FrameEntry(string Id, Action<IReadMessage> Handler);
 #else
-    internal readonly record struct WordEntry(string Id, uint Mask, int Bytes, Action<Client, uint> Handler);
-    internal readonly record struct PayloadEntry(string Id, int MaxBytes, VostokNet.SpanReceived SpanHandler, VostokNet.BytesReceived BytesHandler) { internal bool IsSpan => SpanHandler != null; }
-    internal readonly record struct FrameEntry(string Id, Action<IReadMessage, Client> Handler);
+        internal readonly record struct WordEntry(string Id, uint Mask, int Bytes, Action<Client, uint> Handler);
+        internal readonly record struct PayloadEntry(string Id, int MaxBytes, VostokNet.SpanReceived SpanHandler, VostokNet.BytesReceived BytesHandler) { internal bool IsSpan => SpanHandler != null; }
+        internal readonly record struct FrameEntry(string Id, Action<IReadMessage, Client> Handler);
 #endif
 
     internal struct Slot<TValue> { internal ushort Key; internal TValue Value; }
@@ -303,7 +309,7 @@ internal sealed class ChannelRouter
 
     private readonly object writeGate = new();
     private readonly Dictionary<ushort, (string Id, object Owner)> idOwners = new();
-    private object staging;
+    private readonly List<ScopeState> scopes = new();
     private readonly Dictionary<ushort, WordEntry> words = new();
     private readonly Dictionary<ushort, PayloadEntry> payloads = new();
     private readonly Dictionary<ushort, FrameEntry> frames = new();
@@ -314,12 +320,20 @@ internal sealed class ChannelRouter
 
     internal void RegisterWord(string id, in WordEntry entry)
     {
-        lock (writeGate) { words[ClaimLocked(id)] = entry; PublishLocked(true, false, false); }
+        lock (writeGate)
+        {
+            words[ClaimLocked(id)] = entry;
+            MarkOrPublishLocked(true, false, false);
+        }
     }
 
     internal void RegisterPayload(string id, in PayloadEntry entry)
     {
-        lock (writeGate) { payloads[ClaimLocked(id)] = entry; PublishLocked(false, true, false); }
+        lock (writeGate)
+        {
+            payloads[ClaimLocked(id)] = entry;
+            MarkOrPublishLocked(false, true, false);
+        }
     }
 
     internal void RegisterFrame(string id, in FrameEntry entry, bool remove)
@@ -333,11 +347,11 @@ internal sealed class ChannelRouter
                     || !ReferenceEquals(existing.Owner, ModuleHost.Registration)) return;
                 if (!frames.Remove(key)) return;
                 if (!words.ContainsKey(key) && !payloads.ContainsKey(key)) idOwners.Remove(key);
-                PublishLocked(false, false, true);
+                MarkOrPublishLocked(false, false, true);
                 return;
             }
             frames[ClaimLocked(id)] = entry;
-            PublishLocked(false, false, true);
+            MarkOrPublishLocked(false, false, true);
         }
     }
 
@@ -345,9 +359,20 @@ internal sealed class ChannelRouter
     {
         lock (writeGate)
         {
-            if (owner == null || !ReferenceEquals(staging, owner)) return;
-            staging = null;
-            PublishLocked(true, true, true);
+            if (owner == null) return;
+            int idx = FindScopeLocked(owner);
+            if (idx < 0) return;
+            ScopeState done = scopes[idx];
+            scopes.RemoveAt(idx);
+            if (scopes.Count == 0)
+                PublishLocked(done.DirtyWords, done.DirtyPayloads, done.DirtyFrames);
+            else
+            {
+                ScopeState parent = scopes[^1];
+                parent.DirtyWords |= done.DirtyWords;
+                parent.DirtyPayloads |= done.DirtyPayloads;
+                parent.DirtyFrames |= done.DirtyFrames;
+            }
         }
     }
 
@@ -357,31 +382,42 @@ internal sealed class ChannelRouter
         lock (writeGate)
         {
             bool changed = false;
+            var toRemove = new List<ushort>();
             foreach (var (key, claim) in idOwners)
             {
-                if (!ReferenceEquals(claim.Owner, owner)) continue;
+                if (ReferenceEquals(claim.Owner, owner)) toRemove.Add(key);
+            }
+            for (int i = 0; i < toRemove.Count; i++)
+            {
+                ushort key = toRemove[i];
                 words.Remove(key);
                 payloads.Remove(key);
                 frames.Remove(key);
                 idOwners.Remove(key);
                 changed = true;
             }
-            if (ReferenceEquals(staging, owner)) staging = null;
+            int idx = FindScopeLocked(owner);
+            if (idx >= 0) scopes.RemoveAt(idx);
             if (changed) PublishLocked(true, true, true);
         }
     }
 
     internal void Clear()
     {
-        lock (writeGate) { staging = null; idOwners.Clear(); words.Clear(); payloads.Clear(); frames.Clear(); current = RouteSnapshot.Empty; }
+        lock (writeGate) { scopes.Clear(); idOwners.Clear(); words.Clear(); payloads.Clear(); frames.Clear(); current = RouteSnapshot.Empty; }
+    }
+
+    private int FindScopeLocked(object owner)
+    {
+        for (int i = scopes.Count - 1; i >= 0; i--)
+            if (ReferenceEquals(scopes[i].Owner, owner)) return i;
+        return -1;
     }
 
     private ushort ClaimLocked(string id)
     {
         ushort key = VostokNetProtocol.HashChannel(id);
         object owner = ModuleHost.Registration;
-        if (staging != null && !ReferenceEquals(staging, owner))
-            throw new InvalidOperationException("route registration in progress");
         if (idOwners.TryGetValue(key, out var existing))
         {
             if (!string.Equals(existing.Id, id, StringComparison.Ordinal))
@@ -390,13 +426,35 @@ internal sealed class ChannelRouter
                 throw new InvalidOperationException("channel already owned: " + id);
         }
         idOwners[key] = (id, owner);
-        staging = owner;
+        if (owner != null && FindScopeLocked(owner) < 0)
+            scopes.Add(new ScopeState(owner));
         return key;
+    }
+
+    private void MarkOrPublishLocked(bool rebuildWords, bool rebuildPayloads, bool rebuildFrames)
+    {
+        object owner = ModuleHost.Registration;
+        if (owner != null && FindScopeLocked(owner) is int idx and >= 0)
+        {
+            ScopeState s = scopes[idx];
+            s.DirtyWords |= rebuildWords;
+            s.DirtyPayloads |= rebuildPayloads;
+            s.DirtyFrames |= rebuildFrames;
+            return;
+        }
+        if (scopes.Count > 0)
+        {
+            ScopeState top = scopes[^1];
+            top.DirtyWords |= rebuildWords;
+            top.DirtyPayloads |= rebuildPayloads;
+            top.DirtyFrames |= rebuildFrames;
+            return;
+        }
+        PublishLocked(rebuildWords, rebuildPayloads, rebuildFrames);
     }
 
     private void PublishLocked(bool rebuildWords, bool rebuildPayloads, bool rebuildFrames)
     {
-        if (staging != null) return;
         RouteSnapshot prev = current;
         current = new RouteSnapshot(
             rebuildWords ? BuildTable(words) : prev.Words,
@@ -675,7 +733,12 @@ internal static class ThreadLocalScratchPool
 
 internal static class TransportMetrics
 {
-    [StructLayout(LayoutKind.Explicit, Size = 192)]
+    internal sealed class ChannelStats
+    {
+        internal long TxPackets, TxBytes, RxPackets, RxBytes, Drops, Errors;
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 256)]
     private struct CounterStorage
     {
         [FieldOffset(0)] internal long TxPackets;
@@ -687,17 +750,49 @@ internal static class TransportMetrics
         [FieldOffset(144)] internal long RateLimited;
         [FieldOffset(152)] internal long Unregistered;
         [FieldOffset(160)] internal long HandlerErrors;
+        [FieldOffset(168)] internal long OffThreadQueued;
+        [FieldOffset(176)] internal long OffThreadDropped;
+        [FieldOffset(184)] internal long SendRejected;
+        [FieldOffset(192)] internal long HandshakeTx;
+        [FieldOffset(200)] internal long HandshakeRx;
+        [FieldOffset(208)] internal long HandshakeRejected;
     }
 
     private static CounterStorage counters;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ChannelStats> perChannel = new(StringComparer.Ordinal);
+    private static long startedAt = Stopwatch.GetTimestamp();
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordSent(int bytes) { Interlocked.Increment(ref counters.TxPackets); if (bytes > 0) Interlocked.Add(ref counters.TxBytes, bytes); }
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordReceived(int bytes) { Interlocked.Increment(ref counters.RxPackets); if (bytes > 0) Interlocked.Add(ref counters.RxBytes, bytes); }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ChannelStats StatsFor(string id) =>
+        string.IsNullOrEmpty(id) ? null : perChannel.GetOrAdd(id, static _ => new ChannelStats());
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void RecordSent(int bytes, string channel = null)
+    {
+        Interlocked.Increment(ref counters.TxPackets);
+        if (bytes > 0) Interlocked.Add(ref counters.TxBytes, bytes);
+        if (StatsFor(channel) is { } st) { Interlocked.Increment(ref st.TxPackets); if (bytes > 0) Interlocked.Add(ref st.TxBytes, bytes); }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void RecordReceived(int bytes, string channel = null)
+    {
+        Interlocked.Increment(ref counters.RxPackets);
+        if (bytes > 0) Interlocked.Add(ref counters.RxBytes, bytes);
+        if (StatsFor(channel) is { } st) { Interlocked.Increment(ref st.RxPackets); if (bytes > 0) Interlocked.Add(ref st.RxBytes, bytes); }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordMalformed() => Interlocked.Increment(ref counters.Malformed);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordOversized() => Interlocked.Increment(ref counters.Oversized);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordOversized(string channel = null) { Interlocked.Increment(ref counters.Oversized); if (StatsFor(channel) is { } st) Interlocked.Increment(ref st.Drops); }
     [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordRateLimited() => Interlocked.Increment(ref counters.RateLimited);
     [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordUnregistered() => Interlocked.Increment(ref counters.Unregistered);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordHandlerException() => Interlocked.Increment(ref counters.HandlerErrors);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordHandlerException(string channel = null) { Interlocked.Increment(ref counters.HandlerErrors); if (StatsFor(channel) is { } st) Interlocked.Increment(ref st.Errors); }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordOffThreadQueued() => Interlocked.Increment(ref counters.OffThreadQueued);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordOffThreadDropped() => Interlocked.Increment(ref counters.OffThreadDropped);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordSendRejected(string channel = null) { Interlocked.Increment(ref counters.SendRejected); if (StatsFor(channel) is { } st) Interlocked.Increment(ref st.Drops); }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordHandshakeTx() => Interlocked.Increment(ref counters.HandshakeTx);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordHandshakeRx() => Interlocked.Increment(ref counters.HandshakeRx);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] internal static void RecordHandshakeRejected() => Interlocked.Increment(ref counters.HandshakeRejected);
 
     internal static void Reset()
     {
@@ -706,13 +801,36 @@ internal static class TransportMetrics
         Interlocked.Exchange(ref counters.Malformed, 0); Interlocked.Exchange(ref counters.Oversized, 0);
         Interlocked.Exchange(ref counters.RateLimited, 0); Interlocked.Exchange(ref counters.Unregistered, 0);
         Interlocked.Exchange(ref counters.HandlerErrors, 0);
+        Interlocked.Exchange(ref counters.OffThreadQueued, 0); Interlocked.Exchange(ref counters.OffThreadDropped, 0);
+        Interlocked.Exchange(ref counters.SendRejected, 0);
+        Interlocked.Exchange(ref counters.HandshakeTx, 0); Interlocked.Exchange(ref counters.HandshakeRx, 0);
+        Interlocked.Exchange(ref counters.HandshakeRejected, 0);
+        perChannel.Clear();
+        Interlocked.Exchange(ref startedAt, Stopwatch.GetTimestamp());
     }
 
     internal static string FormatSummary(int channels) =>
         $"net stats ch {channels} tx {Volatile.Read(ref counters.TxPackets)} {Volatile.Read(ref counters.TxBytes)}b " +
         $"rx {Volatile.Read(ref counters.RxPackets)} {Volatile.Read(ref counters.RxBytes)}b " +
         $"drop bad {Volatile.Read(ref counters.Malformed)} big {Volatile.Read(ref counters.Oversized)} " +
-        $"limit {Volatile.Read(ref counters.RateLimited)} unreg {Volatile.Read(ref counters.Unregistered)} err {Volatile.Read(ref counters.HandlerErrors)}";
+        $"limit {Volatile.Read(ref counters.RateLimited)} unreg {Volatile.Read(ref counters.Unregistered)} err {Volatile.Read(ref counters.HandlerErrors)} " +
+        $"offQ {Volatile.Read(ref counters.OffThreadQueued)} offDrop {Volatile.Read(ref counters.OffThreadDropped)} txRej {Volatile.Read(ref counters.SendRejected)} " +
+        $"hs tx {Volatile.Read(ref counters.HandshakeTx)} rx {Volatile.Read(ref counters.HandshakeRx)} rej {Volatile.Read(ref counters.HandshakeRejected)}";
+
+    internal static string FormatChannels()
+    {
+        double elapsed = Math.Max(0.001, (Stopwatch.GetTimestamp() - Volatile.Read(ref startedAt)) / (double)Stopwatch.Frequency);
+        var sb = new StringBuilder(512);
+        sb.Append($"net channels ({perChannel.Count}) over {elapsed:F1}s:");
+        foreach (var kv in perChannel)
+        {
+            long txP = Volatile.Read(ref kv.Value.TxPackets), txB = Volatile.Read(ref kv.Value.TxBytes);
+            long rxP = Volatile.Read(ref kv.Value.RxPackets), rxB = Volatile.Read(ref kv.Value.RxBytes);
+            long drp = Volatile.Read(ref kv.Value.Drops), err = Volatile.Read(ref kv.Value.Errors);
+            sb.Append($"\n  {kv.Key}: tx={txP} ({txB / elapsed:F0}B/s) rx={rxP} ({rxB / elapsed:F0}B/s) drop={drp} err={err}");
+        }
+        return sb.ToString();
+    }
 }
 
 #if !CLIENT
@@ -720,8 +838,8 @@ internal sealed class ClientIngressGuard
 {
     private const double PacketsPerSecond = 512.0;
     private const double PacketBurst = 1024.0;
-    private const double BytesPerSecond = 4.0 * 1024.0 * 1024.0;
-    private const double ByteBurst = 8.0 * 1024.0 * 1024.0;
+    private const double BytesPerSecond = 512.0 * 1024.0;
+    private const double ByteBurst = 1024.0 * 1024.0;
     private const int MalformedStrikeLimit = 32;
     private const double MalformedWindowSeconds = 10.0;
     private static readonly double InvFreq = 1.0 / Stopwatch.Frequency;
@@ -852,11 +970,165 @@ public static partial class VostokNet
 
     public static IWriteMessage StartFrame() => new WriteOnlyMessage();
 
+    internal static bool EvaluateHandshake(uint clientVersion, ulong clientHash, uint serverVersion, ulong serverHash, out string reason)
+    {
+        if (clientVersion != serverVersion)
+        {
+            reason = $"protocol version mismatch (client={clientVersion}, server={serverVersion})";
+            return false;
+        }
+        if (clientHash != serverHash)
+        {
+            reason = $"ChannelRegistry manifest hash mismatch (client={clientHash:X16}, server={serverHash:X16})";
+            return false;
+        }
+        reason = null;
+        return true;
+    }
+
+    private const byte HandshakeHello = 1, HandshakeAccept = 2, HandshakeReject = 3;
+    private static readonly ushort HandshakeChannelKey = VostokNetProtocol.HashChannel(ChannelRegistry.HandshakeChannel);
+
+#if CLIENT
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool MatchesSessionSender(NetworkConnection sender, JoinedPeer session) =>
+        ReferenceEquals(sender, session.Connection) || (sender == null && session.Peer is P2PClientPeer);
+
+    internal static void SendClientHandshake(JoinedPeer joined = null)
+    {
+        MountedContext ctx = activeContext;
+        if (ctx == null || ctx.PluginHash == 0 || ctx.Join.Closing) return;
+        joined ??= ctx.Join.Observe(GameMain.Client);
+        if (joined == null) return;
+        Span<byte> buf = stackalloc byte[13];
+        buf[0] = HandshakeHello;
+        BinaryPrimitives.WriteUInt32LittleEndian(buf.Slice(1, 4), ChannelRegistry.ProtocolVersion);
+        BinaryPrimitives.WriteUInt64LittleEndian(buf.Slice(5, 8), ChannelRegistry.ManifestHash);
+        try
+        {
+            IWriteMessage msg = BeginPacket(ctx.PluginHash, VostokNetHeader.ModClientBytes, HandshakeChannelKey);
+            msg.WriteUInt32(joined.Nonce);
+            msg.WriteUInt32(joined.Next(ChannelRegistry.HandshakeChannel));
+            msg.WriteVariableUInt32((uint)buf.Length);
+            ThreadLocalScratchPool.WriteSpan(msg, buf);
+            joined.Peer.Send(msg, DeliveryMethod.Reliable, compressPastThreshold: false);
+            TransportMetrics.RecordHandshakeTx();
+        }
+        catch (Exception ex) { ModLog.RateLimited("net.handshake.tx", $"failed to send client handshake: {ex.Message}"); }
+    }
+
+    private static void ReceiveHandshakeClient(ReadOnlySpan<byte> payload)
+    {
+        if (payload.Length < 13) return;
+        byte op = payload[0];
+        uint serverVer = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(1, 4));
+        ulong serverHash = BinaryPrimitives.ReadUInt64LittleEndian(payload.Slice(5, 8));
+        if (activeContext?.Join.Current is not { } peer) return;
+        TransportMetrics.RecordHandshakeRx();
+        if (op == HandshakeAccept && EvaluateHandshake(ChannelRegistry.ProtocolVersion, ChannelRegistry.ManifestHash, serverVer, serverHash, out _))
+        {
+            peer.Handshake = HandshakeStatus.Matched;
+            return;
+        }
+        if (op == HandshakeReject || op == HandshakeAccept)
+        {
+            peer.Handshake = HandshakeStatus.Mismatch;
+            TransportMetrics.RecordHandshakeRejected();
+            ModLog.Error($"VostokMod protocol mismatch with server: client=v{ChannelRegistry.ProtocolVersion}/{ChannelRegistry.ManifestHash:X16}, server=v{serverVer}/{serverHash:X16}. Gameplay channels disabled.");
+        }
+    }
+#else
+    internal sealed class PeerHandshakeState
+    {
+        internal byte Status;
+        internal long FirstGameplaySeenTick;
+    }
+
+    private static readonly long LegacyHandshakeGraceTicks = (long)(5.0 * Stopwatch.Frequency);
+    private static readonly ConditionalWeakTable<NetworkConnection, PeerHandshakeState> peerHandshakes = new();
+
+    internal static bool IsPeerProtocolRejected(NetworkConnection conn) =>
+        conn != null && peerHandshakes.TryGetValue(conn, out var state) && state.Status == HandshakeReject;
+
+    private static void SendHandshakeReply(NetworkConnection conn, byte op)
+    {
+        MountedContext ctx = activeContext;
+        if (ctx == null || ctx.PluginHash == 0 || conn == null || GameMain.Server?.ServerPeer is not { } peer) return;
+        Span<byte> reply = stackalloc byte[13];
+        reply[0] = op;
+        BinaryPrimitives.WriteUInt32LittleEndian(reply.Slice(1, 4), ChannelRegistry.ProtocolVersion);
+        BinaryPrimitives.WriteUInt64LittleEndian(reply.Slice(5, 8), ChannelRegistry.ManifestHash);
+        try
+        {
+            IWriteMessage msg = BeginPacket(ctx.PluginHash, VostokNetHeader.ModServerBytes, HandshakeChannelKey);
+            msg.WriteVariableUInt32((uint)reply.Length);
+            ThreadLocalScratchPool.WriteSpan(msg, reply);
+            peer.Send(msg, conn, DeliveryMethod.Reliable, compressPastThreshold: false);
+            TransportMetrics.RecordHandshakeTx();
+        }
+        catch (Exception ex) { ModLog.RateLimited("net.handshake.reply", $"failed to send handshake reply: {ex.Message}"); }
+    }
+
+    private static void RejectAndKickPeer(Client sender, PeerHandshakeState state, string reason)
+    {
+        state.Status = HandshakeReject;
+        TransportMetrics.RecordHandshakeRejected();
+        if (sender?.Connection != null) SendHandshakeReply(sender.Connection, HandshakeReject);
+        ModLog.RateLimited("net.handshake.reject", $"Rejected client {sender?.Name ?? "?"}: {reason}", error: true);
+        if (sender != null && GameMain.Server is { ServerPeer: not null } srv &&
+            !ReferenceEquals(sender.Connection, srv.OwnerConnection))
+        {
+            try { srv.KickClient(sender, $"VostokMod protocol mismatch: {reason}. Install matching VostokMod Client/Server version."); }
+            catch (Exception ex) { ModLog.RateLimited("net.handshake.kick", $"failed to kick incompatible client: {ex.Message}"); }
+        }
+    }
+
+    internal static bool CheckPeerHandshakeOnGameplay(Client sender, NetworkConnection conn, long nowTicks)
+    {
+        if (conn == null) return false;
+        var state = peerHandshakes.GetOrCreateValue(conn);
+        if (state.Status == HandshakeAccept) return true;
+        if (state.Status == HandshakeReject) return false;
+        if (GameMain.Server != null && ReferenceEquals(conn, GameMain.Server.OwnerConnection)) return true;
+        if (state.FirstGameplaySeenTick == 0)
+        {
+            Interlocked.CompareExchange(ref state.FirstGameplaySeenTick, nowTicks, 0);
+            return true;
+        }
+        if (nowTicks - Volatile.Read(ref state.FirstGameplaySeenTick) >= LegacyHandshakeGraceTicks)
+        {
+            RejectAndKickPeer(sender, state, $"missing protocol handshake (expected v{ChannelRegistry.ProtocolVersion}/{ChannelRegistry.ManifestHash:X16})");
+            return false;
+        }
+        return true;
+    }
+
+    private static void ReceiveHandshakeServer(Client sender, uint nonce, uint seq, ReadOnlySpan<byte> payload)
+    {
+        if (sender?.Connection == null || payload.Length < 13 || payload[0] != HandshakeHello) return;
+        TransportMetrics.RecordHandshakeRx();
+        uint clientVer = BinaryPrimitives.ReadUInt32LittleEndian(payload.Slice(1, 4));
+        ulong clientHash = BinaryPrimitives.ReadUInt64LittleEndian(payload.Slice(5, 8));
+        bool ok = EvaluateHandshake(clientVer, clientHash, ChannelRegistry.ProtocolVersion, ChannelRegistry.ManifestHash, out string reason);
+        var state = peerHandshakes.GetOrCreateValue(sender.Connection);
+        if (ok)
+        {
+            state.Status = HandshakeAccept;
+            SendHandshakeReply(sender.Connection, HandshakeAccept);
+        }
+        else
+        {
+            RejectAndKickPeer(sender, state, reason);
+        }
+    }
+#endif
+
     internal static void Mount()
     {
         lock (lifecycleLock)
         {
             if (activeContext != null) return;
+            ChannelRegistry.Validate();
 
             uint hash = 0;
             Harmony harmony = null;
@@ -884,7 +1156,7 @@ public static partial class VostokNet
                             InstallJoinHooks(harmony);
 #endif
                         }
-                        catch (Exception ex) { try { harmony.UnpatchSelf(); } catch { } ModLog.Once($"failed to patch net dispatch {ex.Message}"); throw; }
+                        catch (Exception ex) { try { harmony.UnpatchSelf(); } catch (Exception unpatchEx) { ModLog.RateLimited("net.unpatch.rollback", $"failed to rollback net harmony: {unpatchEx.Message}"); } ModLog.RateLimited("net.patch.dispatch", $"failed to patch net dispatch {ex.Message}", error: true); throw; }
                     }
                 }
             }
@@ -893,16 +1165,17 @@ public static partial class VostokNet
             if (!commandRegistered)
             {
                 commandRegistered = true;
-                ModCommands.Register("vostok_net_trace", "on off dump or stats for net trace", args =>
+                ModCommands.Register("vostok_net_trace", "on off dump stats or channels for net trace", args =>
                 {
-                    if (args is not { Length: 1 }) { ModLog.Message("use vostok_net_trace on off dump or stats"); return; }
+                    if (args is not { Length: 1 }) { ModLog.Message("use vostok_net_trace on off dump stats or channels"); return; }
                     switch (args[0])
                     {
                         case "on": NetTrace.Enable(true); break;
                         case "off": NetTrace.Enable(false); break;
                         case "dump": NetTrace.Dump(ModLog.Message); break;
                         case "stats": ModLog.Message(TransportMetrics.FormatSummary(router.RegisteredChannelCount)); break;
-                        default: ModLog.Message("use vostok_net_trace on off dump or stats"); break;
+                        case "channels": ModLog.Message(TransportMetrics.FormatChannels()); break;
+                        default: ModLog.Message("use vostok_net_trace on off dump stats or channels"); break;
                     }
                 });
             }
@@ -921,6 +1194,7 @@ public static partial class VostokNet
             previous?.Join.Close();
 #else
             ingressGuard.Clear();
+            peerHandshakes.Clear();
 #endif
             commandRegistered = false;
             TransportMetrics.Reset();
@@ -936,7 +1210,7 @@ public static partial class VostokNet
     private static bool ValidateFrame(IWriteMessage frame, out int lenBits, out int lenBytes)
     {
         lenBits = frame.LengthBits;
-        if (lenBits < 0 || (uint)lenBits > VostokNetProtocol.MaxPayloadBits) { TransportMetrics.RecordOversized(); lenBytes = 0; return false; }
+        if (lenBits < 0 || (uint)lenBits > (uint)ChannelRegistry.MaxSingleWirePayloadBytes * 8u) { TransportMetrics.RecordOversized(); lenBytes = 0; return false; }
         lenBytes = (int)(((uint)lenBits + 7u) >> 3);
         if (lenBytes > 0 && (frame.Buffer == null || lenBytes > frame.Buffer.Length)) { TransportMetrics.RecordMalformed(); return false; }
         return true;
@@ -967,19 +1241,28 @@ public static partial class VostokNet
     {
         if (!VostokNetProtocol.ValidWordBits(bits)) { ModLog.Once($"bad word bits on {id}"); return; }
         if (activeContext != null && onWord != null && !string.IsNullOrEmpty(id))
+        {
+            ChannelRegistry.ValidateRegistration(id, ChannelKind.Word, bits >> 3, isClient: true);
             router.RegisterWord(id, new(id, VostokNetProtocol.WordMask(bits), bits >> 3, onWord));
+        }
     }
 
     public static void ReceiveSpan(string id, int maxBytes, SpanReceived onPayload)
     {
         if (activeContext != null && !string.IsNullOrEmpty(id) && onPayload != null && maxBytes > 0)
-            router.RegisterPayload(id, new(id, Math.Min(maxBytes, VostokNetProtocol.MaxPayloadBytes), onPayload, null));
+        {
+            ChannelRegistry.ValidateRegistration(id, ChannelKind.Bytes, Math.Min(maxBytes, VostokNetProtocol.MaxPayloadBytes), isClient: true);
+            router.RegisterPayload(id, new(id, ChannelRegistry.ClampMaxBytes(id, maxBytes, isClient: true), onPayload, null));
+        }
     }
 
     public static void ReceiveBytes(string id, int maxBytes, Action<byte[]> onPayload)
     {
         if (activeContext != null && !string.IsNullOrEmpty(id) && onPayload != null && maxBytes >= 0)
-            router.RegisterPayload(id, new(id, Math.Min(maxBytes, VostokNetProtocol.MaxPayloadBytes), null, onPayload));
+        {
+            ChannelRegistry.ValidateRegistration(id, ChannelKind.Bytes, Math.Min(maxBytes, VostokNetProtocol.MaxPayloadBytes), isClient: true);
+            router.RegisterPayload(id, new(id, ChannelRegistry.ClampMaxBytes(id, maxBytes, isClient: true), null, onPayload));
+        }
     }
 
     public static void ReceiveFrame(string id, Action<IReadMessage> handler)
@@ -997,35 +1280,58 @@ public static partial class VostokNet
         return msg;
     }
 
-    public static void Send(string id, uint word, int bits, DeliveryMethod delivery)
+    private static SendResult ResolveClientSendPeer(string id, out MountedContext ctx, out JoinedPeer joined)
     {
-        if (!VostokNetProtocol.ValidWordBits(bits)) { ModLog.Once($"bad send bits {bits} on {id}"); return; }
-        MountedContext ctx = activeContext;
-        if (ctx == null || ctx.PluginHash == 0 || string.IsNullOrEmpty(id) || ctx.Join.Closing || GameMain.Client is not { connected: true, ClientPeer: { IsActive: true, ServerConnection: not null } peer }) return;
+        ctx = activeContext;
+        joined = null;
+        if (ctx == null || ctx.PluginHash == 0) return SendResult.Offline;
+        if (ctx.Join.Closing) return SendResult.Closing;
+        if (string.IsNullOrEmpty(id)) return SendResult.Invalid;
+        joined = ctx.Join.Observe(GameMain.Client);
+        if (joined == null) return SendResult.NotReady;
+        if (joined.Handshake == HandshakeStatus.Mismatch && !string.Equals(id, ChannelRegistry.HandshakeChannel, StringComparison.Ordinal))
+            return SendResult.ProtocolMismatch;
+        return SendResult.Sent;
+    }
+
+    internal static SendResult TrySendWordResult(string id, uint word, int bits, DeliveryMethod delivery)
+    {
+        if (!VostokNetProtocol.ValidWordBits(bits)) { ModLog.RateLimited("net.send.badbits", $"bad send bits {bits} on {id}"); TransportMetrics.RecordSendRejected(); return SendResult.Invalid; }
+        SendResult gate = ResolveClientSendPeer(id, out MountedContext ctx, out JoinedPeer joined);
+        if (gate != SendResult.Sent) { TransportMetrics.RecordSendRejected(); return gate; }
         try
         {
             var measured = NetTrace.Start();
             IWriteMessage msg = BeginPacket(ctx.PluginHash, VostokNetHeader.ModWord, VostokNetProtocol.HashChannel(id));
             msg.WriteUInt32(word & VostokNetProtocol.WordMask(bits));
-            peer.Send(msg, delivery);
+            joined.Peer.Send(msg, delivery);
             int bytes = bits >> 3;
-            TransportMetrics.RecordSent(bytes);
+            TransportMetrics.RecordSent(bytes, id);
             NetTrace.Finish(measured, id, "send", bytes);
+            return SendResult.Sent;
         }
-        catch (Exception ex) { ModLog.Once($"failed to send {id} {ex.Message}"); }
+        catch (Exception ex) { TransportMetrics.RecordSendRejected(id); ModLog.RateLimited("net.send.word." + id, $"failed to send {id}: {ex.Message}"); return SendResult.Faulted; }
     }
+
+    public static void Send(string id, uint word, int bits, DeliveryMethod delivery) =>
+        TrySendWordResult(id, word, bits, delivery);
 
     public static void SendBytes(string id, ReadOnlySpan<byte> payload, DeliveryMethod delivery, bool compress = true) =>
         TrySendBytes(id, payload, delivery, out _, out _, compress);
 
-    public static bool TrySendBytes(string id, ReadOnlySpan<byte> payload, DeliveryMethod delivery, out uint session, out uint sequence, bool compress = true)
+    internal static SendResult TrySendBytesResult(string id, ReadOnlySpan<byte> payload, DeliveryMethod delivery, out uint session, out uint sequence, bool compress = true)
     {
-        MountedContext ctx = activeContext;
         session = sequence = 0;
-        if (ctx == null || ctx.PluginHash == 0 || string.IsNullOrEmpty(id) || ctx.Join.Observe(GameMain.Client) is not { } joined) return false;
-        var peer = joined.Peer;
+        SendResult gate = ResolveClientSendPeer(id, out MountedContext ctx, out JoinedPeer joined);
+        if (gate != SendResult.Sent) { TransportMetrics.RecordSendRejected(id); return gate; }
         session = joined.Nonce;
-        if (payload.Length > VostokNetProtocol.MaxPayloadBytes) { TransportMetrics.RecordOversized(); return false; }
+        if (payload.Length > ChannelRegistry.MaxSingleWirePayloadBytes)
+        {
+            TransportMetrics.RecordOversized(id);
+            TransportMetrics.RecordSendRejected(id);
+            ModLog.RateLimited("net.send.oversized." + id, $"Refused oversized single packet on {id}: {payload.Length} > {ChannelRegistry.MaxSingleWirePayloadBytes}");
+            return SendResult.Oversized;
+        }
         try
         {
             var measured = NetTrace.Start();
@@ -1035,43 +1341,90 @@ public static partial class VostokNet
             msg.WriteUInt32(sequence);
             msg.WriteVariableUInt32((uint)payload.Length);
             ThreadLocalScratchPool.WriteSpan(msg, payload);
-            peer.Send(msg, delivery, compress);
-            TransportMetrics.RecordSent(payload.Length);
+            joined.Peer.Send(msg, delivery, compress);
+            TransportMetrics.RecordSent(payload.Length, id);
             NetTrace.Finish(measured, id, "send", payload.Length, sequence: sequence);
-            return true;
+            return SendResult.Sent;
         }
-        catch (Exception ex) { ModLog.Once($"failed to send {id} {ex.Message}"); return false; }
+        catch (Exception ex) { TransportMetrics.RecordSendRejected(id); ModLog.RateLimited("net.send.bytes." + id, $"failed to send {id}: {ex.Message}"); return SendResult.Faulted; }
     }
 
-    public static void SendFrame(string id, IWriteMessage frame, DeliveryMethod delivery = DeliveryMethod.Reliable)
+    public static bool TrySendBytes(string id, ReadOnlySpan<byte> payload, DeliveryMethod delivery, out uint session, out uint sequence, bool compress = true) =>
+        TrySendBytesResult(id, payload, delivery, out session, out sequence, compress) == SendResult.Sent;
+
+    internal static SendResult TrySendFrameResult(string id, IWriteMessage frame, DeliveryMethod delivery = DeliveryMethod.Reliable)
     {
-        MountedContext ctx = activeContext;
-        if (ctx == null || ctx.PluginHash == 0 || frame == null || string.IsNullOrEmpty(id) || ctx.Join.Closing || GameMain.Client is not { connected: true, ClientPeer: { IsActive: true, ServerConnection: not null } peer }) return;
-        if (!ValidateFrame(frame, out int lenBits, out int lenBytes)) return;
+        if (frame == null) { TransportMetrics.RecordSendRejected(id); return SendResult.Invalid; }
+        SendResult gate = ResolveClientSendPeer(id, out MountedContext ctx, out JoinedPeer joined);
+        if (gate != SendResult.Sent) { TransportMetrics.RecordSendRejected(id); return gate; }
+        if (!ValidateFrame(frame, out int lenBits, out int lenBytes)) { TransportMetrics.RecordSendRejected(id); return SendResult.Oversized; }
         try
         {
             var measured = NetTrace.Start();
             IWriteMessage msg = BeginPacket(ctx.PluginHash, VostokNetHeader.BitFrame, VostokNetProtocol.HashChannel(id));
             msg.WriteVariableUInt32((uint)lenBits);
             WriteFramePayload(msg, frame, lenBits, lenBytes);
-            peer.Send(msg, delivery);
-            TransportMetrics.RecordSent(lenBytes);
+            joined.Peer.Send(msg, delivery);
+            TransportMetrics.RecordSent(lenBytes, id);
             NetTrace.Finish(measured, id, "send", lenBytes);
+            return SendResult.Sent;
         }
-        catch (Exception ex) { ModLog.Once($"failed to send {id} {ex.Message}"); }
+        catch (Exception ex) { TransportMetrics.RecordSendRejected(id); ModLog.RateLimited("net.send.frame." + id, $"failed to send {id}: {ex.Message}"); return SendResult.Faulted; }
     }
+
+    public static void SendFrame(string id, IWriteMessage frame, DeliveryMethod delivery = DeliveryMethod.Reliable) =>
+        TrySendFrameResult(id, frame, delivery);
 
     private static bool FastClientReadPrefix(IReadMessage inc)
     {
         MountedContext ctx = activeContext;
         if (ctx == null || ctx.PluginHash == 0 || inc == null || !VostokNetProtocol.TryMatchPluginHash(inc, ctx.PluginHash)) return true;
-        if (Thread.CurrentThread != GameMain.MainThread || ctx.Join.Observe(GameMain.Client) is not { } session ||
-            !ReferenceEquals(inc.Sender, session.Connection) || Screen.Selected is ModDownloadScreen) return false;
+        if (ctx.Join.Closing)
+        {
+            ModLog.RateLimited("net.rx.closing", "client packet received while ingress closing");
+            TransportMetrics.RecordSendRejected();
+            return false;
+        }
+        if (Thread.CurrentThread != GameMain.MainThread)
+        {
+            ctx.Join.EnqueueOffThread(inc);
+            return false;
+        }
+        if (ctx.Join.Observe(GameMain.Client) is not { } session)
+        {
+            // Defer instead of silently discarding early reliable frames arriving before ContentPackageOrderReceived.
+            ctx.Join.EnqueueOffThread(inc);
+            return false;
+        }
+        // On Steam P2P, Barotrauma's P2PClientPeer defragments >1100 B server packets into ReadWriteMessage with Sender == null.
+        if (!MatchesSessionSender(inc.Sender, session))
+        {
+            TransportMetrics.RecordMalformed();
+            return false;
+        }
+        session.SawServerPacket = true;
+        if (Screen.Selected is ModDownloadScreen)
+        {
+            ctx.Join.EnqueueOffThread(inc);
+            return false;
+        }
+        if (ctx.Join.HasOffThreadPending)
+        {
+            // Strict FIFO: enqueue P2 behind pending off-thread P1 so main-thread arrivals never jump ahead.
+            ctx.Join.EnqueueOffThread(inc);
+            ctx.Join.DrainOffThread(session);
+            return false;
+        }
         Remember(ctx.Join, session);
         JoinStage stage = ctx.Join.Stage(session);
-        if (stage is JoinStage.Blocked or JoinStage.MissingRoute or JoinStage.Closing) return false;
+        if (stage is JoinStage.Blocked or JoinStage.MissingRoute or JoinStage.ProtocolMismatch or JoinStage.Closing)
+        {
+            TransportMetrics.RecordRateLimited();
+            ModLog.RateLimited("net.rx.stage." + stage, $"client packet dropped in stage={stage}");
+            return false;
+        }
         var hold = stage == JoinStage.Ready && session.Inbox.Count == 0 && !session.Draining ? null : session;
-        DispatchClientPacket(inc, hold, stage == JoinStage.StartingRound || session.Client.RoundStarting);
+        DispatchClientPacket(inc, hold, stage == JoinStage.StartingRound || session.Client.RoundStarting, session.Connection);
         return false;
     }
 
@@ -1081,12 +1434,13 @@ public static partial class VostokNet
         lock (session.Inbox)
         {
             if (activeContext?.Join is not { Closing: false } join || !ReferenceEquals(session, join.Current) || !session.Current) return;
-            session.Inbox.Hold(inc, start, payloadBytes, routes, kind, channel, Volatile.Read(ref join.RoundRevision), requiresRound);
+            RoundScope scope = ChannelRegistry.ScopeOf(channel);
+            session.Inbox.Hold(inc, start, payloadBytes, routes, kind, channel, Volatile.Read(ref join.RoundRevision), scope, requiresRound);
         }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void DispatchClientPacket(IReadMessage inc, JoinedPeer hold, bool requiresRound)
+    private static void DispatchClientPacket(IReadMessage inc, JoinedPeer hold, bool requiresRound, NetworkConnection effectiveSender = null)
     {
         try
         {
@@ -1100,10 +1454,10 @@ public static partial class VostokNet
                     if (!VostokNetProtocol.TryReadUInt32(inc, out uint word)) { TransportMetrics.RecordMalformed(); return; }
                     if (!routes.TryGetWord(channel, out var entry)) { TransportMetrics.RecordUnregistered(); return; }
                     if (hold != null) { Hold(hold, inc, start, 0, routes, VostokNetHeader.ModWord, channel, requiresRound); return; }
-                    TransportMetrics.RecordReceived(entry.Bytes);
+                    TransportMetrics.RecordReceived(entry.Bytes, entry.Id);
                     var measured = NetTrace.Start();
                     try { entry.Handler(word & entry.Mask); }
-                    catch (Exception ex) { TransportMetrics.RecordHandlerException(); ModLog.Once($"failed to handle {entry.Id} {ex.Message}"); }
+                    catch (Exception ex) { TransportMetrics.RecordHandlerException(entry.Id); ModLog.RateLimited("net.rx.word." + entry.Id, $"failed to handle {entry.Id}: {ex.Message}"); }
                     finally { NetTrace.Finish(measured, entry.Id, "receive", entry.Bytes); }
                     return;
                 }
@@ -1113,23 +1467,32 @@ public static partial class VostokNet
                     if (rawLen > VostokNetProtocol.MaxPayloadBytes) { TransportMetrics.RecordOversized(); return; }
                     int len = (int)rawLen;
                     if (!VostokNetProtocol.HasBits(inc, (long)len * 8L)) { TransportMetrics.RecordMalformed(); return; }
+                    // Transport-owned handshake is handled directly before module ChannelRouter so Clear()/Remove() cannot kill it.
+                    if (channel == HandshakeChannelKey)
+                    {
+                        if (len > 128) { TransportMetrics.RecordOversized(); return; }
+                        using var hsLease = ThreadLocalScratchPool.AcquireRead(len, needReader: false);
+                        VostokNetProtocol.CopyBitsToBuffer(inc, len, hsLease.Buffer);
+                        ReceiveHandshakeClient(new ReadOnlySpan<byte>(hsLease.Buffer, 0, len));
+                        return;
+                    }
                     if (!routes.TryGetPayload(channel, out var entry)) { TransportMetrics.RecordUnregistered(); return; }
-                    if (len > entry.MaxBytes) { TransportMetrics.RecordOversized(); return; }
+                    if (len > entry.MaxBytes) { TransportMetrics.RecordOversized(entry.Id); return; }
                     if (hold != null) { Hold(hold, inc, start, len, routes, VostokNetHeader.ModServerBytes, channel, requiresRound); return; }
                     if (entry.IsSpan) { DispatchClientSpan(inc, len, in entry); return; }
 
                     byte[] copy = VostokNetProtocol.ReadExactBytes(inc, len);
-                    TransportMetrics.RecordReceived(len);
+                    TransportMetrics.RecordReceived(len, entry.Id);
                     var measured = NetTrace.Start();
                     try { entry.BytesHandler(copy); }
-                    catch (Exception ex) { TransportMetrics.RecordHandlerException(); ModLog.Once($"failed to handle {entry.Id} {ex.Message}"); }
+                    catch (Exception ex) { TransportMetrics.RecordHandlerException(entry.Id); ModLog.RateLimited("net.rx.bytes." + entry.Id, $"failed to handle {entry.Id}: {ex.Message}"); }
                     finally { NetTrace.Finish(measured, entry.Id, "receive", len); }
                     return;
                 }
                 case VostokNetHeader.BitFrame:
                 {
                     if (!VostokNetProtocol.TryReadVariableUInt32(inc, out uint rawLenBits)) { TransportMetrics.RecordMalformed(); return; }
-                    if (rawLenBits > VostokNetProtocol.MaxPayloadBits) { TransportMetrics.RecordOversized(); return; }
+                    if (rawLenBits > (uint)ChannelRegistry.MaxSingleWirePayloadBytes * 8u) { TransportMetrics.RecordOversized(); return; }
                     int lenBits = (int)rawLenBits, lenBytes = (int)((rawLenBits + 7u) >> 3);
                     if (!VostokNetProtocol.HasBits(inc, (long)lenBytes * 8L)) { TransportMetrics.RecordMalformed(); return; }
                     if (!routes.TryGetFrame(channel, out var frameEntry)) { TransportMetrics.RecordUnregistered(); return; }
@@ -1137,11 +1500,11 @@ public static partial class VostokNet
 
                     using var lease = ThreadLocalScratchPool.AcquireRead(lenBytes, needReader: true);
                     CopyFramePayload(inc, lenBits, lenBytes, lease.Buffer);
-                    lease.Reader.Reset(lease.Buffer, lenBits, inc.Sender);
-                    TransportMetrics.RecordReceived(lenBytes);
+                    lease.Reader.Reset(lease.Buffer, lenBits, inc.Sender ?? effectiveSender);
+                    TransportMetrics.RecordReceived(lenBytes, frameEntry.Id);
                     var measured = NetTrace.Start();
                     try { frameEntry.Handler(lease.Reader); }
-                    catch (Exception ex) { TransportMetrics.RecordHandlerException(); ModLog.Once($"failed to handle {frameEntry.Id} {ex.Message}"); }
+                    catch (Exception ex) { TransportMetrics.RecordHandlerException(frameEntry.Id); ModLog.RateLimited("net.rx.frame." + frameEntry.Id, $"failed to handle {frameEntry.Id}: {ex.Message}"); }
                     finally { NetTrace.Finish(measured, frameEntry.Id, "receive", lenBytes); }
                     return;
                 }
@@ -1150,7 +1513,7 @@ public static partial class VostokNet
                     return;
             }
         }
-        catch (Exception ex) { TransportMetrics.RecordMalformed(); ModLog.Once($"client read error {ex.Message}"); }
+        catch (Exception ex) { TransportMetrics.RecordMalformed(); ModLog.RateLimited("net.rx.client.err", $"client read error: {ex.Message}"); }
     }
 
     private static void DispatchClientSpan(IReadMessage inc, int len, in ChannelRouter.PayloadEntry entry)
@@ -1164,10 +1527,10 @@ public static partial class VostokNet
 
     private static void InvokeClientSpan(ReadOnlySpan<byte> payload, in ChannelRouter.PayloadEntry entry)
     {
-        TransportMetrics.RecordReceived(payload.Length);
+        TransportMetrics.RecordReceived(payload.Length, entry.Id);
         var measured = NetTrace.Start();
         try { entry.SpanHandler(payload); }
-        catch (Exception ex) { TransportMetrics.RecordHandlerException(); ModLog.Once($"failed to handle {entry.Id} {ex.Message}"); }
+        catch (Exception ex) { TransportMetrics.RecordHandlerException(entry.Id); ModLog.RateLimited("net.rx.span." + entry.Id, $"failed to handle {entry.Id}: {ex.Message}"); }
         finally { NetTrace.Finish(measured, entry.Id, "receive", payload.Length); }
     }
 #else
@@ -1183,19 +1546,28 @@ public static partial class VostokNet
     {
         if (!VostokNetProtocol.ValidWordBits(bits)) { ModLog.Once($"bad word bits on {id}"); return; }
         if (activeContext != null && onWord != null && !string.IsNullOrEmpty(id))
+        {
+            ChannelRegistry.ValidateRegistration(id, ChannelKind.Word, bits >> 3, isClient: false);
             router.RegisterWord(id, new(id, VostokNetProtocol.WordMask(bits), bits >> 3, onWord));
+        }
     }
 
     public static void ReceiveSpan(string id, int maxBytes, SpanReceived onPayload)
     {
         if (activeContext != null && !string.IsNullOrEmpty(id) && onPayload != null && maxBytes > 0)
-            router.RegisterPayload(id, new(id, Math.Min(maxBytes, VostokNetProtocol.MaxPayloadBytes), onPayload, null));
+        {
+            ChannelRegistry.ValidateRegistration(id, ChannelKind.Bytes, Math.Min(maxBytes, VostokNetProtocol.MaxPayloadBytes), isClient: false);
+            router.RegisterPayload(id, new(id, ChannelRegistry.ClampMaxBytes(id, maxBytes, isClient: false), onPayload, null));
+        }
     }
 
     public static void ReceiveBytes(string id, int maxBytes, BytesReceived onPayload)
     {
         if (activeContext != null && !string.IsNullOrEmpty(id) && onPayload != null && maxBytes >= 0)
-            router.RegisterPayload(id, new(id, Math.Min(maxBytes, VostokNetProtocol.MaxPayloadBytes), null, onPayload));
+        {
+            ChannelRegistry.ValidateRegistration(id, ChannelKind.Bytes, Math.Min(maxBytes, VostokNetProtocol.MaxPayloadBytes), isClient: false);
+            router.RegisterPayload(id, new(id, ChannelRegistry.ClampMaxBytes(id, maxBytes, isClient: false), null, onPayload));
+        }
     }
 
     public static void ReceiveFrame(string id, Action<IReadMessage, Client> handler)
@@ -1215,9 +1587,10 @@ public static partial class VostokNet
 
     public static void Send(string id, NetworkConnection connection, uint word, int bits, DeliveryMethod delivery)
     {
-        if (!VostokNetProtocol.ValidWordBits(bits)) { ModLog.Once($"bad send bits {bits} on {id}"); return; }
+        if (!VostokNetProtocol.ValidWordBits(bits)) { ModLog.RateLimited("net.srv.send.badbits", $"bad send bits {bits} on {id}"); TransportMetrics.RecordSendRejected(id); return; }
         MountedContext ctx = activeContext;
         if (ctx == null || ctx.PluginHash == 0 || connection == null || string.IsNullOrEmpty(id) || GameMain.Server?.ServerPeer is not { } peer) return;
+        if (IsPeerProtocolRejected(connection)) { TransportMetrics.RecordSendRejected(id); return; }
         try
         {
             var measured = NetTrace.Start();
@@ -1225,17 +1598,28 @@ public static partial class VostokNet
             msg.WriteUInt32(word & VostokNetProtocol.WordMask(bits));
             peer.Send(msg, connection, delivery);
             int bytes = bits >> 3;
-            TransportMetrics.RecordSent(bytes);
+            TransportMetrics.RecordSent(bytes, id);
             NetTrace.Finish(measured, id, "send", bytes);
         }
-        catch (Exception ex) { ModLog.Once($"failed to send {id} {ex.Message}"); }
+        catch (Exception ex) { TransportMetrics.RecordSendRejected(id); ModLog.RateLimited("net.srv.send.word." + id, $"failed to send {id}: {ex.Message}"); }
     }
 
     public static void SendBytes(string id, NetworkConnection connection, ReadOnlySpan<byte> payload, DeliveryMethod delivery, bool compress = true)
     {
         MountedContext ctx = activeContext;
         if (ctx == null || ctx.PluginHash == 0 || connection == null || string.IsNullOrEmpty(id) || GameMain.Server?.ServerPeer is not { } peer) return;
-        if (payload.Length > VostokNetProtocol.MaxPayloadBytes) { TransportMetrics.RecordOversized(); return; }
+        if (IsPeerProtocolRejected(connection) && !string.Equals(id, ChannelRegistry.HandshakeChannel, StringComparison.Ordinal))
+        {
+            TransportMetrics.RecordSendRejected(id);
+            return;
+        }
+        if (payload.Length > ChannelRegistry.MaxSingleWirePayloadBytes)
+        {
+            TransportMetrics.RecordOversized(id);
+            TransportMetrics.RecordSendRejected(id);
+            ModLog.RateLimited("net.srv.send.oversized." + id, $"Refused oversized single server packet on {id}: {payload.Length} > {ChannelRegistry.MaxSingleWirePayloadBytes}");
+            return;
+        }
         try
         {
             var measured = NetTrace.Start();
@@ -1243,17 +1627,18 @@ public static partial class VostokNet
             msg.WriteVariableUInt32((uint)payload.Length);
             ThreadLocalScratchPool.WriteSpan(msg, payload);
             peer.Send(msg, connection, delivery, compress);
-            TransportMetrics.RecordSent(payload.Length);
+            TransportMetrics.RecordSent(payload.Length, id);
             NetTrace.Finish(measured, id, "send", payload.Length);
         }
-        catch (Exception ex) { ModLog.Once($"failed to send {id} {ex.Message}"); }
+        catch (Exception ex) { TransportMetrics.RecordSendRejected(id); ModLog.RateLimited("net.srv.send.bytes." + id, $"failed to send {id}: {ex.Message}"); }
     }
 
     public static void SendFrame(string id, IWriteMessage frame, NetworkConnection connection, DeliveryMethod delivery = DeliveryMethod.Reliable)
     {
         MountedContext ctx = activeContext;
         if (ctx == null || ctx.PluginHash == 0 || frame == null || connection == null || string.IsNullOrEmpty(id) || GameMain.Server?.ServerPeer is not { } peer) return;
-        if (!ValidateFrame(frame, out int lenBits, out int lenBytes)) return;
+        if (IsPeerProtocolRejected(connection)) { TransportMetrics.RecordSendRejected(id); return; }
+        if (!ValidateFrame(frame, out int lenBits, out int lenBytes)) { TransportMetrics.RecordSendRejected(id); return; }
         try
         {
             var measured = NetTrace.Start();
@@ -1261,10 +1646,10 @@ public static partial class VostokNet
             msg.WriteVariableUInt32((uint)lenBits);
             WriteFramePayload(msg, frame, lenBits, lenBytes);
             peer.Send(msg, connection, delivery);
-            TransportMetrics.RecordSent(lenBytes);
+            TransportMetrics.RecordSent(lenBytes, id);
             NetTrace.Finish(measured, id, "send", lenBytes);
         }
-        catch (Exception ex) { ModLog.Once($"failed to send {id} {ex.Message}"); }
+        catch (Exception ex) { TransportMetrics.RecordSendRejected(id); ModLog.RateLimited("net.srv.send.frame." + id, $"failed to send {id}: {ex.Message}"); }
     }
 
     public static void SendFrame(string id, IWriteMessage frame, Client client, DeliveryMethod delivery = DeliveryMethod.Reliable)
@@ -1290,6 +1675,11 @@ public static partial class VostokNet
         try
         {
             if (!VostokNetProtocol.TryReadEnvelopeHeader(inc, out int opcode, out ushort channel)) { RecordMalformed(sender, budget, "short header"); return; }
+            if (channel != HandshakeChannelKey && !CheckPeerHandshakeOnGameplay(sender, conn, Stopwatch.GetTimestamp()))
+            {
+                TransportMetrics.RecordSendRejected();
+                return;
+            }
             ChannelRouter.RouteSnapshot routes = router.Current;
             switch ((VostokNetHeader)opcode)
             {
@@ -1297,10 +1687,10 @@ public static partial class VostokNet
                     {
                         if (!VostokNetProtocol.TryReadUInt32(inc, out uint word)) { RecordMalformed(sender, budget, "short word"); return; }
                         if (!routes.TryGetWord(channel, out var entry)) { TransportMetrics.RecordUnregistered(); return; }
-                        TransportMetrics.RecordReceived(entry.Bytes);
+                        TransportMetrics.RecordReceived(entry.Bytes, entry.Id);
                         var measured = NetTrace.Start();
                         try { entry.Handler(sender, word & entry.Mask); }
-                        catch (Exception ex) { TransportMetrics.RecordHandlerException(); ModLog.Once($"failed to handle {entry.Id} {ex.Message}"); }
+                        catch (Exception ex) { TransportMetrics.RecordHandlerException(entry.Id); ModLog.RateLimited("net.srv.rx.word." + entry.Id, $"failed to handle {entry.Id}: {ex.Message}"); }
                         finally { NetTrace.Finish(measured, entry.Id, "receive", entry.Bytes, NetTrace.Enabled ? Access.Id(sender) : 0); }
                         return;
                     }
@@ -1312,22 +1702,31 @@ public static partial class VostokNet
                         int len = (int)rawLen;
                         if (!VostokNetProtocol.HasBits(inc, (long)len * 8L)) { RecordMalformed(sender, budget, "short body"); return; }
                         if (!ingressGuard.TryConsumeBytes(budget, len)) { TransportMetrics.RecordRateLimited(); return; }
+                        // Transport-owned handshake is handled directly before module ChannelRouter so Clear()/Remove() cannot kill it.
+                        if (channel == HandshakeChannelKey)
+                        {
+                            if (len > 128) { TransportMetrics.RecordOversized(); return; }
+                            using var hsLease = ThreadLocalScratchPool.AcquireRead(len, needReader: false);
+                            VostokNetProtocol.CopyBitsToBuffer(inc, len, hsLease.Buffer);
+                            ReceiveHandshakeServer(sender, nonce, seq, new ReadOnlySpan<byte>(hsLease.Buffer, 0, len));
+                            return;
+                        }
                         if (!routes.TryGetPayload(channel, out var entry)) { TransportMetrics.RecordUnregistered(); return; }
-                        if (len > entry.MaxBytes) { TransportMetrics.RecordOversized(); RecordMalformed(sender, budget, $"too big on {entry.Id}"); return; }
+                        if (len > entry.MaxBytes) { TransportMetrics.RecordOversized(entry.Id); RecordMalformed(sender, budget, $"too big on {entry.Id}"); return; }
                         if (entry.IsSpan) { DispatchServerSpan(inc, sender, nonce, seq, len, in entry); return; }
 
                         byte[] copy = VostokNetProtocol.ReadExactBytes(inc, len);
-                        TransportMetrics.RecordReceived(len);
+                        TransportMetrics.RecordReceived(len, entry.Id);
                         var measured = NetTrace.Start();
                         try { entry.BytesHandler(sender, nonce, seq, copy); }
-                        catch (Exception ex) { TransportMetrics.RecordHandlerException(); ModLog.Once($"failed to handle {entry.Id} {ex.Message}"); }
+                        catch (Exception ex) { TransportMetrics.RecordHandlerException(entry.Id); ModLog.RateLimited("net.srv.rx.bytes." + entry.Id, $"failed to handle {entry.Id}: {ex.Message}"); }
                         finally { NetTrace.Finish(measured, entry.Id, "receive", len, NetTrace.Enabled ? Access.Id(sender) : 0, seq); }
                         return;
                     }
                 case VostokNetHeader.BitFrame:
                     {
                         if (!VostokNetProtocol.TryReadVariableUInt32(inc, out uint rawLenBits)) { RecordMalformed(sender, budget, "bad frame len"); return; }
-                        if (rawLenBits > VostokNetProtocol.MaxPayloadBits) { TransportMetrics.RecordOversized(); RecordMalformed(sender, budget, "frame too big"); return; }
+                        if (rawLenBits > (uint)ChannelRegistry.MaxSingleWirePayloadBytes * 8u) { TransportMetrics.RecordOversized(); RecordMalformed(sender, budget, "frame too big"); return; }
                         int lenBits = (int)rawLenBits, lenBytes = (int)((rawLenBits + 7u) >> 3);
                         if (!VostokNetProtocol.HasBits(inc, (long)lenBytes * 8L)) { RecordMalformed(sender, budget, "short frame"); return; }
                         if (!ingressGuard.TryConsumeBytes(budget, lenBytes)) { TransportMetrics.RecordRateLimited(); return; }
@@ -1336,10 +1735,10 @@ public static partial class VostokNet
                         using var lease = ThreadLocalScratchPool.AcquireRead(lenBytes, needReader: true);
                         CopyFramePayload(inc, lenBits, lenBytes, lease.Buffer);
                         lease.Reader.Reset(lease.Buffer, lenBits, conn);
-                        TransportMetrics.RecordReceived(lenBytes);
+                        TransportMetrics.RecordReceived(lenBytes, frameEntry.Id);
                         var measured = NetTrace.Start();
                         try { frameEntry.Handler(lease.Reader, sender); }
-                        catch (Exception ex) { TransportMetrics.RecordHandlerException(); ModLog.Once($"failed to handle {frameEntry.Id} {ex.Message}"); }
+                        catch (Exception ex) { TransportMetrics.RecordHandlerException(frameEntry.Id); ModLog.RateLimited("net.srv.rx.frame." + frameEntry.Id, $"failed to handle {frameEntry.Id}: {ex.Message}"); }
                         finally { NetTrace.Finish(measured, frameEntry.Id, "receive", lenBytes, NetTrace.Enabled ? Access.Id(sender) : 0); }
                         return;
                     }
@@ -1348,13 +1747,13 @@ public static partial class VostokNet
                     return;
             }
         }
-        catch (Exception ex) { RecordMalformed(sender, budget, ex.Message); ModLog.Once($"server read error {ex.Message}"); }
+        catch (Exception ex) { RecordMalformed(sender, budget, ex.Message); ModLog.RateLimited("net.srv.rx.err", $"server read error: {ex.Message}"); }
     }
 
     private static void RecordMalformed(Client sender, ClientIngressGuard.ClientBudget budget, string reason)
     {
         TransportMetrics.RecordMalformed();
-        if (ingressGuard.RecordMalformed(budget)) ModLog.Once($"throttled {sender.Name} {reason}");
+        if (ingressGuard.RecordMalformed(budget)) ModLog.RateLimited("net.srv.throttle." + (sender?.Name ?? "?"), $"throttled {sender?.Name} {reason}");
     }
 
     private static void DispatchServerSpan(IReadMessage inc, Client sender, uint nonce, uint seq, int len, in ChannelRouter.PayloadEntry entry)
@@ -1368,10 +1767,10 @@ public static partial class VostokNet
 
     private static void InvokeServerSpan(Client sender, uint nonce, uint seq, ReadOnlySpan<byte> payload, in ChannelRouter.PayloadEntry entry)
     {
-        TransportMetrics.RecordReceived(payload.Length);
+        TransportMetrics.RecordReceived(payload.Length, entry.Id);
         var measured = NetTrace.Start();
         try { entry.SpanHandler(sender, nonce, seq, payload); }
-        catch (Exception ex) { TransportMetrics.RecordHandlerException(); ModLog.Once($"failed to handle {entry.Id} {ex.Message}"); }
+        catch (Exception ex) { TransportMetrics.RecordHandlerException(entry.Id); ModLog.RateLimited("net.srv.rx.span." + entry.Id, $"failed to handle {entry.Id}: {ex.Message}"); }
         finally { NetTrace.Finish(measured, entry.Id, "receive", payload.Length, NetTrace.Enabled ? Access.Id(sender) : 0, seq); }
     }
 #endif

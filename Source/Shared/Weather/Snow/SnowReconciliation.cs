@@ -7,7 +7,7 @@ using Vostok.Net;
 
 namespace Vostok.Weather.Snow;
 
-internal enum SnowMessage : byte { Hot=1, Log, Snapshot, Fix, Ack, Nack, Leaves, Hello, Ready, Reset }
+internal enum SnowMessage : byte { Hot=1, Log, Snapshot, Fix, Ack, Nack, Leaves, Hello, Ready, Reset, OpPing }
 
 // Shared by all peers. Retain the checked version rather than serializing
 // whatever happens to be in the field when the NACK eventually arrives.

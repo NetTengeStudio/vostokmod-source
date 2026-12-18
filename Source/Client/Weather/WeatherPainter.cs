@@ -3,7 +3,6 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Vostok.Core;
 using Vostok.Rendering;
-using Vostok.Rendering.LightingV2;
 
 namespace Vostok.Weather {
     public sealed class WeatherPainter : IDisposable {
@@ -51,55 +50,12 @@ namespace Vostok.Weather {
             AlphaSourceBlend = Blend.One, AlphaDestinationBlend = Blend.InverseSourceAlpha
         };
         private readonly Effect fog, skyShader;
-        private readonly EffectParameter v2CabTexture, v2FlakeMode;
-        internal bool LightingV2FlakeReady { get; }
-        // Research only, read ONCE per client process. Never enable automatically for a bright
-        // map: an unrelated dark foreground in front of a bright sky loses local signal.
-        private static readonly bool backlitExperiment=ReadBacklitExperiment();
-        private static bool ReadBacklitExperiment() {
-            try { return Environment.GetEnvironmentVariable("VOSTOK_EXPERIMENTAL_BACKLIT_FLAKES")=="1"; }
-            catch (System.Security.SecurityException) { return false; }
-        }
-        internal static float LightingV2FlakeMaterialMode(bool certified) =>
-            backlitExperiment && certified ? 2f : 1f; // no committed receiver => mode 0 / unmodified V1
-        // Borrow neither native nor private contents across frames. Weak references are identity
-        // witnesses only; the private GPU pool owns the resources. An aborted stage cannot pass
-        // the additional live L2 flake lease, even if it succeeded in rendering a private sky.
-        private readonly WeakReference<RenderTarget2D> flakeSky = new(null), flakeCab = new(null);
-        private LightView flakeSkyView;
-        private ulong flakeFieldRevision, flakeGustRevision;
-        internal void StampLightingV2Sky(in LightView v, RenderTarget2D completed, RenderTarget2D cab) {
-            flakeSkyView=v;
-            flakeFieldRevision=uploadedRevision; flakeGustRevision=uploadedGustRevision;
-            flakeSky.SetTarget(completed); flakeCab.SetTarget(cab);
-        }
-        internal static bool MatchesFlakeSkyView(in LightView source,in LightView current) =>
-            source.Frame!=0 && source.Frame==current.Frame && source.Path!=LightPath.NativeLdr &&
-            source.Path==current.Path && source.Quality==current.Quality && source.Width==current.Width &&
-            source.Height==current.Height && source.OriginX==current.OriginX && source.OriginY==current.OriginY &&
-            source.Uv00==current.Uv00 && source.UvDu==current.UvDu && source.UvDv==current.UvDv &&
-            source.ZoneLbrt==current.ZoneLbrt && source.Seconds==current.Seconds &&
-            source.Grid!=null && ReferenceEquals(source.Grid,current.Grid);
-        private RenderTarget2D CertifiedFlakeSky(in LightView live,RenderTarget2D cab) {
-            // Call ONLY after the host authenticates the current DrawMap/camera/final attachment.
-            // No native "safe background" is read: native particles/foreign draws might exist
-            // there. This is solely our completed, full-resolution polar sky projection.
-            if (disposed || restoreTextures || !MatchesFlakeSkyView(flakeSkyView,live) ||
-                !flakeCab.TryGetTarget(out var witness) || !ReferenceEquals(witness,cab) ||
-                !ReferenceEquals(uploadedField,WeatherClient.PreparedField) || uploadedField==null ||
-                !uploadedField.CurrentFor(live.Grid,WeatherClient.Airflow) || flakeFieldRevision!=uploadedRevision ||
-                flakeGustRevision!=uploadedGustRevision || uploadedRevision!=uploadedField.Revision ||
-                uploadedGustRevision!=uploadedField.GustRevision || !flakeSky.TryGetTarget(out var candidate) ||
-                candidate is not {Format:SurfaceFormat.Color,LevelCount:1,MultiSampleCount:0,DepthStencilFormat:DepthFormat.None} ||
-                candidate.Width!=live.Width || candidate.Height!=live.Height ||
-                ReferenceEquals(candidate,cab) || !CanSample(candidate)) return null;
-            return candidate;
-        }
         private bool disposed;
-        private readonly EffectTechnique weatherTech, flakeTech;
-        private readonly EffectParameter transform, fogColor, layerOptics, windSettings, cameraSettings, snowSettings, crystals, weatherPhase, weatherCycle, cameraBasis, maskBounds, fogTexture, gustTexture, gustBounds, materialPass, particleTint, flakeAtlasParam, sceneLighting, lightScreen, airSource;
+        private readonly EffectTechnique farWeatherTech, midWeatherTech, weatherTech, preLightFlakeTech, flakeTech;
+        private readonly EffectParameter transform, fogColor, farAlbedoParam, driftAlbedoParam, farOpticsParam, midOpticsParam, nearOpticsParam, paletteControlParam, layerOptics, windSettings, cameraSettings, snowSettings, crystals, weatherPhase, weatherCycle, cameraBasis, maskBounds, fogTexture, gustTexture, gustBounds, materialPass, particleTint, flakeAtlasParam, sceneLighting, lightScreen, airSource;
         private readonly EffectParameter tileTexture, zoneWindow, activeArea, flakeProfile, minimumPixels, debrisPhase;
         private readonly EffectParameter skyTransform, sunMoon, rayleigh, mie, observer, conditions, motion, skyCrystals, emission, ambient, sunlight, skyView, ozone, skyHaze;
+        private ArcticAtmosphereProfile frameOptics;
         private readonly float altitudeKm, latitude;
         private readonly int baseMaskWidth;
         private readonly uint seed;
@@ -112,7 +68,7 @@ namespace Vostok.Weather {
         private double visualAge, windTravel, verticalTravel, drawOriginX, drawOriginY;
         private readonly SnowParticle[] flakeBuffer = new SnowParticle[BatchCapacity];
         private readonly VostokWeatherBatch weatherBatch;
-        private bool preparedFlakes;
+        private bool preparedFlakes, splitFlakesDrawn;
 #if CLIENT && SNOW_RD
         // At most one successful DrawMap can lend its actual atmospheric
         // sample slice to the inspector. No material/device is read back.
@@ -155,7 +111,11 @@ namespace Vostok.Weather {
                 weatherBatch = new VostokWeatherBatch(device, BatchCapacity);
                 screenBatch = new SpriteBatch(device);
                 fog = new Effect(device, shader);
-                transform = Param(fog, "MatrixTransform"); fogColor = Param(fog, "FogColor"); layerOptics = Param(fog, "LayerOptics"); windSettings = Param(fog, "WindSettings"); cameraSettings = Param(fog, "CameraSettings"); snowSettings = Param(fog, "SnowSettings"); crystals = Param(fog, "Crystals");
+                transform = Param(fog, "MatrixTransform"); fogColor = Param(fog, "FogColor");
+                farAlbedoParam = Param(fog, "FarAlbedo"); driftAlbedoParam = Param(fog, "DriftAlbedo");
+                farOpticsParam = Param(fog, "FarOptics"); midOpticsParam = Param(fog, "MidOptics");
+                nearOpticsParam = Param(fog, "NearOptics"); paletteControlParam = Param(fog, "PaletteControl");
+                layerOptics = Param(fog, "LayerOptics"); windSettings = Param(fog, "WindSettings"); cameraSettings = Param(fog, "CameraSettings"); snowSettings = Param(fog, "SnowSettings"); crystals = fog.Parameters["Crystals"];
                 cameraBasis = Param(fog, "CameraBasis"); maskBounds = Param(fog, "MaskBounds");
                 fogTexture = Param(fog, "Texture");
                 sceneLighting = Param(fog, "SceneLighting");
@@ -163,7 +123,7 @@ namespace Vostok.Weather {
                 lightScreen = Param(fog, "LightScreen");
                 gustTexture = Param(fog, "GustTexture"); gustBounds = Param(fog, "GustBounds");
                 materialPass = Param(fog, "MaterialPass"); particleTint = Param(fog, "ParticleTint"); flakeAtlasParam = Param(fog, "FlakeAtlas");
-                tileTexture = Param(fog, "WindTile"); zoneWindow = Param(fog, "ZoneWindow");
+                tileTexture = fog.Parameters["WindTile"]; zoneWindow = fog.Parameters["ZoneWindow"];
                 activeArea = Param(fog, "FieldExtent"); flakeProfile = Param(fog, "FlakeProfile");
                 debrisPhase = Param(fog, "DebrisPhase");
                 minimumPixels = Param(fog, "MinimumPixels");
@@ -171,19 +131,12 @@ namespace Vostok.Weather {
                 minimumPixels.SetValue(new Vector4(SnowFlake.MinimumPixels(0), SnowFlake.MinimumPixels(1),
                     SnowFlake.MinimumPixels(2), SnowFlake.MinimumPixels(3)));
                 flakeAtlasParam.SetValue(flakeAtlas);
-                weatherPhase = Param(fog, "WeatherPhase"); weatherCycle = Param(fog, "WeatherCycle");
+                weatherPhase = fog.Parameters["WeatherPhase"]; weatherCycle = fog.Parameters["WeatherCycle"];
+                farWeatherTech = fog.Techniques["FarColumnOver"] ?? throw new InvalidOperationException("Weather MGFX missing FarColumnOver");
+                midWeatherTech = fog.Techniques["MidSpindrift"] ?? throw new InvalidOperationException("Weather MGFX missing MidSpindrift");
                 weatherTech = fog.Techniques["ColumnOver"] ?? throw new InvalidOperationException("Weather MGFX missing ColumnOver");
+                preLightFlakeTech = fog.Techniques["PreLightFlakes"] ?? throw new InvalidOperationException("Weather MGFX missing PreLightFlakes");
                 flakeTech = fog.Techniques["ApertureFlakes"] ?? throw new InvalidOperationException("Weather MGFX missing ApertureFlakes");
-                // Only V2 requires the extension. An older, otherwise valid weather v8 effect still
-                // renders V1; neither its parameter collection nor its bound SRVs are modified.
-                v2CabTexture = fog.Parameters["V2CabTexture"];
-                v2FlakeMode = fog.Parameters["V2FlakeMode"];
-                if (v2CabTexture?.ParameterType is EffectParameterType.Texture or EffectParameterType.Texture2D && v2FlakeMode != null) {
-                    try { LightingV2FlakeReady = LightingEffectSchema.FlakeExtension(fog); }
-                    catch (Exception ex) when (ex is not (OutOfMemoryException or AccessViolationException or StackOverflowException)) {
-                        LightingV2FlakeReady = false;
-                    }
-                }
                 fog.CurrentTechnique = weatherTech;
                 skyShader = new Effect(device, skyBytes);
                 skyTransform = Param(skyShader, "MatrixTransform"); sunMoon = Param(skyShader, "SunMoon"); rayleigh = Param(skyShader, "Rayleigh"); mie = Param(skyShader, "Mie"); observer = Param(skyShader, "Observer");
@@ -208,6 +161,7 @@ namespace Vostok.Weather {
             if (restoreTextures) UploadStatic();
             weatherBatch.BeginFrame();
             preparedFlakes = false;
+            splitFlakesDrawn = false;
             view = bounds; zone = zoneBounds; skylineY = skyline; sunDirection = new Vector2(-sun.Sun.X, sun.Sun.Y);
             sunViewCosine = MathF.Cos(sun.Azimuth) * MathF.Cos(sun.Altitude);
             // Fog and flakes use the same fixed-step clock and integrated
@@ -218,7 +172,9 @@ namespace Vostok.Weather {
             visualAge = optical?.PresentationTime ?? 0;
             windTravel = optical?.WindTravel ?? 0;
             verticalTravel = optical?.VerticalTravel ?? 0;
-            RenderSky(cameraView, state, sun, seconds, day, dayOfYear, sceneLight);
+            frameOptics = ArcticAtmosphereProfile.Evaluate(state, sun, sceneLight, skyTint, WeatherService.Config?.HazeStrength ?? .72f);
+            RenderSky(cameraView, observer, state, sun, seconds, day, dayOfYear, sceneLight);
+            frameOptics = ArcticAtmosphereProfile.Evaluate(state, sun, sceneLight, skyTint, WeatherService.Config?.HazeStrength ?? .72f);
             if (hasMask && field != null && field.Width > 0) Upload(field);
             else { maskArea = default; gustArea = default; fieldExtent = Vector4.One; }
         }
@@ -261,50 +217,6 @@ namespace Vostok.Weather {
             }
             uploadedField = field;
         }
-        // A non-owning, revision-matched lease on the SAME bounded air/gust upload used by the
-        // actual snow draw. Never sample the 512/129 power-of-two backing beyond its active data.
-        internal bool TryLightingV2Field(GraphicsDevice graphics, in LightView v, out AirInputsV2 inputs) {
-            inputs = default;
-            WeatherViewField f = uploadedField;
-            if (disposed || !LightingV2FlakeReady || restoreTextures || !ReferenceEquals(graphics, device) || f == null ||
-                !ReferenceEquals(f,WeatherClient.PreparedField) || !f.CurrentFor(v.Grid,WeatherClient.Airflow) ||
-                v.Grid.SurfaceCount <= 0 || !float.IsFinite(skylineY) || uploadedRevision != f.Revision ||
-                uploadedGustRevision != f.GustRevision || mask.IsDisposed || gustMask.IsDisposed ||
-                mask.Format != SurfaceFormat.Color || gustMask.Format != SurfaceFormat.Single ||
-                !double.IsFinite(v.Seconds) || !double.IsFinite(windTravel+verticalTravel) ||
-                Math.Abs(v.OriginX-drawOriginX)>1e-5 || Math.Abs(v.OriginY-drawOriginY)>1e-5 ||
-                !double.IsFinite(v.OriginX+v.OriginY) || !float.IsFinite(v.Uv00.X+v.Uv00.Y+v.UvDu.X+v.UvDu.Y+v.UvDv.X+v.UvDv.Y) ||
-                !AirAtlasV2.Try(maskArea,f.Width,f.Height,mask.Width,mask.Height,out var fieldMap) ||
-                !AirAtlasV2.Try(gustArea,f.GustWidth,f.GustHeight,gustMask.Width,gustMask.Height,out var flowMap)) return false;
-            var z=v.Grid.Bounds;
-            Vector2 a=v.Uv00,b=a+v.UvDu,c=a+v.UvDv,d=b+v.UvDv;
-            Vector2 lo=Vector2.Min(Vector2.Min(a,b),Vector2.Min(c,d)),hi=Vector2.Max(Vector2.Max(a,b),Vector2.Max(c,d));
-            var observed=z.Intersect(new WeatherRect(lo.X,lo.Y,hi.X,hi.Y));
-            if (!(observed.Left<observed.Right && observed.Bottom<observed.Top) ||
-                !Covers(maskArea,observed) || !Covers(gustArea,observed)) return false;
-            var weather=v.Weather; // WeatherState.Extinction = 3.912023 / visibility m.
-            if (!float.IsFinite(weather.Extinction+weather.Snowfall+weather.Drifting+weather.Wind.X+weather.Wind.Y+
-                weather.SkyIlluminance+weather.Cloud+v.Sun.Altitude+v.Sun.Twilight+v.Sun.MoonAltitude+v.Sun.MoonPhase)) return false;
-            float drift=Math.Clamp(weather.Drifting,0,1)*(.35f+.65f*Math.Clamp(weather.Wind.Length()/14,0,1));
-            Vector4 phase=new(ArcticAirV2.Phase(v.OriginX-windTravel,.095),
-                ArcticAirV2.Phase(v.OriginY-verticalTravel,.13),drift,Math.Clamp(weather.Snowfall,0,1));
-            Vector4 skyAir=new(skylineY,ArcticAirV2.Phase(v.OriginX,.022),weather.Extinction,
-                WeatherService.Config?.DaySkyBrightness??1f);
-            float cloud=Math.Clamp(weather.Cloud,0,1), tw=Math.Clamp(v.Sun.Twilight,0,1);
-            Vector4 skyState=new(v.Sun.Altitude,tw,cloud,PolarSky.AuroraActivity(seed,v.Seconds));
-            // Relative LINEAR hemispheric incident light, calibrated from astronomical illuminance.
-            // Not the scene's/native LightMap amplitude; night has only bounded ambient/moonlight.
-            float day=WeatherLighting.Brightness(weather.SkyIlluminance);
-            float moon=Math.Max(0,MathF.Sin(v.Sun.MoonAltitude))*Math.Clamp(v.Sun.MoonPhase,0,1);
-            Vector3 irradiance=Vector3.Lerp(new Vector3(.51f,.69f,.91f),new Vector3(.79f,.84f,.90f),cloud)*
-                (.006f+.018f*moon*(1-cloud)+.68f*day) +
-                new Vector3(.046f,.013f,0)*tw*(1-Math.Clamp(v.Sun.Altitude*4,0,1));
-            inputs=new AirInputsV2(mask,gustMask,fieldMap,flowMap,phase,skyAir,skyState,irradiance,WeatherNoise.Unit(seed));
-            return true;
-        }
-
-        private static bool Covers(in WeatherRect outer,in WeatherRect inner) =>
-            outer.Left<=inner.Left && outer.Right>=inner.Right && outer.Bottom<=inner.Bottom && outer.Top>=inner.Top;
 
         private static Color[] BuildFlakeAtlas() {
             const int tile = 64, cols = 4, rows = 2, w = tile * cols, h = tile * rows;
@@ -354,10 +266,10 @@ namespace Vostok.Weather {
 #if CLIENT && SNOW_RD
             submittedSamples = -1;
 #endif
-            flakeSkyView=default; flakeSky.SetTarget(null); flakeCab.SetTarget(null);
             uploadedField = null; cachedSun = float.NaN; skyDrawnAt = double.NaN;
             restoreTextures = true;
             preparedFlakes = false;
+            splitFlakesDrawn = false;
         }
         public const float BackdropMetres = 2000, DriftLayerMetres = 15, StarScale = 150, SiderealRate = 1.00273790935f;
         private void EnsureSkyTarget() {
@@ -369,7 +281,7 @@ namespace Vostok.Weather {
             sky?.Dispose(); sky = target; skyDrawnAt = double.NaN;
         }
 
-        private void RenderSky(in WeatherRect camera, in WeatherState state, in SolarState sun, double seconds, double day, float dayOfYear, LightColor sceneLight) {
+        private void RenderSky(in WeatherRect camera, Vec2 skyAnchor, in WeatherState state, in SolarState sun, double seconds, double day, float dayOfYear, LightColor sceneLight) {
             EnsureSkyTarget();
             float haze = PolarAtmosphere.Mie(state.Humidity, state.Snowfall);
             float sunRightAscension = MathF.Tau * (dayOfYear - 80) / 365.25f;
@@ -378,17 +290,13 @@ namespace Vostok.Weather {
             float azimuth = -MathF.IEEERemainder(sun.Azimuth, MathF.Tau);
             float moonAzimuth = -MathF.IEEERemainder(sun.MoonAzimuth, MathF.Tau);
             skyRegion = camera;
-            float camW = MathF.Max(1f, camera.Right - camera.Left);
-            float camH = MathF.Max(1f, camera.Top - camera.Bottom);
-            float aspect = Math.Clamp(camW / camH, .6f, 3.2f);
-            float zoomBreath = Math.Clamp(MathF.Pow(camW / 24f, .14f), .86f, 1.18f);
-            float horizontal = Math.Clamp(1.08f * (aspect / 1.7777778f) * zoomBreath, .72f, 1.68f);
-            float vertical = horizontal / aspect;
-            float camCentreX = (camera.Left + camera.Right) * .5f;
-            float camCentreY = (camera.Bottom + camera.Top) * .5f;
+            // Fixed angular FOV from backbuffer aspect (zero zoom breathing or cursor-look sky motion!).
+            float aspect = Math.Clamp(sky.Width / (float)Math.Max(1, sky.Height), .6f, 3.2f);
+            const float vertical = 0.62f;
+            float horizontal = Math.Clamp(vertical * aspect, 0.65f, 1.85f);
             float zoneCentreX = (zone.Left + zone.Right) * .5f;
-            float centreAzimuth = Math.Clamp((camCentreX - zoneCentreX) * (1f / 900f), -.35f, .35f);
-            float elevation = Math.Clamp(.14f + (camCentreY - skylineY) * (1f / 320f), -.12f, .52f);
+            float centreAzimuth = (skyAnchor.X - zoneCentreX) * (1f / 1600f);
+            float elevation = Math.Clamp(.11f + (skyAnchor.Y - skylineY) * (1f / 420f), -.16f, .55f);
             bool airChanged = !(MathF.Abs(sun.Altitude - cachedSun) <= .0012f && MathF.Abs(azimuth - cachedAzimuth) <= .0012f &&
                 MathF.Abs(haze - cachedHaze) <= (PolarAtmosphere.HazyMie - PolarAtmosphere.CleanMie) / 256) || atmosphere?.IsContentLost == true;
             if (!SkyStale(state, sun, dayOfYear, sceneLight, activity, sidereal, seconds, centreAzimuth, elevation, horizontal, vertical, airChanged)) return;
@@ -414,23 +322,20 @@ namespace Vostok.Weather {
                 motion.SetValue(new Vector4((float)visualAge, (float)(windTravel * .0018),
                     (float)(verticalTravel * .0012), sun.MoonPhase));
                 skyCrystals.SetValue(new Vector4(PolarSky.DiamondDust(state), state.Snowfall, StarScale, 0));
-                float drift = state.Drifting / MathF.Max(.05f, state.Drifting + state.Snowfall + state.Cloud * .5f);
-                float hazeScale = WeatherService.Config?.HazeStrength ?? .72f;
                 float daySky = WeatherService.Config?.DaySkyBrightness ?? 1f;
-                // Visibility is measured near the surface. Integrate the falling
-                // layer only up to the cloud base, keeping the clear-air and
-                // windblown end points. The shader handles angular air mass.
-                float precipitation = Math.Clamp(state.Snowfall, 0, 1);
-                float layer = 1f / WeatherNoise.Mix(1f / BackdropMetres, 1f / 85f, precipitation);
-                float path = WeatherNoise.Mix(DriftLayerMetres, layer, MathF.Pow(1 - Math.Clamp(drift, 0, 1), 3));
-                skyHaze.SetValue(new Vector4(state.Extinction * hazeScale * path, FogAlbedo.X * LightMapGain * sceneLight.R, FogAlbedo.Y * LightMapGain * sceneLight.G, FogAlbedo.Z * LightMapGain * sceneLight.B));
+                // Shared single-source-of-truth distant sky optical depth & horizon tint with weather.fx FarAlbedo.
+                Vector3 horizonMist = frameOptics.FarAlbedo;
+                skyHaze.SetValue(new Vector4(frameOptics.SkyHazeDepth,
+                    horizonMist.X * LightMapGain * sceneLight.R,
+                    horizonMist.Y * LightMapGain * sceneLight.G,
+                    horizonMist.Z * LightMapGain * sceneLight.B));
                 Radiance up = cachedZenith;
                 ambient.SetValue(Colour(up)); sunlight.SetValue(Colour(cachedSunlight));
                 Vector3 blue = new Vector3(up.R, up.G, up.B) / MathF.Max(1e-5f, MathF.Max(up.R, MathF.Max(up.G, up.B)));
                 skyTint = Vector3.Lerp(Vector3.Lerp(Vector3.One, blue, .3f), new Vector3(.92f, .94f, .97f), Math.Clamp(state.Cloud, 0, 1));
-                // Compensate for the light map just as the original Sky pass did.
-                // Keep optical depth independent of the ambient exposure.
-                emission.SetValue(new Vector4(UnlitRgb(sceneLight) * daySky, 1));
+                // Emissive sky composites directly AFTER LightMap * 2 via exact scene coverage
+                // (never pre-boosted/clipped by 1/(2*sceneLight) in 8-bit UNORM!).
+                emission.SetValue(new Vector4(daySky, daySky, daySky, 1));
                 if (atmosphere != null && airChanged) {
                     device.Textures[0] = null; device.SetRenderTarget(atmosphere);
                     skyShader.CurrentTechnique = skyShader.Techniques["Atmosphere"];
@@ -454,7 +359,10 @@ namespace Vostok.Weather {
             key[18] = centreAzimuth; key[19] = elevation; key[20] = horizontal; key[21] = vertical;
 
             bool stale = airChanged || double.IsNaN(skyDrawnAt) || seconds < skyDrawnAt || seconds - skyDrawnAt >= SkyRefreshSeconds;
-            for (int i = 0; i < key.Length && !stale; i++) stale = !(MathF.Abs(key[i] - skyDrawnKey[i]) <= (i >= 18 ? .0004f : SkyKeyTolerance));
+            for (int i = 0; i < key.Length && !stale; i++) {
+                float tol = i >= 18 ? 1e-5f : SkyKeyTolerance;
+                stale = !(MathF.Abs(key[i] - skyDrawnKey[i]) <= tol);
+            }
             if (!stale) return false;
             Array.Copy(key, skyDrawnKey, key.Length); skyDrawnAt = seconds;
             return true;
@@ -484,6 +392,11 @@ namespace Vostok.Weather {
         public void DrawSnow(Vostok.Weather.Snow.SnowField snow, in WeatherState state, Matrix world, float units, float pixelsPerMetre, float layer = -1f)
         {
             if (snow == null) return;
+            if (layer >= 1.5f)
+            {
+                cover.Draw(snow, view, state, sunDirection, skyTint, world, units, pixelsPerMetre, mask: false, passLayer: 2f);
+                return;
+            }
             if (layer <= 0f)
             {
                 cover.Draw(snow, view, state, sunDirection, skyTint, world, units, pixelsPerMetre, mask: false, passLayer: 0f);
@@ -523,7 +436,8 @@ namespace Vostok.Weather {
             float units, float pixelsPerMetre) {
             DrawAtmosphere(target.Width, target.Height, new Rectangle(0, 0, target.Width, target.Height),
                 state, visualAge, pixelsPerMetre, world, units, mask: true);
-            if (weatherBatch.Count > 0) DrawPreparedFlakes(state, world, units, pixelsPerMetre, mask: true);
+            if (weatherBatch.Count > 0)
+                DrawPreparedFlakesRange(flakeTech, splitFlakesDrawn ? 5 : 0, splitFlakesDrawn ? 1 : 6, state, world, units, pixelsPerMetre, mask: true);
         }
         public void DrawBlood(SpriteBatch batch, ReadOnlySpan<SnowBloodDrop> drops, float units, float pixelsPerMetre) {
             float diameter = MathF.Max(SnowBlood.Radius * 2, 1.2f / MathF.Max(1, pixelsPerMetre));
@@ -536,68 +450,76 @@ namespace Vostok.Weather {
                     new Vector2(32), new Vector2((diameter + length) * units / 64, diameter * units / 64), SpriteEffects.None, .001f);
             }
         }
-        public void DrawFlakes(Snow.SnowField snow, WeatherParticles pool, int active, in WeatherState state,
-            in Matrix world, float units, float pixelsPerMetre, bool mask = false) {
-            if (!preparedFlakes) {
-                WeatherRect bounds = skyRegion.Right > skyRegion.Left && skyRegion.Top > skyRegion.Bottom ? skyRegion : view;
-                batchCentre = new Vector2(bounds.Left + .5f * (bounds.Right - bounds.Left),
-                    bounds.Bottom + .5f * (bounds.Top - bounds.Bottom));
-                int flakes = pool.Collect(state, bounds, active, flakeBuffer.AsSpan(0, WeatherParticles.DrawBudget), drawOriginX, drawOriginY);
+        private void EnsurePreparedFlakes(Snow.SnowField snow, WeatherParticles pool, int active, in WeatherState state, bool mask) {
+            if (preparedFlakes) return;
+            WeatherRect bounds = skyRegion.Right > skyRegion.Left && skyRegion.Top > skyRegion.Bottom ? skyRegion : view;
+            batchCentre = new Vector2(bounds.Left + .5f * (bounds.Right - bounds.Left),
+                bounds.Bottom + .5f * (bounds.Top - bounds.Bottom));
+            int flakes = pool.Collect(state, bounds, active, flakeBuffer.AsSpan(0, WeatherParticles.DrawBudget), drawOriginX, drawOriginY);
 #if CLIENT && SNOW_RD
-                if (!mask) submittedSamples = flakes;
+            if (!mask) submittedSamples = flakes;
 #endif
-#if SNOW_RD
-                if (!mask) Diagnostics.InEngineDiagHost.SnowSeries.Flakes(flakeBuffer.AsSpan(0, flakes));
+#if SNOW_RD && VOSTOK_DIAG
+            if (!mask) Diagnostics.InEngineDiagHost.SnowSeries.Flakes(flakeBuffer.AsSpan(0, flakes));
 #endif
-                if (snow != null && cover.Particles is { } contacts) {
-                    int wake = contacts.Wake.Collect(bounds, snow, contacts.RenderFraction, flakeBuffer.AsSpan(flakes), drawOriginX, drawOriginY);
-#if SNOW_RD
-                    if (!mask) for (int i = 0; i < wake; i++)
-                        Diagnostics.InEngineDiagHost.SnowSeries.Point(3, flakeBuffer[flakes + i].Position);
+            if (snow != null && cover.Particles is { } contacts) {
+                int wake = contacts.Wake.Collect(bounds, snow, contacts.RenderFraction, flakeBuffer.AsSpan(flakes), drawOriginX, drawOriginY);
+#if SNOW_RD && VOSTOK_DIAG
+                if (!mask) for (int i = 0; i < wake; i++)
+                    Diagnostics.InEngineDiagHost.SnowSeries.Point(3, flakeBuffer[flakes + i].Position);
 #endif
-                    flakes += wake;
-                    float tick = contacts.Debris.Interval;
-                    float fraction = contacts.RenderFraction;
-                    int grains = contacts.Debris.Collect(bounds, snow, fraction, flakeBuffer.AsSpan(flakes), drawOriginX, drawOriginY);
-                    debrisPhase.SetValue(new Vector4(fraction, .5f * Snow.SnowMaterial.Gravity * tick * tick * fraction * (1-fraction),
-                        SnowVolume.Shutter / MathF.Max(.001f,tick), .48f));
-#if SNOW_RD
-                    if (!mask) for (int i = 0; i < grains; i++)
-                        Diagnostics.InEngineDiagHost.SnowSeries.Point(4, flakeBuffer[flakes + i].Position);
+                flakes += wake;
+                float tick = contacts.Debris.Interval;
+                float fraction = contacts.RenderFraction;
+                int grains = contacts.Debris.Collect(bounds, snow, fraction, flakeBuffer.AsSpan(flakes), drawOriginX, drawOriginY);
+                debrisPhase.SetValue(new Vector4(fraction, .5f * Snow.SnowMaterial.Gravity * tick * tick * fraction * (1-fraction),
+                    SnowVolume.Shutter / MathF.Max(.001f,tick), .48f));
+#if SNOW_RD && VOSTOK_DIAG
+                if (!mask) for (int i = 0; i < grains; i++)
+                    Diagnostics.InEngineDiagHost.SnowSeries.Point(4, flakeBuffer[flakes + i].Position);
 #endif
-                    flakes += grains;
-                }
-                weatherBatch.Upload(flakeBuffer.AsSpan(0, flakes));
-                preparedFlakes = true;
+                flakes += grains;
             }
-            if (!mask && Diagnostics.SnowLiveTrace.SampleFrame)
-                Diagnostics.SnowLiveTrace.Write("weather.flakes.draw", $"particles={weatherBatch.Count} budget={active} pixelMetres={1 / MathF.Max(1, pixelsPerMetre):F4}");
-            if (weatherBatch.Count > 0) DrawPreparedFlakes(state, world, units, pixelsPerMetre, mask);
+            weatherBatch.Upload(flakeBuffer.AsSpan(0, flakes));
+            preparedFlakes = true;
         }
 
+        // Slice 1 (pre-light, behind actors & front trusses): far blizzard flakes (Layer 1)
+        internal void DrawFarFlakes(Snow.SnowField snow, WeatherParticles pool, int active, in WeatherState state,
+            in Matrix world, float units, float pixelsPerMetre) {
+            EnsurePreparedFlakes(snow, pool, active, state, mask: false);
+            splitFlakesDrawn = true;
+            if (weatherBatch.Count > 0) DrawPreparedFlakesRange(preLightFlakeTech, 0, 1, state, world, units, pixelsPerMetre, mask: false);
+        }
 
+        // Slice 2 (pre-light, in front of actors/K-4310, behind front trusses): mid snow + ground drift + wake/debris (Layers 0, 2, 4-6)
+        internal void DrawMidFlakes(Snow.SnowField snow, WeatherParticles pool, int active, in WeatherState state,
+            in Matrix world, float units, float pixelsPerMetre) {
+            EnsurePreparedFlakes(snow, pool, active, state, mask: false);
+            splitFlakesDrawn = true;
+            if (weatherBatch.Count > 0) DrawPreparedFlakesRange(preLightFlakeTech, 1, 4, state, world, units, pixelsPerMetre, mask: false);
+        }
 
-        private void DrawPreparedFlakes(in WeatherState state, in Matrix world, float units, float pixelsPerMetre, bool mask) {
-            Viewport target = device.Viewport;
-            Texture2D cab = null;
-            RenderTarget2D safe = null;
-            bool extended = false;
-            if (!mask && LightingV2FlakeReady && LightingParts.ReadFlake is {} lease &&
-                lease(device,out cab,out LightView frame)) {
-                if (cab is not RenderTarget2D receiver || !CanSample(receiver) || receiver.Format!=SurfaceFormat.Color ||
-                    receiver.Width!=target.Width || receiver.Height!=target.Height || frame.Width!=target.Width ||
-                    frame.Height!=target.Height || !ReferenceEquals(frame.Grid,WeatherService.Grid))
-                    throw new InvalidOperationException("V2 particle receiver changed after commit.");
-                extended=true;
-                if (backlitExperiment) safe=CertifiedFlakeSky(in frame,receiver);
-                // null => V1 albedo/aperture; never look at native scene RGB.
+        // Slice 3 (post-light, in front of front trusses): near hero flakes (Layer 3), or all strata if split passes did not run.
+        public void DrawFlakes(Snow.SnowField snow, WeatherParticles pool, int active, in WeatherState state,
+            in Matrix world, float units, float pixelsPerMetre, bool mask = false) {
+            EnsurePreparedFlakes(snow, pool, active, state, mask);
+            if (!mask && Diagnostics.SnowLiveTrace.SampleFrame)
+                Diagnostics.SnowLiveTrace.Write("weather.flakes.draw", $"particles={weatherBatch.Count} budget={active} pixelMetres={1 / MathF.Max(1, pixelsPerMetre):F4}");
+            if (weatherBatch.Count > 0) {
+                int first = splitFlakesDrawn ? 5 : 0;
+                int count = splitFlakesDrawn ? 1 : 6;
+                DrawPreparedFlakesRange(flakeTech, first, count, state, world, units, pixelsPerMetre, mask);
             }
-            using (GraphicsPass.CaptureInPlace(device, LightingV2FlakeReady ? 7 : 6)) {
+        }
+
+        private void DrawPreparedFlakesRange(EffectTechnique tech, int firstBucket, int bucketCount,
+            in WeatherState state, in Matrix world, float units, float pixelsPerMetre, bool mask) {
+            Viewport target = device.Viewport;
+            using (GraphicsPass.CaptureInPlace(device, 6)) {
                 device.BlendState = cover.MaterialBlend;
                 device.DepthStencilState = DepthStencilState.None;
                 device.RasterizerState = RasterizerState.CullNone;
-                // Cancel the large translation in double precision before
-                // expanding tiny footprints. Includes camera roll and scale.
                 Matrix local = world;
                 double x = (double)batchCentre.X * units, y = -(double)batchCentre.Y * units;
                 local.M41 = (float)(x * world.M11 + y * world.M21 + world.M41);
@@ -606,26 +528,10 @@ namespace Vostok.Weather {
                     Matrix.CreateOrthographicOffCenter(0, target.Width, target.Height, 0, 0, 1));
                 BindField(batchCentre, state, pixelsPerMetre, mask, Vector2.One, flakes: true);
                 try {
-                    if (extended) {
-                        v2CabTexture.SetValue(cab);
-                        v2FlakeMode.SetValue(LightingV2FlakeMaterialMode(safe!=null));
-                        if (safe!=null) sceneLighting.SetValue(safe);
-                    }
-                    fog.CurrentTechnique = flakeTech;
-                    flakeTech.Passes[0].Apply();
-                    if (extended && (!ReferenceEquals(device.Textures[6],cab) ||
-                        device.SamplerStates[6]?.Filter is not (TextureFilter.Point or TextureFilter.PointMipLinear) ||
-                        device.SamplerStates[6].AddressU!=TextureAddressMode.Clamp ||
-                        device.SamplerStates[6].AddressV!=TextureAddressMode.Clamp))
-                        throw new InvalidOperationException("V2 particle cab sampler changed after Apply.");
-                    if (safe!=null && (!ReferenceEquals(device.Textures[2],safe) ||
-                        device.SamplerStates[2]?.Filter is not (TextureFilter.Linear or TextureFilter.LinearMipPoint) ||
-                        device.SamplerStates[2].AddressU!=TextureAddressMode.Clamp ||
-                        device.SamplerStates[2].AddressV!=TextureAddressMode.Clamp))
-                        throw new InvalidOperationException("V2 particle safe background changed after Apply.");
-                    weatherBatch.Draw();
+                    fog.CurrentTechnique = tech;
+                    tech.Passes[0].Apply();
+                    weatherBatch.DrawRange(firstBucket, bucketCount);
                 } finally {
-                    if (extended) { v2FlakeMode.SetValue(0f); v2CabTexture.SetValue((Texture2D)null); device.Textures[6]=null; }
                     ReleaseLights();
                 }
             }
@@ -648,7 +554,7 @@ namespace Vostok.Weather {
             var map = native == null ? null : WeatherLight.SceneMap(native);
             bool available = CanSample(map);
             bool resolved = available && !ReferenceEquals(map, native) && WeatherLight.Composited;
-            var local = resolved && !flakes && !mask ? WeatherLight.Renderer?.LocalTarget : null;
+            var local = resolved && !mask ? WeatherLight.Renderer?.LocalTarget : null;
             sceneLighting.SetValue(available ? map : white);
             bool hasSource = CanSample(local);
             airSource.SetValue(hasSource ? local : white);
@@ -661,7 +567,7 @@ namespace Vostok.Weather {
             // Only the populated atlas window AND station zone own any weather.
             // Clamp-to-edge sampling outside that intersection must be neutral.
             WeatherRect domain = hasMask ? zone.Intersect(maskArea) : default;
-            zoneWindow.SetValue(new Vector4(domain.Left - centre.X, domain.Bottom - centre.Y,
+            zoneWindow?.SetValue(new Vector4(domain.Left - centre.X, domain.Bottom - centre.Y,
                 domain.Right - centre.X, domain.Top - centre.Y));
             activeArea.SetValue(fieldExtent);
             windSettings.SetValue(new Vector4(state.Wind.X, state.Wind.Y, Math.Clamp(state.Gustiness, 0, 1),
@@ -670,7 +576,13 @@ namespace Vostok.Weather {
             particleTint.SetValue(new Vector4(tint, hasSource ? 1f : 0f));
             fogTexture.SetValue(hasMask ? this.mask : white);
             gustTexture.SetValue(hasMask ? gustMask : white);
-            tileTexture.SetValue(windTile);
+            tileTexture?.SetValue(windTile);
+            farAlbedoParam.SetValue(new Vector4(frameOptics.FarAlbedo, 1f));
+            driftAlbedoParam.SetValue(new Vector4(frameOptics.DriftAlbedo, 1f));
+            farOpticsParam.SetValue(frameOptics.FarOptics);
+            midOpticsParam.SetValue(frameOptics.MidOptics);
+            nearOpticsParam.SetValue(frameOptics.NearOptics);
+            paletteControlParam.SetValue(frameOptics.PaletteControl);
         }
 
         private void ReleaseLights() {
@@ -679,16 +591,22 @@ namespace Vostok.Weather {
         }
 
         private static float Phase(double value, double period) => (float)(value - Math.Floor(value / period) * period);
+        internal void DrawFarAtmosphere(int width, int height, Rectangle screen, in WeatherState state, double seconds, float pixelsPerMetre, in Matrix world, float units) =>
+            AtmosphereWorld(farWeatherTech, width, height, screen, state, seconds, pixelsPerMetre, world, units, mask: false);
+        internal void DrawMidAtmosphere(int width, int height, Rectangle screen, in WeatherState state, double seconds, float pixelsPerMetre, in Matrix world, float units) =>
+            AtmosphereWorld(midWeatherTech, width, height, screen, state, seconds, pixelsPerMetre, world, units, mask: false);
         public void DrawAtmosphere(int width, int height, Rectangle screen, in WeatherState state, double seconds, float pixelsPerMetre, bool mask = false) =>
-            Atmosphere(width, height, screen, state, seconds, pixelsPerMetre, new Vector4(skyRegion.Right - skyRegion.Left, 0, 0, skyRegion.Bottom - skyRegion.Top), new Vector2((skyRegion.Left + skyRegion.Right) * .5f, (skyRegion.Bottom + skyRegion.Top) * .5f), mask);
-        public void DrawAtmosphere(int width, int height, Rectangle screen, in WeatherState state, double seconds, float pixelsPerMetre, in Matrix world, float units, bool mask = false) {
+            AtmosphereSlice(weatherTech, width, height, screen, state, seconds, pixelsPerMetre, new Vector4(skyRegion.Right - skyRegion.Left, 0, 0, skyRegion.Bottom - skyRegion.Top), new Vector2((skyRegion.Left + skyRegion.Right) * .5f, (skyRegion.Bottom + skyRegion.Top) * .5f), mask);
+        public void DrawAtmosphere(int width, int height, Rectangle screen, in WeatherState state, double seconds, float pixelsPerMetre, in Matrix world, float units, bool mask = false) =>
+            AtmosphereWorld(weatherTech, width, height, screen, state, seconds, pixelsPerMetre, world, units, mask);
+        private void AtmosphereWorld(EffectTechnique tech, int width, int height, Rectangle screen, in WeatherState state, double seconds, float pixelsPerMetre, in Matrix world, float units, bool mask) {
             if (!float.IsFinite(units) || units <= 0) throw new ArgumentOutOfRangeException(nameof(units));
             Matrix inverse = Matrix.Invert(world);
             Vector2 centre = Vector2.Transform(new Vector2(screen.X + screen.Width * .5f, screen.Y + screen.Height * .5f), inverse) / units;
             Vector2 horizontal = Vector2.TransformNormal(new Vector2(screen.Width, 0), inverse) / units, vertical = Vector2.TransformNormal(new Vector2(0, screen.Height), inverse) / units;
-            Atmosphere(width, height, screen, state, seconds, pixelsPerMetre, new Vector4(horizontal.X, -horizontal.Y, vertical.X, -vertical.Y), new Vector2(centre.X, -centre.Y), mask);
+            AtmosphereSlice(tech, width, height, screen, state, seconds, pixelsPerMetre, new Vector4(horizontal.X, -horizontal.Y, vertical.X, -vertical.Y), new Vector2(centre.X, -centre.Y), mask);
         }
-        private void Atmosphere(int width, int height, Rectangle screen, in WeatherState state, double seconds,
+        private void AtmosphereSlice(EffectTechnique tech, int width, int height, Rectangle screen, in WeatherState state, double seconds,
             float pixelsPerMetre, Vector4 basis, Vector2 centre, bool mask = false) {
             if (width <= 0 || height <= 0 || screen.Width <= 0 || screen.Height <= 0 ||
                 maskArea.Right <= maskArea.Left || maskArea.Top <= maskArea.Bottom) return;
@@ -697,7 +615,7 @@ namespace Vostok.Weather {
                 BindField(centre, state, pixelsPerMetre, mask,
                     new Vector2(screen.Width / (float)width, screen.Height / (float)height), flakes: false);
                 try {
-                    fogColor.SetValue(new Vector4(FogAlbedo * .90f, 1f));
+                    fogColor.SetValue(new Vector4(frameOptics.NearScatterTint, 1f));
                     layerOptics.SetValue(new Vector4(state.Extinction * (WeatherService.Config?.HazeStrength ?? .72f), ForegroundAirMetres, ActionAirMetres, sunViewCosine));
                     cameraBasis.SetValue(basis);
                     cameraSettings.SetValue(new Vector4(screen.X / (float)width, screen.Y / (float)height,
@@ -705,15 +623,15 @@ namespace Vostok.Weather {
                     snowSettings.SetValue(new Vector4(state.Snowfall, state.Drifting, 1f - state.Cloud, VisualSettings.WeatherHaloBloom));
                     // Camera-relative texture coordinates with double phase
                     // reduction. Non-integer velocity scales precede modulo.
-                    weatherPhase.SetValue(new Vector4(
+                    weatherPhase?.SetValue(new Vector4(
                         SnowWindTile.Phase(drawOriginX + centre.X - windTravel * SnowWindTile.ColumnTransport, SnowWindTile.CoarseHz),
                         SnowWindTile.Phase(drawOriginY + centre.Y - verticalTravel * SnowWindTile.ColumnTransport, SnowWindTile.CoarseHz),
                         SnowWindTile.Phase(drawOriginX + centre.X - windTravel * SnowWindTile.SurfaceTransport, SnowWindTile.FineHz),
                         SnowWindTile.Phase(drawOriginY + centre.Y - verticalTravel * SnowWindTile.SurfaceTransport, SnowWindTile.FineHz)));
-                    weatherCycle.SetValue(new Vector2(Phase(visualAge, 200) * (MathF.Tau / 200), 0));
-                    crystals.SetValue(new Vector4(PolarSky.DiamondDust(state), sunDirection.X, sunDirection.Y,
+                    weatherCycle?.SetValue(new Vector2(Phase(visualAge, 200) * (MathF.Tau / 200), 0));
+                    crystals?.SetValue(new Vector4(PolarSky.DiamondDust(state), sunDirection.X, sunDirection.Y,
                         Math.Clamp(sunDirection.Y * 4 + .5f, 0, 1)));
-                    fog.CurrentTechnique = weatherTech;
+                    fog.CurrentTechnique = tech;
                     screenBatch.Begin(SpriteSortMode.Immediate, scatterOver, SamplerState.LinearClamp,
                         DepthStencilState.None, RasterizerState.CullNone, fog);
                     try {
@@ -725,7 +643,6 @@ namespace Vostok.Weather {
 
         public void Dispose() {
             if (disposed) return; disposed = true;
-            flakeSkyView=default; flakeSky.SetTarget(null); flakeCab.SetTarget(null);
             device.DeviceResetting -= Reset;
             cover?.Dispose(); scatterOver.Dispose(); weatherBatch?.Dispose();
             flakeAtlas?.Dispose(); screenBatch?.Dispose(); sky?.Dispose(); atmosphere?.Dispose();

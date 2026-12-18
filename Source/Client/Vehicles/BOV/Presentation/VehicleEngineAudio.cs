@@ -127,8 +127,20 @@ internal struct VehicleEngineAudio
             Math.Clamp(rpm / drivetrain.PeakTorqueRpm, .72f, 1.35f), in cabin, dt);
         UpdateLoop(2, position, high * (.26f + .24f * load) * running * coupledGain,
             Math.Clamp(rpm / (drivetrain.RedlineRpm * .92f), .78f, 1.16f), in cabin, dt);
-        UpdateLoop(3, position, interiorMix * (1 - idle) * (.24f + .22f * rev + .15f * load) * running,
-            Math.Clamp(rpm / drivetrain.PeakTorqueRpm, .5f, 1.5f), in cabin, dt);
+        if (source?.Interaction.Cabin is { } cab)
+        {
+            Vector2 dash = VehiclePoseSockets.World(item, VehiclePoseSockets.Transform(item, new Vector3(-648, 247, 0), false));
+            bool seated = VostokVehicleRiderComponent.TryGetSeat(Character.Controlled, out Item ride, out int station) && ride == item && station < 2;
+            UpdateLoop(3, dash, cab.Fan ? seated ? .20f : .07f : 0f, .98f, in cabin, dt);
+            UpdateLoop(7, dash, cab.Honking ? .76f : 0f, 1, in cabin, dt);
+        }
+        else
+        {
+            UpdateLoop(3, position, interiorMix * (1 - idle) * (.24f + .22f * rev + .15f * load) * running,
+                Math.Clamp(rpm / drivetrain.PeakTorqueRpm, .5f, 1.5f), in cabin, dt);
+            UpdateLoop(7, position, track * (.012f + interiorMix * .025f),
+                Math.Clamp(.6f + trackSpeed * .035f, .6f, 1.35f), in cabin, dt);
+        }
         UpdateLoop(9, position, interiorMix * idle * .42f * running,
             Math.Clamp(rpm / drivetrain.IdleRpm, .85f, 1.15f), in cabin, dt);
         UpdateLoop(4, position, track * (1f - rough) * .32f, Math.Clamp(.65f + trackSpeed * .035f, .65f, 1.3f), in cabin, dt);
@@ -136,8 +148,6 @@ internal struct VehicleEngineAudio
             wheeled ? 1 : Math.Clamp(.65f + trackSpeed * .035f, .65f, 1.3f), in cabin, dt);
         Vector2 breech = Core.VehicleGeometry.For(item).Gun.WorldMountPivot(position, item.body.Rotation, item.body.Dir, item.Scale);
         UpdateLoop(6, breech, (source?.TurretDetached == true ? 0 : servo) * (.10f + interiorMix * .22f), .94f + servo * .10f, in cabin, dt);
-        UpdateLoop(7, position, track * (.012f + interiorMix * .025f),
-            Math.Clamp(.6f + trackSpeed * .035f, .6f, 1.35f), in cabin, dt);
         bool burning = VehicleMotionChannel.IsBurning(item) && !item.InWater;
         UpdateLoop(8, position, burning ? .32f : 0, 1f, in cabin, dt);
         UpdateIgnition(item, source?.Ignition, bank, position, inside, in cabin);
@@ -188,10 +198,11 @@ internal struct VehicleEngineAudio
         ref float gain = ref gains[index];
         gain += (targetGain - gain) * (1f - MathF.Exp(-dt * (targetGain > gain ? 12f : 7f)));
         Sound sound = bank.Loops[index] ?? (index == 9 ? bank.Loops[0] : null);
-        if (sound == null || gain < .001f && targetGain == 0)
+        if (sound == null || targetGain == 0 && (gain < .001f || index == 7 && source?.Interaction.Cabin != null))
         { VehicleVoicePool.Stop(ref channel); return; }
         SoundOrigin origin = Interior(index) ? cabin : SoundOrigin.Open;
-        if (!VehicleVoicePool.Sustain(ref channel, sound, position, gain, Range, pitch, VoicePriority.Impact, in origin)) return;
+        float radius = index == 3 && source?.Interaction.Cabin != null ? 680 : Range;
+        if (!VehicleVoicePool.Sustain(ref channel, sound, position, gain, radius, pitch, VoicePriority.Impact, in origin)) return;
         channel.Position = new Vector3(position, 0);
         VehicleCabinAcoustics.Apply(channel, gain, Interior(index) ? cabin : SoundOrigin.Open);
         channel.FrequencyMultiplier = pitch;

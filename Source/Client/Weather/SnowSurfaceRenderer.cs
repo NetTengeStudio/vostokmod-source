@@ -555,7 +555,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
                 if (pos.X + reach < view.Left || pos.X - reach > view.Right || pos.Y + reach < view.Bottom || pos.Y - reach > view.Top)
                     continue;
 
-#if SNOW_RD
+#if SNOW_RD && VOSTOK_DIAG
                 if (!fl.Resting) Diagnostics.InEngineDiagHost.SnowSeries.Point(2, pos);
 #endif
                 float angle = flights.AngleAt(id, lead);
@@ -635,21 +635,26 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             float alpha = p.Opacity * (1f - life * life) * (p.Kind == SnowParticles.Kind.Mist ? MathF.Min(1f, 0.35f + p.Age * 6f) : 1f);
             if (alpha < 0.015f) continue;
 
-            float rad = p.Kind == SnowParticles.Kind.Mist
-                ? Math.Clamp(p.Radius, pixelSize * 1.6f, MathF.Max(pixelSize * 2.4f, 0.085f))
-                : Math.Clamp(p.Radius, pixelSize * 1.30f, MathF.Max(pixelSize * 1.8f, MathF.Min(0.024f, pixelSize * 2.8f)));
-            float len = Math.Clamp(p.Length, rad, rad * 1.85f);
+            float minRad = p.Kind == SnowParticles.Kind.Mist ? pixelSize * 2.2f
+                : p.Kind == SnowParticles.Kind.Clod ? pixelSize * 1.65f : pixelSize * 1.40f;
+            float maxRad = p.Kind == SnowParticles.Kind.Mist
+                ? MathF.Max(minRad, MathF.Max(pixelSize * 8.0f, 0.24f))
+                : p.Kind == SnowParticles.Kind.Clod
+                    ? MathF.Max(minRad, MathF.Max(pixelSize * 5.2f, 0.048f))
+                    : MathF.Max(minRad, MathF.Max(pixelSize * 3.8f, 0.036f));
+            float rad = Math.Clamp(p.Radius, minRad, maxRad);
+            float len = Math.Clamp(p.Length, rad, MathF.Max(rad, rad * 2.15f));
             if (p.Position.X + len * 1.5f < view.Left || p.Position.X - len * 1.5f > view.Right ||
                 p.Position.Y + len * 1.5f < view.Bottom || p.Position.Y - len * 1.5f > view.Top)
                 continue;
 
-#if SNOW_RD
+#if SNOW_RD && VOSTOK_DIAG
             Diagnostics.InEngineDiagHost.SnowSeries.Point(p.ArchKey != 0 ? 3 :
                 p.Kind == SnowParticles.Kind.Clod ? 5 : 6, p.Position);
 #endif
             if (p.Kind == SnowParticles.Kind.Clod)
             {
-                EmitRotatedQuad(ref clodVerts, ref clodCount, p.Position, MathF.Min(len, 3f * pixelSize), MathF.Min(rad, 2.8f * pixelSize), p.Angle,
+                EmitRotatedQuad(ref clodVerts, ref clodCount, p.Position, MathF.Min(len, MathF.Max(rad, 5.5f * pixelSize)), MathF.Min(rad, MathF.Max(minRad, 4.8f * pixelSize)), p.Angle,
                     p.Solidity, p.Seed, p.Stain, p.Solidity, p.ShattersLeft > 0 ? 2.0f : 1.0f);
             }
             else if (p.Kind == SnowParticles.Kind.Mist)
@@ -737,18 +742,18 @@ internal sealed class SnowSurfaceRenderer : IDisposable
                 if (alpha < .01f) continue;
                 if (piece.Kind == SnowParticles.Kind.Mist)
                 {
-                    float r = Math.Clamp(piece.Radius, pixel * 2.0f, 0.34f);
+                    float r = MathF.Min(0.34f, MathF.Max(piece.Radius, pixel * 2.0f));
                     float speed = piece.Velocity.Length();
                     Vec2 dir = speed > 0.12f ? piece.Velocity / speed : Vec2.UnitX;
                     Vec2 perp = new(-dir.Y, dir.X);
-                    float len = Math.Clamp(piece.Length, r * 2.0f, 0.98f);
+                    float len = MathF.Min(0.98f, MathF.Max(piece.Length, r * 2.0f));
                     EmitRotorQuad(piece.Position - dir * (len * 0.55f), piece.Position + dir * (len * 0.55f),
                         perp * (r * 0.78f), alpha, piece.Seed,
                         new Vector4(r * 0.78f, len, piece.Stain, piece.Solidity), 0.0f);
                 }
                 else
                 {
-                    float r = Math.Clamp(piece.Radius, 1.4f * pixel, 0.042f);
+                    float r = MathF.Min(0.042f, MathF.Max(piece.Radius, 1.4f * pixel));
                     float speed = piece.Velocity.Length();
                     Vec2 dir = speed > .08f ? piece.Velocity / speed : Vec2.UnitY;
                     float len = MathF.Min(r * 2.4f, MathF.Max(r * 1.4f, piece.Length * (.75f + .25f * MathF.Min(1f, speed * .25f))));
@@ -834,6 +839,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             {
                 Draw(snow, view, state, sunDirection, skyTint, transform, units, pixelsPerMetre, mask: true, passLayer: 0f);
                 Draw(snow, view, state, sunDirection, skyTint, transform, units, pixelsPerMetre, mask: true, passLayer: 1f);
+                Draw(snow, view, state, sunDirection, skyTint, transform, units, pixelsPerMetre, mask: true, passLayer: 2f);
                 DrawContactEffects(snow, view, transform, units, pixelsPerMetre, mask: true);
                 DrawRotor(view, state, sunDirection, skyTint, transform, units, pixelsPerMetre, mask: true);
             }

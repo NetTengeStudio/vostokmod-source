@@ -74,6 +74,7 @@ internal sealed class SnowVolume
 {
     internal const float MeanDiameter = 1.08f, MaximumDiameter = 3.2f;
     internal const float Shutter = 1f / 160f;
+    internal const float FarParallax = .62f, MidParallax = 1f, NearParallax = 1.36f;
     private const double Tick = 1.0 / 60;
     private const float Step = (float)Tick;
     private readonly Plane[] planes;
@@ -84,7 +85,7 @@ internal sealed class SnowVolume
     internal double OriginX { get; private set; }
     internal double OriginY { get; private set; }
     private float lead, density, budget;
-    private Vec2 wind;
+    private Vec2 wind, gustWind;
     private WeatherGrid receiver;
     private bool initialized, frozen, stepped;
     private AirMap currentAir = new(), previousAir = new();
@@ -268,11 +269,11 @@ internal sealed class SnowVolume
     {
         if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
         Capacity = capacity; this.seed = seed;
-        int far = capacity * 40 / 100, near = capacity * 14 / 100, mid = capacity - far - near;
+        int far = capacity * 38 / 100, near = capacity * 20 / 100, mid = capacity - far - near;
         planes = [
-            new Plane(seed, 1, 0, far, .63f, .018f, .76f),
-            new Plane(seed, 0, far, mid, 1f, .028f, .96f),
-            new Plane(seed, 3, far + mid, near, 1.27f, .038f, .93f)
+            new Plane(seed, 1, 0, far, FarParallax, .022f, .82f),
+            new Plane(seed, 0, far, mid, MidParallax, .036f, .98f),
+            new Plane(seed, 3, far + mid, near, NearParallax, .056f, .94f)
         ];
         Gusts = new SnowWindTile(seed);
     }
@@ -300,15 +301,18 @@ internal sealed class SnowVolume
         limit = Math.Clamp(limit, 0, Capacity);
         // Curl supplies spatial displacement. Convert desired gust speed to an
         // eddy displacement using the turnover rate of the transported octave.
-        double speed = state.Wind.Length();
-        double eddyRate = 1 + speed * SnowWindTile.FineHz * (1 - SnowWindTile.SurfaceTransport);
-        double targetGust = Math.Clamp(state.WindSpeed * state.Gustiness * .065, 0, 1.4) / eddyRate;
         if (!initialized)
         {
-            initialized = true; density = target; budget = limit; wind = state.Wind;
-            gustAmplitude = lastGustAmplitude = targetGust;
+            initialized = true; density = target; budget = limit; wind = gustWind = state.Wind;
+            double initSpeed = gustWind.Length();
+            double initEddy = 1 + initSpeed * SnowWindTile.FineHz * (1 - SnowWindTile.SurfaceTransport);
+            gustAmplitude = lastGustAmplitude = Math.Clamp(state.WindSpeed * state.Gustiness * .065, 0, 1.4) / initEddy;
             foreach (Plane p in planes) p.Start(wind);
         }
+        double slip = Math.Sqrt((state.Wind.X - gustWind.X) * (state.Wind.X - gustWind.X) + (state.Wind.Y - gustWind.Y) * (state.Wind.Y - gustWind.Y));
+        double speed = Math.Max(gustWind.Length(), state.Wind.Length()) + slip;
+        double eddyRate = 1 + speed * SnowWindTile.FineHz * (1 - SnowWindTile.SurfaceTransport);
+        double targetGust = Math.Clamp(state.WindSpeed * state.Gustiness * .065, 0, 1.4) / eddyRate;
         receiver = air?.Domain;
         frozen = dt == 0;
         if (frozen) return;
@@ -317,16 +321,24 @@ internal sealed class SnowVolume
         while (remainder + 1e-10 >= Tick)
         {
             remainder = Math.Max(0, remainder - Tick);
-            density += (target - density) * (1f - MathF.Exp(-Step / .32f));
+            float alpha = 1f - MathF.Exp(-Step / .32f);
+            density += (target - density) * alpha;
             budget += (limit - budget) * (1f - MathF.Exp(-Step / .18f));
+            gustWind = new Vec2(gustWind.X + (state.Wind.X - gustWind.X) * alpha, gustWind.Y + (state.Wind.Y - gustWind.Y) * alpha);
+            double stepSlip = Math.Sqrt((state.Wind.X - gustWind.X) * (state.Wind.X - gustWind.X) + (state.Wind.Y - gustWind.Y) * (state.Wind.Y - gustWind.Y));
+            double stepSpeed = Math.Max(gustWind.Length(), state.Wind.Length()) + stepSlip;
+            double stepEddy = 1 + stepSpeed * SnowWindTile.FineHz * (1 - SnowWindTile.SurfaceTransport);
+            double stepTargetGust = Math.Clamp(state.WindSpeed * state.Gustiness * .065, 0, 1.4) / stepEddy;
             lastGustAmplitude = gustAmplitude;
-            gustAmplitude += (targetGust - gustAmplitude) * (1 - Math.Exp(-Tick / .32));
+            gustAmplitude += (stepTargetGust - gustAmplitude) * (1 - Math.Exp(-Tick / .32));
             wind = state.Wind;
             foreach (Plane p in planes) p.Transport(wind);
             (previousAir, currentAir) = (currentAir, previousAir);
             currentAir.Update(previousAir, air, OriginX, OriginY, wind);
             lastTravelX = travelX; lastTravelY = travelY;
-            travelX += wind.X * Tick; travelY += wind.Y * Tick;
+            // Transport the gust phase smoothly with gustWind so an abrupt wind reversal
+            // never teleports the curl field past inertial particles.
+            travelX += gustWind.X * Tick; travelY += gustWind.Y * Tick;
             age += Tick; stepped = true;
         }
     }
@@ -396,7 +408,7 @@ internal sealed class SnowVolume
         {
             // Rank budget is continuous across dyadic boundaries. Lattice
             // membership controls opacity only and never feeds integration.
-            double fraction = Math.Min(1, b.ReferenceArea * 19.2 * Math.Sqrt(density) / Capacity) * (budget / Capacity);
+            double fraction = Math.Min(1, b.ReferenceArea * 38.0 * Math.Sqrt(density) / Capacity) * (budget / Capacity);
             float need = (float)(p.Count*fraction);
             int end = Math.Min(p.Count, (int)MathF.Ceiling(need));
             float rampWidth = 1f/MathF.Max(1f, .12f*need);

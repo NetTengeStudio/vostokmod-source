@@ -1,0 +1,22 @@
+<Project>
+  <PropertyGroup>
+    <BuildTarget Condition="'$(BuildTarget)' == ''">Server</BuildTarget>
+    <GameVersion Condition="'$(GameVersion)' == ''">1.15.38.1</GameVersion>
+    <OutputType>Exe</OutputType>
+    <StartupObject>Vostok.ArchTests.Program</StartupObject>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <Import Project="../Vostok.CompileCheck/Vostok.CompileCheck.csproj" />
+  <PropertyGroup>
+    <IntermediateOutputPath>obj/$(Configuration)/$(GameVersion)/$(BuildTarget)/</IntermediateOutputPath>
+    <OutputPath>bin/$(Configuration)/$(GameVersion)/$(BuildTarget)/</OutputPath>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
+    <PublicizerRuntimeStrategies>Unsafe;IgnoresAccessChecksTo</PublicizerRuntimeStrategies>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Reference Update="@(Reference)" Private="true" />
+  </ItemGroup>
+</Project>

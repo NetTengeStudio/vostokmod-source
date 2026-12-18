@@ -22,6 +22,12 @@ internal static class MapFixtureReplay
         Directory.CreateDirectory(output);
         using var doc = JsonDocument.Parse(File.ReadAllText(snapshot));
         JsonElement root = doc.RootElement;
+        var grid = ReadGrid(root, cfg);
+        return Report(grid, root, cfg, output, match, baseline);
+    }
+
+    internal static WeatherGrid ReadGrid(JsonElement root, WeatherConfig cfg)
+    {
         var grid = new WeatherGrid(Rect(root.GetProperty("Bounds")), root.GetProperty("Cell").GetSingle(), cfg.MaximumCells);
         foreach (var h in root.GetProperty("hulls").EnumerateArray()) grid.Paint(Rect(h.GetProperty("bounds")), false, true);
         foreach (var s in root.GetProperty("shapes").EnumerateArray())
@@ -37,10 +43,16 @@ internal static class MapFixtureReplay
             }
             var vertices = s.GetProperty("vertices").EnumerateArray().Select(Point).ToArray();
             grid.PaintConvex(vertices, !s.TryGetProperty("shadow", out var shadow) || shadow.GetBoolean(), owner < 65536, source, supports, owner);
+            if (s.TryGetProperty("prefab", out var prefab)) grid.Geometry.MarkSnowFoundation(shape, prefab.GetString());
             if (s.GetProperty("stairs").GetBoolean()) grid.Geometry.MarkSnowStairs(shape);
             if (s.GetProperty("platform").GetBoolean()) grid.Geometry.MarkSnowPlatform(shape);
         }
         grid.Seal(); grid.SetPenetration(root.GetProperty("Penetration").GetSingle());
+        return grid;
+    }
+
+    private static int Report(WeatherGrid grid, JsonElement root, WeatherConfig cfg, string output, bool match, string baseline)
+    {
         var topo = SnowTopology.Build(grid); var field = new SnowField(topo, cfg);
         field.SeedEquilibrium(cfg.InitialDepth, root.TryGetProperty("windX", out var wx) ? wx.GetSingle() : 0f, cfg.InitialDensity);
         const string coordSystem = "weather_local_m_y_up";

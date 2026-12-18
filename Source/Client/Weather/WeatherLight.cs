@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Barotrauma;
 using Barotrauma.Lights;
 using HarmonyLib;
-using Vostok.Rendering.LightingV2;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 #if CLIENT && SNOW_RD
@@ -43,6 +42,18 @@ namespace Vostok.Weather {
                 throw new InvalidOperationException("Vostok backdrop was already written; receiver changed before scene lighting.");
             return renderer.ResolvedMap;
         }
+        internal static BlendState MultiplyKeepAlpha => Composited ? renderer?.MultiplyKeepAlpha : null;
+        internal static void RestoreSceneAlpha(RenderTarget2D mainScene, RenderTarget2D damageable) {
+            if (!published || !Composited || renderer == null || !SameReceiver()) return;
+            renderer.RestoreSceneAlpha(mainScene, damageable);
+        }
+        internal static void UnderlayBackdrop(WeatherPainter painter) {
+            if (!published || !Composited || renderer == null || painter == null || !SameReceiver()) return;
+            if (painter.Sky is not RenderTarget2D { IsDisposed: false, IsContentLost: false } sky) return;
+            var area = painter.SkyRegion;
+            if (!(area.Right > area.Left && area.Top > area.Bottom)) return;
+            renderer.UnderlayBackdrop(sky, area);
+        }
         private static bool WholeViewport(GraphicsDevice graphics) {
             var v = graphics.Viewport;
             return v.X == 0 && v.Y == 0 && v.Width == GameMain.GraphicsWidth && v.Height == GameMain.GraphicsHeight;
@@ -80,11 +91,47 @@ namespace Vostok.Weather {
             failedDevice = graphics; retryAt = Timing.TotalTime + 10;
         }
 
+        private static readonly List<(Hull Hull, Color Ambient)> savedHullAmbients = new(64);
+        private static bool savedNativeAmbient;
+        private static Color previousNativeAmbient;
+
+        // Suppress vanilla LightManager.AmbientLight and flat visibleHulls rectangles during RenderLightMap
+        // on active Vostok weather rounds so original.rgb contains purely real lamps on black (zero 1px Hull seams!).
+        // Restored unconditionally in AfterLightMapFinalizer so native LOS luminance & Hull state stay untouched.
+        internal static void BeforeLightMap(LightManager __instance) {
+            savedNativeAmbient = false;
+            savedHullAmbients.Clear();
+            if (!ReferenceEquals(__instance, GameMain.LightManager) || WeatherClient.NestedMap ||
+                !__instance.LightingEnabled || !prepared || grid == null) return;
+            previousNativeAmbient = __instance.AmbientLight;
+            savedNativeAmbient = true;
+            __instance.AmbientLight = Color.Black;
+            var hulls = Hull.HullList;
+            for (int i = 0; i < hulls.Count; i++) {
+                Hull h = hulls[i];
+                if (h.Removed || h.AmbientLight == Color.TransparentBlack) continue;
+                savedHullAmbients.Add((h, h.AmbientLight));
+                h.AmbientLight = Color.TransparentBlack;
+            }
+        }
+
+        internal static Exception AfterLightMapFinalizer(LightManager __instance, Exception __exception) {
+            if (savedNativeAmbient && ReferenceEquals(__instance, GameMain.LightManager)) {
+                __instance.AmbientLight = previousNativeAmbient;
+                savedNativeAmbient = false;
+            }
+            for (int i = 0; i < savedHullAmbients.Count; i++) {
+                var (hull, ambient) = savedHullAmbients[i];
+                if (!hull.Removed) hull.AmbientLight = ambient;
+            }
+            savedHullAmbients.Clear();
+            return __exception;
+        }
+
         // All offscreen work happens after native lamps/gaps/clear, while no RT is
         // bound. Only mod targets are written; native light is ALWAYS available.
         internal static void AfterLightMap(LightManager __instance, GraphicsDevice graphics, Camera cam) {
             if(!ReferenceEquals(__instance,GameMain.LightManager)) return;
-            LightingPipelineV2.ObserveNativeLightCall();
             if (WeatherClient.NestedMap || !__instance.LightingEnabled) return;
 #if CLIENT && SNOW_RD
             var sink = SceneInspection.Sink;
@@ -130,12 +177,9 @@ namespace Vostok.Weather {
                 Matrix lightTransform = Matrix.CreateTranslation(receiverOrigin.X, -receiverOrigin.Y, 0) *
                     receiverTransform * Matrix.CreateScale(map.Width / (float)receiverWidth, map.Height / (float)receiverHeight, 1f);
                 renderer.Stage(map, grid, view, lightTransform, WeatherService.UnitsPerMetre,
-                    frameLight, WeatherService.Current.Extinction * (cfg?.HazeStrength ?? .72f));
+                    frameLight, WeatherService.Current.Extinction * (cfg?.HazeStrength ?? .72f), WeatherService.Current.Cloud);
                 if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnBeforeSkyComposite(map);
-                // Skylight, station exposure and the sky texture belong to this
-                // receiver even when V2 owns direct beams and participating media.
-                bool deferred = LightingPipelineV2.Stage(graphics, cam, __instance);
-                if (!renderer.CompositeWithLightMap(map, frameLight, drawEmitters: !deferred)) return;
+                if (!renderer.CompositeWithLightMap(map, frameLight, drawEmitters: true)) return;
                 candidate = true; nativeMap = map;
                 if (Diagnostics.GpuPipelineProbe.Capturing)
                     Diagnostics.GpuPipelineProbe.OnAfterSkyComposite(renderer.ResolvedMap, renderer.IlluminationTarget);
@@ -159,8 +203,7 @@ namespace Vostok.Weather {
 #if SNOW_RD
                 if (Diagnostics.GpuPipelineProbe.Capturing) Diagnostics.GpuPipelineProbe.OnEarlySky(GameMain.GameScreen, false);
 #endif
-                if (!LightingPipelineV2.Present(batch, background, ref writeAttempted))
-                    renderer.PresentBackdrop(sky, area, ref writeAttempted);
+                renderer.PresentBackdrop(sky, area, ref writeAttempted);
                 published = true; failedDevice = null;
             } catch (Exception failure) when (failure is not (OutOfMemoryException or StackOverflowException or AccessViolationException)) {
                 Disable(graphics, failure, writeAttempted);

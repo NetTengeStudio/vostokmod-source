@@ -694,7 +694,15 @@ internal static partial class VehicleMeshRenderer
             prefix: new HarmonyMethod(typeof(VehicleMeshRenderer), nameof(FlushCabinOverlays)) { priority = Priority.First });
     }
 
-    private static void FlushCabinOverlays(SpriteBatch spriteBatch, bool editing) => CabinOverlays.Flush(spriteBatch, editing);
+    private static void FlushCabinOverlays(SpriteBatch spriteBatch, bool editing)
+    {
+        if (!editing) Effects.FxRenderer.CompositeBehindTruck(spriteBatch);
+        CabinOverlays.Flush(spriteBatch, editing);
+        // Draw cabin-seated characters inside the same BackToFront batch so even characters
+        // with DeformSprite or DrawLast=true sort strictly behind the steel door & window frame.
+        if (!editing && Screen.Selected is GameScreen gs && gs.Cam is { } cam)
+            VehicleBoardingOcclusion.DrawCabinCharacters(spriteBatch, cam);
+    }
 
     internal static int CabinBand(Item vehicle, int seat) =>
         (uint)seat < VehicleSeats.Max && Frames.TryGet(vehicle, out Frame frame) && frame.HasPicture &&
@@ -1002,6 +1010,7 @@ internal static partial class VehicleMeshRenderer
     {
         Span<int> counts = stackalloc int[groups + 1];
         Span<int> offsets = stackalloc int[groups + 1];
+        counts.Clear();
         for (int t = 0; t < owners.Length; t++) counts[Math.Clamp(owners[t] + 1, 0, groups)]++;
         int totalVerts = 0;
         for (int g = 0; g <= groups; g++) { offsets[g] = totalVerts; totalVerts += counts[g] * 3; }
@@ -1137,12 +1146,18 @@ internal static partial class VehicleMeshRenderer
                     data.DecodedTextures.Add(texName, VehicleTextureMips.DecodeCpu(raw));
                 }
 
+                float partAlpha = header.Alpha;
+                if (geometry.Name == "c4310" && partAlpha >= 0.99f)
+                {
+                    if (texName.Contains("c4310_glass", StringComparison.OrdinalIgnoreCase)) partAlpha = 0.24f;
+                    else if (texName.Contains("kamaz6520_glass", StringComparison.OrdinalIgnoreCase)) partAlpha = 0.34f;
+                }
                 PreparedPart part = new()
                 {
                     Kind = header.Kind,
                     Wheel = header.Index,
                     Pivot = new Vector3(header.Pivot.X, header.Pivot.Y, header.Pivot.Z),
-                    Alpha = header.Alpha,
+                    Alpha = partAlpha,
                     Count = header.Vertices,
                     VertexCount = header.Vertices,
                     IndexCount = header.Vertices,
@@ -1469,6 +1484,7 @@ internal static partial class VehicleMeshRenderer
     private static void Prepare(GraphicsDevice graphics)
     {
         CabinOverlays.Clear();
+        VehicleBoardingOcclusion.BeginFrame();
         if (graphics == null || Screen.Selected is not GameScreen) return;
         EnsureGraphicsDevice(graphics);
         if (roundWarmPending) PrewarmRound(graphics);
@@ -2174,7 +2190,7 @@ internal static partial class VehicleMeshRenderer
         {
             float c = Math.Clamp(charred, 0f, 1f);
             metallic *= 1f - c * .65f;
-            roughness = Math.Clamp(roughness + c * .36f, roughness, .98f);
+            roughness = Math.Clamp(roughness + c * .36f, MathF.Min(roughness, .98f), .98f);
             clearcoat *= 1f - c;
         }
 
@@ -2219,7 +2235,7 @@ internal static partial class VehicleMeshRenderer
             float alpha = part.Alpha * command.Fade, shade = part.Kind == TrackBeltKind ? TrackShade : HullShade;
             bool wheel = part.Kind == WheelKind;
             bool rotorDisc = part.Kind == MeshArticulation.RotorDisc;
-            bool bodySnow = hasBodySnow && alpha >= .99f && !wheel && !rotorDisc && part.Kind != TrackBeltKind;
+            bool bodySnow = hasBodySnow && alpha >= .99f && !wheel && !rotorDisc && part.Kind is not (TrackBeltKind or SteeringRimKind);
             byte flags = (byte)((part.VertexAlbedo ? FlagVertexAlbedo : 0) | (wheel ? FlagWheelFixed : 0) |
                 (wheel && hasSnow && (uint)part.Wheel < WheeledSnow.Axles ? FlagWheelSnow : 0) |
                 (part.Kind == SectionKind && hasSnow ? FlagSnowArch : 0) |
@@ -2399,7 +2415,7 @@ internal static partial class VehicleMeshRenderer
             Vostok.Diagnostics.GpuPipelineProbe.CaptureAircraft(item, mainTex,
                 frame.CabinCount > 0 ? frame.ColorLayers[frame.CabinCount] : null, color,
                 camera.WorldToScreen(new Vector2(drawPos.X, -drawPos.Y)));
-        if (!thermal && geometry.IsRotorcraft && Screen.Selected is GameScreen)
+        if (!thermal && (geometry.IsRotorcraft || geometry.Name == "c4310" && frame.CabinCount > 0) && Screen.Selected is GameScreen)
         {
             // Render rotorcraft back & front slices together in Batch B (after Pass 0 Snow, sorted with DrawCharacters, before Pass 1 Snow).
             // Seated crew inside cabin get depth ~0.5494 (between slice 0 at 0.55 and front slice at 0.5488);
@@ -2565,6 +2581,7 @@ internal static partial class VehicleMeshRenderer
     internal static void ResetFrames()
     {
         CabinOverlays.Clear();
+        VehicleBoardingOcclusion.BeginFrame();
         Frames.Dispose();
         TargetPool.Clear();
         ShadowPool.Clear();

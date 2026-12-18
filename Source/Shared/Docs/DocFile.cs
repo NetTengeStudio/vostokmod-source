@@ -37,7 +37,8 @@ namespace Vostok.Docs {
                     WriteTemp(temp, data);
                     Publish(temp, path);
                 } finally {
-                    try { if (File.Exists(temp)) { File.Delete(temp); } } catch (Exception) { }
+                    try { if (File.Exists(temp)) { File.Delete(temp); } }
+                    catch (Exception cleanupErr) { ModLog.RateLimited("docfile.temp.delete", $"Failed to delete temp doc file: {cleanupErr.GetType().Name}"); }
                 }
                 Sweep(directory, Path.GetFileName(path));
             }
@@ -104,7 +105,7 @@ namespace Vostok.Docs {
                 foreach (string stale in Directory.EnumerateFiles(directory, name + ".*.tmp")) {
                     if (DateTime.UtcNow - File.GetLastWriteTimeUtc(stale) > TimeSpan.FromMinutes(2)) { File.Delete(stale); }
                 }
-            } catch (Exception) { }
+            } catch (Exception sweepErr) { ModLog.RateLimited("docfile.sweep", $"DocFile stale temp sweep failed: {sweepErr.GetType().Name}"); }
         }
 
         public delegate DocError Accept(byte[] data);

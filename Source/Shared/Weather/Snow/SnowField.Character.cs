@@ -87,7 +87,7 @@ public sealed partial class SnowField
         return new SnowStrata(Topology.Nodes[i].ArcWidth, q.Back, q.Tread, q.Mass, q.Packed, q.Bond, MeltFilm[i], q.Active);
     }
 
-    private void WriteContact(int i, in FootPrediction q, bool predicted, bool pressure)
+    private void WriteContact(int i, in FootPrediction q, bool predicted, bool pressure, SnowOp kind)
     {
         if (predicted)
         {
@@ -101,52 +101,32 @@ public sealed partial class SnowField
         double beforeM = Mass(i);
 #endif
         Store(i, q.Back, q.Tread, q.Mass, q.Packed, pressure);
-        if (pressure && HBack[i] - HTread[i] > .0005f) pressedTread[i] = true;
+        if (pressure && (HBack[i] - HTread[i] > .0005f || CompactionAt(i) > .08f)) pressedTread[i] = true;
+        if (kind == SnowOp.Wheel && pressure && SnowTuning.VehicleFrontCutBlend > 0.001f)
+        {
+            float rutGap = HBack[i] - HTread[i];
+            if (rutGap > 0.035f)
+            {
+                float cut = Math.Clamp((rutGap - 0.025f) * 2.2f * SnowTuning.VehicleFrontCutBlend, 0f, 0.72f);
+                if (cut > vehicleFrontCut[i])
+                {
+                    vehicleFrontCut[i] = cut;
+                    float targetMask = MathF.Min(baseFrontMask[i], 1f - cut);
+                    if (targetMask < FrontMask[i] - 0.002f) FrontMask[i] = targetMask;
+                }
+            }
+        }
         ActiveCompaction[i] = q.Active;
         Crust[i] = q.Bond;
         int chain = Topology.Nodes[i].ChainId;
         chainMaxHeight[chain] = MathF.Max(chainMaxHeight[chain], HBack[i]);
 #if SNOW_RD
-        SnowMutationTrace.Record(i, SnowMutationSource.Foot, beforeB, HBack[i], beforeT, HTread[i], Mass(i) - beforeM);
+        SnowMutationTrace.Record(i, kind == SnowOp.Wheel ? SnowMutationSource.Tyre :
+            kind == SnowOp.Deposit ? SnowMutationSource.Deposit : kind == SnowOp.Foot ? SnowMutationSource.Foot : SnowMutationSource.Body, beforeB, HBack[i], beforeT, HTread[i], Mass(i) - beforeM);
 #endif
-        MarkDirty(i, true, true);
-    }
-
-    private double Rim(in SnowChain ch, int edge, int side, double requested, float density, float stain, float shoulder, bool predicted)
-    {
-        if (!(requested > 0)) return 0;
-        double remaining = requested;
-        const int cells = 4;
-        for (int k = 1; k <= cells && remaining > 1e-10; ++k)
-        {
-            int j = edge + k * side;
-            if (j < ch.NodeStart || j >= ch.NodeStart + ch.NodeCount || !Supported(j)) break;
-            var rim = Section(j, predicted);
-            if (rim.Pressed) continue;
-            ref readonly var n = ref Topology.Nodes[j];
-            float cap = MathF.Min(nodeHardCap[j], MaxWireDepth);
-            double kgPerMetre = n.ArcWidth * density;
-            // The rim limit is measured from the adjacent undisturbed
-            // profile, not granted again for every sole sample in the tick.
-            float room = MathF.Min(cap, shoulder + SnowTuning.FootRimMaxHeight) - rim.Back;
-            if (!(room > 0)) continue;
-            double dm = Math.Min(remaining, Math.Min(requested * ((cells + 1 - k) * .1), kgPerMetre * room));
-            float rise = (float)(dm / kgPerMetre);
-            if (!(rise > 1e-7f)) continue;
-            if (!predicted)
-            {
-                Stain[j] = (float)((rim.Mass * Stain[j] + dm * stain) / (rim.Mass + dm));
-                MeltFilm[j] *= MathF.Exp(-120 * rise);
-            }
-            rim.Back += rise;
-            rim.Tread += rise;
-            rim.Mass += dm;
-            rim.Active *= MathF.Exp(-rise / .075f);
-            rim.Bond *= MathF.Exp(-rise / .024f);
-            WriteContact(j, in rim, predicted, false);
-            remaining -= dm;
-        }
-        return requested - remaining;
+        // Do not trigger cascading repose slumping from inside compacted wheel rut floors;
+        // extruded berm deposits (SnowOp.Deposit) still settle naturally.
+        MarkDirty(i, true, kind != SnowOp.Wheel);
     }
 
     private float Indent(Vec2 sole, Vec2 heel, Vec2 toe, float pressure, float descent, float slip,
@@ -154,7 +134,7 @@ public sealed partial class SnowField
     {
         if (!(pressure > 0 && dt > 0) || !float.IsFinite(sole.X + sole.Y + heel.X + heel.Y + toe.X + toe.Y +
             pressure + descent + slip + distance + dt)) return 0;
-        int center = ContactColumn(sole, .05f, predicted);
+        int center = ContactColumn(sole, .00005f, predicted);
         if (center < 0) return 0;
         ref readonly var cn = ref Topology.Nodes[center];
         ref readonly var chain = ref Topology.Chains[cn.ChainId];
@@ -168,6 +148,7 @@ public sealed partial class SnowField
         while (first > chain.NodeStart && Topology.Nodes[first - 1].X > sole.X - radius && Supported(first - 1)) first--;
         while (last + 1 < chain.NodeStart + chain.NodeCount && Topology.Nodes[last + 1].X < sole.X + radius && Supported(last + 1)) last++;
         Span<float> weights = stackalloc float[96];
+        Span<float> penetration = stackalloc float[96];
         if (last - first + 1 > weights.Length) return 0;
         float integral = 0;
         for (int i = first; i <= last; ++i)
@@ -177,60 +158,29 @@ public sealed partial class SnowField
             float w = QuinticFade((MathF.Abs(x) - half + bevel) / (2 * bevel));
             float y = .5f * (heel.Y + toe.Y) + Math.Clamp(x, -half, half) * pitch;
             float clearance = (y - node.GroundY) * node.NormalY - (predicted ? VisualTread(i) : HTread[i]);
-            w *= 1 - SmoothStep(.016f, .085f, clearance);
+            if (clearance > .00005f) w = 0;
+            penetration[i - first] = MathF.Max(0, -clearance);
             weights[i - first] = w;
             integral += w * node.ArcWidth;
         }
         if (!(integral > 0)) return 0;
         float peak = pressure * MathF.Min(2.4f, length / integral);
-        float right = .5f + .4f * slip / (1 + MathF.Abs(slip));
-        float drop = 0;
+        int start = strips.Count;
         for (int i = first; i <= last; ++i)
         {
             float p = MathF.Min(220000, peak * weights[i - first]);
-            if (p < 1) continue;
-            var q = Section(i, predicted);
-            if (q.Tread < MinRenderDepth || q.Mass <= 0) continue;
-            ref readonly var node = ref Topology.Nodes[i];
-            float arc = node.ArcWidth;
-            var layers = new SnowStrata(arc, q.Back, q.Tread, q.Mass, q.Packed, q.Bond, MeltFilm[i], q.Active);
-            var compression = new SnowIndentation(in layers, q.Tread, width, p, distance, dt);
-            CompressElastic(i, compression.Elastic);
-            float shear = compression.Shear / p;
-            float travel = MathF.Abs(slip) * dt;
-            float gouge = MathF.Min(layers.Powder, q.Tread) * layers.Mobility * shear * travel / (width + travel);
-            float setback = MathF.Min(q.Tread - .003f, compression.Plastic + gouge);
-            setback = MathF.Min(setback, (float)Math.Max(0, (Volume(i, q.Back, q.Tread) -
-                q.Mass / SnowMaterial.MaxDensity) / (.66 * arc)));
-            if (setback < .00002f) setback = 0;
-            if (setback == 0 && q.Bond == compression.NextBond) continue;
-            q.Bond = compression.NextBond;
-            if (setback > 0)
-            {
-                float loss = setback * .32f;
-                double displaced = (setback + loss) * .5 * arc * layers.Density;
-                float extrusion = Math.Clamp(.075f + .42f * shear + .045f * MathF.Max(0, descent), 0, .66f);
-                double grains = Math.Min(layers.PowderMass, displaced * extrusion);
-                float bankDensity = MathF.Max(SnowMaterial.FreshDensity, .90f * layers.Density);
-                double leftMass = Rim(in chain, first, -1, grains * (1 - right), bankDensity, Stain[i], q.Back, predicted);
-                double rightMass = Rim(in chain, last, 1, grains * right, bankDensity, Stain[i], q.Back, predicted);
-                q.Mass -= leftMass + rightMass;
-                q.Back -= loss;
-                q.Tread -= setback;
-                q.Active = MathF.Max(q.Active, compression.NextPacking);
-                float packed = SnowMaterial.CompactionMetric((float)(q.Mass / Volume(i, q.Back, q.Tread)));
-                q.Packed = Math.Max(q.Packed, q.Mass * packed);
-                drop = MathF.Max(drop, setback * node.InvNormalY);
-            }
-            WriteContact(i, in q, predicted, true);
+            if (p < 1 || (predicted ? VisualTread(i) : HTread[i]) < MinRenderDepth) continue;
+            strips.Add(new ContactStrip(i, body ? SnowOp.Prone : SnowOp.Foot, first, last,
+                p, width, distance, slip, descent, dt, Penetration: penetration[i - first],
+                Edge: 1.18f * (radius - MathF.Abs(Topology.Nodes[i].X - sole.X)) * cn.InvNormalY));
         }
-        if (!predicted && drop > 0) Journal?.SetActualDepth(drop);
-        return drop;
+        return FinishLoad(start, predicted, out _);
     }
 
     public float StampFootContinuous(Vec2 prevSole, Vec2 curSole, Vec2 heel, Vec2 toe,
         float stanceWeight, float downSpeed, float velX, float dt, bool predicted, byte eventKind = 0, float relaxation = 0f)
     {
+        using var opScope = predicted ? BeginClientOp() : default;
         using var entry = predicted ? null : Journal?.Capture(SnowOp.Foot, curSole, .14f, 0,
             [heel.X, heel.Y, toe.X, toe.Y, stanceWeight, downSpeed, velX, dt, eventKind, relaxation]);
         return Indent(curSole, heel, toe, SnowLocomotion.ReferencePressure * stanceWeight, downSpeed, velX,
@@ -263,7 +213,7 @@ public sealed partial class SnowField
     {
         using var entry = predicted ? null : Journal?.Capture(SnowOp.Prone, sole, halfSpan, 0,
             [halfSpan, pressurePa, impulsePerArea, velX, dt]);
-        int i = ContactColumn(sole, .05f, predicted);
+        int i = ContactColumn(sole, .00005f, predicted);
         if (i < 0) return 0;
         Vec2 axis = new(halfSpan, Topology.Nodes[i].Slope * halfSpan);
         float pressure = pressurePa + MathF.Max(0, impulsePerArea) / SnowLocomotion.ArrestTime;

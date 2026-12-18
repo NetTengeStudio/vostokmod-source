@@ -253,8 +253,8 @@ internal static class RotorcraftFlightModel
         if (!destroyed && spec.TailRotor is { } driven)
         {
             float acceleration = (state.Power.RotorSpeed - rotorSpeed) / dt;
-            float mainInertia = rotor.Inertia * Math.Clamp(blades, 1f / rotor.Blades, 1);
-            float tailInertia = driven.Rotor.Inertia * Math.Clamp(damage.LowerBlades, 1f / driven.Rotor.Blades, 1);
+            float mainInertia = rotor.Inertia * Math.Clamp(blades, 1f / Math.Max(1, rotor.Blades), 1f);
+            float tailInertia = driven.Rotor.Inertia * Math.Clamp(damage.LowerBlades, 1f / Math.Max(1, driven.Rotor.Blades), 1f);
             Vector3 momentumRate = (disc * (mainInertia * rotor.RotationDirection) +
                 driven.Axis * (tailInertia * driven.DriveRatio * driven.Rotor.RotationDirection)) * acceleration;
             momentWorld -= attitude.ToWorld(momentumRate);

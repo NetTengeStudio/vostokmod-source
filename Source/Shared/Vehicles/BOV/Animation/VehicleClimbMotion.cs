@@ -33,20 +33,20 @@ internal readonly struct VehicleClimbMotion
         Height = door.Height; Side = -door.Travel; entryDepth = 0; deck = null; support = door.ContactAuthored ? null : new ClimbSupport();
     }
 
-    internal static float Phase(float t, float begin, float end) => VehicleAnimationMath.Ease((t - begin) / (end - begin));
+    internal static float Phase(float t, float begin, float end) => ProceduralCurves.PowerPull(ProceduralCurves.Window(t, begin, end));
 
     internal static Vector2 Swing(Vector2 from, Vector2 to, float t, float lift)
     {
-        float eased = VehicleAnimationMath.Ease(t);
-        float arch = 16 * eased * eased * (1 - eased) * (1 - eased);
-        return Vector2.Lerp(from, to, eased) + new Vector2(0, arch * lift);
+        float dir = to.X >= from.X ? 1f : -1f;
+        return ProceduralCurves.FootStepArc(from, to, t, lift, dir, MathF.Min(MathF.Abs(to.X - from.X) * 0.12f, lift * 0.35f));
     }
 
     private static Vector2 Reach(Vector2 from, Vector2 to, float t, Vector2 bulge)
     {
-        float eased = VehicleAnimationMath.Ease(t);
-        float arch = 16 * eased * eased * (1 - eased) * (1 - eased);
-        return Vector2.Lerp(from, to, eased) + bulge * arch;
+        t = Math.Clamp(t, 0f, 1f);
+        float progress = ProceduralCurves.CrispReach(t);
+        float arch = MathF.Pow(MathF.Sin(MathF.PI * t), 1.15f);
+        return Vector2.Lerp(from, to, progress) + bulge * arch;
     }
 
     private Vector2 ReleaseHand(Vector2 grip, Vector2 rest, float phase, float direction)

@@ -20,6 +20,7 @@ namespace Vostok.People {
         private const int MaxText = ProfileRules.LookBytes;
 
         private const double ReplySeconds = 3.0;
+        private const int MaxMutationRetries = 5;
 
         private static readonly Dictionary<ushort, string> names = new Dictionary<ushort, string>();
         private static readonly Dictionary<ushort, string> looks = new Dictionary<ushort, string>();
@@ -28,8 +29,10 @@ namespace Vostok.People {
         private sealed class Mutation {
             public PeopleOp Op; public uint Profile; public ProfileData Data;
             public double Deadline; public byte[] Payload;
+            public int Retries;
             public HashSet<uint> Before;
         }
+        private static readonly List<ulong> abandoned = new List<ulong>(2);
         private static Dictionary<ulong, Mutation> pending = new Dictionary<ulong, Mutation>();
         private static readonly List<Profile> incomingBook = new List<Profile>();
         private static object connection;
@@ -38,7 +41,7 @@ namespace Vostok.People {
         private static bool scopeKnown;
         private static readonly Dictionary<(ulong Low, ulong High, ulong Owner), Dictionary<ulong, Mutation>> pendingBooks = new Dictionary<(ulong, ulong, ulong), Dictionary<ulong, Mutation>>();
         private static readonly byte[] clientIdentity = Guid.NewGuid().ToByteArray();
-        private static readonly List<byte[]> retries = new List<byte[]>(1);
+        private static readonly List<(ulong Key, byte[] Payload)> retries = new List<(ulong, byte[])>(1);
         private static bool bookPending;
         private static double bookDeadline;
         private static readonly List<NameEntry> scratch = new List<NameEntry>();
@@ -176,15 +179,38 @@ namespace Vostok.People {
             CheckConnection();
             double now = Timing.TotalTime;
             retries.Clear();
-            foreach (Mutation mutation in pending.Values) {
+            abandoned.Clear();
+            foreach (var pair in pending) {
+                Mutation mutation = pair.Value;
                 if (now < mutation.Deadline) { continue; }
+                if (mutation.Retries >= MaxMutationRetries) {
+                    abandoned.Add(pair.Key);
+                    Last = new PeopleReply { Op = mutation.Op, Result = PeopleError.Timeout }; LastProfile = mutation.Profile;
+                    Draft expiredDraft = DraftOf(mutation.Profile); if (expiredDraft != null) { expiredDraft.Error = PeopleError.Timeout; }
+                    Revision++;
+                    continue;
+                }
+                mutation.Retries++;
                 mutation.Deadline = now + ReplySeconds;
                 Last = new PeopleReply { Op = mutation.Op, Result = PeopleError.Timeout }; LastProfile = mutation.Profile;
                 Draft d = DraftOf(mutation.Profile); if (d != null) { d.Error = PeopleError.Timeout; }
-                retries.Add(mutation.Payload); Revision++;
+                retries.Add((pair.Key, mutation.Payload)); Revision++;
             }
+            for (int i = 0; i < abandoned.Count; i++) { pending.Remove(abandoned[i]); }
+            abandoned.Clear();
             if (GameMain.Client != null) {
-                for (int i = 0; i < retries.Count; i++) { VostokNet.SendBytes(Channel, retries[i], DeliveryMethod.Reliable); }
+                for (int i = 0; i < retries.Count; i++) {
+                    SendResult res = VostokNet.TrySendBytesResult(Channel, retries[i].Payload, DeliveryMethod.Reliable, out _, out _);
+                    if (res is SendResult.Offline or SendResult.Closing or SendResult.ProtocolMismatch or SendResult.Invalid or SendResult.Oversized) {
+                        if (pending.Remove(retries[i].Key, out Mutation dropped)) {
+                            Last = new PeopleReply { Op = dropped.Op, Result = PeopleError.Timeout };
+                            LastProfile = dropped.Profile;
+                            Draft failedDraft = DraftOf(dropped.Profile);
+                            if (failedDraft != null) { failedDraft.Error = PeopleError.Timeout; }
+                            Revision++;
+                        }
+                    }
+                }
                 if (bookPending && now >= bookDeadline) {
                     Last = new PeopleReply { Op = PeopleOp.Book, Result = PeopleError.Timeout }; LastProfile = 0; Revision++;
                     RequestBook();
@@ -230,7 +256,14 @@ namespace Vostok.People {
                 VostokNet.SendBook(request.Span);
                 return;
             }
-            VostokNet.SendBytes(Channel, request.Span, DeliveryMethod.Reliable);
+            SendResult sendRes = VostokNet.TrySendBytesResult(Channel, request.Span, DeliveryMethod.Reliable, out _, out _);
+            if (sendRes != SendResult.Sent && pending.Remove(id, out Mutation failed)) {
+                Last = new PeopleReply { Op = failed.Op, Result = PeopleError.Timeout };
+                LastProfile = failed.Profile;
+                Draft failedDraft = DraftOf(failed.Profile);
+                if (failedDraft != null) { failedDraft.Error = PeopleError.Timeout; }
+                Revision++;
+            }
         }
 
         private static void OnMessage(byte[] payload) {

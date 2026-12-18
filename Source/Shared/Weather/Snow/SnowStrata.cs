@@ -65,7 +65,7 @@ internal readonly struct SnowIndentation
 {
     internal readonly float Plastic, Elastic, Shear, NextBond, NextPacking;
 
-    internal SnowIndentation(in SnowStrata layers, float tread, float width, float pressure, float slipDistance, float dt)
+    internal SnowIndentation(in SnowStrata layers, float tread, float width, float pressure, float slipDistance, float dt, float penetration = float.PositiveInfinity)
     {
         NextBond = layers.Bond;
         NextPacking = layers.Packing;
@@ -96,7 +96,7 @@ internal readonly struct SnowIndentation
         float targetDensity = MathF.Max(rho, SnowMaterial.EquilibriumDensity(pressure, NextBond));
         float pore = active * (1 - rho / targetDensity);
         float rate = (27 - 12 * layers.Packing) * overload / (overload + 3300);
-        Plastic = MathF.Min(pore, stroke) * (1 - MathF.Exp(-rate * dt));
+        Plastic = MathF.Min(penetration + Elastic, MathF.Min(pore, stroke) * (1 - MathF.Exp(-rate * dt)));
         float hardened = rho * active / MathF.Max(.000001f, active - Plastic);
         NextPacking = SnowMaterial.CompactionMetric(hardened);
     }
@@ -113,23 +113,28 @@ internal static class SnowLocomotion
         return mass * (g + Math.Clamp(descent / ArrestTime, 0, 6 * SnowMaterial.Gravity) * Math.Clamp(arrest, 0, 1));
     }
 
-    internal static float Mobility(in SnowStrata snow, float depth, float width, float mass, float speed, bool crouching)
+    internal static float Mobility(in SnowStrata snow, float depth, float width, float mass, float speed, bool crouching,
+        float force = 0, float footprint = 0, float displacement = 0, float immersion = 0)
     {
         if (!(depth > SnowContactModel.DustingDepth && mass > 0 && width > 0)) return 1;
         float weight = mass * SnowMaterial.Gravity;
-        float length = width * 2.25f;
-        float area = width * length;
+        float area = footprint > 0 ? footprint : width * width * 2.25f;
+        float length = area / width;
         float walk = MathF.Sqrt(SnowMaterial.Gravity * length);
         float pace = Math.Clamp(MathF.Abs(speed) / walk, 0, 3);
-        float pressure = weight * (.55f + .45f * MathF.Min(1, pace)) / area;
-        var stroke = new SnowIndentation(in snow, depth, width, pressure, 0, ArrestTime);
-        float sink = MathF.Min(depth, stroke.Plastic + stroke.Elastic);
+        float pressure = (force > 0 ? force : weight * (.55f + .45f * MathF.Min(1, pace))) / area;
+        var stroke = new SnowIndentation(in snow, depth, width, pressure, MathF.Abs(displacement), ArrestTime);
+        float sink = MathF.Min(depth, MathF.Max(immersion, stroke.Plastic + stroke.Elastic));
         float plow = snow.Plowing(width, sink, MathF.Abs(speed));
         float lift = snow.Extraction(length, width, sink);
         float stride = length * (crouching ? 1.5f : 2.6f);
-        float extraWork = plow * stride + sink * (lift + .5f * pressure * area);
+        // Compacted tracks (e.g. K-4310 wheel ruts) carry boots near the surface with
+        // minimal sinkage and drag; deep loose powder demands noticeable wading work.
+        float looseScale = 1f - 0.62f * snow.Packing;
+        float extraWork = (plow * stride + sink * (lift + .5f * pressure * area)) * looseScale +
+            stroke.Shear * area * MathF.Abs(displacement) * (0.45f + 0.55f * looseScale);
         float energy = weight * stride * SnowMaterial.SurfaceFriction(snow.LaneDensity);
-        return Math.Clamp(MathF.Sqrt(energy / (energy + 2 * extraWork)), .24f, 1);
+        return Math.Clamp(MathF.Sqrt(energy / (energy + 2.15f * extraWork)), .28f, 1f);
     }
 
     internal static float Resist(float mass, float speed, float force, float dt)

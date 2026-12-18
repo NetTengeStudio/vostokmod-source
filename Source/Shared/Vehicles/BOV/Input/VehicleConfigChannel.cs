@@ -125,7 +125,7 @@ internal static class VehicleConfigChannel
 
     private static void Receive(IReadMessage message, Client client)
     {
-        if (!active || client == null || !PrepareHash() ||
+        if (!active || client?.Connection == null || !PrepareHash() ||
             message.BitPosition < 0 || message.LengthBits - message.BitPosition != 264) return;
         bool matches = message.ReadByte() == Version;
         for (int i = 0; i < 32; i++) matches &= message.ReadByte() == hash[i];

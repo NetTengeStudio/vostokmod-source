@@ -103,7 +103,7 @@ internal static class Program
         {
             ref readonly var before = ref lookup[p.Slot];
             if (before.Alpha < .06f || p.Alpha < .06f) continue;
-            float expected = p.Layer == 1 ? .37f : p.Layer == 3 ? -.27f : 0;
+            float expected = p.Layer == 1 ? 1f - SnowVolume.FarParallax : p.Layer == 3 ? 1f - SnowVolume.NearParallax : 0;
             Expect(MathF.Abs(p.Position.X - before.Position.X - expected) < .0001f &&
                 MathF.Abs(p.Position.Y - before.Position.Y) < .0001f, "A pan moved an unrelated particle.");
             common[p.Layer]++;

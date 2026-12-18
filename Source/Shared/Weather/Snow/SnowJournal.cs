@@ -122,12 +122,12 @@ internal sealed class SnowJournal : IDisposable
     internal readonly struct Scope : IDisposable
     {
         private readonly SnowJournal owner;
-        private readonly int offset;
+        private readonly int offset, pending;
         private readonly uint revision, air;
         private readonly SnowImpulse impulse;
         internal Scope(SnowJournal j, int start, SnowImpulse stamp)
         {
-            owner=j; offset=start; impulse=stamp;
+            owner=j; offset=start; impulse=stamp; pending=j.field.PendingStrips;
             revision=j.field.Revision; air=j.field.Flights.Revision;
             j.depth++;
         }
@@ -135,7 +135,7 @@ internal sealed class SnowJournal : IDisposable
         {
             var j=owner;
             if(j==null || --j.depth!=0 || offset<0) return;
-            if(impulse.Op!=SnowOp.Gate && revision==j.field.Revision && air==j.field.Flights.Revision)
+            if(impulse.Op!=SnowOp.Gate && revision==j.field.Revision && air==j.field.Flights.Revision && pending==j.field.PendingStrips)
                 j.exact.Truncate(offset);
             else if(j.pendingDepth>=0.0015f && j.Hot.Count<ushort.MaxValue)
                 j.Hot.Add(impulse with { Depth=j.pendingDepth });
@@ -216,9 +216,14 @@ internal sealed class SnowJournal : IDisposable
         if(paused) frozen|=(ushort)(1<<frame);
         phase=1;
     }
-    internal void Gravity() => phase=2;
+    internal void Gravity()
+    {
+        phase=2;
+        field.BeginContactStep(false);
+    }
     internal ReadOnlySpan<byte> FinishView()
     {
+        field.CommitContactStep();
         Hot.Clear();
         phase=0;
         if(++Tick%Interval!=0) return default;
@@ -256,6 +261,13 @@ internal sealed class SnowJournal : IDisposable
     internal static bool Replay(SnowField f, WeatherDirector director, WeatherDirector referenceDirector, ReadOnlySpan<byte> data,
         IReadOnlyList<WeatherRect> wakes,List<WakeSource> wakeSources,List<WeatherRect> wakeBounds,ref Cursor cursor,int budget)
     {
+        try { return ReplayBatch(f, director, referenceDirector, data, wakes, wakeSources, wakeBounds, ref cursor, budget); }
+        finally { f.CancelContactStep(); }
+    }
+
+    private static bool ReplayBatch(SnowField f, WeatherDirector director, WeatherDirector referenceDirector, ReadOnlySpan<byte> data,
+        IReadOnlyList<WeatherRect> wakes, List<WakeSource> wakeSources, List<WeatherRect> wakeBounds, ref Cursor cursor, int budget)
+    {
         var r=new WireReader(data);
         double time=BitConverter.UInt64BitsToDouble(r.U64()); ushort paused=r.U16();
         if(cursor.Tick!=0)
@@ -288,7 +300,12 @@ internal sealed class SnowJournal : IDisposable
                         f.StepWeather(weather,Dt,activeWakes);
                     }
                 }
-                if(stage==1) f.StepGravity(weather,Dt);
+                if(stage==1)
+                {
+                    f.StepGravity(weather,Dt);
+                    f.BeginContactStep(false);
+                }
+                if(stage==2) f.CommitContactStep();
             }
         }
         if(r.Failed || (next!=-1 && next<stop*3)) throw new InvalidDataException();
@@ -363,7 +380,7 @@ internal sealed class SnowJournal : IDisposable
                 f.StampWheel(p,r.F32(),r.F32(),r.F32(),r.F32(),r.F32(),r.F32(),r.F32(),
                     r.F32()!=0,false,out _,r.F32(),r.F32(),r.F32()!=0,r.F32()); break;
             case SnowOp.Body: f.StampBody(p,r.F32(),r.F32(),r.F32(),false); break;
-            case SnowOp.Belly: f.StampBelly(p,r.F32(),r.F32(),r.F32(),r.F32(),false); break;
+            case SnowOp.Belly: f.StampSkid(p,r.F32(),r.F32(),r.F32(),r.F32(),false); break;
             case SnowOp.Prone: f.StampProne(p,r.F32(),r.F32(),r.F32(),r.F32(),r.F32(),false,false); break;
             case SnowOp.Dig:
                 float span=r.F32(),cut=r.F32(),y=r.F32();

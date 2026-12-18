@@ -55,6 +55,7 @@ public sealed partial class EngineDiagnostics : IModule, IRoundEnd
         ModCommands.Register("vostok_profile", "start [name] [seconds]|stop|dump|frame|mark [name]|status", LegacyRequest);
 #if CLIENT
         ModCommands.Register("vostok_snow_profile", "[tag] - capture screenshot + full snow/weather/lighting bug audit", SnowProfiler.Request);
+#if VOSTOK_DIAG
         ModCommands.Register("vostok_diag", "on|off|status|audit|reload|snap [tag] - opt-in local loopback In-Engine Diagnostic Host", InEngineDiagHost.Command);
         var cliUpdateDiag = AccessTools.Method(typeof(Barotrauma.GameMain), "Update", new[] { typeof(Microsoft.Xna.Framework.GameTime) });
         if (cliUpdateDiag != null) harmony.Patch(cliUpdateDiag, postfix: ModuleHost.Bind(typeof(InEngineDiagHost), nameof(InEngineDiagHost.PumpMainThread)));
@@ -70,16 +71,18 @@ public sealed partial class EngineDiagnostics : IModule, IRoundEnd
                 prefix: ModuleHost.Bind(typeof(InEngineDiagHost), nameof(InEngineDiagHost.SkipPreferenceSave)));
         if (InEngineDiagHost.ShouldAutoEnable())
             InEngineDiagHost.Start(out _);
+#endif
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("VOSTOK_AUTO_PROBE")))
         {
             GpuPipelineProbe.CheckAutoInit();
-            if (cliUpdateDiag != null) harmony.Patch(cliUpdateDiag, postfix: ModuleHost.Bind(typeof(EngineDiagnostics), nameof(ClientAutoProbeTick)));
+            var probeUpdate = AccessTools.Method(typeof(Barotrauma.GameMain), "Update", new[] { typeof(Microsoft.Xna.Framework.GameTime) });
+            if (probeUpdate != null) ModuleHost.PatchRequired(harmony, probeUpdate, "GameMain.Update(auto-probe)", postfix: ModuleHost.Bind(typeof(EngineDiagnostics), nameof(ClientAutoProbeTick)));
         }
 #else
         if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("VOSTOK_AUTO_PROBE")))
         {
             var srvUpdate = AccessTools.Method(typeof(Barotrauma.Networking.GameServer), "Update", new[] { typeof(float) });
-            if (srvUpdate != null) harmony.Patch(srvUpdate, postfix: ModuleHost.Bind(typeof(EngineDiagnostics), nameof(ServerAutoProbeTick)));
+            if (srvUpdate != null) ModuleHost.PatchRequired(harmony, srvUpdate, "GameServer.Update(auto-probe)", postfix: ModuleHost.Bind(typeof(EngineDiagnostics), nameof(ServerAutoProbeTick)));
         }
 #endif
         PerformanceTelemetry.Attach();
@@ -90,8 +93,10 @@ public sealed partial class EngineDiagnostics : IModule, IRoundEnd
     public void RoundStart() {
 #if CLIENT
         GpuPipelineProbe.CheckAutoInit();
+#if VOSTOK_DIAG
         if (!InEngineDiagHost.Running && InEngineDiagHost.ShouldAutoEnable())
             InEngineDiagHost.Start(out _);
+#endif
 #endif
     }
     public void RoundEnd()
@@ -111,7 +116,7 @@ public sealed partial class EngineDiagnostics : IModule, IRoundEnd
         try
         {
             RoundEnd();
-#if CLIENT
+#if CLIENT && VOSTOK_DIAG
             InEngineDiagHost.Stop();
 #endif
         }
@@ -520,7 +525,8 @@ public sealed partial class EngineDiagnostics : IModule, IRoundEnd
             string rootDir = Environment.GetEnvironmentVariable("VOSTOK_AUTO_PROBE");
             if (!string.IsNullOrWhiteSpace(rootDir))
             {
-                try { Directory.CreateDirectory(rootDir); File.WriteAllText(Path.Combine(rootDir, "server_ready.flag"), "ready"); } catch { }
+                try { Directory.CreateDirectory(rootDir); File.WriteAllText(Path.Combine(rootDir, "server_ready.flag"), "ready"); }
+                catch (Exception ex) { ModLog.RateLimited("autoprobe.readyflag", $"Failed to write server_ready.flag: {ex.GetType().Name}"); }
             }
         }
         if (autoProbeStarted || GameMain.Server == null) return;

@@ -28,7 +28,7 @@ internal static class TruckPlumes
         internal int Start, Count;
         internal Medium Kind;
         internal Vector2 Offset, DrawHead;
-        internal bool Anchored;
+        internal bool Anchored, Behind;
     }
 
     private static readonly Trail[] trails = new Trail[Streams];
@@ -44,7 +44,7 @@ internal static class TruckPlumes
     }
 
     internal static void Dust(uint key, VehicleSurfaceKind surface, Vector2 hub, float radius, Vec2 tangent,
-        Vec2 normal, in WheelSnowSample sample, float quality)
+        Vec2 normal, in WheelSnowSample sample, float quality, bool behind = false)
     {
         float speed = MathF.Min(12, MathF.Abs(sample.Ground)), slip = MathF.Min(10, MathF.Abs(sample.Slip));
         float loose = surface switch { VehicleSurfaceKind.Sand => 1, VehicleSurfaceKind.Dirt => .76f, _ => .12f };
@@ -56,17 +56,42 @@ internal static class TruckPlumes
         if (!(flux > .01f)) return;
         Vector2 up = new(normal.X, normal.Y);
         Vector2 along = new Vector2(tangent.X, tangent.Y) * -MathF.Sign(slip > .2f * speed ? sample.Slip : sample.Ground);
-        Vector2 source = hub + (along * .35f - up * .89f) * (radius * WeatherService.UnitsPerMetre);
-        Vector2 jet = along * (22 + 15 * speed + 32 * slip) + up * (35 + 8 * speed + 12 * slip);
-        Feed(key, Medium.Dust, source, jet, flux, offset: source - hub);
+        Vector2 source = hub + (along * .56f - up * .91f) * (radius * WeatherService.UnitsPerMetre);
+        Vector2 jet = along * (28 + 18 * speed + 36 * slip) + up * (24 + 8 * speed + 14 * slip);
+        Feed(key, Medium.Dust, source, jet, flux, offset: source - hub, behind: behind);
+    }
+
+    internal static void Snow(uint key, Vector2 hub, float radius, Vec2 tangent, Vec2 normal,
+        in WheelSnowSample sample, float steerAngle, float quality, bool behind = false)
+    {
+        float speed = MathF.Min(12f, MathF.Abs(sample.Ground));
+        float slip = MathF.Min(12f, MathF.Abs(sample.Slip));
+        float rim = MathF.Min(14f, MathF.Abs(sample.Rim));
+        if (MathF.Max(speed, MathF.Max(slip, rim)) < 0.14f) return;
+        float depthFactor = Math.Clamp(sample.Depth / 0.14f, 0.25f, 1.35f);
+        float loose = 1f - 0.35f * Math.Clamp(sample.Compact, 0f, 1f);
+        float bearing = Math.Clamp(3.5f * MathF.Max(sample.Load, sample.Bearing), 0.25f, 1f);
+        float steerBoost = 1f + 0.32f * MathF.Abs(MathF.Sin(steerAngle));
+        float flux = quality * bearing * depthFactor * loose * steerBoost *
+            (0.085f * speed + 0.19f * slip * MathF.Max(sample.Shear, 0.45f) + 0.04f * rim);
+        if (!(flux > 0.02f)) return;
+        float drive = slip > 0.22f * speed ? sample.Slip : (MathF.Abs(sample.Ground) > 0.05f ? sample.Ground : sample.Rim);
+        float dirSign = MathF.Abs(drive) > 0.01f ? -MathF.Sign(drive) : -1f;
+        float steerCos = MathF.Cos(steerAngle);
+        Vector2 up = new(normal.X, normal.Y);
+        Vector2 along = new Vector2(tangent.X, tangent.Y) * (dirSign * MathF.Max(0.45f, steerCos));
+        // Spawn strictly at the lower-rear tread/snow contact patch, NEVER across wheel hubs.
+        Vector2 source = hub + (along * 0.62f - up * 0.94f) * (radius * WeatherService.UnitsPerMetre);
+        Vector2 jet = along * (72f + 32f * speed + 78f * slip) + up * (10f + 6f * speed + 14f * slip);
+        Feed(key, Medium.Snow, source, jet, MathF.Min(1f, flux * (behind ? 1.05f : 0.72f)), soot: 0.10f * (1f - loose), offset: source - hub, behind: behind);
     }
 
     internal static bool Combustion(float rack, ref float flux, ref float soot)
     {
-        if (!(rack > 0) || !float.IsFinite(rack)) { flux = soot = 0; return false; }
-        float burn = MathF.Sqrt(MathF.Min(1, rack));
-        flux *= .25f + .75f * burn;
-        soot *= .40f + .60f * burn;
+        if (!float.IsFinite(rack)) { flux = soot = 0; return false; }
+        float burn = MathF.Sqrt(Math.Clamp(rack, 0f, 1f));
+        flux *= .38f + .62f * burn;
+        soot *= .35f + .65f * burn;
         return flux > .01f;
     }
 
@@ -83,15 +108,15 @@ internal static class TruckPlumes
         }
     }
 
-    internal static void Feed(uint id, Medium kind, Vector2 p, Vector2 v, float mass, float soot = 0, Vector2 offset = default)
+    internal static void Feed(uint id, Medium kind, Vector2 p, Vector2 v, float mass, float soot = 0, Vector2 offset = default, bool behind = false)
     {
         if (!(mass > .01f) || !float.IsFinite(p.X + p.Y + v.X + v.Y + mass + soot)) return;
         // The existing exhaust producer supplies solved engine power / RPM,
         // authored emitter position, the point velocity and exhaust jet. The
         // fuel rack distinguishes actual combustion from an unfuelled spinning
         // shaft, which can retain substantial RPM after switch-off.
-        if (kind == Medium.Exhaust && GameMain.GameSession != null && (id & 3u) == 3u &&
-            Entity.FindEntityByID((ushort)(id >> 2)) is Item { Removed: false } truck &&
+        if (kind == Medium.Exhaust && GameMain.GameSession != null && (id & 7u) == 6u &&
+            Entity.FindEntityByID((ushort)(id >> 3)) is Item { Removed: false } truck &&
             truck.Prefab.Identifier == "bovc4310" && truck.GetComponent<VostokVehicleVisualComponent>() is { } visual)
         {
             float fuel = WheelDriveline.Fuel(visual.MeshMotion.Powertrain);
@@ -106,7 +131,8 @@ internal static class TruckPlumes
         }
         if (slot < 0) return;
         ref Trail trail = ref trails[slot];
-        if (trail.Count == 0) trail = new Trail { Id = id, Kind = kind };
+        if (trail.Count == 0) trail = new Trail { Id = id, Kind = kind, Behind = behind };
+        else trail.Behind = behind;
         bool reversed = Vector2.DistanceSquared(trail.Offset, offset) > 35 * 35;
         trail.Offset = offset;
         trail.Anchored = false;
@@ -140,8 +166,9 @@ internal static class TruckPlumes
             if (trail.Count == 0) continue;
             trail.Anchored = false;
             bool smoke = trail.Kind == Medium.Exhaust;
-            float life = smoke ? 1.8f : .89f;
-            float tau = smoke ? .31f : .18f;
+            bool snow = trail.Kind == Medium.Snow;
+            float life = smoke ? 2.35f : snow ? 1.15f : .89f;
+            float tau = smoke ? .36f : snow ? .24f : .18f;
             float drag = MathF.Exp(-step / tau);
             var history = knots.AsSpan(i * History, History);
             for (int j = 0; j < trail.Count; j++)
@@ -150,12 +177,29 @@ internal static class TruckPlumes
                 k.Age += step;
                 if (k.Age >= life || k.Mass <= 0) continue;
                 float air = grid == null ? 1 : WeatherService.SkyAt(k.P);
-                Vector2 target = wind * air + Vector2.UnitY * (smoke ? 48 + 28 * k.Soot : -15);
+                Vector2 target = wind * air + Vector2.UnitY * (smoke ? 56 + 32 * k.Soot : snow ? -24 : -15);
                 Vector2 drift = k.V - target;
                 k.Last = k.P;
                 k.P += target * step + drift * (tau * (1 - drag));
                 k.V = target + drift * drag;
-                if (grid != null && !grid.SegmentClear(WeatherMap.Local(k.Last), WeatherMap.Local(k.P))) k.Mass = 0;
+                if (grid != null && !grid.SegmentClear(WeatherMap.Local(k.Last), WeatherMap.Local(k.P)))
+                {
+                    if (snow && k.Age < 0.25f)
+                    {
+                        // Tire-exit snow plumes originate near the ground surface; deflect upward instead of killing the stream.
+                        k.P.Y = MathF.Max(k.P.Y, k.Last.Y) + 4f;
+                        if (k.V.Y < 24f) k.V.Y = 24f;
+                    }
+                    else if (snow)
+                    {
+                        k.V.Y = MathF.Abs(k.V.Y) * 0.35f + 12f;
+                        k.Mass *= 0.82f;
+                    }
+                    else
+                    {
+                        k.Mass = 0;
+                    }
+                }
             }
             while (trail.Count > 0 && history[trail.Start].Age >= life)
             {
@@ -166,7 +210,7 @@ internal static class TruckPlumes
         }
     }
 
-    internal static int Build(Span<VertexPositionColorTexture> output, Matrix camera, int width, int height, float alpha)
+    internal static int Build(Span<VertexPositionColorTexture> output, Matrix camera, int width, int height, float alpha, bool behindLayer)
     {
         if (Count == 0) return 0;
         int n = 0;
@@ -174,7 +218,7 @@ internal static class TruckPlumes
         for (int i = 0; i < Streams; i++)
         {
             ref Trail t = ref trails[i];
-            if (t.Count < 2) continue;
+            if (t.Count < 2 || t.Behind != behindLayer) continue;
             var history = knots.AsSpan(i * History, History);
             bool smoke = t.Kind == Medium.Exhaust;
             VertexPositionColorTexture left = default, right = default;
@@ -196,9 +240,10 @@ internal static class TruckPlumes
                     if (connect && Vector2.Dot(normal, side) < 0) normal = -normal;
                     side = normal;
                 }
+                bool snow = t.Kind == Medium.Snow;
                 float age = MathF.Max(0, k.Age - step * (1 - alpha));
-                float a = Math.Clamp(age / (smoke ? 1.8f : .89f), 0, 1);
-                float radius = smoke ? 4 + age * (37 + 13 * k.Soot) : 6 + age * 68;
+                float a = Math.Clamp(age / (smoke ? 2.35f : snow ? 1.15f : .89f), 0, 1);
+                float radius = smoke ? 6.5f + age * (42f + 16f * k.Soot) : snow ? 4.5f + age * 46f : 4.5f + age * 42f;
                 float fade = (1 - a) * (1 - a);
                 if (!connect || !more) fade = 0;
                 Color density = new(k.Mass * fade, k.Soot, a, .5f * (byte)t.Kind);

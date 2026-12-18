@@ -6,7 +6,7 @@ internal enum VehicleClimbUpdate : byte { Ignored, Started, Continued, Completed
 
 internal struct VehicleClimbFollower
 {
-    internal const float MaximumLead = .6f, CatchUpGain = 2.5f, MaximumCatchUpRate = 2f, SkipBehind = 1.25f;
+    internal const float MaximumLead = .6f, CatchUpGain = 1.15f, MaximumCatchUpRate = 1.25f, MinimumRate = 0.85f, SkipBehind = 1.25f;
 
     internal uint Revision { get; private set; }
     internal bool Active { get; private set; }
@@ -61,7 +61,8 @@ internal struct VehicleClimbFollower
         expected = MathF.Min(expected, limit);
         float behind = expected - Elapsed;
         if (!Completing && behind > SkipBehind) { clock.Synchronize(expected - SkipBehind * .5f); behind = SkipBehind * .5f; }
-        float rate = behind > 0 ? MathF.Min(MaximumCatchUpRate, 1 + behind * CatchUpGain) : 1;
+        // Smooth bidirectional phase-locked rate so 10 Hz MP packets never rubberband or stall.
+        float rate = Math.Clamp(1f + behind * CatchUpGain, Completing ? 1f : MinimumRate, MaximumCatchUpRate);
         if (limit <= Elapsed) return;
         clock.Advance(MathF.Min(dt * rate, limit - Elapsed), duration, true);
     }

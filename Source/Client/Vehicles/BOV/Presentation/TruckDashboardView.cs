@@ -18,14 +18,42 @@ internal sealed class TruckDashboardView : GUIComponent, IDisposable
     private bool russian, warned;
     private string directory;
     private sbyte gear;
+    private string passengerText;
+    private KeyOrMouse heaterKey, exitKey;
+    private int shownTemperature, shownSeat;
+    private byte shownFlags;
+    private bool shownRussian;
+
+    private void DrawPassenger(SpriteBatch batch, C4310Cabin cab, float reveal)
+    {
+        if (cab == null || reveal <= 0f) return;
+        bool ru = VehicleClientSettings.Russian;
+        int temp = cab.Ready && float.IsFinite(cab.Temperature) ? (int)MathF.Round(cab.Temperature) : int.MinValue;
+        if (passengerText == null || shownSeat != seat || shownRussian != ru || shownFlags != cab.Flags ||
+            shownTemperature != temp || heaterKey != VehicleClientSettings.Heater.Value || exitKey != VehicleClientSettings.Exit.Value)
+        {
+            shownSeat = seat; shownRussian = ru; shownFlags = cab.Flags; shownTemperature = temp;
+            heaterKey = VehicleClientSettings.Heater.Value; exitKey = VehicleClientSettings.Exit.Value;
+            string state = cab.Fan ? (ru ? "обдув" : "on") : cab.Requested ? (ru ? "нет питания" : "no power") : (ru ? "выкл" : "off");
+            string degrees = temp == int.MinValue ? "—" : $"{temp} °C";
+            string place = seat < 2 ? (ru ? $"К-4310   {degrees}   [{heaterKey}] Печка  {state}" : $"C-4310   {degrees}   [{heaterKey}] Heater  {state}")
+                : (ru ? "К-4310   Кузов" : "C-4310   Body");
+            passengerText = place + (ru ? $"    [{exitKey}] Выйти" : $"    [{exitKey}] Exit");
+        }
+        Rectangle r = TruckDashboardControls.ClampToScreen(TruckDashboard.Layout(GameMain.GraphicsWidth, GameMain.GraphicsHeight,
+            GUI.Scale * VehicleClientSettings.HudScale, HUDLayoutSettings.InventoryTopY, false));
+        TruckDashboardControls.Plate(batch, r, passengerText, reveal);
+    }
 
     internal TruckDashboardView(RectTransform rect) : base(null, rect) { CanBeFocused = false; }
     internal void Prepare(Item item, int station, string modDirectory)
     {
         if (owner != item || seat != station) { motion.Dispose(); civilian.Reset(); owner = item; seat = station; }
         if (item.Prefab.Identifier == "bovc4310" &&
-            item.GetComponent<VostokVehicleComponent>()?.Spec.Geometry.Seats[station].Role == VehicleSeatRole.Driver)
-            civilian.Prepare(GameMain.Instance?.GraphicsDevice, modDirectory);
+            item.GetComponent<VostokVehicleComponent>() is { } truck && truck.Spec.Geometry.Seats[station].Role == VehicleSeatRole.Driver)
+        {
+            civilian.Prepare(GameMain.Instance?.GraphicsDevice, modDirectory, item, truck);
+        }
         directory = modDirectory;
         if (!motion.Start() && !warned) { warned = true; Vostok.Core.ModLog.Error("BOV: Vostok MotionBridge v1 is unavailable; truck instruments are shown without animation."); }
     }
@@ -43,15 +71,8 @@ internal sealed class TruckDashboardView : GUIComponent, IDisposable
             var truck = owner.GetComponent<VostokVehicleComponent>();
             if (truck == null) return;
             if (truck.Spec.Geometry.Seats[seat].Role == VehicleSeatRole.Driver)
-                civilian.Draw(batch, owner, truck, motion.Value(0));
-            else
-            {
-                // A passenger must not need either of the instrument atlases.
-                TruckDashboardState passenger = new() { Russian = VehicleClientSettings.Russian, Reveal = motion.Value(0) };
-                Rectangle position = TruckDashboard.Layout(GameMain.GraphicsWidth, GameMain.GraphicsHeight,
-                    GUI.Scale * VehicleClientSettings.HudScale, HUDLayoutSettings.InventoryTopY, false);
-                TruckDashboard.Draw(batch, null, null, GUI.WhiteTexture, GameSmallFont.Instance, position, in passenger);
-            }
+                civilian.Draw(batch, truck, motion.Value(0));
+            else DrawPassenger(batch, truck.Interaction.Cabin, motion.Value(0));
             return;
         }
         if (VehicleHudPrimitives.Initialize(batch.GraphicsDevice) is { } error) Vostok.Core.ModLog.Error(error);

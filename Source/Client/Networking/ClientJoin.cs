@@ -12,7 +12,8 @@ namespace Vostok.Core;
 
 public static partial class VostokNet
 {
-    internal enum JoinStage : byte { Offline, Registering, MissingRoute, Content, Applying, Blocked, StartingRound, Ready, Closing }
+    internal enum JoinStage : byte { Offline, Registering, MissingRoute, Content, Applying, Blocked, StartingRound, Ready, ProtocolMismatch, Closing }
+    internal enum HandshakeStatus : byte { Pending = 0, Matched = 1, Mismatch = 2 }
 
     internal sealed class JoinedPeer
     {
@@ -23,7 +24,10 @@ public static partial class VostokNet
         internal readonly NetworkConnection Connection;
         internal readonly uint Nonce = GenerateNonce();
         internal readonly JoinInbox Inbox = new();
-        internal bool Remembered, Draining, WasReady, BookStarted;
+        internal bool Remembered, Draining, WasReady, BookStarted, SawServerPacket;
+        internal int HandshakeAttempts;
+        internal long NextHandshakeStamp;
+        internal volatile HandshakeStatus Handshake;
 
         internal JoinedPeer(GameClient client, ClientPeer peer)
         {
@@ -44,14 +48,107 @@ public static partial class VostokNet
 
     internal sealed class ClientJoin
     {
-        internal volatile bool Attached, RoutesValid, Loaded, RoundActive, Closing;
+        internal const int OffThreadLimit = 128;
+        internal const int OffThreadByteLimit = 2 * VostokNetProtocol.MaxPayloadBytes;
+
+        private readonly struct OffThreadPacket
+        {
+            internal readonly byte[] Data;
+            internal readonly int FirstBit, EndBit;
+            internal readonly NetworkConnection Sender;
+            internal readonly long Stamp;
+            internal OffThreadPacket(byte[] data, int firstBit, int endBit, NetworkConnection sender, long stamp)
+            {
+                Data = data; FirstBit = firstBit; EndBit = endBit; Sender = sender; Stamp = stamp;
+            }
+        }
+
+        private readonly object offThreadGate = new();
+        private readonly System.Collections.Generic.Queue<OffThreadPacket> offThreadQueue = new();
+        private int offThreadBytes;
+
+        internal volatile bool Attached, RoutesValid, ProfileRouteReady, Loaded, RoundActive, Closing;
         internal int RoundRevision;
         private JoinedPeer current;
         internal JoinedPeer Current => Volatile.Read(ref current);
 
+        internal bool HasOffThreadPending { get { lock (offThreadGate) return offThreadQueue.Count > 0; } }
+
+        internal void EnqueueOffThread(IReadMessage inc)
+        {
+            if (Closing || inc?.Buffer is not { } backing) { TransportMetrics.RecordOffThreadDropped(); return; }
+            int start = inc.BitPosition;
+            long end = VostokNetProtocol.GetEffectiveBitLimit(inc);
+            if (start < 0 || end <= start) { TransportMetrics.RecordOffThreadDropped(); return; }
+            int offset = start >> 3;
+            int bits = checked((int)(end - 8L * offset));
+            int len = (bits + 7) >> 3;
+            lock (offThreadGate)
+            {
+                if (Closing || offThreadQueue.Count >= OffThreadLimit || len > OffThreadByteLimit - offThreadBytes)
+                {
+                    TransportMetrics.RecordOffThreadDropped();
+                    ModLog.RateLimited("net.offthread.drop", $"off-thread ingress queue full/closed (count={offThreadQueue.Count}, bytes={offThreadBytes})");
+                    return;
+                }
+                byte[] copy = new byte[len];
+                backing.AsSpan(offset, len).CopyTo(copy);
+                offThreadQueue.Enqueue(new OffThreadPacket(copy, start & 7, bits, inc.Sender, Stopwatch.GetTimestamp()));
+                offThreadBytes += len;
+                TransportMetrics.RecordOffThreadQueued();
+            }
+        }
+
+        private void ClearOffThread()
+        {
+            lock (offThreadGate)
+            {
+                offThreadQueue.Clear();
+                offThreadBytes = 0;
+            }
+        }
+
+        internal void DrainOffThread(JoinedPeer session, int maxPackets = 32)
+        {
+            if (session == null || Screen.Selected is ModDownloadScreen) return;
+            int budget = maxPackets;
+            while (budget-- > 0)
+            {
+                if (!session.Current || !ReferenceEquals(session, Current) || Closing) return;
+                OffThreadPacket pkt;
+                lock (offThreadGate)
+                {
+                    if (offThreadQueue.Count == 0) return;
+                    if (Stage(session) != JoinStage.Ready && session.Inbox.Count >= JoinInbox.PacketLimit) return;
+                    pkt = offThreadQueue.Dequeue();
+                    offThreadBytes -= pkt.Data.Length;
+                }
+                if (Stopwatch.GetTimestamp() - pkt.Stamp >= JoinInbox.Lifetime)
+                {
+                    TransportMetrics.RecordOffThreadDropped();
+                    ModLog.RateLimited("net.offthread.ttl", "expired deferred client packet past TTL");
+                    continue;
+                }
+                if (!MatchesSessionSender(pkt.Sender, session)) continue;
+                JoinStage stage = Stage(session);
+                if (stage is JoinStage.Blocked or JoinStage.MissingRoute or JoinStage.ProtocolMismatch or JoinStage.Closing)
+                {
+                    TransportMetrics.RecordOffThreadDropped();
+                    continue;
+                }
+                session.SawServerPacket = true;
+                using var lease = ThreadLocalScratchPool.AcquireRead(0, needReader: true);
+                lease.Reader.Reset(pkt.Data, pkt.EndBit, pkt.Sender ?? session.Connection);
+                lease.Reader.BitPosition = pkt.FirstBit;
+                var hold = stage == JoinStage.Ready && session.Inbox.Count == 0 && !session.Draining ? null : session;
+                DispatchClientPacket(lease.Reader, hold, stage == JoinStage.StartingRound || session.Client.RoundStarting, session.Connection);
+            }
+        }
+
         internal JoinStage Stage(in VostokRuntimeReadiness assets, bool starting, bool running, bool wasReady)
         {
             if (Closing) return JoinStage.Closing;
+            if (Current?.Handshake == HandshakeStatus.Mismatch) return JoinStage.ProtocolMismatch;
             if (!Attached) return JoinStage.Registering;
             if (!RoutesValid) return JoinStage.MissingRoute;
             if (!Loaded) return JoinStage.Content;
@@ -89,19 +186,35 @@ public static partial class VostokNet
         internal void Disconnect(JoinedPeer session)
         {
             if (session == null || !ReferenceEquals(Interlocked.CompareExchange(ref current, null, session), session)) return;
+            ClearOffThread();
             lock (session.Inbox) session.Inbox.Clear();
         }
 
         internal void Close()
         {
             Closing = true;
+            ClearOffThread();
             Disconnect(Current);
         }
 
         internal void Tick(JoinedPeer session)
         {
             if (session == null || session.Draining || Screen.Selected is ModDownloadScreen) return;
-            if (Stage(session) == JoinStage.Ready && !session.BookStarted)
+            JoinStage stage = Stage(session);
+            if (stage is JoinStage.StartingRound or JoinStage.Ready &&
+                session.Handshake == HandshakeStatus.Pending &&
+                session.HandshakeAttempts < 4 &&
+                (ServerRequiresMod(session.Client) || session.SawServerPacket || (session.Client.IsServerOwner && session.Peer.ServerContentPackages.IsDefaultOrEmpty)))
+            {
+                long now = Stopwatch.GetTimestamp();
+                if (session.HandshakeAttempts == 0 || now >= session.NextHandshakeStamp)
+                {
+                    session.HandshakeAttempts++;
+                    session.NextHandshakeStamp = now + (long)(1.5 * Stopwatch.Frequency);
+                    SendClientHandshake(session);
+                }
+            }
+            if (stage == JoinStage.Ready && ProfileRouteReady && !session.BookStarted)
             {
                 session.BookStarted = true;
                 if (ServerRequiresMod(session.Client))
@@ -110,36 +223,49 @@ public static partial class VostokNet
                     catch (Exception error) { ModLog.Warning("Vostok profile sync deferred: " + error.GetType().Name); }
                 }
             }
-            if (session.Inbox.Count == 0) return;
-            var inbox = session.Inbox;
-            session.Draining = true;
-            try
+            // Drain JoinInbox BEFORE off-thread queue so strict FIFO is preserved without overflowing JoinInbox.
+            if (session.Inbox.Count > 0)
             {
-                int budget = Math.Min(32, inbox.Count);
-                while (budget-- > 0 && session.Current && ReferenceEquals(session, Current) && !Closing)
+                var inbox = session.Inbox;
+                session.Draining = true;
+                try
                 {
-                    JoinInbox.Packet packet;
-                    lock (inbox)
+                    int budget = Math.Min(32, inbox.Count);
+                    while (budget-- > 0 && session.Current && ReferenceEquals(session, Current) && !Closing)
                     {
-                        inbox.Expire(Stopwatch.GetTimestamp(), Volatile.Read(ref RoundRevision));
-                        if (inbox.Count == 0) break;
-                        var stage = Stage(session);
-                        if (stage is JoinStage.Blocked or JoinStage.MissingRoute or JoinStage.Closing) inbox.Clear();
-                        if (stage != JoinStage.Ready) break;
-                        packet = inbox.Take();
-                    }
-                    using (packet)
-                    {
-                        if (!session.Current || !ReferenceEquals(session, Current) || Closing ||
-                            packet.Round != Volatile.Read(ref RoundRevision) || packet.RequiresRound && !RoundActive) continue;
-                        if (!packet.Matches(router.Current)) { TransportMetrics.RecordUnregistered(); continue; }
-                        using var lease = ThreadLocalScratchPool.AcquireRead(0, needReader: true);
-                        packet.Open(lease.Reader, session.Connection);
-                        DispatchClientPacket(lease.Reader, null, false);
+                        JoinInbox.Packet packet;
+                        lock (inbox)
+                        {
+                            inbox.Expire(Stopwatch.GetTimestamp(), Volatile.Read(ref RoundRevision));
+                            if (inbox.Count == 0) break;
+                            var curStage = Stage(session);
+                            if (curStage is JoinStage.Blocked or JoinStage.MissingRoute or JoinStage.ProtocolMismatch or JoinStage.Closing) inbox.Clear();
+                            if (curStage != JoinStage.Ready) break;
+                            packet = inbox.Take();
+                        }
+                        using (packet)
+                        {
+                            if (!session.Current || !ReferenceEquals(session, Current) || Closing) continue;
+                            if (packet.Scope == RoundScope.ActiveRound && packet.Round != Volatile.Read(ref RoundRevision))
+                            {
+                                ModLog.RateLimited("joininbox.skip.round", "skipped stale-round packet");
+                                continue;
+                            }
+                            if (packet.RequiresRound && !RoundActive)
+                            {
+                                ModLog.RateLimited("joininbox.skip.noround", "skipped cancelled-round packet");
+                                continue;
+                            }
+                            if (!packet.Matches(router.Current)) { TransportMetrics.RecordUnregistered(); continue; }
+                            using var lease = ThreadLocalScratchPool.AcquireRead(0, needReader: true);
+                            packet.Open(lease.Reader, session.Connection);
+                            DispatchClientPacket(lease.Reader, null, false);
+                        }
                     }
                 }
+                finally { session.Draining = false; }
             }
-            finally { session.Draining = false; }
+            DrainOffThread(session);
         }
     }
 
@@ -206,11 +332,13 @@ public static partial class VostokNet
     internal static void RoutesAttached()
     {
         if (activeContext is not { } ctx) return;
-        ctx.Join.RoutesValid = ctx.Harmony != null && ctx.PluginHash != 0 &&
+        ctx.Join.RoutesValid = ctx.Harmony != null && ctx.PluginHash != 0;
+        ctx.Join.ProfileRouteReady = ctx.Join.RoutesValid &&
             router.Current.TryGetPayload(HashChannel(PeopleClient.Channel), out var book) &&
             book.Id == PeopleClient.Channel && book.BytesHandler != null && book.MaxBytes > 0;
         ctx.Join.Attached = true;
-        if (!ctx.Join.RoutesValid) ModLog.Warning("Vostok multiplayer transport or profile bootstrap route unavailable.");
+        if (!ctx.Join.RoutesValid) ModLog.Warning("Vostok multiplayer transport unavailable.");
+        else if (!ctx.Join.ProfileRouteReady) ModLog.Warning("Vostok profile route (vostok.people) unavailable; other channels remain active.");
     }
 
     internal static void ClientContentLoaded()
@@ -218,6 +346,16 @@ public static partial class VostokNet
         if (activeContext?.Join is not { } join) return;
         join.Loaded = true;
         if (Thread.CurrentThread == GameMain.MainThread) Remember(join, join.Observe(GameMain.Client));
+    }
+
+    internal static void RoundTransitionStarting(ulong generation)
+    {
+        if (activeContext?.Join is not { } join) return;
+        // If transitioning directly from an already-active round without RoundEnded(), fence the old round.
+        // If opening from lobby/StartingRound, keep RoundRevision intact so StartingRound packets held for
+        // this incoming round are admitted rather than spuriously expired.
+        if (join.RoundActive) Interlocked.Increment(ref join.RoundRevision);
+        join.RoundActive = true;
     }
 
     internal static void RoundStarted()

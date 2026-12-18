@@ -95,6 +95,7 @@ namespace Vostok.Weather {
                                 (body.CollisionCategories & Physics.CollisionWall) != 0 && !isTransparent;
                             grid.PaintConvex(outline.AsSpan(0, count), wall.CastShadow || opaqueWall, true,
                                 (ulong)wall.ID << 32 | (ulong)(uint)b << 16 | (uint)f | 1UL << 63, true, station ? -wall.ID : wall.ID);
+                            grid.Geometry.MarkSnowFoundation(shape, kind);
                             if (wall.IsPlatform || (body.CollisionCategories & Physics.CollisionPlatform) != 0 ||
                                 kind.Contains("catwalk", StringComparison.OrdinalIgnoreCase) ||
                                 kind.Contains("grate", StringComparison.OrdinalIgnoreCase) ||

@@ -23,7 +23,7 @@ if ($Shaders -or $ShadersOnly) {
     $env:DOTNET_ROLL_FORWARD = 'Major'
     $batch = Join-Path $OutputRoot ('mgfx-' + [guid]::NewGuid().ToString('N'))
     $publish = @{}
-    $sources = Get-ChildItem -LiteralPath 'Shaders','Shaders/LightingV2','Content/Vehicles/Shaders' -Filter '*.fx' -File | Sort-Object FullName
+    $sources = Get-ChildItem -LiteralPath 'Shaders','Content/Vehicles/Shaders' -Filter '*.fx' -File | Sort-Object FullName
     foreach ($source in $sources) {
         $shaderDir = [IO.Path]::GetRelativePath($modRoot, $source.DirectoryName)
         $shaderName = $source.BaseName

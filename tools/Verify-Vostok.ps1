@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Xml', 'Client', 'Server', 'Both')]
+    [ValidateSet('Xml', 'Client', 'Server', 'Both', 'Arch')]
     [string]$Check = 'Xml',
 
     [string]$OutputDirectory,
@@ -28,6 +28,15 @@ if ($Check -eq 'Xml') {
         }
     }
     Write-Output "XML passed: 2 manifests, $referenceCount local file references."
+    return
+}
+
+if ($Check -eq 'Arch') {
+    $archProj = Join-Path $ModRoot 'tests/Vostok.ArchTests/Vostok.ArchTests.csproj'
+    foreach ($side in 'Server', 'Client') {
+        & dotnet run --project $archProj -c Release "-p:BuildTarget=$side" -p:GameVersion=1.15.38.1
+        if ($LASTEXITCODE -ne 0) { throw "Vostok.ArchTests failed for $side (exit=$LASTEXITCODE)" }
+    }
     return
 }
 

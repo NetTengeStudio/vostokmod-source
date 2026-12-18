@@ -52,9 +52,13 @@ internal static partial class SnowContacts
 
     private struct FootTrack
     {
-        internal bool Valid, OnGround;
+        internal bool Valid, OnGround, Locked, Solved;
+        internal int Chain;
+        internal float AnchorX, Tilt;
+        internal SupportPatch Patch;
+        internal Vector2 Target;
         internal BootSupport Support;
-        internal float NormalForce, ShearForce, StanceWeight, Sinkage, GroundY, BearingY, HBack, HTread, HFront;
+        internal float Area, NormalForce, ShearForce, StanceWeight, Sinkage, GroundY, BearingY, HBack, HTread, HFront;
         internal Vec2 Sole, Heel, Toe, LastVelocity;
         internal SnowFooting Footing;
     }
@@ -98,10 +102,12 @@ internal static partial class SnowContacts
     {
         internal FootTrack Left, Right;
         internal LandingPulse Landing;
-        internal float AvgSinkage, Mass, BodyTravel;
+        internal float AvgSinkage, Mass, BodyTravel, SmoothLift;
+        internal Vector2 Origin;
+        internal bool HasOrigin;
     }
 
-    private struct LimbPatch
+    internal struct LimbPatch
     {
         internal int Limb, Node;
         internal Vec2 Sole, Heel, Toe, Velocity;
@@ -137,10 +143,18 @@ internal static partial class SnowContacts
         return mass;
     }
 
-    internal static float LoadedMass(Character c)
+    // Farseer sums 2D limb fixtures. Calibrate only the body against HumanDefaultRagdoll,
+    // preserving relative limb/scale changes and the existing item load convention.
+    internal static float SnowMassKg(float body, float gear) => body * (80f / 10.7582f) + gear;
+
+    internal static float LoadedMass(Character c) => LoadedMass(c, out _);
+
+    private static float LoadedMass(Character c, out float nativeMass)
     {
         if (++inventoryVisit == 0) { Array.Clear(carried); ++inventoryVisit; }
-        return c.Mass + Payload(c.Inventory, inventoryVisit);
+        float body = c.Mass, gear = Payload(c.Inventory, inventoryVisit);
+        nativeMass = body + gear;
+        return c.IsHuman ? SnowMassKg(body, gear) : nativeMass;
     }
 
     private static bool Driven(Character c) => WeatherService.Authority
@@ -159,43 +173,26 @@ internal static partial class SnowContacts
     internal static void ResolveGait(Character __instance, ref Vector2 __result)
     {
         Character c = __instance;
-        if (c == null || c.Removed || !c.IsHumanoid || !WeatherService.Active || !SnowRuntime.Ready ||
+        if (c == null || c.Removed || !c.IsHumanoid || !WeatherService.Active || !SnowRuntime.Ready || !WeatherService.Config.SnowSupport ||
             !Driven(c) || MathF.Abs(__result.X) < .02f) return;
         var anim = c.AnimController;
         if (ExemptCharacter(c, anim) || !anim.OnGround || anim.Stairs != null || Prone(c, anim)) return;
-        var field = SnowRuntime.Field;
-        bool predicted = !WeatherService.Authority;
-        Vec2 local = WeatherMap.Local(WeatherService.FootPoint(c));
-        float width = .11f, mass;
         ref var state = ref CollectionsMarshal.GetValueRefOrNullRef(characters, c);
-        if (!System.Runtime.CompilerServices.Unsafe.IsNullRef(ref state) && state.Mass > 0)
-        {
-            mass = state.Mass;
-            ref var foot = ref (state.Left.NormalForce >= state.Right.NormalForce ? ref state.Left : ref state.Right);
-            if (foot.Valid && foot.NormalForce > 0 && (local - foot.Sole).LengthSquared() < .64f)
-            {
-                local = foot.Sole;
-                width = Math.Clamp(.44f * (foot.Toe - foot.Heel).Length(), .08f, .145f);
-            }
-        }
-        else mass = LoadedMass(c);
-        if (!(mass > 0 && float.IsFinite(mass))) return;
-        int i = field.ContactColumn(local, .24f, predicted);
-        if (i < 0) return;
-        var snow = field.Strata(i, predicted);
+        if (System.Runtime.CompilerServices.Unsafe.IsNullRef(ref state) || !(state.Mass > 0)) return;
+        Vec2 local = WeatherMap.Local(WeatherService.FootPoint(c));
         bool crouching = anim is HumanoidAnimController { Crouching: true };
-        float here = SnowLocomotion.Mobility(in snow, field.VisualTread(i), width, mass, __result.X, crouching);
-        ref readonly var n = ref field.Topology.Nodes[i];
-        ref readonly var ch = ref field.Topology.Chains[n.ChainId];
-        float step = MathF.CopySign(2.2f * width, __result.X);
-        int next = ch.NodeStart + field.Topology.BinarySearchChainX(in ch, local.X + step);
-        if (next != i && field.Supported(next))
+        float load = 0, mobility = 0;
+        for (int k = 0; k < 2; k++)
         {
-            var ahead = field.Strata(next, predicted);
-            float meet = SnowLocomotion.Mobility(in ahead, field.VisualTread(next), width, mass, __result.X, crouching);
-            here += (meet - here) * .38f;
+            ref readonly var foot = ref (k == 0 ? ref state.Left : ref state.Right);
+            ref readonly var surface = ref foot.Patch;
+            if (!surface.Valid || foot.NormalForce <= 0 || (local - foot.Sole).LengthSquared() >= .64f) continue;
+            float rate = SnowLocomotion.Mobility(surface.Material, surface.Tread, surface.Width, state.Mass, __result.X,
+                crouching, foot.NormalForce, foot.Area, foot.Support.SlipDisplacement, foot.Sinkage);
+            mobility += rate * foot.NormalForce;
+            load += foot.NormalForce;
         }
-        __result.X *= here;
+        if (load > 0) __result.X *= mobility / load;
     }
 
     private static Vector2 RelativeFrame(Character c) => (c.Submarine?.Velocity ?? Vector2.Zero) - WeatherMap.FrameVelocity;
@@ -258,28 +255,32 @@ internal static partial class SnowContacts
         ref var state = ref CollectionsMarshal.GetValueRefOrAddDefault(characters, c, out _);
         if (anim.Collider?.FarseerBody is { Enabled: true } collider)
             state.Landing.Approach(-(collider.LinearVelocity.Y + frame.Y) * scale);
+        bool standingWalk = !prone && !c.IsKnockedDownOrRagdolled && c.CanMove && anim.InWater == false;
         for (int k = 0; k < limbs.Length; ++k)
         {
             Limb limb = limbs[k];
+            if (standingWalk && limb.type is LimbType.LeftLeg or LimbType.RightLeg or LimbType.LeftThigh or LimbType.RightThigh)
+                continue;
             if (!Probe(field, limb, offset, frame, upm, predicted, prone, out var patch) || patch.Node < 0) continue;
             Body body = limb.body.FarseerBody;
             if (body.BodyType != BodyType.Dynamic || !body.Awake || !(body.Mass > 0)) continue;
             if (prone && limb.type is LimbType.Waist or LimbType.Torso)
                 state.Landing.Approach(-patch.NormalSpeed);
             float z = patch.Immersion;
+            if (standingWalk && patch.Boot && z <= 0.03f) continue;
             ref readonly var n = ref field.Topology.Nodes[patch.Node];
             Vector2 normal = new(n.NormalX, n.NormalY), tangent = new(n.NormalY, -n.NormalX);
             Vector2 velocity = (body.LinearVelocity + frame) * scale;
             float slip = Vector2.Dot(tangent, velocity), lift = Vector2.Dot(normal, velocity);
             var snow = field.Strata(patch.Node, predicted);
-            float drag = snow.Plowing(patch.Width, z, slip);
-            if (patch.Boot && !prone && patch.Clearance < .04f)
+            float drag = snow.Plowing(patch.Width, z, slip) * (standingWalk ? 0.35f : 1f);
+            if (patch.Boot && !prone && patch.Clearance <= .00005f)
             {
                 ref var track = ref (limb.type == LimbType.LeftFoot ? ref state.Left : ref state.Right);
-                if (track.LastVelocity.X * slip >= 0) drag += MathF.Abs(track.ShearForce);
+                if (track.LastVelocity.X * slip >= 0) drag += MathF.Abs(track.ShearForce) * (standingWalk ? 0.35f : 1f);
             }
             float jt = SnowLocomotion.Resist(body.Mass, slip, drag, dt);
-            float jn = lift > 0 ? SnowLocomotion.Resist(body.Mass, lift, snow.Extraction(patch.Length, patch.Width, z), dt) : 0;
+            float jn = !standingWalk && lift > 0 ? SnowLocomotion.Resist(body.Mass, lift, snow.Extraction(patch.Length, patch.Width, z), dt) : 0;
             if (jt != 0 || jn != 0) body.ApplyLinearImpulse((jt * tangent + jn * normal) / scale);
         }
     }
@@ -296,7 +297,7 @@ internal static partial class SnowContacts
         float scale = ConvertUnits.ToDisplayUnits(1f) / upm;
         float speed = (anim.Collider?.LinearVelocity.X + frame.X ?? 0) * scale;
         float down = MathF.Max(0, -(anim.Collider?.LinearVelocity.Y + frame.Y ?? 0) * scale);
-        st.Mass = LoadedMass(c);
+        st.Mass = LoadedMass(c, out float nativeMass);
         if (!(st.Mass > 0 && float.IsFinite(st.Mass + speed + down))) { st = default; return; }
         float native = 0;
         if (anim.Collider?.FarseerBody is { Enabled: true } collider && contactForces.TryGetValue(collider, out var support))
@@ -312,17 +313,8 @@ internal static partial class SnowContacts
             p.Limb = k;
             if (limb.type == LimbType.LeftFoot) left = true;
             if (limb.type == LimbType.RightFoot) right = true;
-            bool bearing = prone || p.Impulse > 0 || (anim.OnGround || native > 0) && (p.Boot || crouched);
-            if (p.Node >= 0 && bearing)
+            if (WeighPatch(ref p, prone, crouched, anim.OnGround || native > 0, speed))
             {
-                float reach = p.Boot && !prone ? .071f : .025f;
-                float contact = 1 - SmoothStep(.005f, reach, p.Clearance);
-                float load = 1 - SmoothStep(.12f, .57f, p.NormalSpeed);
-                if (p.Impulse > 0) load = 1;
-                p.Weight = contact * load;
-                if (!prone && p.Boot && MathF.Abs(speed) > .3f)
-                    p.Weight *= 1 - .78f * SmoothStep(.55f, 2.4f, MathF.Abs(p.Slip));
-                if (p.Weight < .03f) p.Weight = 0;
                 area += p.Weight * p.Area;
                 impulse += p.Impulse * scale;
                 if (p.Weight > 0 && (main < 0 || p.Weight * p.Area > patches[main].Weight * patches[main].Area))
@@ -330,9 +322,14 @@ internal static partial class SnowContacts
             }
             patches[count++] = p;
         }
+        if (!prone && !crouched && left && right && area > 0)
+        {
+            float centre = (ConvertUnits.ToDisplayUnits(anim.GetColliderBottom().X) + offset.X) / upm;
+            BalanceFeet(patches[..count], centre, area);
+        }
         if (!left) st.Left = default;
         if (!right) st.Right = default;
-        float hitSpeed = MathF.Max(native, impulse / st.Mass) - SnowMaterial.Gravity * dt;
+        float hitSpeed = MathF.Max(native, impulse / nativeMass) - SnowMaterial.Gravity * dt;
         float landing = st.Landing.Sample(area > 0, MathF.Max(hitSpeed, down), dt, out bool arrived);
         float immersion = 0;
         for (int k = 0; k < count; ++k)
@@ -370,6 +367,69 @@ internal static partial class SnowContacts
         st.AvgSinkage += (immersion - st.AvgSinkage) * (1 - MathF.Exp(-dt * 14));
     }
 
+    internal static void BalanceFeet(Span<LimbPatch> patches, float centre, float area)
+    {
+        int a = -1, b = -1;
+        for (int i = 0; i < patches.Length; i++)
+        {
+            if (!patches[i].Boot || !(patches[i].Weight > 0)) continue;
+            if (a < 0) a = i;
+            else b = i;
+        }
+        if (b < 0) return;
+        ref var first = ref patches[a];
+        ref var second = ref patches[b];
+        float span = second.Sole.X - first.Sole.X;
+        float contact = first.Area * first.Weight / area;
+        float moment = Math.Clamp((second.Sole.X - centre) * span / (span * span + .000001f), 0, 1);
+        float leverage = span * span / (span * span + first.Length * second.Length);
+        float firstLoad = contact + (moment - contact) * leverage;
+        float impulse = first.Impulse + second.Impulse;
+        if (impulse > 0) firstLoad = .5f * (firstLoad + first.Impulse / impulse);
+        first.Weight = firstLoad * area / first.Area;
+        second.Weight = (1 - firstLoad) * area / second.Area;
+    }
+
+    internal static bool WeighPatch(ref LimbPatch p, bool prone, bool crouched, bool supported, float speed)
+    {
+        p.Weight = 0;
+        if (p.Node < 0 || !(prone || p.Impulse > 0 || supported && (p.Boot || crouched))) return false;
+        // Smooth contact band (0.8..7.2 cm for standing boots) so calm walking feet reliably load
+        // and imprint snow identically on DedicatedServer and Client despite minor IK phase differences.
+        float reach = p.Boot && !prone ? .072f : .042f;
+        float contact = 1f - SmoothStep(.008f, reach, p.Clearance);
+        float load = 1 - SmoothStep(.14f, .62f, p.NormalSpeed);
+        if (p.Impulse > 0) load = 1;
+        p.Weight = contact * load;
+        if (!prone && p.Boot && MathF.Abs(speed) > .3f)
+            p.Weight *= 1 - .55f * SmoothStep(.75f, 2.6f, MathF.Abs(p.Slip));
+        if (p.Weight < .03f) p.Weight = 0;
+        return true;
+    }
+
+    internal static float StampBoot(SnowField field, in LimbPatch patch, float pressure, float down,
+        float dt, bool predicted, float duration)
+    {
+        ref readonly var n = ref field.Topology.Nodes[patch.Node];
+        // Seat grounded loaded boot plantar plane cleanly onto the snow surface along the local slope
+        // so both DedicatedServer and Client engage SnowField.Indent consistently without violating
+        // strict airborne contact causality inside SnowField.Indent.
+        float treadY = n.GroundAt(patch.Sole.X) + (predicted ? field.VisualTread(patch.Node) : field.HTread[patch.Node]) * n.InvNormalY;
+        float halfSpan = 0.5f * MathF.Abs(patch.Toe.X - patch.Heel.X);
+        float rawPitch = patch.Toe.X != patch.Heel.X ? (patch.Toe.Y - patch.Heel.Y) / (patch.Toe.X - patch.Heel.X) : n.Slope;
+        float deltaPitch = Math.Clamp(rawPitch - n.Slope, -0.04f, 0.04f);
+        float pitchDrop = halfSpan * MathF.Abs(deltaPitch);
+        float soleY = patch.Clearance <= .072f
+            ? MathF.Max(n.GroundAt(patch.Sole.X), MathF.Min(patch.Sole.Y, treadY - 0.003f - pitchDrop))
+            : patch.Sole.Y;
+        float plantSlope = n.Slope + deltaPitch;
+        Vec2 soleAt = new(patch.Sole.X, soleY);
+        Vec2 heelAt = new(patch.Heel.X, soleY + (patch.Heel.X - patch.Sole.X) * plantSlope);
+        Vec2 toeAt = new(patch.Toe.X, soleY + (patch.Toe.X - patch.Sole.X) * plantSlope);
+        return field.StampFootContinuous(soleAt, soleAt, heelAt, toeAt,
+            pressure / SnowLocomotion.ReferencePressure, down, patch.Slip, dt, predicted, 0, duration);
+    }
+
     private static void Boot(SnowField field, Character c, Limb limb, ref FootTrack track, in LimbPatch patch,
         float pressure, float speed, float landing, bool arrived, float dt, bool predicted, bool driven)
     {
@@ -390,8 +450,7 @@ internal static partial class SnowContacts
             if (loaded && driven)
             {
                 float duration = distance / MathF.Max(.001f, MathF.Abs(patch.Slip));
-                float drop = field.StampFootContinuous(patch.Sole, patch.Sole, patch.Heel, patch.Toe,
-                    pressure / SnowLocomotion.ReferencePressure, down, patch.Slip, dt, predicted, 0, duration);
+                float drop = StampBoot(field, in patch, pressure, down, dt, predicted, duration);
                 if (drop > 0 && !predicted) Intro.IntroDirectorServer.RecordTread(c, drop);
             }
             else if (!loaded && driven && track.Valid && patch.Immersion > .01f && c.AnimController.OnGround)
@@ -418,8 +477,12 @@ internal static partial class SnowContacts
         }
         track = new FootTrack
         {
-            Valid = true, Support = gait, OnGround = c.AnimController.OnGround, NormalForce = pressure * patch.Area,
-            ShearForce = shear, StanceWeight = patch.Weight, Sinkage = sink, GroundY = ground, BearingY = bearing,
+            Valid = true, Support = gait, OnGround = c.AnimController.OnGround, Area = patch.Area, NormalForce = pressure * patch.Area,
+            Chain = i >= 0 ? field.Topology.Nodes[i].ChainId : -1,
+            Locked = loaded,
+            AnchorX = loaded && track.Locked && i >= 0 && field.Topology.Nodes[i].ChainId == track.Chain &&
+                MathF.Abs(track.Sole.X - patch.Sole.X) < .32f ? track.AnchorX : patch.Sole.X,
+            ShearForce = shear, StanceWeight = MathF.Min(1, patch.Weight), Sinkage = sink, GroundY = ground, BearingY = bearing,
             HBack = depth, HTread = tread, HFront = front, Sole = patch.Sole, Heel = patch.Heel, Toe = patch.Toe,
             LastVelocity = patch.Velocity, Footing = footing
         };
@@ -438,8 +501,8 @@ internal static partial class SnowContacts
         if (edge < 0 || field.Topology.Nodes[edge].ChainId != n.ChainId) { edge = p.Node; x = p.Sole.X; }
         var snow = field.Strata(edge, predicted);
         float impulse = force * dt;
-        float strength = (1 - MathF.Exp(-(.025f * impulse + .16f * MathF.Abs(p.Slip) + .27f * down))) *
-            (1 - .72f * snow.Packing) * MathF.Min(1, field.VisualBack(edge) / .04f);
+        float strength = (1 - MathF.Exp(-(.032f * impulse + .24f * MathF.Abs(p.Slip) + .30f * down))) *
+            (1 - .76f * snow.Packing) * MathF.Min(1, field.VisualBack(edge) / .035f);
         Vec2 point = new(x, field.TopAt(edge, x, true));
         SnowFootVisuals.Emit(new SnowFootVisualEvent(point, new Vec2(n.NormalX, n.NormalY),
             p.Slip, strength, snow.Bond, snow.Packing, impulse, kind));

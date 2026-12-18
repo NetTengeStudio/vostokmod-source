@@ -10,6 +10,24 @@ namespace Vostok.Vehicles.Physics;
 public sealed class VostokVehicleComponent : ItemComponent
 {
     internal readonly VehicleInteractionState Interaction = new();
+    [Serialize(false, IsPropertySaveable.Yes, alwaysUseInstanceValues: true)]
+    public bool CabHeater { get => Interaction.Cabin?.Requested ?? false; set { if (Interaction.Cabin is { } cab) cab.Requested = value; } }
+    [Serialize(false, IsPropertySaveable.Yes, alwaysUseInstanceValues: true)]
+    public bool ParkingBrake { get => Interaction.Cabin?.Parking ?? false; set { if (Interaction.Cabin is { } cab) cab.Parking = value; } }
+    [Serialize(true, IsPropertySaveable.Yes, alwaysUseInstanceValues: true)]
+    public bool RoadLights { get => Interaction.Cabin?.Lights ?? true; set { if (Interaction.Cabin is { } cab) cab.Lights = value; } }
+    [Serialize(-150f, IsPropertySaveable.Yes, alwaysUseInstanceValues: true)]
+    public float CabTemperatureC
+    {
+        get => Interaction.Cabin?.Temperature ?? -150f;
+        set { if (Interaction.Cabin is { } cab && float.IsFinite(value) && value is >= -100 and <= 100) cab.Temperature = value; }
+    }
+    [Serialize(0, IsPropertySaveable.Yes, alwaysUseInstanceValues: true)]
+    public int OpenTruckDoors
+    {
+        get => Interaction.Hatches?.OpenMask ?? Interaction.Cabin?.SavedDoors ?? 0;
+        set { if (Interaction.Cabin is { } cab) cab.SavedDoors = value & 15; }
+    }
     internal VehicleOpticalTracking OpticalTracking;
     internal VehicleSensorSystem.Horizon SensorHorizon;
     internal VehicleLaserDesignator LaserDesignator;
@@ -213,6 +231,7 @@ public sealed class VostokVehicleComponent : ItemComponent
         }
         Vostok.Core.ModLog.Message(FormattableString.Invariant($"BOV_MODEL prefab={item.Prefab.Identifier} geometry={Spec.Geometry.Name} scale={item.Scale:0.000000}"));
         ThermalSpec = new(source);
+        if (Spec.Geometry.Name == "c4310") Interaction.Cabin = new C4310Cabin(source);
         ContactDamage = new(source);
         DamageZones = definition.Zones;
         if (DamageZones != null)
@@ -269,7 +288,16 @@ public sealed class VostokVehicleComponent : ItemComponent
         float cooling = item.InWater ? ThermalSpec.WaterCoolingMultiplier : 1f;
         float power = engineRunning && engineRpm > 0 ? ThermalSpec.EngineHeatWatts * (.15f + .85f * Math.Clamp(load, 0, 1)) : 0f;
         if (fire) power += ThermalSpec.FireHeatWatts;
-        EngineTemperatureC = VehicleThermalModel.Advance(engineTemperature, ThermalSpec.Ambient, power,
+        float ambient = ThermalSpec.Ambient;
+        if (Interaction.Cabin is { } cab && VehicleFleetStore.IsAuthoritative)
+        {
+            ambient = cab.Ambient(this);
+            if (engineRunning && engineRpm > 0) power += ThermalSpec.EngineHeatWatts * .12f * (1f - Math.Clamp(load, 0, 1));
+            // Thermostat bypasses the radiator while the block is cold.
+            cooling *= .22f + .98f * Math.Clamp((engineTemperature - 76f) / 18f, 0, 1);
+            power -= cab.Step(this, ambient, engineRunning, fire, dt);
+        }
+        EngineTemperatureC = VehicleThermalModel.Advance(engineTemperature, ambient, power,
             ThermalSpec.EngineCapacity, ThermalSpec.EngineCooling * cooling, dt);
         BarrelTemperatureC = VehicleThermalModel.Advance(barrelTemperature, ThermalSpec.Ambient, 0,
             ThermalSpec.BarrelCapacity, ThermalSpec.BarrelCooling * cooling, dt);

@@ -410,7 +410,11 @@
   <entityname.bovadats>ADATS Air Defence Vehicle</entityname.bovadats>
   <entitydescription.bovadats>ADATS Bradley prototype. X-band search radar, passive FLIR/TV engagement tracking and eight beam-riding MIM-146 missiles. Radar and optical tracking operate independently; terrain and obscurants constrain engagement.</entitydescription.bovadats>
   <entityname.bovc4310>C-4310 Utility Truck</entityname.bovc4310>
-  <entitydescription.bovc4310>A 6x6 utility truck with a diesel engine and a workshop body. A driver and nine passengers: one in the cab, eight on benches in the body behind two side doors. A 36-slot cargo bay is loaded from the tail: stop the truck, stand behind it and press E. Towing, repair and resupply use the common vehicle systems. It carries no weapon or combat sensors.</entitydescription.bovc4310>
+  <entitydescription.bovc4310>A 6x6 utility truck with a diesel engine and a workshop body. A driver and nine passengers: one in the cab, eight on benches in the body behind two side doors. A 36-slot cargo bay is loaded from the tail: stop the truck, stand behind it and press E. Towing, repair and resupply use the common vehicle systems. It carries no weapon or combat sensors. In the cab use F for the heater, H for the door and X to exit. The driver uses J for ignition, P for the parking brake, L for lights and B for the horn.</entitydescription.bovc4310>
+  <bov.setting.cabHeater>K-4310 heater</bov.setting.cabHeater>
+  <bov.setting.parkingBrake>K-4310 parking brake</bov.setting.parkingBrake>
+  <bov.setting.truckLights>K-4310 lights</bov.setting.truckLights>
+  <bov.setting.truckHorn>K-4310 horn</bov.setting.truckHorn>
   <entityname.bovbtr70ags>BTR-70 AGS Armoured Carrier</entityname.bovbtr70ags>
   <entitydescription.bovbtr70ags>An amphibious BTR-70 with KPVT, PKT and an independently aimed AGS-17. The grenade launcher fires low-velocity explosive projectiles through the common ballistic pipeline.</entitydescription.bovbtr70ags>
   <entityname.bovmh60dap>MH-60L DAP</entityname.bovmh60dap>

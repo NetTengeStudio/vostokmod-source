@@ -1,137 +1,57 @@
 # VostokMod
 
-На установленном Windows-стенде работай из `D:\VostokMod` в PowerShell 7; офлайн-проверки запускай из корня проверяемого клона. Перед изменениями прочитай `git status -sb`.
-Сохраняй чужую работу. Не выполняй `git reset --hard` и массовое удаление файлов.
-**Запрещён git push**, включая ветки и теги. Не перемещай опубликованные теги.
-Не трогай `checkpoint/pre-astra-overhaul`. Все контрольные точки локальные.
+Работай из `D:\VostokMod` в PowerShell 7 (`$env:GamePath='C:/Steam/steamapps/common/Barotrauma'`). Перед изменениями прочитай `git status -sb` и `git rev-parse HEAD`.
+- Сохраняй чужую работу. Запрещены `git reset --hard`, массовое удаление файлов и **`git push`** (включая ветки и теги).
+- Не перемещай опубликованные теги и не трогай `checkpoint/pre-astra-overhaul`.
+- Ничего не устанавливай в игру из `tests/**/bin`. Живой стенд: `D:\_AgentArtifacts\runs\baro_isolated` (не запускай автотесты в Steam-копии).
 
-## Доказательства при изменении света, снега, физики или клиентских перехватов
+## Приоритетная навигация и быстрая итерация (ОБЯЗАТЕЛЬНО)
 
-Начни с `git status -sb`, `git rev-parse HEAD`, контракта [пространств, проходов и владельцев](docs/ARCHITECTURE_CONTRACT.md) и [разбора предыдущего цикла](docs/AI_POSTMORTEM.md). Тесты доступны из корня любого чистого клона; упоминания D: ниже относятся к полному изолированному Windows-стенду. Ничего не устанавливай в игру из `tests/**/bin`.
+**НЕ читай массово десятки файлов и не вычитывай целиком исходники движка (`GameScreen.cs`, `LightManager.cs`, `Ragdoll.cs`, `HumanoidAnimController.cs`) или God-файлы (`SnowField.cs` 3500 LOC, `VehicleMeshRenderer.cs` 2600 LOC).**
+Сначала используй локальный индекс `tools/vostok-index.ps1` (~0.3 с) и автокарты `docs/maps/*.md`, затем открывай только нужные диапазоны строк:
 
-1. **Зафиксируй исходный симптом.** SHA и дерево, воспроизводящее действие, две независимые истории с одинаковым конечным состоянием, единицы, источник и допустимую ошибку. Для кадра нужны версия клиента, MVID/SHA DLL, MGFX/backend, камера, стадия, карта и тик. Без них PNG иллюстрирует жалобу, но не датирует регрессию. Сохрани прежде проходившие проверки. Нельзя лечить провал теста подгонкой допуска, отсевом «неудобных» семян, удалением покрытия или подменой вызываемой функции.
-2. **Сверь границу с движком.** Иди от нативного [DrawMap](https://github.com/FakeFishGames/Barotrauma/blob/0d8280eb1305f7d96fe48b6192d1a4e09bf0067c/Barotrauma/BarotraumaClient/ClientSource/Screens/GameScreen.cs) и [GameScreen.Update](https://github.com/FakeFishGames/Barotrauma/blob/0d8280eb1305f7d96fe48b6192d1a4e09bf0067c/Barotrauma/BarotraumaShared/SharedSource/Screens/GameScreen.cs) к хуку, а не наоборот. Проверь ABI/IL конкретных сборок. Неизвестный IL → пропустить необязательный адаптер с одним предупреждением, без изменений чужих патчей. Никакого глобального подавления исключений/повторного шага мира. Не меняй `filelist.xml` ради успешного теста на более новой игре.
-3. **Свет.** Для каждой новой текстуры запиши источник, владельца/время жизни, формат и единицы RGB/A. Нельзя читать привязанную цель как вход, добавлять повторно нативную лампу, выдавать SDR за линейную мощность или менять нативную LOS. Снег до умножения — прямое альбедо с отдельным покрытием; рассеяние после умножения — premultiplied over. В изолированной сцене отдельно проверь энергию источника, маску, нативный/разрешённый свет, до/после LOS и bloom. Белое = **все** каналы ≥250; отдельно любой ≥250 и любой ==255; записывай число пикселей и область, не процент без знаменателя.
-4. **Снег.** Физика — абсолютные метры W, +Y вверх, фиксированные 1/60. Перенос начала и показ — не шаг интегратора. Требуй физический ID вместе с поколением/периодическим образом: слот пула не идентификатор. Сравни физические положение и скорость общих ID после разных траекторий камеры, пана, резкого зума и катов; публикуй births/deaths и долю перекрытия. Проверяй раздельно физическое укрытие и проецируемую апертуру; смена верхней опоры не должна переселять её частицы на нижнюю с тем же X.
-5. **Гражданский грузовик.** Одна постановка парных сил до единственного нативного World.Step; Farseer владеет импульсом и углом. Никаких записей скорости для «улучшения» разгона/торможения, подмены формы меша или общих антигравитационных сил. Обязательны динамическая общая и раздельная опоры, движение и вращение палубы, подъём с остановки, противоположная команда на ходу, груз, выбоина, падение, торможение и углы ±16,7°/±28,3°. Не называй геометрический крен префаба результатом плоского решателя.
-6. **После правки.** Команды ниже реально вызывают production-функции. Запиши команды, выход, версии, backend/форматы, seed, число наблюдений, порог и устройства. Нельзя засчитывать `dotnet test` библиотеки без тестов. Перед публикацией проверь `git diff --check`, новые файлы/владельцев и неизменность wire-ID/сохранений. Не меняй и не перезаписывай `docs/telemetry/baseline_before.json`. Выход для атласа — `docs/telemetry/after_rework.json`, пересозданный с тех же исходников; SHA действительного коммита добавляется в отчёт, а не замыкается сам на себя внутри этого JSON.
-
-### Две разные приёмки
-
-**Offline** (.NET 8, Python 3, glslangValidator, spirv-cross, ModernGL + EGL/GL 4.3; для старых visual-gate selftests также NumPy, Pillow). Для первого запуска нужны точные пакеты NuGet или заранее наполненный кэш:
-
-```sh
-dotnet test tests/Vostok.ReworkAcceptance/Acceptance.proj --no-restore
-python3 tests/Vostok.CompileCheck/verify.py --game 1.15.40.0
-# В матрице совместимости повторить verify.py с 1.15.33.2 и 1.15.38.1.
+```powershell
+pwsh -NoProfile -File tools/vostok-index.ps1 find <Symbol>                      # точные file:start-end
+pwsh -NoProfile -File tools/vostok-index.ps1 outline <FileOrClass>              # скелет методов со строками
+pwsh -NoProfile -File tools/vostok-index.ps1 impact <SymbolOrShader>            # Harmony-хуки + шейдеры + вызовы
+pwsh -NoProfile -File tools/vostok-index.ps1 engine <Type>[.<Member>] --client  # API и private-поля Barotrauma.dll
+pwsh -NoProfile -File tools/vostok-index.ps1 verify-harmony                     # сверка Harmony-таргетов с движком
+pwsh -NoProfile -File tools/vostok-index.ps1 check-clamp                        # проверка Math.Clamp/MathF.Clamp
 ```
 
-Первая команда через явный MSBuild-target запускает реальный [численный стенд](tests/Vostok.ReworkAcceptance/README.md), а не тест discovery: ошибочный инвариант даёт ненулевой exit. Компиляция + нативный IL не подтверждают загрузку пакета. Обязательно сохранить отказ восстановления отсутствующей API-версии; не подставлять DLL соседнего релиза. В атласе `tests/Vostok.Lifecycle` исполняется для Server, Client и Client/SNOW_RD на 1.15.40.0; при переносе повторить для доступных младших API.
+Для повседневной сборки, инкрементальных/параллельных шейдеров, секундных стражей (61 XML + PE Server + `Math.Clamp`) и автообновления индекса используй **`tools/Fast-Vostok.ps1`**:
 
-**Live / release** — только на исходной карте и полной сборке. Собрать оба MGFX v8 и загрузить на настоящих DX11 и OpenGL. Выполнить pin + парные `tests/Vostok.VisualGate/visual_gate.py` на доверенных артефактах и проверках выше: открытая/закрытая дверь, лампа on/off и перекрывающее препятствие, пан/зум/поворот, смена цели кадра/разрешения, LOS on/off, день/ночь; водитель/пассажир, пыль/протектор на реальном склоне, реальная точка pivot и момент появления, смена места, свободная камера и возврат. Повторить SP + Hybrid MP с удалённым наблюдателем, выходом и новым раундом. Инспектор доступен только локально в диагностическом клиенте SP, не сетевой чит. Пустая сцена/несобранный шейдер ≠ PASS. Если исходного комплекта и подтверждений нет, `python3 tests/Vostok.ReworkAcceptance/run.py --require-live` вернёт **BLOCKED (2)**; не маркируй визуальную проблему закрытой. Замеры 0 B относятся только к явно названному прогретому участку.
+```powershell
+pwsh -NoProfile -File tools/Fast-Vostok.ps1 -Deploy                                              # инкрементальный билд (~1-2с) + индекс
+pwsh -NoProfile -File tools/Fast-Vostok.ps1 -Target Client -Deploy                               # только клиент
+pwsh -NoProfile -File tools/Fast-Vostok.ps1 -ShadersOnly -ShaderFilter snow -Deploy -ReloadShaders # 2с цикл шейдера
+pwsh -NoProfile -File tools/Fast-LiveTest.ps1 -Action start -QuickStart "ВОСТОК-10"              # ~15с изолированный стенд
+```
 
-## Карта доменов
+## Карта доменов (Progressive Disclosure)
 
-Открывай только справочник по текущей задаче. Для остальных точек входа есть [карта](docs/CODEX-MAP.md).
+Открывай только карту текущей задачи. Полный справочник — [CODEX-MAP.md](docs/CODEX-MAP.md), контракт проходов — [ARCHITECTURE_CONTRACT.md](docs/ARCHITECTURE_CONTRACT.md), полный регламент приёмки и QA — [ACCEPTANCE.md](docs/gates/ACCEPTANCE.md).
 
-- [2.5D-снег](docs/architecture/lighting_and_snow.md) живёт в `Source/Shared/Weather/Snow/`.
-  SnowField и SnowContacts меняют состояние. SnowSurfaceRenderer передаёт профиль в `Shaders/snow.fx`.
-  Pass 0 рисует слой за объектами. Pass 1 закрывает погружённые части спереди.
-- [3D-техника](docs/architecture/3d_vehicles.md) использует `Source/Client/Vehicles/BOV/Presentation/`.
-  Начни с VehicleMeshRenderer, VehicleMeshPose и VehicleMeshLighting.
-  Данные лежат в `Content/Vehicles/Items/Authored/`, контракт в VehicleMeshContract.cs.
-- [Свет](docs/architecture/lighting_and_snow.md) проходит через `Source/Client/Weather/WeatherLight.cs`,
-  SkyLightRenderer, `Shaders/skylight.fx` и нативный LightMap.
-- [Персонажи и предметы](docs/architecture/ragdoll_and_items.md) зависят от порядка тика игры.
-  См. `Source/Shared/Weather/Game/VostokSnowShovel.cs` и `Source/Shared/Weather/ShovelMotion.cs`.
-  Экипаж находится в `Source/Shared/Vehicles/BOV/Animation/`.
-- [Сеть 16p](docs/design/vostok-net16.md) начинается с `Source/Shared/Weather/Game/WeatherNetwork.Hybrid.cs`.
-  См. SnowJournal, SnowLink, SnowReconciliation, SnowCheckpoint и `Source/Shared/Core/SnowDatagrams.cs`.
-  Сохраняй серверную валидацию, формат пакетов, XML identifier и совместимость сохранений.
-- [Шейдеры](docs/architecture/lighting_and_snow.md) лежат в `Shaders/` и `Content/Vehicles/Shaders/`.
-  Требуются 13 исходников × DX11 и OpenGL, все 26 бинарников MGFX v8.
-  OpenGL использует `vs_3_0` / `ps_3_0`. У snow и vehicle_surface DX11 использует 4_0.
-  Сохраняй обе ветви профилей и проверяй заголовки и хеши.
+- **Снег (2.5D)**: [docs/maps/snow.md](docs/maps/snow.md), [lighting_and_snow.md](docs/architecture/lighting_and_snow.md) (`Source/Shared/Weather/Snow/`, `Shaders/snow.fx`).
+- **3D-техника / K-4310**: [docs/maps/vehicles_bov.md](docs/maps/vehicles_bov.md), [3d_vehicles.md](docs/architecture/3d_vehicles.md) (`Source/{Shared,Client}/Vehicles/BOV/`, `vehicle_surface.fx`).
+- **Свет и шейдеры (13 `.fx` → 26 MGFX v8)**: [docs/maps/lighting_shaders.md](docs/maps/lighting_shaders.md), [lighting_and_snow.md](docs/architecture/lighting_and_snow.md).
+- **Сеть 16p / Hybrid MP**: [docs/maps/network_wire.md](docs/maps/network_wire.md), [vostok-net16.md](docs/design/vostok-net16.md).
+- **Диагностика, команды и Harmony-хуки**: [docs/maps/diagnostics_commands.md](docs/maps/diagnostics_commands.md), [docs/maps/harmony_hooks.md](docs/maps/harmony_hooks.md).
+- **Персонажи и предметы**: [ragdoll_and_items.md](docs/architecture/ragdoll_and_items.md) (`VostokSnowShovel.cs`, `ShovelMotion.cs`).
 
-## NATIVE ONLY
+## Незыблемые инварианты (подробности в [ACCEPTANCE.md](docs/gates/ACCEPTANCE.md))
 
-Деталь машины создавай в 3D-меше, его узлах, матрицах и `vehicle_surface.fx`.
-Для исходного .glb нужен экспорт в формат игры. У bovc4310 на диске только .bovmesh.
-До изменения проверь реальные части, pivot, LOD и трансформации.
-Абсолютно запрещено дорисовывать детали поверх 3D через SpriteBatch или GUI.
-Под запретом линии, окружности, треугольники, прямоугольники, ореолы и градиентные пятна.
-Не заменяй ими стропы, стёкла, антенны, фары, дворники, грязь и снег.
-Существующий вывод готовой текстуры меша не даёт разрешения рисовать поверх неё.
-Новая диагностика допустима только по белому списку внутри `#if SNOW_RD`.
-Уже зарегистрированные LightSource остаются в нативном LightMap. Не зарегистрированный в нём вклад добавляй ровно один раз в LocalPower через skylight.fx, не поверх готового кадра.
-Проверяй ночное затенение в snow.fx парой кадров с источником и без него.
-Сверяй LightMap до композиции, после неё и финальный кадр.
+- **NATIVE ONLY**: никаких 2D-оверлеев (`SpriteBatch`/GUI) поверх 3D-техники; новая диагностика только под `#if SNOW_RD`; свет не дублировать поверх готового кадра; анимацию оценивать по мировым координатам костей после `Ragdoll.Update`.
+- **0 B/frame** на горячем пути; `0` предупреждений компилятора; никаких хардкод-координат тестовой сцены в продукте.
+- **Client-Instant Feel**: локальные VFX/звуки/анимации не ждут сетевых батчей (`SnowJournal`), сервер тихо валидирует состояние мира.
+- **No Sterile Passes**: геймплей/визуал принимаются только после живого гейта на склонах `ВОСТОК-10` (подробно в [ACCEPTANCE.md](docs/gates/ACCEPTANCE.md)).
+- **BLOCKER > WORKAROUND**: при нехватке ассета/API — честный `BLOCKER` с двумя чистыми вариантами, без заглушек.
+- **Astra → Neon → Astra**: при работе по `docs/specs/CURRENT_SPEC.md` соблюдай белый список и прогоняй `tools/Check-VostokIntegrity.ps1 -Role Builder`.
 
-Анимацию оценивай по **конечным мировым координатам костей после Ragdoll.Update**.
-Дождись World.Step и UpdateAnimAllAfterPhysicsStep, включая отложенный DoHoldItem.
-Измеряй расстояния обеих кистей до рукоятей и пересечение черенка с торсом.
-Проверяй худший тик, обе стороны и реплику. Одних внутренних пружин недостаточно.
-Не подменяй результат наличием файла, типа, метода или флагом запуска.
+## Команды финальной приёмки и релизной проверки
 
-Бюджет горячего пути равен 0 B/frame. Пулы создавай до первого рабочего кадра.
-Отдельно измеряй первый переход и установившуюся нагрузку.
-Запрещены координаты тестовой сцены в продукте и перенос работы за границу замера.
-Любое предупреждение компилятора требует устранения причины.
-
-## Client-Instant Feel vs Server State
-
-Все частицы, VFX, звуки, анимации, локальный отклик инструментов, ходьбы, техники и света
-обязаны не ждать сетевого ответа для показа локального действия (целевой бюджет кадра при 60 FPS — 16,67 мс). Не блокируй отклик до получения
-сетевых страниц (`SnowJournal`, 12-тиковые батчи). Запрещено блокировать клиентский VFX,
-звук, анимации и интерполяцию полётов проверками `if (!WeatherService.Authority)` или
-выбросом `Impacts()` для hybrid-клиентов. Серверный авторитет валидирует и тихо
-синхронизирует только состояние мира (массу, рельеф, инвентарь, урон, логику дверей/физики)
-в MP без ломки клиентской плавности, без скачков на 200 мс батчах и с бюджетом `0 B/frame`.
-
-## No Sterile Passes / Live QA-Breaker
-
-Запрещено принимать геймплейные и визуальные задачи по статичным тестам на плоской крыше.
-Любой такой фикс обязан пройти живой динамический гейт на изолированном стенде
-(`D:\_AgentArtifacts\runs\baro_isolated`, `0` UI-модалок в кадре):
-1. Раскадровка `1:1` (`10 FPS`) в реальном действии игрока (SP + Hybrid MP при сетевом влиянии).
-2. Инструментальные замеры: задержка `клик → анимация/частицы/эффект` (мс) и частота частиц (Hz).
-3. Проверка на реальных склонах (`ВОСТОК-10` `16.7°–28.3°`) при активном снегопаде/метели.
-4. Свип курсора прямо под ноги (`dy ≈ -250 px`): день/ночь, с фонариком и без, палуба/склон/помещение.
-5. Автопроверка отсутствия модальных окон UI, закрывающих сцену, + сверка SHA-256/MVID артефактов.
-
-## BLOCKER > WORKAROUND
-
-Если нужен недоступный меш, Blender/Python, текстура или API движка, остановись немедленно.
-Верни `BLOCKER` с причиной, проверяемым доказательством и двумя чистыми вариантами.
-Для каждого укажи нужный ассет, API или изменение задания.
-Не добавляй временный рисунок, заглушку, запасной тест или ослабленный порог.
-Честный BLOCKER означает успех. Скрытый обход означает провал.
-
-## Astra → Neon → Astra
-
-1. Astra создаёт [задание по шаблону](docs/architecture/work_order_template.md) в `docs/specs/CURRENT_SPEC.md`.
-   До передачи фиксирует базу, точные пути, критерии и воспроизводимый RED.
-2. Neon работает строго по этому файлу. Нет задания или разрешения на путь — BLOCKER.
-   Исполнителю запрещено менять `tools/SnowVerify/Gates/` и всё дерево `tools/SnowVerify/`.
-   Запрещены изменения линтера, сборочных проверок, самого задания и доверенных точек.
-   Перед отчётом Neon обязательно запускает `tools/Check-VostokIntegrity.ps1 -Role Builder`.
-   Приложи код выхода, логи, SHA, измерения и список непроверенных условий.
-3. Astra повторяет тесты независимо, сверяет разрешённые пути и доказательства.
-   Builder сравнивает защищённые пути с локальным тегом `checkpoint/harness-v1`.
-   Линтер сравнивает код с чистой базой, проверяет индекс и новые файлы.
-   Перед приёмкой проверь `git diff --check` и `git status --short`.
-
-## Команды из корня
-
-- Окружение — `$env:GamePath='C:/Steam/steamapps/common/Barotrauma'`
-- Сборка — `pwsh -File tools/Build-Vostok.ps1 -Shaders -OutputRoot D:/_AgentArtifacts/runs/vostok_build`
-- Целостность — `pwsh -File tools/Check-VostokIntegrity.ps1 -Role Builder`
-- Тесты — `dotnet run --project tools/SnowVerify -c Release`
-- Сеть — `dotnet run --project tools/SnowVerify -c Release -- --net16`
-- Живой стенд — `dotnet run --project tools/SnowVerify -c Release -- --review-sp D:/_AgentArtifacts/runs/baro_isolated/VostokReview/snow-check`
-
-Для живого сценария сначала сверь DLL, XML и шейдеры на изолированной копии.
-Стенд расположен в `D:\_AgentArtifacts\runs\baro_isolated`. Не запускай тест в Steam-копии.
-Сборка обновляет Windows/ в репозитории. Деплой в LocalMods выполняется отдельно.
-Кадры и логи держи в captures/ или D:\_AgentArtifacts. Не коммить кеши, bin/obj и случайный тестовый вывод. Исключение — воспроизводимый именованный JSON атласа с единицами и командами.
-Разделяй в отчёте сборку, офлайн-тест, повтор по архиву и живую проверку.
+- Чистая релизная сборка + все 26 шейдеров: `pwsh -File tools/Build-Vostok.ps1 -Shaders -OutputRoot D:/_AgentArtifacts/runs/vostok_build`
+- Целостность: `pwsh -File tools/Check-VostokIntegrity.ps1 -Role Builder`
+- Тесты / Сеть / Живой обзор: `dotnet run --project tools/SnowVerify -c Release` (`-- --net16`, `-- --review-sp D:/_AgentArtifacts/runs/baro_isolated/VostokReview/snow-check`)
+- Офлайн-приёмка: `dotnet test tests/Vostok.ReworkAcceptance/Acceptance.proj --no-restore` и `python3 tests/Vostok.CompileCheck/verify.py --game 1.15.40.0`
+- Кадры и логи держи в `captures/` или `D:\_AgentArtifacts`. Не коммить кэши и `bin/obj`. Разделяй в отчёте сборку, офлайн-тест, повтор по архиву и живую проверку.

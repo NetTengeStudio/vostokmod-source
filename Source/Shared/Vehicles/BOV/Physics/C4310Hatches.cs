@@ -29,7 +29,8 @@ internal sealed class C4310Hatches
     internal readonly Item Vehicle;
     private readonly float units;
 #if SERVER
-    private double refreshAt = double.PositiveInfinity;
+    private double refreshAt;
+    private byte lastFlags;
 #else
     private uint revision;
 #endif
@@ -38,6 +39,8 @@ internal sealed class C4310Hatches
     {
         Vehicle = vehicle;
         component = tracked;
+        for (int i = 0; i < leaves.Length; i++)
+            if ((Cabin.SavedDoors & 1 << i) != 0) leaves[i].State.Stop(1);
         units = 100f / tracked.Spec.Geometry.NominalScale;
         front = new(null, vehicle);
         rear = new(null, vehicle);
@@ -46,6 +49,19 @@ internal sealed class C4310Hatches
     internal static C4310Hatches For(Item vehicle) => vehicle is { Removed: false, body: not null }
         ? vehicle.GetComponent<VostokVehicleComponent>()?.Interaction?.Hatches : null;
 
+    internal C4310Cabin Cabin => component.Interaction.Cabin;
+    internal VehicleWorldClearance Sight => front;
+    internal int OpenMask
+    {
+        get
+        {
+            int mask = 0;
+            for (int i = 0; i < leaves.Length; i++)
+                if (leaves[i].State.Fraction >= .5f) mask |= 1 << i;
+            return mask;
+        }
+    }
+    internal bool Switch(Character worker, C4310Switch control, bool enabled) => Cabin.Command(component, worker, control, enabled);
     private int Near(int seat) => C4310Leaf.Side(seat, Vehicle.body.Dir < 0);
     internal int InsideLeaf(int seat) => C4310Leaf.Side(seat, component.Spec.Geometry.Seats[seat].Hatch.Z < 0);
     private ulong Traversals(int leaf) => leaf == Near(leaf) && component.Interaction.HasTraversal
@@ -67,8 +83,9 @@ internal sealed class C4310Hatches
             For(vehicle) is not { } doors || !VehicleFleetStore.IsAuthoritative) return;
         ref Leaf leaf = ref doors.leaves[doors.Near(seat)];
         if (leaf.State.Moving || leaf.State.Fraction >= opening) return;
-        leaf.State.Start(true);
         leaf.State.Stop(opening);
+        leaf.State.Start(false);
+        leaf.Worker = null;
 #if SERVER
         doors.refreshAt = 0;
 #endif
@@ -86,7 +103,7 @@ internal sealed class C4310Hatches
         return data.State.Fraction;
     }
 
-    private Vector2 Contact(int leaf, float opening)
+    internal Vector2 Contact(int leaf, float opening)
     {
         Vector3 point = C4310Leaf.At(leaf).Position(opening) * units;
         return VehiclePoseSockets.World(Vehicle, Vector3.Transform(point, Matrix.CreateRotationY(component.Steering.Heading)));
@@ -107,8 +124,7 @@ internal sealed class C4310Hatches
     {
         if (worker is not { Removed: false, IsDead: false, IsIncapacitated: false, AnimController: HumanoidAnimController { Collider: not null } anim, Stun: <= 0, CanInteract: true } ||
             Vehicle is not { Removed: false, IsHidden: false, ParentInventory: null, Condition: > 0, body: { Enabled: true } body } ||
-            !(Vehicle.Scale > 0 && MathF.Cos(body.Rotation) > .5f) || !component.Steering.Aligned || MathF.Abs(component.Steering.YawRate) > .1f ||
-            !(body.LinearVelocity.LengthSquared() <= VehicleCollisionPolicy.StationarySpeedSquared && MathF.Abs(body.AngularVelocity) <= .2f) ||
+            !C4310Passage.Stationary(Vehicle) ||
             component.Modules.Health(VehicleModuleId.Hatch) <= .1f || Traversals(leaf) != 0 ||
             VehicleBoardingService.IsBoarding(worker) || VehicleApproachService.IsApproaching(worker) ||
             anim.GetLimb(LimbType.LeftHand) is not { Removed: false, IsSevered: false } &&
@@ -125,7 +141,10 @@ internal sealed class C4310Hatches
     private bool Clear(int index)
     {
         C4310Leaf leaf = C4310Leaf.At(index);
-        Vector2 centre = VehicleAccessGeometry.World(Vehicle, leaf.Centre * units);
+        Vector2 local = leaf.Centre * units;
+        float heading = component.Steering.Heading;
+        local.X = local.X * MathF.Abs(MathF.Cos(heading)) + units * MathF.Sin(heading) * leaf.Shape.Pivot.Z * Vehicle.body.Dir;
+        Vector2 centre = VehicleAccessGeometry.World(Vehicle, local);
         return (index < 2 ? front : rear).FitsPanel(centre, Vehicle.body.Rotation, leaf.HalfSweep * (units * .01f * Vehicle.Scale));
     }
 
@@ -159,6 +178,8 @@ internal sealed class C4310Hatches
         if (!float.IsFinite(dt) || dt <= 0) return;
 #if SERVER
         bool moving = false;
+#else
+        if (!VehicleFleetStore.IsAuthoritative) Cabin.Follow(dt);
 #endif
         for (int i = 0; i < leaves.Length; i++)
         {
@@ -170,8 +191,13 @@ internal sealed class C4310Hatches
                 continue;
             }
 #endif
-            if (!leaf.State.Moving) continue;
-            bool allowed = Available(leaf.Worker, i, leaf.Inside, leaf.StartedAt) && Clear(i);
+            if (!leaf.State.Moving)
+            {
+                if (leaf.State.Settled || Traversals(i) != 0 || !C4310Passage.Stationary(Vehicle) || !Clear(i)) continue;
+                leaf.State.Start(false);
+            }
+            bool allowed = (leaf.Worker == null ? C4310Passage.Stationary(Vehicle)
+                : Available(leaf.Worker, i, leaf.Inside, leaf.StartedAt)) && Clear(i);
 #if SERVER
             allowed &= leaf.Owner == null || VehicleCharacterOwnership.StillControls(leaf.Owner, leaf.Worker);
 #endif
@@ -190,10 +216,11 @@ internal sealed class C4310Hatches
 #endif
         }
 #if SERVER
-        if (Timing.TotalTime >= refreshAt)
+        if (lastFlags != Cabin.Flags) { lastFlags = Cabin.Flags; refreshAt = 0; }
+        if (Cabin.Ready && Timing.TotalTime >= refreshAt)
         {
             C4310HatchChannel.Publish(this, reliable: refreshAt == 0);
-            refreshAt = Timing.TotalTime + (moving ? .1 : 1.5);
+            refreshAt = Timing.TotalTime + (moving ? .1 : .5);
         }
 #endif
     }
@@ -218,7 +245,7 @@ internal sealed class C4310Hatches
         return true;
     }
 
-    internal void Receive(uint incoming, ReadOnlySpan<ushort> states, ushort acknowledgement, float age)
+    internal void Receive(uint incoming, ReadOnlySpan<ushort> states, ushort acknowledgement, float age, byte flags, float temperature)
     {
         if (states.Length != leaves.Length || incoming == 0) return;
         bool newer = revision == 0 || unchecked((int)(incoming - revision)) > 0;
@@ -231,7 +258,7 @@ internal sealed class C4310Hatches
             leaf.State.Advance(age, i >= 2);
             if (revision == 0 && leaf.Pending == 0 && acknowledgement == 0) leaf.Display = leaf.State;
         }
-        if (newer) revision = incoming;
+        if (newer) { revision = incoming; Cabin.Receive(flags, temperature); }
     }
 
     private static void Follow(ref Leaf leaf, float dt, bool rear)

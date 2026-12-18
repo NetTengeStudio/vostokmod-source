@@ -183,13 +183,16 @@ internal static class WheeledDrive
                 float currentTorque = MathF.Min(available, spec.ClutchTorque * Math.Clamp(transmissionHealth, 0, 1));
                 float currentForce = currentTorque * drivetrain.GearRatio(state.Gear) * drivetrain.FinalDrive /
                     drivetrain.SprocketRadius * drivetrain.Efficiency;
-                float slipCeiling = snowContact ? .28f : 1 / drivetrain.SlipGain;
-                float reserveFactor = snowContact ? 1.32f : 1.15f;
-                bool rpmSafe = nextRpm >= drivetrain.ShiftDownRpm * .82f || (gear == 1 && state.EngineRpm >= drivetrain.ShiftUpRpm * 1.02f);
-                if (!state.LowRange && state.EngineRpm > drivetrain.ShiftUpRpm && gear < count && state.Clutch > .80f && state.FuelDemand > .2f &&
-                    contactMask != 0 && slip <= slipCeiling && synchronized && transmissionHealth > 0 && rpmSafe &&
-                    nextTorque * nextRatio * drivetrain.Efficiency > MathF.Max(0, opposition) * reserveFactor)
-                    Shift(ref state, (sbyte)(state.Gear + Math.Sign(state.Gear)), drivetrain.ShiftTime * .75f);
+                float slipCeiling = snowContact ? .44f : 1 / drivetrain.SlipGain;
+                float reserveFactor = snowContact ? 1.08f : 1.05f;
+                bool rpmSafe = nextRpm >= drivetrain.ShiftDownRpm * .78f || (gear == 1 && state.EngineRpm >= drivetrain.ShiftUpRpm * .96f);
+                bool overrevShift = state.EngineRpm >= drivetrain.RatedRpm * 1.01f && gear < count && nextRpm >= drivetrain.IdleRpm * 1.15f &&
+                    transmissionHealth > 0 && state.Clutch > .60f && contactMask != 0;
+                if (!state.LowRange && gear < count && transmissionHealth > 0 && contactMask != 0 &&
+                    (overrevShift || (state.EngineRpm > drivetrain.ShiftUpRpm && state.Clutch > .78f && state.FuelDemand > .18f &&
+                    slip <= slipCeiling && synchronized && rpmSafe &&
+                    nextTorque * nextRatio * drivetrain.Efficiency > MathF.Max(0, opposition) * reserveFactor)))
+                    Shift(ref state, (sbyte)(state.Gear + Math.Sign(state.Gear)), drivetrain.ShiftTime * .70f);
                 else if (gear > 1 && (coupledOmega < drivetrain.IdleRpm * RadiansPerRpm ||
                     (state.EngineRpm < drivetrain.ShiftDownRpm || coupledOmega < drivetrain.ShiftDownRpm * RadiansPerRpm) &&
                     (request == 0 || currentForce <= MathF.Max(0, opposition))) &&
@@ -197,10 +200,8 @@ internal static class WheeledDrive
                     Shift(ref state, (sbyte)(state.Gear - Math.Sign(state.Gear)), drivetrain.ShiftTime * .75f);
             }
         }
-        // Automatic reduction in first or reverse. Engage only at crawl
-        // speed on loaded snow. The same shaft ratio sets torque, clutch
-        // slip, reflected inertia and top speed. Keep it through a short
-        // loss of contact, then return to high when there is reserve.
+        // Transfer-case low range in first or reverse: driven directly by
+        // real resistance/grade load demand, releasing cleanly before redline so 2nd gear engages smoothly.
         if (Math.Abs(state.Gear) != 1 || state.PendingGear != 0 || !running || spec.LowRangeRatio <= 1f)
             state.LowRange = false;
         else if (contactMask != 0 && request > 0f)
@@ -208,19 +209,16 @@ internal static class WheeledDrive
             float high = drivetrain.GearRatio(state.Gear) * drivetrain.FinalDrive / drivetrain.SprocketRadius;
             float peakForce = MathF.Min(drivetrain.PeakTorque * engineOutput, spec.ClutchTorque * transmissionHealth)
                 * high * drivetrain.Efficiency;
-            float lowRpm = MathF.Max(MathF.Abs(groundSpeed), MathF.Abs(state.BeltSpeed))
-                * high * spec.LowRangeRatio / RadiansPerRpm;
-            bool engage = snowContact && opposition > .55f * peakForce && lowRpm < drivetrain.PeakTorqueRpm;
-            // Wheelspin is not road speed. Never open the clutch just
-            // because a spinning axle reached the shift point in a rut.
-            float roadRpm = MathF.Max(0, groundSpeed * direction) * high * spec.LowRangeRatio / RadiansPerRpm;
-            bool release = roadRpm > drivetrain.ShiftUpRpm && opposition < .80f * peakForce ||
-                roadRpm > spec.LaunchRpm && (!snowContact || opposition < .32f * peakForce);
+            float roadSpeed = MathF.Max(0f, groundSpeed * direction);
+            float roadRpm = roadSpeed * high * spec.LowRangeRatio / RadiansPerRpm;
+            bool engage = opposition > .52f * peakForce && roadRpm < drivetrain.PeakTorqueRpm * 1.02f;
+            bool release = roadRpm > drivetrain.ShiftUpRpm * 0.86f || state.EngineRpm > drivetrain.RatedRpm * 0.95f ||
+                (roadRpm > spec.LaunchRpm * 1.25f && !snowContact && opposition < .32f * peakForce);
             if (state.LowRange ? release : engage)
             {
                 state.LowRange = !state.LowRange;
-                state.Clutch = 0f;
-                state.GearHoldTime = spec.ShiftHoldSeconds;
+                state.Clutch = MathF.Max(state.Clutch * 0.78f, 0.62f);
+                state.GearHoldTime = spec.ShiftHoldSeconds * 0.6f;
             }
         }
         float demand = running && !reversing && brake < .8f && state.PendingGear == 0 ? request : 0;

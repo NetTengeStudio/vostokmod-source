@@ -369,7 +369,7 @@ public sealed class SnowTopology
             }
         }
 
-        internal void CollectCuts(Vec2 a, Vec2 b, float dx, float slope, int self, List<Interval> cuts, ReadOnlySpan<WeatherRect> receivers, Action<string, int, Vec2, Vec2, int> trace)
+        internal void CollectCuts(WeatherGrid grid, Vec2 a, Vec2 b, float dx, float slope, int self, List<Interval> cuts, ReadOnlySpan<WeatherRect> receivers, Action<string, int, Vec2, Vec2, int> trace)
         {
             int n = sorted.Length;
             if (n == 0) return;
@@ -408,6 +408,10 @@ public sealed class SnowTopology
                 rLo = MathF.Max(a.X, rLo);
                 rHi = MathF.Min(b.X, rHi);
                 if (rHi - rLo <= GeometryEps) continue;
+                // Some concrete forecourts have a pressure hull but an open
+                // side. Keep the deck below those hulls. Flood classification
+                // uses closed gates, so opening a door cannot create a new floor.
+                if (grid.Geometry.IsSnowFoundation(self) && !grid.HasRoomAir(hull)) continue;
                 AddHullCutExcludingReceivers(a, dx, slope, rLo, rHi, self, originalIdx[i], receivers, cuts, trace);
             }
         }
@@ -731,65 +735,14 @@ public sealed class SnowTopology
             lo = MathF.Max(a.X, lo);
             hi = MathF.Min(b.X, hi);
             if (hi - lo <= GeometryEps) continue;
-            bool isOverheadCeiling = box.Bottom >= MathF.Max(a.Y, b.Y) + 0.25f;
-            // A covered hatch may catch a spill from a higher opening or a
-            // shovel. Keep the leaf in the layout even under a solid ceiling.
-            if (isOverheadCeiling && geo.IsGate(self) && geo.IsHorizontalGate(self)) continue;
-            if (isOverheadCeiling && !receivers.IsEmpty)
-            {
-                AddCutExcludingReceivers(a, dx, slope, lo, hi, self, id, receivers, cuts, trace);
-            }
-            else
-            {
-                cuts.Add(new Interval((lo - a.X) / dx, (hi - a.X) / dx));
-                trace?.Invoke("vertical polygon", self, new Vec2(lo, a.Y + (lo - a.X) * slope), new Vec2(hi, a.Y + (hi - a.X) * slope), id);
-            }
+            float highest = MathF.Max(a.Y + slope * (lo - a.X), a.Y + slope * (hi - a.X));
+            if (box.Bottom >= highest + MinClearanceMetres) continue;
+            cuts.Add(new Interval((lo - a.X) / dx, (hi - a.X) / dx));
+            trace?.Invoke("vertical polygon", self, new Vec2(lo, a.Y + (lo - a.X) * slope), new Vec2(hi, a.Y + (hi - a.X) * slope), id);
         }
 
         if (!geo.IsGate(self) || !geo.IsHorizontalGate(self))
-            hullIndex.CollectCuts(a, b, dx, slope, self, cuts, receivers, trace);
-    }
-
-    private static void AddCutExcludingReceivers(
-        Vec2 a, float dx, float slope, float rLo, float rHi,
-        int self, int polyId, ReadOnlySpan<WeatherRect> receivers, List<Interval> cuts,
-        Action<string, int, Vec2, Vec2, int> trace)
-    {
-        Span<Interval> rem = stackalloc Interval[16];
-        Span<Interval> next = stackalloc Interval[16];
-        int remCount = 1;
-        rem[0] = new Interval(rLo, rHi);
-        float midY = a.Y + ((0.5f * (rLo + rHi)) - a.X) * slope;
-
-        for (int r = 0; r < receivers.Length && remCount > 0; r++)
-        {
-            WeatherRect rz = receivers[r];
-            if (rz.Right <= rLo || rz.Left >= rHi || midY < rz.Bottom || midY > rz.Top) continue;
-            int nextCount = 0;
-            for (int k = 0; k < remCount; k++)
-            {
-                Interval iv = rem[k];
-                if (rz.Right <= iv.Start || rz.Left >= iv.End)
-                {
-                    if (nextCount < next.Length) next[nextCount++] = iv;
-                    continue;
-                }
-                if (rz.Left > iv.Start + GeometryEps && nextCount < next.Length)
-                    next[nextCount++] = new Interval(iv.Start, rz.Left);
-                if (rz.Right < iv.End - GeometryEps && nextCount < next.Length)
-                    next[nextCount++] = new Interval(rz.Right, iv.End);
-            }
-            for (int k = 0; k < nextCount; k++) rem[k] = next[k];
-            remCount = nextCount;
-        }
-
-        for (int k = 0; k < remCount; k++)
-        {
-            float lo = rem[k].Start, hi = rem[k].End;
-            if (hi - lo <= GeometryEps) continue;
-            cuts.Add(new Interval((lo - a.X) / dx, (hi - a.X) / dx));
-            trace?.Invoke("vertical polygon", self, new Vec2(lo, a.Y + (lo - a.X) * slope), new Vec2(hi, a.Y + (hi - a.X) * slope), polyId);
-        }
+            hullIndex.CollectCuts(grid, a, b, dx, slope, self, cuts, receivers, trace);
     }
 
     private static bool IsThinDecorativePolygon(ReadOnlySpan<Vec2> verts, in WeatherRect bounds)
@@ -1448,11 +1401,16 @@ public sealed class SnowTopology
             float inwardReach = MathF.Min(0.32f, 0.5f * spanX);
             bool isBridgeSeg = (seg.Flags & SnowNodeFlags.Bridge) != 0;
             float bridgeTopY = isBridgeSeg ? MathF.Max(seg.A.Y, seg.B.Y) : 0f;
-            float nodeNx = isBridgeSeg ? 0f : seg.Normal.X;
-            float nodeNy = isBridgeSeg ? 1f : MathF.Max(0.45f, seg.Normal.Y);
+            float prevNy = s > segStart ? MathF.Max(0.45f, segments[s - 1].Normal.Y) : MathF.Max(0.45f, seg.Normal.Y);
+            float nextNy = s + 1 < segStart + segCount ? MathF.Max(0.45f, segments[s + 1].Normal.Y) : MathF.Max(0.45f, seg.Normal.Y);
+            float prevNx = s > segStart ? segments[s - 1].Normal.X : seg.Normal.X;
+            float nextNx = s + 1 < segStart + segCount ? segments[s + 1].Normal.X : seg.Normal.X;
 
             for (int k = 0; k < steps; k++)
             {
+                float bridgeT = isBridgeSeg ? (k + 0.5f) / steps : 0f;
+                float nodeNx = isBridgeSeg ? prevNx + (nextNx - prevNx) * bridgeT : seg.Normal.X;
+                float nodeNy = isBridgeSeg ? MathF.Max(0.45f, prevNy + (nextNy - prevNy) * bridgeT) : MathF.Max(0.45f, seg.Normal.Y);
                 float x = seg.A.X + (k + 0.5f) * stepX;
                 float y = seg.A.Y + (x - seg.A.X) * seg.Slope;
                 float clearance = ComputeClearance(geo, x, isBridgeSeg ? MathF.Max(y, bridgeTopY) : y, 6.0f);
@@ -1505,16 +1463,17 @@ public sealed class SnowTopology
             ref var n = ref span[i];
             Vec2 start = new(n.X, n.GroundY + .012f);
             float rise = MathF.Max(.1f, grid.Bounds.Top - start.Y + 1);
-            n.SkyBlocked = n.IsIndoorReceiver || n.IsPlatform || !SkyRay(grid, start, rise, 0);
+            var rooms = grid.Geometry.IsSnowFoundation(n.Shape) ? grid.OpticalRooms : grid.SnowHulls;
+            n.SkyBlocked = n.IsIndoorReceiver || n.IsPlatform || !SkyRay(grid, rooms, start, rise, 0);
             if (n.SkyBlocked) { n.SkyExposure = 0; n.SxLeft = n.SxRight = 1f; continue; }
             // Cosine-weighted 5-ray sky hemisphere mask (-45, -22, 0, +22, +45 deg)
             float cosWeight = 1.0f; // 0 deg
             float cosSum = 1.0f;
             const float c22 = 0.9272f, c45 = 0.7071f;
-            if (SkyRay(grid, start, rise, -0.404f)) cosWeight += c22;
-            if (SkyRay(grid, start, rise, 0.404f)) cosWeight += c22;
-            if (SkyRay(grid, start, rise, -1.0f)) cosWeight += c45;
-            if (SkyRay(grid, start, rise, 1.0f)) cosWeight += c45;
+            if (SkyRay(grid, rooms, start, rise, -0.404f)) cosWeight += c22;
+            if (SkyRay(grid, rooms, start, rise, 0.404f)) cosWeight += c22;
+            if (SkyRay(grid, rooms, start, rise, -1.0f)) cosWeight += c45;
+            if (SkyRay(grid, rooms, start, rise, 1.0f)) cosWeight += c45;
             cosSum += 2f * c22 + 2f * c45;
             n.SkyExposure *= 0.35f + 0.65f * (cosWeight / cosSum);
 
@@ -1539,11 +1498,11 @@ public sealed class SnowTopology
         return maxShelter;
     }
 
-    private static bool SkyRay(WeatherGrid grid, Vec2 start, float rise, float slope)
+    private static bool SkyRay(WeatherGrid grid, ReadOnlySpan<WeatherRect> rooms, Vec2 start, float rise, float slope)
     {
         Vec2 end = start + new Vec2(slope * rise, rise);
         if (!grid.Geometry.SnowSegmentClear(start, end)) return false;
-        foreach (var room in grid.SnowHulls)
+        foreach (var room in rooms)
         {
             float y0 = MathF.Max(0, room.Bottom - start.Y);
             float y1 = MathF.Min(rise, room.Top - start.Y);

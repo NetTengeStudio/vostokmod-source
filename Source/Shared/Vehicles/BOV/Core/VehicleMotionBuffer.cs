@@ -8,7 +8,7 @@ internal struct VehicleMotionSnapshot
     internal double Time;
     internal uint Tick;
     internal Vector2 Position, Velocity;
-    internal float Rotation, AngularVelocity, Heading, YawRate;
+    internal float Rotation, AngularVelocity, Heading, YawRate, SteerAngle;
 }
 
 internal sealed class VehicleMotionBuffer
@@ -41,7 +41,7 @@ internal sealed class VehicleMotionBuffer
     {
         if (!double.IsFinite(sample.Time) || !float.IsFinite(sample.Position.X) || !float.IsFinite(sample.Position.Y) ||
             !float.IsFinite(sample.Velocity.X) || !float.IsFinite(sample.Velocity.Y) ||
-            !float.IsFinite(sample.Rotation) || !float.IsFinite(sample.AngularVelocity) || !float.IsFinite(sample.Heading) || !float.IsFinite(sample.YawRate)) return false;
+            !float.IsFinite(sample.Rotation) || !float.IsFinite(sample.AngularVelocity) || !float.IsFinite(sample.Heading) || !float.IsFinite(sample.YawRate) || !float.IsFinite(sample.SteerAngle)) return false;
         if (count > 0)
         {
             ref readonly VehicleMotionSnapshot previous = ref samples[(next + 31) % 32];
@@ -88,6 +88,7 @@ internal sealed class VehicleMotionBuffer
                     result.AngularVelocity = MathHelper.Lerp(result.AngularVelocity, after.AngularVelocity, t);
                     result.Heading += MathHelper.WrapAngle(after.Heading - result.Heading) * angleBlend;
                     result.YawRate = MathHelper.Lerp(result.YawRate, after.YawRate, t);
+                    result.SteerAngle = MathHelper.Lerp(result.SteerAngle, after.SteerAngle, t);
                 }
                 else
                 {
@@ -95,7 +96,7 @@ internal sealed class VehicleMotionBuffer
                     result.Velocity = after.Velocity;
                     result.Rotation = after.Rotation;
                     result.AngularVelocity = after.AngularVelocity;
-                    result.Heading = after.Heading; result.YawRate = after.YawRate;
+                    result.Heading = after.Heading; result.YawRate = after.YawRate; result.SteerAngle = after.SteerAngle;
                 }
                 result.Time = time;
                 return true;

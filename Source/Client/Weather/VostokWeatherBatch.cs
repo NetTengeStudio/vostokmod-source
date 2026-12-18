@@ -26,6 +26,7 @@ internal sealed class VostokWeatherBatch : IDisposable
     private readonly GraphicsDevice device;
     private readonly Vertex[] vertices;
     private readonly int[] indices;
+    private readonly int[] bucketStart = new int[7];
     private readonly DynamicVertexBuffer stream;
     private readonly IndexBuffer elements;
     private bool dirty;
@@ -54,8 +55,8 @@ internal sealed class VostokWeatherBatch : IDisposable
         catch { Dispose(); throw; }
     }
 
-    private void Reset(object sender, EventArgs args) { dirty = true; Count = 0; }
-    internal void BeginFrame() => Count = 0;
+    private void Reset(object sender, EventArgs args) { dirty = true; Count = 0; Array.Clear(bucketStart); }
+    internal void BeginFrame() { Count = 0; Array.Clear(bucketStart); }
 
     // Alpha blending requires far/open/mist/wheel/near order. Counting
     // scatter is stable, allocation-free and linear regardless of population.
@@ -64,6 +65,7 @@ internal sealed class VostokWeatherBatch : IDisposable
     internal void Upload(ReadOnlySpan<SnowParticle> particles)
     {
         Count = 0;
+        Array.Clear(bucketStart);
         if (particles.IsEmpty) return;
         if (particles.Length > vertices.Length / 4) throw new ArgumentOutOfRangeException(nameof(particles));
         if (dirty)
@@ -75,12 +77,16 @@ internal sealed class VostokWeatherBatch : IDisposable
         offsets.Clear();
         foreach (ref readonly SnowParticle p in particles) offsets[Depth(p.Layer)]++;
         int next = 0;
+        int particleOffset = 0;
         for (int i = 0; i < offsets.Length; i++)
         {
             int length = offsets[i];
+            bucketStart[i] = particleOffset;
+            particleOffset += length;
             offsets[i] = next;
             next += length * 4;
         }
+        bucketStart[6] = particleOffset;
         foreach (ref readonly SnowParticle p in particles)
         {
             int depth = Depth(p.Layer), start = offsets[depth];
@@ -100,14 +106,20 @@ internal sealed class VostokWeatherBatch : IDisposable
         Count = particles.Length;
     }
 
-    internal void Draw()
+    internal void Draw() => DrawRange(0, 6);
+
+    internal void DrawRange(int firstBucket, int bucketCount)
     {
-        if (Count == 0) return;
+        if (Count == 0 || bucketCount <= 0) return;
+        int start = bucketStart[Math.Clamp(firstBucket, 0, 6)];
+        int end = bucketStart[Math.Clamp(firstBucket + bucketCount, 0, 6)];
+        int drawCount = end - start;
+        if (drawCount <= 0) return;
         device.SetVertexBuffer(stream);
         device.Indices = elements;
         try
         {
-            device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, Count * 2);
+            device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, start * 6, drawCount * 2);
             DrawCalls++;
         }
         finally

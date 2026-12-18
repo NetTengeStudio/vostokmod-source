@@ -171,7 +171,8 @@ public sealed class SnowProfileAtlas : IDisposable
             ulong stamp = field.ChainStamp(c), seen = chunkStamp[ci];
             if (!fullDirty && seen == stamp) continue;
             ref readonly var ch = ref topology.Chains[c];
-            int first = ch.NodeStart + chunk.NodeOffset, end = first + chunk.NodeCount - 1;
+            if (ch.NodeCount <= 0 || chunk.NodeCount <= 0) { chunkStamp[ci] = stamp; continue; }
+            int first = ch.NodeStart + chunk.NodeOffset, end = Math.Min(ch.NodeStart + ch.NodeCount - 1, first + chunk.NodeCount - 1);
             if (!fullDirty && view is { } v && (topology.Nodes[end].RightX < v.Left - 1f || topology.Nodes[first].LeftX > v.Right + 1f ||
                 ch.Bounds.Bottom > v.Top + 1f || ch.Bounds.Top + field.ChainMaxEnvelopeHeight(c) < v.Bottom - 1f)) continue;
             int startNode = ch.NodeStart, endNode = startNode + ch.NodeCount - 1;
@@ -216,7 +217,7 @@ public sealed class SnowProfileAtlas : IDisposable
         // remaining material stays visible until flight owns the mass.
         float hb = field.DisplayHeight(idx,false) * invNy;
         float ht = MathF.Min(hb,field.DisplayHeight(idx,true) * invNy);
-        float comp = field.CompactionAt(idx);
+        float comp = field.Strata(idx, true).Packing;
         float stain = field.Stain[idx];
         primary = new HalfVector4(hb, ht, comp, stain);
 

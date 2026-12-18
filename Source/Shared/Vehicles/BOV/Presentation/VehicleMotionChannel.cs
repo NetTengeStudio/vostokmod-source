@@ -12,7 +12,7 @@ namespace Vostok.Vehicles;
 
 internal static class VehicleMotionChannel
 {
-    private const string NetworkId = "vostok.vehicles.motion.v6";
+    private const string NetworkId = "vostok.vehicles.motion.v7";
     private static bool active;
     internal static void Initialize()
     {
@@ -60,10 +60,12 @@ internal static class VehicleMotionChannel
 #endif
     }
 
-    private const float VelocityStep = .01f, AngularStep = 1f / 300f, YawRateStep = 1f / 16000f;
-    private const int RecordBits = 240;
+    private const float VelocityStep = .01f, AngularStep = 1f / 300f, YawRateStep = 1f / 16000f, SteerStep = 1f / 120f;
+    private const int RecordBits = 248;
     private static short Quantize(float value, float step) =>
         (short)Math.Clamp((int)MathF.Round((float.IsFinite(value) ? value : 0) / step), short.MinValue + 1, short.MaxValue);
+    private static sbyte QuantizeSteer(float value) =>
+        (sbyte)Math.Clamp((int)MathF.Round((float.IsFinite(value) ? value : 0) / SteerStep), sbyte.MinValue + 1, sbyte.MaxValue);
 
 #if SERVER
     private static void Ignore(IReadMessage message, Client client) { }
@@ -72,7 +74,7 @@ internal static class VehicleMotionChannel
     internal const uint IntervalTicks = 3u;
 
     private const uint RestingIntervalTicks = 60u;
-    private struct Rest { internal Vector2 Position; internal float Rotation, Heading; internal byte Flags; internal uint Since; internal bool Valid; }
+    private struct Rest { internal Vector2 Position; internal float Rotation, Heading, SteerAngle; internal byte Flags; internal uint Since; internal bool Valid; }
     private static Rest[] Rests = new Rest[VehicleStore.InitialCapacity];
     private static readonly SlotMask Resting = new();
 
@@ -88,11 +90,12 @@ internal static class VehicleMotionChannel
             VostokVehicleComponent tracked = item.GetComponent<VostokVehicleComponent>();
             Vector2 position = body.SimPosition + (item.Submarine?.SimPosition ?? Vector2.Zero);
             float heading = tracked?.Steering.Heading ?? 0;
+            float steer = tracked?.Steering.SteerAngle ?? 0;
             byte flags = (byte)((tracked?.FireSuppressed == true ? 1 : 0) | (tracked?.Burning == true ? 2 : 0) | (tracked?.TurretDetached == true ? 4 : 0));
             ref Rest last = ref Rests[j];
             bool still = last.Valid && Vector2.DistanceSquared(position, last.Position) < .0004f && MathF.Abs(body.Rotation - last.Rotation) < .002f &&
-                MathF.Abs(heading - last.Heading) < .002f && flags == last.Flags && body.LinearVelocity.LengthSquared() < .0025f && MathF.Abs(body.AngularVelocity) < .01f;
-            if (!still) { last = new Rest { Position = position, Rotation = body.Rotation, Heading = heading, Flags = flags, Since = tick, Valid = true }; continue; }
+                MathF.Abs(heading - last.Heading) < .002f && MathF.Abs(steer - last.SteerAngle) < .008f && flags == last.Flags && body.LinearVelocity.LengthSquared() < .0025f && MathF.Abs(body.AngularVelocity) < .01f;
+            if (!still) { last = new Rest { Position = position, Rotation = body.Rotation, Heading = heading, SteerAngle = steer, Flags = flags, Since = tick, Valid = true }; continue; }
             if (tick - last.Since > 60u) Resting.Add(j);
         }
     }
@@ -103,6 +106,7 @@ internal static class VehicleMotionChannel
         internal ushort Id, Driver, Rotation, Heading;
         internal uint Handle;
         internal byte Ack, Flags;
+        internal sbyte SteerAngle;
         internal float PosX, PosY;
         internal short VelX, VelY, AngVel, YawRate;
         internal Vector2 WorldPos;
@@ -142,6 +146,7 @@ internal static class VehicleMotionChannel
                 AngVel = Quantize(body.AngularVelocity, AngularStep),
                 Heading = VehicleTacticalChannel.Angle(tracked?.Steering.Heading ?? 0),
                 YawRate = Quantize(tracked?.Steering.YawRate ?? 0, YawRateStep),
+                SteerAngle = QuantizeSteer(tracked?.Steering.SteerAngle ?? 0),
                 Flags = (byte)((tracked?.FireSuppressed == true ? 1 : 0) | (tracked?.Burning == true ? 2 : 0) | (tracked?.TurretDetached == true ? 4 : 0) | (((tracked?.Relocations ?? 0) & 31) << 3)),
                 WorldPos = worldPos
             };
@@ -182,6 +187,7 @@ internal static class VehicleMotionChannel
                     msg.WriteInt16(e.VelX); msg.WriteInt16(e.VelY);
                     msg.WriteUInt16(e.Rotation); msg.WriteInt16(e.AngVel);
                     msg.WriteUInt16(e.Heading); msg.WriteInt16(e.YawRate);
+                    msg.WriteByte(unchecked((byte)e.SteerAngle));
                     msg.WriteByte(e.Flags);
                 }
                 VostokNet.SendFrame(NetworkId, msg, client.Connection, DeliveryMethod.Unreliable);
@@ -221,7 +227,8 @@ internal static class VehicleMotionChannel
                     Position = new Vector2(msg.ReadSingle(), msg.ReadSingle()),
                     Velocity = new Vector2(msg.ReadInt16() * VelocityStep, msg.ReadInt16() * VelocityStep),
                     Rotation = VehicleTacticalChannel.Angle(msg.ReadUInt16()), AngularVelocity = msg.ReadInt16() * AngularStep,
-                    Heading = VehicleTacticalChannel.Angle(msg.ReadUInt16()), YawRate = msg.ReadInt16() * YawRateStep }, Flags = msg.ReadByte() };
+                    Heading = VehicleTacticalChannel.Angle(msg.ReadUInt16()), YawRate = msg.ReadInt16() * YawRateStep,
+                    SteerAngle = unchecked((sbyte)msg.ReadByte()) * SteerStep }, Flags = msg.ReadByte() };
             ref readonly Entry e = ref entries[i];
             if (e.Id == 0 || (e.Epoch & 65535) < 1 || (e.Epoch >> 16) == 0 || !float.IsFinite(e.Snapshot.Position.X) || !float.IsFinite(e.Snapshot.Position.Y) ||
                 !float.IsFinite(e.Snapshot.Velocity.X) || !float.IsFinite(e.Snapshot.Velocity.Y) ||
@@ -340,10 +347,10 @@ internal static class VehicleMotionChannel
         VostokVehicleComponent tracked = item.GetComponent<VostokVehicleComponent>();
         if (local && tracked?.Spec.Wheeled != null)
         {
-            tracked.Steering.ReconcileWheeled(sample.Heading, sample.YawRate, deltaTime, slot.Relocated);
+            tracked.Steering.ReconcileWheeled(sample.Heading, sample.YawRate, sample.SteerAngle, deltaTime, slot.Relocated);
             item.body.Dir = MathF.Cos(tracked.Steering.Heading) < 0 ? -1 : 1;
         }
-        else tracked?.Steering.Remote(sample.Heading, sample.YawRate, item);
+        else tracked?.Steering.Remote(sample.Heading, sample.YawRate, item, sample.SteerAngle);
         Vector2 current = ConvertUnits.ToSimUnits(item.WorldPosition);
         Vector2 error = sample.Position - current;
         float angleError = MathHelper.WrapAngle(sample.Rotation - item.body.Rotation);

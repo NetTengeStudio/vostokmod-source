@@ -52,7 +52,9 @@ internal readonly struct TruckAxleFrame
         float predicted = compression - Vector2.Dot(shift, normal) / support;
         // A departing wheel cannot extend past its free rocker length.
         // Do not discard a real over-compression already present in the solve.
-        return Math.Clamp(predicted, MathF.Min(FreeCompression, compression), MathF.Max(Rest, compression));
+        float lo = MathF.Min(FreeCompression, compression);
+        float hi = MathF.Max(lo, MathF.Max(Rest, compression));
+        return Math.Clamp(predicted, lo, hi);
     }
 
     // Encode the whole strut stroke in the existing three low bytes.

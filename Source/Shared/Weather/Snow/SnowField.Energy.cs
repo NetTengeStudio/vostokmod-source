@@ -48,8 +48,9 @@ public sealed partial class SnowField
                     float newMass = (float)(mass - dm);
                     float minWetVol = newMass / 440f;
                     float curVol = NodeVolume(i);
-                    float settleFactor = keep > 0f && curVol > minWetVol
-                        ? Math.Clamp(1f - dFilm * 0.22f * Math.Clamp(1f - Density[i] / 420f, 0f, 1f), minWetVol / MathF.Max(1e-6f, curVol * keep), 1f)
+                    float minSettle = MathF.Min(1f, minWetVol / MathF.Max(1e-6f, curVol * keep));
+                    float settleFactor = keep > 0f && curVol * keep > minWetVol
+                        ? Math.Clamp(1f - dFilm * 0.22f * Math.Clamp(1f - Density[i] / 420f, 0f, 1f), minSettle, 1f)
                         : 1f;
                     float hScale = keep * settleFactor;
                     Withdraw(i, HBack[i] * hScale, HTread[i] * hScale, dm);

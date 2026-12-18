@@ -75,7 +75,8 @@ internal static class SnowProfiler
 
     internal static void CancelPending()
     {
-        try { frameHook?.UnpatchSelf(); } catch { }
+        try { frameHook?.UnpatchSelf(); }
+        catch (Exception ex) { ModLog.RateLimited("snowprofiler.unpatch", $"SnowProfiler unpatch failed: {ex.Message}"); }
         frameHook = null;
     }
 

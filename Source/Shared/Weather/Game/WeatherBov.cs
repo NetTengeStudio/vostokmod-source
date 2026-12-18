@@ -102,11 +102,11 @@ internal static class WeatherBov
         SnowContacts.ReleaseTireChunk(snow, WeatherMap.Local(worldPos), new Vec2(worldVel.X, worldVel.Y), spin, ref payload);
     }
 
-    private static void LoadBelly(Vector2 bellyCenterWorld, float halfSpanMetres, float velX, float dt)
+    private static void LoadBelly(Vector2 bellyCenterWorld, float halfSpanMetres, float velX, float dt, float slope)
     {
         if (SnowRuntime.Field is not { } snow) return;
         Vec2 local = WeatherMap.Local(bellyCenterWorld);
-        snow.StampBelly(local, halfSpanMetres, local.Y, velX, dt, predicted: !WeatherService.Authority);
+        snow.StampSkid(local, halfSpanMetres, local.Y + halfSpanMetres * slope, velX, dt, !WeatherService.Authority);
     }
 
     internal static void RebindSnow()

@@ -34,7 +34,7 @@ internal static partial class Program
                 double speed=Norm(p.WorldVx,p.WorldVy);maxSpeed=Math.Max(speed,maxSpeed);
                 Need(speed<32,"speed exceeds stated forcing envelope for this experiment");
                 double shutter=Vec2.Distance(p.Position,p.Previous);maxShutter=Math.Max(shutter,maxShutter);
-                Need(shutter<=1.27*32*SnowVolume.Shutter+.004,"shutter connects disjoint physical images");
+                Need(shutter<=SnowVolume.NearParallax*32*SnowVolume.Shutter+.004,"shutter connects disjoint physical images");
                 if(!previous.TryGetValue(p.StableId,out var last))continue;
                 double d=Norm(p.WorldX-last.WorldX,p.WorldY-last.WorldY);
                 double bound=Dt*Math.Max(speed,Norm(last.WorldVx,last.WorldVy))+.002;

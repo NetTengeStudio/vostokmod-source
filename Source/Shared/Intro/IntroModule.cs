@@ -61,7 +61,7 @@ public sealed class IntroModule : IModule, IRoundEnd
 
     public void Release()
     {
-        IntroDirectorServer.Reset("module unloaded");
+        IntroDirectorServer.Release();
 #if CLIENT
         IntroDirectorClient.Reset();
 #endif

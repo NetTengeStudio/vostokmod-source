@@ -10,7 +10,7 @@ namespace Vostok.Vehicles.Input;
 
 internal static class C4310HatchChannel
 {
-    private const string Id = "vostok.vehicles.c4310.hatches.v1";
+    private const string Id = "vostok.vehicles.c4310.cabin.v2";
     private static bool active;
 #if SERVER
     private struct Request
@@ -70,7 +70,7 @@ internal static class C4310HatchChannel
             ref Request last = ref Requests[i];
             if (last.Client == client)
             {
-                if (Timing.TotalTime < last.At + .1 || last.Actor == actor.ID && !VehicleSeatChannel.IsNewer(incoming, last.Sequence)) return false;
+                if (Timing.TotalTime < last.At + .025 || last.Actor == actor.ID && !VehicleSeatChannel.IsNewer(incoming, last.Sequence)) return false;
                 free = i;
                 break;
             }
@@ -88,10 +88,11 @@ internal static class C4310HatchChannel
         ushort actor = message.ReadUInt16(), incoming = message.ReadUInt16();
         byte flags = message.ReadByte();
         Vector2 cursor = new(message.ReadSingle(), message.ReadSingle());
-        if (actor == 0 || worker.ID != actor || incoming == 0 || flags >= 16 || !float.IsFinite(cursor.X) || !float.IsFinite(cursor.Y) ||
+        if (actor == 0 || worker.ID != actor || incoming == 0 || flags >= 24 || !float.IsFinite(cursor.X) || !float.IsFinite(cursor.Y) ||
             Vector2.DistanceSquared(worker.WorldPosition, doors.Vehicle.WorldPosition) > 950 * 950 ||
             !VehicleCharacterOwnership.StillControls(client, worker) || !Accept(client, worker, incoming)) return;
-        doors.Command(worker, flags & 3, (flags & 4) != 0, (flags & 8) != 0, cursor);
+        if (flags >= 16) doors.Switch(worker, (C4310Switch)(flags & 3), (flags & 4) != 0);
+        else doors.Command(worker, flags & 3, (flags & 4) != 0, (flags & 8) != 0, cursor);
         Publish(doors, client, incoming);
     }
 
@@ -112,6 +113,8 @@ internal static class C4310HatchChannel
             message.WriteUInt16(item.ID); message.WriteUInt32(epoch); message.WriteUInt32(revision);
             message.WriteUInt16(acknowledgement);
             for (int j = 0; j < C4310Leaf.Count; j++) message.WriteUInt16(doors.Packed(j));
+            message.WriteByte(doors.Cabin.Flags);
+            message.WriteUInt16(VehicleThermalModel.Pack(doors.Cabin.Temperature));
             VostokNet.SendFrame(Id, message, client.Connection, requester != null || reliable ? DeliveryMethod.Reliable : DeliveryMethod.Unreliable);
         }
     }
@@ -121,15 +124,26 @@ internal static class C4310HatchChannel
         if ((uint)leaf >= C4310Leaf.Count) return false;
         bool open = doors.NextOpen(leaf);
         if (GameMain.NetworkMember == null) return doors.Command(worker, leaf, inside, open, cursor);
+        return Send(worker, doors, (byte)(leaf | (inside ? 4 : 0) | (open ? 8 : 0)), cursor);
+    }
+
+    internal static bool Switch(Character worker, C4310Hatches doors, C4310Switch control, bool enabled)
+    {
+        if (GameMain.NetworkMember == null) return doors.Switch(worker, control, enabled);
+        return Send(worker, doors, (byte)(16 | (int)control | (enabled ? 4 : 0)), default);
+    }
+
+    private static bool Send(Character worker, C4310Hatches doors, byte flags, Vector2 cursor)
+    {
         if (!active || Timing.TotalTime < nextAt || !VehicleConfigChannel.IsReady || !VostokNet.IsClientConnected) return false;
         uint epoch = Plugin.VehicleGeneration(doors.Vehicle.ID);
         if (++sequence == 0) ++sequence;
-        if (epoch == 0 || !doors.Predict(worker, leaf, inside, open, cursor, sequence)) return false;
-        nextAt = Timing.TotalTime + .1;
+        if (epoch == 0 || flags < 16 && !doors.Predict(worker, flags & 3, (flags & 4) != 0, (flags & 8) != 0, cursor, sequence)) return false;
+        nextAt = Timing.TotalTime + .04;
         var message = VostokNet.StartFrame();
         message.WriteUInt16(doors.Vehicle.ID); message.WriteUInt32(epoch);
         message.WriteUInt16(worker.ID); message.WriteUInt16(sequence);
-        message.WriteByte((byte)(leaf | (inside ? 4 : 0) | (open ? 8 : 0)));
+        message.WriteByte(flags);
         message.WriteSingle(cursor.X); message.WriteSingle(cursor.Y);
         VostokNet.SendFrame(Id, message);
         return true;
@@ -137,12 +151,15 @@ internal static class C4310HatchChannel
 
     private static void Receive(IReadMessage message)
     {
-        if (!VehicleConfigChannel.IsReady || ReadVehicle(message, 160) is not { } doors) return;
+        if (!VehicleConfigChannel.IsReady || ReadVehicle(message, 184) is not { } doors) return;
         uint incoming = message.ReadUInt32();
         ushort acknowledged = message.ReadUInt16();
         Span<ushort> states = stackalloc ushort[C4310Leaf.Count];
         for (int i = 0; i < states.Length; i++) states[i] = message.ReadUInt16();
-        doors.Receive(incoming, states, acknowledged, VehicleNetworkTiming.OneWayDelay);
+        byte flags = message.ReadByte();
+        ushort temperature = message.ReadUInt16();
+        if (flags >= 64 || temperature > 2000) return;
+        doors.Receive(incoming, states, acknowledged, VehicleNetworkTiming.OneWayDelay, flags, VehicleThermalModel.Unpack(temperature));
     }
 #endif
 }

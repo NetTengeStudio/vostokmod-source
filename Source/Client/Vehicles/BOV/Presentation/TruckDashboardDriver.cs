@@ -13,193 +13,206 @@ namespace Vostok.Vehicles;
 // reached for bovc4310. All state is local to this HUD instance.
 internal sealed class TruckDashboardDriver : IDisposable
 {
-    private Texture2D face, hands;
+    private TruckDashboard4310 model;
+    private readonly TruckDashboardControls controls = new();
     private GraphicsDevice lastDevice;
     private string lastRoot;
     private bool failed;
     private Truck4310Motion needles;
-    private object captionFont;
-    private KeyOrMouse ignitionKey;
-    private string startLabel, retryLabel, stopLabel;
-    private bool captionRu;
-    private int captionWidth;
-    private float captionScale, gearAdvance;
+    private Truck4310Signals signals;
+    private VehicleIgnitionState ignition;
+    private Rectangle dock;
+    private double lastTime;
 
-    internal void Reset() => needles = default;
-
-    internal void Prepare(GraphicsDevice device, string vehicleRoot)
+    internal void Reset()
     {
-        if (device == null || device.IsDisposed) return;
-        // The global VehicleCrewHud directory can refer to another package.
-        // Our authored textures belong to Vostok, not whichever vehicle loaded last.
+        needles = default;
+        lastTime = double.NaN;
+        dock = Rectangle.Empty;
+        controls.Reset();
+        model?.Reset();
+    }
+
+    private void DeviceResetting(object sender, EventArgs args) => Dispose();
+
+    // InventoryTopY also reserves empty space for hidden slots. Only yield the
+    // bottom of the screen to slots actually drawn across this driver's console.
+    private static int InventoryTop(int width, int height, float scale)
+    {
+        if (Vostok.Inv.InvUi.Active) return HUDLayoutSettings.InventoryTopY;
+        if (Character.Controlled?.Inventory is not CharacterInventory inv ||
+            inv.visualSlots is not { } slots || slots.Length != inv.SlotTypes?.Length) return 0;
+        var d = TruckDashboardCalibration.Dock(width, height, scale, 0);
+        var bounds = TruckDashboard4310.Surround(new Rectangle(d.X, d.Y, d.Width, d.Height));
+        int top = height;
+        for (int i = 0; i < slots.Length; ++i)
+        {
+            var slot = slots[i];
+            if (slot == null || slot.Disabled || !slot.Rect.Intersects(bounds) ||
+                inv.GetItemAt(i) == null || inv.HideSlot(i)) continue;
+            int limit = slot.EquipButtonRect.Top;
+            top = Math.Min(top, limit > 0 ? Math.Min(slot.Rect.Top, limit) : slot.Rect.Top);
+        }
+        return top;
+    }
+
+    internal void Prepare(GraphicsDevice device, string vehicleRoot, Item owner, VostokVehicleComponent truck)
+    {
+        if (device == null || device.IsDisposed || owner.body == null || truck?.Interaction.Cabin is not { } cab) return;
         string root = Vostok.Core.ModAssets.Root;
         bool embedded = !string.IsNullOrEmpty(root);
         if (!embedded) root = vehicleRoot;
         if (string.IsNullOrEmpty(root)) return;
-        if (ReferenceEquals(device, lastDevice) && string.Equals(root, lastRoot, StringComparison.Ordinal)
-            && (failed || (Live(face, device) && Live(hands, device)))) return;
-
-        Dispose();
-        lastDevice = device;
-        lastRoot = root;
-        string folder = embedded ? Path.Combine(root, "Content", "Vehicles", "UI", "Truck")
-                                 : Path.Combine(root, "UI", "Truck");
+        if (!ReferenceEquals(device, lastDevice) || !string.Equals(lastRoot, root, StringComparison.Ordinal))
+        {
+            Dispose();
+            lastDevice = device;
+            lastRoot = root;
+            device.DeviceResetting += DeviceResetting;
+        }
+        if (failed) return;
         try
         {
-            face = Read(device, Path.Combine(folder, "c4310.png"), 2048, 992);
-            hands = Read(device, Path.Combine(folder, "c4310-hands.png"), 512, 192);
+            int width = GameMain.GraphicsWidth, height = GameMain.GraphicsHeight;
+            float scale = GUI.Scale * VehicleClientSettings.HudScale;
+            var rect = TruckDashboardCalibration.Dock(width, height, scale, InventoryTop(width, height, scale));
+            if (rect.Width <= 0 || rect.Height <= 0) { Reset(); return; }
+            model ??= new TruckDashboard4310(device, embedded ? Path.Combine(root, "Content", "Vehicles") : root);
+            // Pick the pose actually shown to the driver, then pose the new frame.
+            controls.UpdateInput(owner, dock, model);
+            dock = new Rectangle(rect.X, rect.Y, rect.Width, rect.Height);
+            double now = Timing.TotalTime;
+            float dt = double.IsFinite(lastTime) && now >= lastTime ? (float)(now - lastTime) : 1f;
+            lastTime = now;
+            ignition = VehicleIgnitionChannel.Presentation(owner, truck.Ignition);
+            signals = ReadSignals(owner, truck, ignition, out ulong wheels, out ulong compression);
+            var shown = needles.Sample(in signals, now, owner.body.Rotation);
+            controls.Advance(owner, truck, in signals, wheels, ignition, dt);
+            float stroke = 0;
+            for (int i = 0; i < WheelDriveline.Axles; i++)
+                stroke += TruckAxleFrame.Stroke(compression, i, truck.Spec.Suspension.RestLength, truck.Spec.Suspension.ProbeTravel);
+            float night = TruckDashboardCalibration.Night(WeatherService.Active, WeatherService.Sun.Altitude);
+            float supply = ignition == VehicleIgnitionState.Starting ? .76f : 1f;
+            float flood = supply * (cab.Lit ? .18f + night * .98f : .07f + night * .17f);
+            model.Render(dock, in shown, controls, night, flood, cab.Fan ? cab.DashboardLight : 0,
+                stroke / WheelDriveline.Axles, dt);
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
         {
-            // A missing, corrupt or incompatible atlas cannot trigger disk I/O or
-            // logging on every frame. Retry on package/device change or new view.
-            Release(ref face); Release(ref hands);
+            model?.Dispose();
+            model = null;
             failed = true;
-            Vostok.Core.ModLog.Error("BOV: C-4310 instrument set unavailable in " + folder + ": " + ex.Message);
+            Vostok.Core.ModLog.Error("BOV: K-4310 3D instruments unavailable: " + ex);
         }
-    }
-
-    private static bool Live(Texture2D t, GraphicsDevice device) =>
-        t is { IsDisposed: false } && !ReferenceEquals(t, TextureLoader.PlaceHolderTexture) &&
-        ReferenceEquals(t.GraphicsDevice, device);
-
-    private static Texture2D Read(GraphicsDevice device, string path, int width, int height)
-    {
-        using var stream = File.OpenRead(path);
-        Texture2D t = TextureLoader.FromStream(stream, path, compress: false, handleExceptions: false);
-        if (Live(t, device) && t.Width == width && t.Height == height) return t;
-        Release(ref t);
-        throw new InvalidDataException("Unexpected instrument atlas: " + path);
-    }
-
-    private static void Release(ref Texture2D texture)
-    {
-        if (texture is { IsDisposed: false } && !ReferenceEquals(texture, TextureLoader.PlaceHolderTexture)) texture.Dispose();
-        texture = null;
     }
 
     public void Dispose()
     {
-        Release(ref face); Release(ref hands);
-        lastDevice = null; lastRoot = null; failed = false; captionFont = null; captionWidth = 0;
+        if (lastDevice != null) lastDevice.DeviceResetting -= DeviceResetting;
+        model?.Dispose();
+        model = null;
+        lastDevice = null;
+        lastRoot = null;
+        failed = false;
+        controls.Dispose();
         Reset();
     }
 
-    private static Truck4310Signals ReadSignals(Item owner, VostokVehicleComponent tracked)
+    private static Truck4310Signals ReadSignals(Item owner, VostokVehicleComponent tracked, VehicleIgnitionState ignition, out ulong wheels, out ulong compression)
     {
         float a = owner.body.Rotation;
         Vector2 axis = new(-MathF.Cos(a) * owner.body.Dir, -MathF.Sin(a) * owner.body.Dir);
         float speed = Vector2.Dot(owner.body.LinearVelocity, axis) * 3.6f;
         bool fire = VehicleMotionChannel.IsBurning(owner);
         var tank = owner.GetComponent<VostokVehicleFuelComponent>();
+        var cab = tracked.Interaction.Cabin;
+        bool hasDrive;
+        float rpm;
+        sbyte gear;
+        bool brake;
+        bool hasFuel;
+        float fuelFrac;
+        float? engineC;
+        float engineHealth, electricalHealth, brakeDemand;
+        bool remoteMiss;
+
         if (GameMain.NetworkMember != null)
         {
             bool fresh = VehiclePresentationChannel.TryGet(owner.ID, out VehiclePresentationState remote);
-            bool fault = VehicleModuleChannel.TryGet(owner.ID, out VehicleModuleState modules) &&
-                         modules.Health(VehicleModuleId.Engine) < .35f;
-            // Presentation uses 255 for both "full" and "no tank". Require the
-            // component before interpreting this byte. Body speed is independent.
-            return Truck4310Signals.Create(speed, fresh, remote.EngineRpm, remote.Gear, remote.Brake,
-                fresh && tank != null, remote.FuelPercent / 255f, fresh ? remote.EngineTemperatureC : null,
-                fault, fire, !fresh);
+            bool hasModules = VehicleModuleChannel.TryGet(owner.ID, out VehicleModuleState modules);
+            engineHealth = hasModules ? modules.Health(VehicleModuleId.Engine) : 1f;
+            electricalHealth = hasModules ? modules.Health(VehicleModuleId.Electrical) : 1f;
+            compression = fresh ? remote.PackedCompressions : 0;
+            wheels = fresh ? remote.WheelSpeeds : 0;
+            hasDrive = fresh;
+            rpm = remote.EngineRpm;
+            gear = remote.Gear;
+            brake = remote.Brake;
+            brakeDemand = brake ? 1f : 0f;
+            hasFuel = fresh && tank != null;
+            fuelFrac = remote.FuelPercent / 255f;
+            engineC = fresh ? remote.EngineTemperatureC : null;
+            remoteMiss = !fresh;
         }
-
-        bool drive = Plugin.TryGetVehicleTelemetry(owner.ID, out VehicleTelemetry local);
-        // Fraction clamps invalid save values. Reject invalid inputs before
-        // evaluating it so corrupt data cannot light a false reserve warning.
-        bool validTank = tank != null && float.IsFinite(tank.Fuel) && tank.Fuel >= 0f &&
-                         float.IsFinite(tank.Capacity) && tank.Capacity > 0f;
-        return Truck4310Signals.Create(speed, drive, local.EngineRpm, local.Gear, local.Brake > .5f,
-            validTank, validTank ? tank.Fraction : float.NaN, tracked.EngineTemperatureC,
-            tracked.Modules.Health(VehicleModuleId.Engine) < .35f, fire, false);
-    }
-
-    internal void Draw(SpriteBatch batch, Item owner, VostokVehicleComponent tracked, float reveal)
-    {
-        if (!float.IsFinite(reveal) || reveal <= 0f) return;
-        int w = GameMain.GraphicsWidth, h = GameMain.GraphicsHeight;
-        float scale = GUI.Scale * VehicleClientSettings.HudScale;
-        int inv = HUDLayoutSettings.InventoryTopY;
-        Rectangle dock = TruckDashboard4310.Layout(w, h, scale, inv);
-        if (dock.Width <= 0 || dock.Height <= 0) return;
-        bool russian = VehicleClientSettings.Russian;
-        Truck4310Signals raw = ReadSignals(owner, tracked);
-        Truck4310Signals shown = needles.Sample(in raw, Timing.TotalTime);
-        float night = TruckDashboardCalibration.Night(WeatherService.Active, WeatherService.Sun.Altitude);
-        if (Live(face, batch.GraphicsDevice) && Live(hands, batch.GraphicsDevice))
-            TruckDashboard4310.Draw(batch, face, hands, dock, in shown, night, reveal, raw.LowFuel, raw.Hot);
-        DrawStatus(batch, dock, in raw, russian, reveal, owner, tracked);
-    }
-
-    // Game feedback, deliberately outside the reproduction. "Brake" denotes an
-    // applied service brake, never the (P) parking-brake or pneumatic lamps.
-    private void DrawStatus(SpriteBatch batch, Rectangle dock, in Truck4310Signals raw, bool ru, float reveal,
-        Item item, VostokVehicleComponent truck)
-    {
-        var font = GameSmallFont.Instance;
-        // Recompute only when the actual HUD font or layout changes. Native
-        // font sizes vary with DPI, even for the same instrument-panel width.
-        var key = VehicleClientSettings.Ignition.Value;
-        if (captionWidth != dock.Width || captionRu != ru || !ReferenceEquals(ignitionKey, key) ||
-            !ReferenceEquals(GUIStyle.SmallFont.Value, captionFont))
+        else
         {
-            captionWidth = dock.Width; captionRu = ru; captionFont = GUIStyle.SmallFont.Value;
-            ignitionKey = key;
-            startLabel = (ru ? "Пуск: " : "Start: ") + key;
-            retryLabel = (ru ? "Повторить пуск: " : "Retry: ") + key;
-            stopLabel = (ru ? "Заглушить: " : "Stop: ") + key;
-            Vector2 gear = font.Measure(ru ? "КПП" : "GEAR", 1f);
-            Vector2 brake = font.Measure(ru ? "Тормоз" : "Brake", 1f);
-            Vector2 engine = font.Measure(ru ? "Двигатель" : "Engine fault", 1f);
-            Vector2 fire = font.Measure(ru ? "Пожар" : "Fire", 1f);
-            Vector2 missing = font.Measure(ru ? "Нет данных" : "Data missing", 1f);
-            float line = MathF.Max(1f, MathF.Max(MathF.Max(gear.Y, brake.Y), MathF.Max(engine.Y, MathF.Max(fire.Y, missing.Y))));
-            gearAdvance = gear.X + line * .45f;
-            float widest = MathF.Max((gearAdvance + font.Measure("16", 1f).X) / .17f,
-                MathF.Max(MathF.Max(brake.X / .17f, engine.X / .20f), MathF.Max(fire.X / .14f, missing.X / .21f)));
-            widest = MathF.Max(widest, MathF.Max(font.Measure(retryLabel, 1f).X, font.Measure(ru ? "Нет топлива" : "No fuel", 1f).X) / .36f);
-            captionScale = MathF.Min(TruckDashboardCalibration.CaptionScale(dock.Width),
-                MathF.Min(dock.Width / MathF.Max(widest, 1f), (TruckDashboardCalibration.CaptionHeight(dock.Width) - 3) / line));
+            bool drive = Plugin.TryGetVehicleTelemetry(owner.ID, out VehicleTelemetry local);
+            bool validTank = tank != null && float.IsFinite(tank.Fuel) && tank.Fuel >= 0f &&
+                             float.IsFinite(tank.Capacity) && tank.Capacity > 0f;
+            compression = drive ? local.PackedCompressions : 0;
+            wheels = drive ? local.WheelSpeeds : 0;
+            hasDrive = drive;
+            rpm = local.EngineRpm;
+            gear = local.Gear;
+            brakeDemand = Math.Clamp(local.Brake, 0f, 1f);
+            brake = brakeDemand > .5f;
+            electricalHealth = tracked.Modules.Health(VehicleModuleId.Electrical);
+            hasFuel = validTank;
+            fuelFrac = validTank ? tank.Fraction : float.NaN;
+            engineC = tracked.EngineTemperatureC;
+            engineHealth = tracked.Modules.Health(VehicleModuleId.Engine);
+            remoteMiss = false;
         }
-        float scale = captionScale;
-        var at = new Vector2(dock.X + 4f, dock.Bottom + 1f);
-        Color text = new Color(228, 226, 204) * reveal;
-        Color alert = new Color(255, 195, 139) * reveal;
-        if (raw.Gear.HasValue)
-        {
-            Label(batch, font, at, ru ? "КПП" : "GEAR", text, scale);
-            Label(batch, font, at + new Vector2(scale * gearAdvance, 0), GearText(raw.Gear.Value), text, scale);
-        }
-        if (raw.Brake) Label(batch, font, at + new Vector2(.19f * dock.Width, 0), ru ? "Тормоз" : "Brake", text, scale);
-        if (raw.Engine) Label(batch, font, at + new Vector2(.38f * dock.Width, 0), ru ? "Двигатель" : "Engine fault", alert, scale);
-        else if (!raw.Fire && !raw.Stale)
-        {
-            var state = VehicleIgnitionChannel.Presentation(item, truck.Ignition);
-            var modules = GameMain.NetworkMember == null ? truck.Modules :
-                VehicleModuleChannel.TryGet(item.ID, out var remote) ? remote : null;
-            bool dead = modules?.Health(VehicleModuleId.Electrical) <= .08f;
-            string label = state == VehicleIgnitionState.Running ? stopLabel :
-                state == VehicleIgnitionState.Starting ? ru ? "Стартер…" : "Cranking…" :
-                raw.Fuel == 0 ? ru ? "Нет топлива" : "No fuel" :
-                dead ? ru ? "Нет питания" : "No power" : truck.Ignition.Retry ? retryLabel : startLabel;
-            Label(batch, font, at + new Vector2(.38f * dock.Width, 0), label,
-                dead || raw.Fuel == 0 || truck.Ignition.Retry ? alert : text, scale);
-        }
-        if (raw.Fire) Label(batch, font, at + new Vector2(.60f * dock.Width, 0), ru ? "Пожар" : "Fire", alert, scale);
-        if (raw.Stale || !raw.Rpm.HasValue || !raw.Temperature.HasValue || !raw.Fuel.HasValue || !raw.Speed.HasValue)
-            Label(batch, font, at + new Vector2(.76f * dock.Width, 0), ru ? "Нет данных" : "Data missing", alert, scale);
+
+        if (ignition == VehicleIgnitionState.Off) rpm = 0f;
+        bool running = ignition == VehicleIgnitionState.Running && rpm > 120f;
+        bool starting = ignition == VehicleIgnitionState.Starting;
+        bool parking = cab?.Parking == true;
+        float tempC = engineC ?? 20f;
+
+        // Dashboard estimates. The vehicle feed has no individual pressure or current senders.
+        if (!hasDrive || !float.IsFinite(rpm))
+            return Truck4310Signals.Create(speed, hasDrive, rpm, gear, brake, hasFuel, fuelFrac,
+                engineC, engineHealth < .35f, fire, remoteMiss);
+
+        // Oil pressure (0..10 kgf/cm²): driven by engine RPM, oil viscosity (temperature) and engine health.
+        float viscosity = Math.Clamp(1.18f - (tempC - 20f) * 0.0032f, 0.72f, 1.25f);
+        float oil = running
+            ? Math.Clamp((1.35f + 4.35f * Math.Clamp((rpm - 500f) / 2100f, 0f, 1f)) * viscosity * Math.Clamp(engineHealth, 0.15f, 1f), 0.2f, 8.5f)
+            : starting ? 1.1f * engineHealth : 0f;
+
+        // Tyre/receiver air pressure (0..6 kgf/cm²) and dual-circuit brake air (0..10 kgf/cm²).
+        float compressor = running ? Math.Clamp(0.85f + 0.15f * (rpm / 2200f), 0.85f, 1.05f) : 0.48f;
+        float airReceiver = Math.Clamp(5.2f * compressor - (parking ? 0.35f : 0f) - 0.45f * brakeDemand, 0.5f, 5.8f);
+        float brake1 = Math.Clamp(7.6f * compressor - 1.35f * brakeDemand, 1.0f, 8.4f);
+        float brake2 = Math.Clamp(7.4f * compressor - (parking ? 1.25f : 0f) - 0.85f * brakeDemand, 1.0f, 8.2f);
+
+        // Ammeter (-50..+50 A): starter draw, alternator charge vs headlights & cab heater load.
+        float electricalLoad = (cab?.Lit == true ? 10f : 0f) + (cab?.Fan == true ? 8f : 0f)
+            + (cab?.Honking == true ? 5f : 0f);
+        float alternator = running ? 16f * Math.Clamp((rpm - 450f) / 1100f, .15f, 1.15f) * electricalHealth : 0f;
+        float amps = Math.Clamp(alternator - electricalLoad - (starting ? 34f : 0f), -50f, 50f);
+
+        return Truck4310Signals.Create(speed, hasDrive, rpm, gear, brake,
+            hasFuel, fuelFrac, engineC, engineHealth < .35f, fire, remoteMiss,
+            oil, airReceiver, brake1, brake2, amps);
     }
 
-    private static void Label(SpriteBatch batch, GameSmallFont font, Vector2 at, string text, Color color, float scale)
+    internal void Draw(SpriteBatch batch, VostokVehicleComponent truck, float reveal)
     {
-        font.Draw(batch, text, at + Vector2.One, Color.Black * (color.A / 255f), scale);
-        font.Draw(batch, text, at, color, scale);
+        if (dock.IsEmpty || model?.Picture is not { IsDisposed: false } picture || !float.IsFinite(reveal) || reveal <= 0f) return;
+        reveal = MathF.Min(1, reveal);
+        batch.Draw(picture, TruckDashboard4310.Surround(dock), Color.White * reveal);
+        controls.Tooltip(batch, truck, in signals, ignition, reveal);
     }
-
-    private static string GearText(sbyte value) => value switch
-    {
-        < 0 => "R", 0 => "N", 1 => "1", 2 => "2", 3 => "3", 4 => "4", 5 => "5", 6 => "6",
-        7 => "7", 8 => "8", 9 => "9", 10 => "10", 11 => "11", 12 => "12", 13 => "13",
-        14 => "14", 15 => "15", 16 => "16", _ => "—"
-    };
 }

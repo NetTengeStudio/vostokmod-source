@@ -1,0 +1,12 @@
+<Project>
+
+  <PropertyGroup>
+    <AssemblyName>VostokSnowVerify</AssemblyName>
+    <VostokClientDll Condition="'$(VostokClientDll)' == ''">$(MSBuildProjectDirectory)/../../Windows/Client/VostokModClient.dll</VostokClientDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../tools/SnowVerify/MapFixtureReplay.cs;../../tools/SnowVerify/Dx11VostokRenderer.cs" />
+  </ItemGroup>
+  <Import Project="../../tools/SnowVerify/VostokSnowVerify.csproj" />
+</Project>
+

@@ -31,9 +31,9 @@ internal sealed class VehicleGeometry
     internal readonly VehicleMobilitySpec Mobility;
     internal readonly Rotorcraft.RotorcraftSpec Rotorcraft;
     internal bool IsRotorcraft => Rotorcraft != null;
-    internal bool CrewVisibleSeated => IsRotorcraft;
+    internal bool CrewVisibleSeated => IsRotorcraft || Name == "c4310";
     internal bool SuspensionStop => !IsRotorcraft;
-    internal bool SmokeLaunchers => !IsRotorcraft;
+    internal bool SmokeLaunchers => !IsRotorcraft && Name != "c4310";
     internal bool CrewHatch => !IsRotorcraft;
     internal readonly string RotorAudioDirectory;
     internal readonly VehicleSeatSpec[] Seats;

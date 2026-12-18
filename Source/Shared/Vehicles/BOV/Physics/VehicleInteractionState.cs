@@ -4,11 +4,12 @@ namespace Vostok.Vehicles.Physics;
 internal sealed class VehicleInteractionState
 {
     internal C4310Hatches Hatches;
+    internal C4310Cabin Cabin;
     private int traversals;
     internal bool HasTraversal => traversals != 0;
     internal void HoldForTraversal(ref float drive, ref float turn, ref float brake, float brakeCapacity)
     {
-        if (!HasTraversal) return;
+        if (!HasTraversal && Cabin?.Parking != true) return;
         drive = turn = 0;
         brake = MathF.Max(brake, brakeCapacity);
     }

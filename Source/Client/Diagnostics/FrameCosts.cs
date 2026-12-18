@@ -41,7 +41,12 @@ internal static class FrameCosts
 #endif
                 Samples = n, AvgMs = Ms(sum / n), P95Ms = Ms(sorted[(95 * n - 1) / 100]), MaxMs = Ms(sorted[n-1]) };
         }
-        internal Scope Measure() => InEngineDiagHost.Running ? new(this) : default;
+        internal Scope Measure() =>
+#if VOSTOK_DIAG
+            InEngineDiagHost.Running ? new(this) : default;
+#else
+            default;
+#endif
     }
 
     internal readonly struct Scope : IDisposable

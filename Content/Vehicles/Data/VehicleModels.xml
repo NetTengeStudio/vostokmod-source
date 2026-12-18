@@ -58,11 +58,11 @@
       <Loop slot="0" file="" />
       <Loop slot="1" file="" />
       <Loop slot="2" file="" />
-      <Loop slot="3" file="" />
+      <Loop slot="3" file="Sounds/C4310/fan.ogg" />
       <Loop slot="4" file="Sounds/C4310/rolling.ogg" />
       <Loop slot="5" file="" />
       <Loop slot="6" file="" />
-      <Loop slot="7" file="" />
+      <Loop slot="7" file="Sounds/C4310/horn.ogg" />
       <Loop slot="8" file="@fire" />
       <Loop slot="9" file="" />
       <Slot name="shot" file="" />

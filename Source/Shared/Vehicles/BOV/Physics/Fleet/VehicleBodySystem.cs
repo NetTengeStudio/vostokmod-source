@@ -809,42 +809,83 @@ internal sealed class VehicleBodySystem
                 Vector2 localNormal = sender.Body.GetLocalVector(normal);
                 float centerHeight = sender.Body.GetLocalPoint(other.Body.WorldCenter).Y;
                 float pointHeight = sender.Body.GetLocalPoint(points[0]).Y;
-                bool isWalkableRole = role is VehicleFixtureRole.Roof or VehicleFixtureRole.Turret
-                    or VehicleFixtureRole.Gun or VehicleFixtureRole.Hull or VehicleFixtureRole.Track;
-                bool standingOn = (localNormal.Y > 0.25f || normal.Y > 0.25f) && centerHeight >= pointHeight - 0.30f;
 
-                if (isWalkableRole && VehicleDeckPassage.Allows(target, vehicle, standingOn))
+                // Smart 2.5D pedestrian <-> C-4310 truck collision:
+                // - Monsters, projectiles, items, walls, ground and other vehicles remain 100% solid steel.
+                // - Roof/kung/hood top surface acts as a one-way platform from above (walkable & carryable).
+                // - Stationary/slow truck side lets standing or crouching humans pass freely in 2.5D depth;
+                //   at meaningful speed, real impact/run-over physics engage.
+                if (C4310Passage.IsTruck(vehicle) && target.IsHuman)
                 {
-                    way0.State = 1;
-                    return false;
-                }
-
-                if (isWalkableRole && standingOn)
-                {
-                    walkableContact = true;
-                    if (role != VehicleFixtureRole.Gun) way0.State = 3;
-                }
-                else if (state == 3 && role != VehicleFixtureRole.Gun)
-                {
-                    walkableContact = true;
+                    bool droppingDown = target.AnimController is HumanoidAnimController hum &&
+                        (hum.IgnorePlatforms || target.IsKeyDown(InputType.Down));
+                    // Verify the pedestrian's actual FEET / collider bottom are at or above the top deck,
+                    // NOT merely their Head or Torso brushing the hood/windshield while walking past on snow.
+                    Vector2 feetWorld = target.AnimController?.Collider?.FarseerBody != null
+                        ? target.AnimController.GetColliderBottom()
+                        : other.Body.WorldCenter;
+                    float feetLocalY = sender.Body.GetLocalPoint(feetWorld).Y;
+                    float surfaceVelY = sender.Body.GetLinearVelocityFromWorldPoint(points[0]).Y;
+                    bool ascendingThrough = other.Body.LinearVelocity.Y > surfaceVelY + 0.65f;
+                    bool onTopSurface = role == VehicleFixtureRole.Roof && !droppingDown && !ascendingThrough &&
+                        (localNormal.Y > 0.50f || normal.Y > 0.50f) &&
+                        pointHeight >= 0.72f * vehicle.Scale &&
+                        feetLocalY >= pointHeight - 0.34f * vehicle.Scale;
+                    if (onTopSurface)
+                    {
+                        walkableContact = true;
+                        way0.State = 3;
+                    }
+                    else
+                    {
+                        float truckSpeed = sender.Body.LinearVelocity.Length();
+                        float closing = Vector2.Dot(sender.Body.GetLinearVelocityFromWorldPoint(points[0]), normal);
+                        bool runOver = truckSpeed >= 2.15f || closing >= 1.60f || MathF.Abs(sender.Body.AngularVelocity) >= 0.55f;
+                        if (!runOver)
+                        {
+                            return false;
+                        }
+                    }
                 }
                 else
                 {
-                    ref ColdVehicleBindingState binding = ref store.Cold[slot];
-                    if (binding.HullFixtures != null && binding.WalkableTops != null)
+                    bool isWalkableRole = role is VehicleFixtureRole.Roof or VehicleFixtureRole.Turret
+                        or VehicleFixtureRole.Gun or VehicleFixtureRole.Hull or VehicleFixtureRole.Track;
+                    bool standingOn = (localNormal.Y > 0.25f || normal.Y > 0.25f) && centerHeight >= pointHeight - 0.30f;
+
+                    if (isWalkableRole && VehicleDeckPassage.Allows(target, vehicle, standingOn))
                     {
-                        int count = Math.Min(binding.HullFixtures.Length, binding.WalkableTops.Length);
-                        for (int i = 0; i < count; i++)
+                        way0.State = 1;
+                        return false;
+                    }
+
+                    if (isWalkableRole && standingOn)
+                    {
+                        walkableContact = true;
+                        if (role != VehicleFixtureRole.Gun) way0.State = 3;
+                    }
+                    else if (state == 3 && role != VehicleFixtureRole.Gun)
+                    {
+                        walkableContact = true;
+                    }
+                    else
+                    {
+                        ref ColdVehicleBindingState binding = ref store.Cold[slot];
+                        if (binding.HullFixtures != null && binding.WalkableTops != null)
                         {
-                            if (!ReferenceEquals(binding.HullFixtures[i], sender)) continue;
-                            float top = binding.WalkableTops[i];
-                            if (float.IsFinite(top))
+                            int count = Math.Min(binding.HullFixtures.Length, binding.WalkableTops.Length);
+                            for (int i = 0; i < count; i++)
                             {
-                                walkableContact = localNormal.Y > 0.35f &&
-                                    centerHeight >= top - 0.20f &&
-                                    pointHeight >= top - 0.20f;
+                                if (!ReferenceEquals(binding.HullFixtures[i], sender)) continue;
+                                float top = binding.WalkableTops[i];
+                                if (float.IsFinite(top))
+                                {
+                                    walkableContact = localNormal.Y > 0.35f &&
+                                        centerHeight >= top - 0.20f &&
+                                        pointHeight >= top - 0.20f;
+                                }
+                                break;
                             }
-                            break;
                         }
                     }
                 }

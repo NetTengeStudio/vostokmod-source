@@ -34,6 +34,7 @@ internal sealed class TreadSnowState
     internal readonly TreadCell[] Cells = new TreadCell[WheeledSnow.Axles * TreadSnow.Cells];
     internal readonly float[] Phase = new float[WheeledSnow.Axles], PrevSpeed = new float[WheeledSnow.Axles];
     internal readonly float[] TireSnowLoad = new float[WheeledSnow.Axles];
+    internal readonly SnowPayload[] Incoming = new SnowPayload[WheeledSnow.Axles];
     internal readonly SnowPayload[] Pending = new SnowPayload[WheeledSnow.Axles];
     internal bool Authoritative { get; set; }
     internal double TotalMass
@@ -42,7 +43,7 @@ internal sealed class TreadSnowState
         {
             double sum = 0.0;
             for (int i = 0; i < Cells.Length; i++) sum += Cells[i].Mass;
-            for (int i = 0; i < Pending.Length; i++) sum += Pending[i].Mass;
+            for (int i = 0; i < Pending.Length; i++) sum += Pending[i].Mass + Incoming[i].Mass;
             return sum;
         }
     }
@@ -54,6 +55,7 @@ internal sealed class TreadSnowState
         Array.Clear(PrevSpeed);
         Array.Clear(TireSnowLoad);
         Array.Clear(Pending);
+        Array.Clear(Incoming);
         Authoritative = false;
     }
 }

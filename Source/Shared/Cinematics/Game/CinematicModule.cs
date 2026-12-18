@@ -66,7 +66,12 @@ namespace Vostok.Cinematics {
             if (!accepted) throw new InvalidOperationException("Cinematic command rejected");
         }
         private static void PhysicsStep(World __instance, float __0) {
-            if (!ReferenceEquals(__instance, GameMain.World) || Screen.Selected is not GameScreen || GameMain.GameSession?.GameMode?.Paused == true) return;
+            if (!ReferenceEquals(__instance, GameMain.World) || GameMain.GameSession?.GameMode?.Paused == true) return;
+#if CLIENT
+            if (Screen.Selected is not GameScreen) return;
+#else
+            if (GameMain.GameSession?.IsRunning != true) return;
+#endif
             Intro.IntroDirectorServer.Step(__0);
             CinematicHost.Step(__0);
         }

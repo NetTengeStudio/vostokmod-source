@@ -29,7 +29,9 @@ internal readonly record struct WheelSnowLoad(
     Vec2 Normal,
     float TangentX = float.NaN,
     bool ResolvedTyre = false,
-    float TyreRadius = .596f);
+    float TyreRadius = .596f,
+    SnowPayload[] Collection = null,
+    int Axle = 0);
 
 public readonly struct SnowVehicleSurface
 {
@@ -89,6 +91,7 @@ internal readonly struct FootStage1Telemetry
 
 internal static partial class SnowContacts
 {
+    internal static int TeardownErrors { get; private set; }
     internal static readonly object SupportMarker = new();
     internal const Category PassengerCategories = Physics.CollisionCharacter | Physics.CollisionItem | Physics.CollisionItemBlocking;
 
@@ -147,7 +150,9 @@ internal static partial class SnowContacts
             {
                 if (chunk.Body != null)
                 {
-                    try { boundWorld.Remove(chunk.Body); } catch { }
+                    // Farseer teardown: native world may already have cleared this body during round transition.
+                    try { boundWorld.Remove(chunk.Body); }
+                    catch (Exception ex) { TeardownErrors++; ModLog.RateLimited("snowcontacts.teardown.body", $"Farseer body teardown skipped: {ex.GetType().Name}"); }
                     chunk.Body = null;
                 }
                 chunk.Fixtures.Clear();
@@ -329,21 +334,11 @@ internal static partial class SnowContacts
         float invChunkW = 1f / chunkW;
 
         IReadOnlyList<Character> people = Character.CharacterList;
-#if CLIENT
-        bool remoteClient = !WeatherService.Authority;
-        Character controlled = Character.Controlled;
-        Vector2 camPos = GameMain.GameScreen?.Cam?.Position ?? controlled?.WorldPosition ?? Vector2.Zero;
-        const float maxDistSq = 2800f * 2800f;
-#endif
         for (int i = 0; i < people.Count; i++)
         {
             Character c = people[i];
             if (c.Removed || !c.Enabled || ExemptCharacter(c, c.AnimController) || !WeatherService.InZone(c.WorldPosition))
                 continue;
-#if CLIENT
-            if (remoteClient && !ReferenceEquals(c, controlled) && Vector2.DistanceSquared(c.WorldPosition, camPos) > maxDistSq)
-                continue;
-#endif
             Vector2 frameOffset = (c.Submarine?.Position ?? Vector2.Zero) - WeatherMap.Frame;
             Vec2 localPos = WeatherMap.Local(c.WorldPosition);
 
@@ -354,7 +349,7 @@ internal static partial class SnowContacts
 
             bool localControl = WeatherService.Authority
 #if CLIENT
-                || ReferenceEquals(c, controlled)
+                || ReferenceEquals(c, Character.Controlled)
 #endif
                 ;
 
@@ -366,7 +361,23 @@ internal static partial class SnowContacts
                 float bottom = (ConvertUnits.ToDisplayUnits(anim.GetColliderBottom().Y) + frameOffset.Y) * invUpm;
                 float floor = (ConvertUnits.ToDisplayUnits(anim.FloorY) + frameOffset.Y) * invUpm;
                 int id = field.ContactColumn(new Vec2(localPos.X, bottom), .38f, !WeatherService.Authority);
-                if (anyRebuilt || (id >= 0 && MathF.Abs(field.GroundAt(id, localPos.X) + field.BearingDepth(id) - floor) > .045f))
+                bool macroMismatch = false;
+                if (id >= 0)
+                {
+                    // Compare against a 5-node macro average matching SnowBearingProfile.SmoothRadiusMetres
+                    // so crisp footprints and rut edges never spam ForceRefreshFloorY() or twitch the collider.
+                    ref readonly var ch = ref field.Topology.Chains[field.Topology.Nodes[id].ChainId];
+                    int lo = Math.Max(ch.NodeStart, id - 2), hi = Math.Min(ch.NodeStart + ch.NodeCount - 1, id + 2);
+                    float sumY = 0f; int samples = 0;
+                    for (int k = lo; k <= hi; k++)
+                    {
+                        sumY += field.Topology.Nodes[k].GroundY + field.BearingDepth(k);
+                        samples++;
+                    }
+                    if (samples > 0 && MathF.Abs(sumY / samples - floor) > .095f)
+                        macroMismatch = true;
+                }
+                if (anyRebuilt || macroMismatch)
                     anim.ForceRefreshFloorY();
             }
             ResistMotion(field, c, frameOffset, upm, dt, !WeatherService.Authority);
@@ -403,7 +414,9 @@ internal static partial class SnowContacts
             {
                 if (chunk.Body != null)
                 {
-                    try { boundWorld.Remove(chunk.Body); } catch { }
+                    // Farseer teardown: native world may already have cleared this body during round transition.
+                    try { boundWorld.Remove(chunk.Body); }
+                    catch (Exception ex) { TeardownErrors++; ModLog.RateLimited("snowcontacts.teardown.body", $"Farseer body teardown skipped: {ex.GetType().Name}"); }
                     chunk.Body = null;
                 }
                 chunk.Fixtures.Clear();
@@ -554,7 +567,9 @@ internal static partial class SnowContacts
         }
         for (int i = chunk.Fixtures.Count - 1; i >= 0; i--)
         {
-            try { chunk.Body.Remove(chunk.Fixtures[i]); } catch { }
+            // Farseer teardown: fixture may already have been destroyed alongside its parent body.
+            try { chunk.Body.Remove(chunk.Fixtures[i]); }
+            catch (Exception ex) { TeardownErrors++; ModLog.RateLimited("snowcontacts.teardown.fixture", $"Farseer fixture teardown skipped: {ex.GetType().Name}"); }
         }
         chunk.Fixtures.Clear();
     }
@@ -700,6 +715,18 @@ internal static partial class SnowContacts
         if (character == null || limbType is not (LimbType.LeftFoot or LimbType.RightFoot) ||
             !characters.TryGetValue(character, out CharacterState st)) return false;
         track = limbType == LimbType.LeftFoot ? st.Left : st.Right;
+        if (!track.Valid || track.Chain < 0 || SnowRuntime.Field is not { } field) return true;
+        bool predicted = !WeatherService.Authority;
+        int i = field.ContactColumn(track.Sole, .24f, predicted);
+        if (i < 0 || field.Topology.Nodes[i].ChainId != track.Chain) return true;
+        var snow = field.Strata(i, predicted);
+        float scale = field.Topology.Nodes[i].InvNormalY;
+        track.HBack = field.VisualBack(i) * scale;
+        track.HTread = field.VisualTread(i) * scale;
+        track.HFront = field.FrontDepth(i);
+        track.BearingY = track.GroundY + field.BearingDepth(i);
+        track.Sinkage = Math.Clamp(track.GroundY + track.HBack - track.Sole.Y, 0, track.HBack);
+        track.Footing = new SnowFooting(track.HBack, snow.Packing, snow.Powder * scale, track.Sinkage);
         return true;
     }
 
@@ -718,14 +745,6 @@ internal static partial class SnowContacts
                 characters.Remove(c);
                 continue;
             }
-#if CLIENT
-            if (localOnly && !ReferenceEquals(c, Character.Controlled) && GameMain.GameScreen?.Cam is { } cam &&
-                Vector2.DistanceSquared(c.WorldPosition, cam.Position) > 2400f * 2400f)
-            {
-                characters.Remove(c);
-                continue;
-            }
-#endif
             ref CharacterState st = ref CollectionsMarshal.GetValueRefOrAddDefault(characters, c, out _);
             StepCharacter(field, c, ref st, dt, upm, localOnly);
         }
@@ -751,10 +770,10 @@ internal static partial class SnowContacts
             if (!ReadBodySole(body, offset, upm, out Vec2 sole, out _, out _, out float span, clampToBoot: false)) continue;
             float loadForce = pair.Value.Normal * invDt;
             if (!(loadForce > 0f)) continue;
-            if (field.FindCover(sole, 0.32f, includePrediction: false) < 0) continue;
+            if (field.ContactColumn(sole, 0, false) < 0) continue;
             float vx = body.LinearVelocity.X;
-            float plowBoost = MathF.Min(0.22f, MathF.Abs(vx) * 0.08f);
-            field.StampBody(sole, MathF.Max(0.14f, span * 0.5f), Math.Clamp(loadForce / 1100f + plowBoost, 0.28f, 0.96f), vx, predicted: false);
+            float width = Math.Clamp(span * .64f, .085f, .36f);
+            field.StampProne(sole, span * .5f, loadForce / (width * span), 0, vx, dt, false, false);
         }
     }
 
@@ -884,7 +903,7 @@ internal static partial class SnowContacts
         float velX = horizontalTravel / load.Seconds;
         return field.StampWheel(ground, half, load.Width, load.Force, velX, load.TangentX < 0f ? -load.Slip : load.Slip, load.Sinkage, load.Seconds,
             tracked: false, predicted: prediction, out pickup,
-            plowWork: load.PlowWork, shearWork: load.ShearWork, resolvedTyre: load.ResolvedTyre, tyreRadius: load.TyreRadius) > 0f;
+            plowWork: load.PlowWork, shearWork: load.ShearWork, resolvedTyre: load.ResolvedTyre, tyreRadius: load.TyreRadius, collection: load.Collection, axle: load.Axle) > 0f;
     }
 
     internal static void ReleaseTireChunk(SnowField field, Vec2 origin, Vec2 velocity, float spin, ref SnowPayload payload) =>

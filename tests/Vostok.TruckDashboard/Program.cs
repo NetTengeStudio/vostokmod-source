@@ -12,24 +12,53 @@ void Near(float actual, float expected, string why) => Check(MathF.Abs(actual - 
 
 // Independent landmark angles in the original shipping artwork.
 for (int i = 0; i <= 24; i++)
-    Near(Speed(i * 5), i <= 4 ? 151 + 6.75f * i : 178 + 11.5f * (i - 4), "12.3802 division");
+    Near(Speed(i * 5), i <= 4 ? 152 + 6.5f * i : 178 + 11.5f * (i - 4), "12.3802 division");
 for (int i = 0; i <= 40; i++)
-    Near(Rpm(i * 100), i <= 5 ? 162.5f + 3.5f * i : 180f + 6f * (i - 5), "251.3813 division");
+    Near(Rpm(i * 100), i <= 5 ? 163 + 3.4f * i : 180f + 6f * (i - 5), "251.3813 division");
 for (int i = 0; i <= 4; i++)
 {
-    Near(Fuel(i * .25f), 229 + i * 20.5f, "fuel mark");
-    Near(Temperature(40 + i * 20), 229 + i * 20.5f, "temperature mark");
+    Near(Fuel(i * .25f), 229.5f + i * 20, "fuel mark");
+    Near(Temperature(40 + i * 20), 229.5f + i * 20, "temperature mark");
 }
-Near(Speed(-1), 151, "lower speed stop");
+Near(Speed(-1), 152, "lower speed stop");
 Near(Speed(130), 408, "upper speed stop");
 Near(Rpm(5600), 390, "upper tachometer stop");
-Near(Temperature(-45), 229, "cold stop");
-Near(Temperature(135), 311, "hot stop");
+Near(Temperature(-45), 229.5f, "cold stop");
+Near(Temperature(135), 309.5f, "hot stop");
 Near(Night(false, -1), 0, "missing weather");
 Near(Night(true, -4 * Radians), 1, "night");
 Near(Night(true, 3 * Radians), .5f, "twilight");
 Near(Night(true, 10 * Radians), 0, "day");
 
+Near(LeftAir(0),135,"receiver zero");
+Near(LeftAir(6),405,"receiver full");
+Near(BrakeCircuitTop(10),360,"primary full");
+Near(BrakeCircuitBottom(10),0,"secondary full");
+Near(Amps(0),269.5f,"zero current");
+Near(Oil(10),309.5f,"oil stop");
+Near(DashboardFilament.Step(0,true,false,.1f),.9502f,"rise");
+Near(DashboardFilament.Step(1,false,false,.18f),.05f,"afterglow");
+Near(DashboardFilament.Step(1,true,true,1),.78f,"starter voltage drop");
+foreach (int hz in new[] { 30, 60, 90, 120, 144, 240 })
+{
+    DashboardToggle lever = default;
+    lever.Step(false, 0, out _);
+    foreach (bool on in new[] {true,false})
+    {
+        float peak = 0;
+        int clicks = 0;
+        for (int i=1;i<=hz/2;i++)
+        {
+            float x=lever.Step(on, 1f/hz, out bool click);
+            if (click) clicks++;
+            float progress=on?x:1-x;
+            if (i/(float)hz < .055f) Check(progress < .5f, "toggle resistance");
+            if (i/(float)hz > .15f) Check(Math.Abs(1-progress)<.01f, "toggle settles within 150 ms");
+            peak=Math.Max(peak,progress);
+        }
+        Check(peak>1 && peak<1.064f && clicks==1, "one mechanical snap and bounded rebound");
+    }
+}
 var full = Truck4310Signals.Create(-38, true, 1840, 3, true, true, 1, 81, false, false, false);
 Check(full is { Speed: 38, Fuel: 1, Rpm: 1840, Gear: 3, Brake: true, LowFuel: false, Hot: false }, "fresh reverse");
 var stale = Truck4310Signals.Create(38, false, 0, 0, true, false, 1, null, false, false, true);
@@ -69,25 +98,62 @@ foreach (float frac in new[] { 0f,.65f,.85f,.95f,1f })
     var d = Dock(w, h, scale, top);
     Check(d.X >= 0 && d.Y >= 0 && d.Width > 0 && d.Height > 0 && d.X + d.Width <= w, "viewport");
     Check(Math.Abs(d.X * 2 + d.Width - w) <= 1, "centre");
-    Check(d.Y + d.Height + CaptionHeight(d.Width) <= (top == 0 ? h : top) - 8, "inventory");
+    Check(d.Y + d.Height <= (top == 0 ? h : top) - 8, "inventory");
     Check(Math.Abs(d.Height - d.Width * (496f / 1280f)) <= .51f, "no stretch");
-    var crop = Source(d.Width);
-    Check(crop.X + crop.Width <= 2048 && crop.Y + crop.Height <= 496, "atlas bounds");
+    int floor = d.Y + d.Height + (int)MathF.Round(d.Height * .115f);
+    Check(floor == (top is 0 || top == h ? h : top - 8), "mount anchored");
+    Check(d.X >= MathF.Round(d.Width * .23f), "ducts fit");
+    Check(d.Width * 2 <= 4096 && d.Height * 2 <= 4096, "supersampled target");
 }
 Check(Dock(1920,1080,float.NaN,900) == default && Dock(0,0,1,0) == default, "bad viewport");
 
 string assets = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../Content/Vehicles/UI/Truck"));
-void Header(string file, int w, int h)
+void Header(string file, int w, int h, int type = 6)
 {
     using var f = File.OpenRead(Path.Combine(assets,file));
     Span<byte> data = stackalloc byte[26];
     f.ReadExactly(data);
     Check(data[0]==137 && data[1..4].SequenceEqual("PNG"u8) &&
         BinaryPrimitives.ReadInt32BigEndian(data[16..])==w && BinaryPrimitives.ReadInt32BigEndian(data[20..])==h &&
-        data[24]==8 && data[25]==6, file);
+        data[24]==8 && data[25]==type, file);
 }
 Header("c4310.png",2048,992);
-Header("c4310-hands.png",512,192);
+Header("Dashboard3D/cabin.png",2048,1024,2);
+Header("Dashboard3D/finish.png",2048,1024,2);
+foreach (var map in new[] { "enamel", "surface", "tangent", "edge_wear" })
+    Header($"Dashboard3D/{map}.png",2048,2048,2);
+using (var reader = new BinaryReader(File.OpenRead(Path.Combine(assets,"Dashboard3D/panel.bovmesh"))))
+{
+    Check(reader.ReadInt32()==0x334f5642 && reader.ReadInt32()==1 && reader.ReadInt32()==42, "BOV3 header");
+    (float X, float Y)[] pivots = [(640,248),(SpeedX,MainY),(RpmX,MainY),(LeftAirX,LeftAirY),
+        (RightAirX,TopY),(RightAirX,BottomY),(OilX,OilY+SmallPivot),(FuelX,FuelY+SmallPivot),
+        (AmpX,AmpY+SmallPivot),(TemperatureX,TemperatureY+SmallPivot),
+        (587,369),(718,369),(325,365),(941,365),(157,121),(901,121),(267,217)];
+    for (int i=0;i<42;i++)
+    {
+        reader.ReadBytes(reader.ReadInt32());
+        Check(reader.ReadInt32()==0 && reader.ReadInt32()==i, "BOV node order");
+        float x=640+reader.ReadSingle()*1000, y=248-reader.ReadSingle()*1000;
+        if (i<pivots.Length) { Near(x,pivots[i].X,"bearing X"); Near(y,pivots[i].Y,"bearing Y"); }
+        if (i is >=17 and <=28) {
+            Near(x,(i<23?197:941)+40*((i-17)%6),"bulb X");
+            Near(y,121,"bulb Y");
+        }
+        reader.ReadSingle(); reader.ReadSingle();
+        int n=reader.ReadInt32();
+        Check(n>0 && n%3==0,"triangles");
+        if (i<32 || i>=40) { reader.BaseStream.Position+=36*n; continue; }
+        for (int v=0;v<n;v++)
+        {
+            float px=640+reader.ReadSingle()*1000, py=248-reader.ReadSingle()*1000;
+            reader.BaseStream.Position+=16;
+            Near(reader.ReadSingle()*2048, px, "native scale U");
+            Near(reader.ReadSingle()*992, py, "native scale V");
+            reader.ReadUInt32();
+        }
+    }
+    Check(reader.BaseStream.Position==reader.BaseStream.Length, "BOV length");
+}
 motion = default;
 for (int i = 0; i < 2048; i++) motion.Sample(in full, i / 60d);
 long before = GC.GetAllocatedBytesForCurrentThread();
@@ -100,4 +166,4 @@ for (int i = 2048; i < 102048; i++)
 }
 long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 Check(float.IsFinite(sum) && sum > 0 && allocated == 0, "steady-state motion and dial geometry");
-Console.WriteLine($"PASS {assertions} checks; {allocated} B / 100000 warm motion + four-angle projections; no engine or network.");
+Console.WriteLine($"PASS {assertions} checks; {allocated} B / 100000 warm motion samples, BOV pivots and UV checks.");

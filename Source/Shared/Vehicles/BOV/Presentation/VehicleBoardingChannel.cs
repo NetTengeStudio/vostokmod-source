@@ -11,7 +11,8 @@ namespace Vostok.Vehicles;
 
 internal static class VehicleBoardingChannel
 {
-    private const string Id = "vostok.vehicles.boarding.v8";
+    private const string Id = "vostok.vehicles.boarding.v9";
+    private const int TruckBits = 32 + 64 + 8 + 32;
     private static bool active;
     internal static void Initialize()
     {
@@ -22,8 +23,8 @@ internal static class VehicleBoardingChannel
         VostokNet.ReceiveFrame(Id, Receive);
 #endif
     }
-    internal static void Dispose() { active = false; VehicleBoardingService.Reset(); }
-    internal static void Publish(Item vehicle, Character worker, byte seat, byte phase, float elapsed, uint revision, Vector2 start, bool onDeck, float standingHeight = 170, bool reverse = false, bool paused = false, bool reliable = true, VehicleDoorFrame? frame = null)
+    internal static void Dispose() { active = false; VostokNet.ReceiveFrame(Id, null); VehicleBoardingService.Reset(); }
+    internal static void Publish(Item vehicle, Character worker, byte seat, byte phase, float elapsed, uint revision, Vector2 start, bool onDeck, float standingHeight = 170, bool reverse = false, bool paused = false, bool reliable = true, VehicleDoorFrame? frame = null, Vector2 profile = default, float held = 0, float heading = 0)
     {
 #if SERVER
         if (!active || GameMain.Server == null || vehicle == null || worker == null) return;
@@ -42,7 +43,15 @@ internal static class VehicleBoardingChannel
             {
                 message.WriteSingle(frame.Value.Origin.X); message.WriteSingle(frame.Value.Origin.Y); message.WriteSingle(frame.Value.Rotation);
             }
-            VostokNet.SendFrame(Id, message, client.Connection);
+            bool truck = C4310Passage.IsTruck(vehicle);
+            if (truck)
+            {
+                message.WriteUInt32(Plugin.VehicleGeneration(vehicle.ID));
+                message.WriteSingle(profile.X); message.WriteSingle(profile.Y);
+                message.WriteSingle(heading);
+                message.WriteByte(held == 1 ? (byte)1 : (byte)0);
+            }
+            VostokNet.SendFrame(Id, message, client.Connection, !truck || reliable ? DeliveryMethod.Reliable : DeliveryMethod.Unreliable);
         }
 #endif
     }
@@ -52,6 +61,9 @@ internal static class VehicleBoardingChannel
     private static void Receive(IReadMessage message)
     {
         int bits = message.LengthBits - message.BitPosition;
+        bool truck = bits == VehicleBoardingProtocol.AnchoredPayloadBits + TruckBits ||
+            bits == VehicleBoardingProtocol.PayloadBits + TruckBits;
+        if (truck) bits -= TruckBits;
         if (!active || !VehicleConfigChannel.IsReady || message.BitPosition < 0 || bits != VehicleBoardingProtocol.PayloadBits && bits != VehicleBoardingProtocol.AnchoredPayloadBits) return;
         ushort item = message.ReadUInt16(), character = message.ReadUInt16(); byte seat = message.ReadByte(), packed = message.ReadByte();
         float elapsed = message.ReadSingle(); uint revision = message.ReadUInt32();
@@ -61,10 +73,22 @@ internal static class VehicleBoardingChannel
         if (!VehicleBoardingProtocol.Framed(bits, packed)) return;
         VehicleDoorFrame? frame = anchored ? new VehicleDoorFrame(new Vector2(message.ReadSingle(), message.ReadSingle()), message.ReadSingle(), (packed & 64) != 0 ? -1 : 1) : null;
         if (frame.HasValue && !frame.Value.Valid) return;
+        Vector2 profile = default;
+        byte held = 0;
+        float heading = 0;
+        if (truck)
+        {
+            uint epoch = message.ReadUInt32();
+            profile = new(message.ReadSingle(), message.ReadSingle());
+            heading = message.ReadSingle();
+            held = message.ReadByte();
+            if (epoch == 0 || epoch != Plugin.VehicleGeneration(item) || !float.IsFinite(profile.X + profile.Y) ||
+                MathF.Abs(profile.X) > 1600 || MathF.Abs(profile.Y) > 1600 || held > 1 || seat >= 10 || !float.IsFinite(heading) || MathF.Abs(heading) > 3.142f) return;
+        }
         if (!VehicleBoardingProtocol.Valid(seat, packed, elapsed, start, standingHeight) ||
-            Entity.FindEntityByID(item) is not Item { Removed: false } vehicle || !vehicle.HasTag(Plugin.VehicleTagId) ||
+            Entity.FindEntityByID(item) is not Item { Removed: false } vehicle || !vehicle.HasTag(Plugin.VehicleTagId) || truck != C4310Passage.IsTruck(vehicle) ||
             Entity.FindEntityByID(character) is not Character { Removed: false } worker) return;
-        VehicleBoardingService.Receive(vehicle, worker, seat, (byte)(packed & 3), elapsed, revision, start, (packed & 4) != 0, standingHeight, (packed & 8) != 0, (packed & 16) != 0, frame);
+        VehicleBoardingService.Receive(vehicle, worker, seat, (byte)(packed & 3), elapsed, revision, start, (packed & 4) != 0, standingHeight, (packed & 8) != 0, (packed & 16) != 0, frame, profile, held, heading);
     }
 #endif
 }

@@ -44,6 +44,8 @@ internal static class VehicleServicePrompt
             return "[" + key + "] " + (ru ? "Открыть панель ремонта" : "Open repair panel");
         if (worker.SelectedItem != vehicle && C4310Passage.IsTruck(vehicle) && VehicleCargoAccess.CanOpen(worker, vehicle))
             return "[" + key + "] " + (ru ? "Открыть грузовой отсек" : "Open cargo bay");
+        if (worker.SelectedItem == null && C4310Passage.IsTruck(vehicle))
+            return "[" + key + "] " + (ru ? "Сесть в К-4310" : "Board K-4310");
         return null;
     }
 

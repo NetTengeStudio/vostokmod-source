@@ -145,7 +145,8 @@ namespace Vostok.Cinematics {
                         if (!entry.Preparation.Step())
                         {
                             ModLog.Message("Cinematic " + scene.Id + " preparation hold lost; resetting preparation");
-                            try { entry.Preparation.Dispose(); } catch { }
+                            try { entry.Preparation.Dispose(); }
+                            catch (Exception ex) { ModLog.RateLimited("cinematic.prep.dispose", $"Cinematic preparation dispose failed: {ex.Message}"); }
                             entry.Preparation = null;
                             entry.ReadySince = -1;
                             if (++entry.HoldResets <= MaxHoldResets && Timing.TotalTime - entry.WaitStartedAt < ReadinessTimeoutSeconds) { i++; continue; }

@@ -27,22 +27,30 @@ internal struct WheelSpring
         float elastic = Rate * compression;
         float rate = Rate;
         float droop = MaxTravel - Rest;
-        // A tender spring takes over in rebound. Match both force and
-        // tangent stiffness at the design sag, and reach zero at the stop.
-        // This leaves ride height, bump rate and payload sag unchanged.
+        // Continuous spring over the full droop stroke: retain linear main-leaf
+        // stiffness across normal rebound and taper smoothly to zero only near
+        // the droop stop, keeping the steer axle planted over slope crests.
         if (droop > 0f && Sag > 0f && compression < Sag)
         {
             float span = Sag + droop;
             float u = Math.Clamp((Sag - compression) / span, 0f, 1f);
-            float ratio = Sag / (Sag + droop * u);
-            elastic = Rate * Sag * (1f - u) * ratio;
-            rate = Rate * ratio * ratio;
+            float t = 1f - u;
+            float knee = Sag / span;
+            // C1 continuous at u = 0 (compression = Sag): f(0)=1, f'(0)=-span/Sag,
+            // smoothly decaying to f(1)=0 without collapsing prematurely in mid-droop.
+            float blend = t * (1f + u * MathF.Max(0f, 1f - knee) * 0.65f);
+            float ratio = Sag / (Sag + droop * u * 0.65f);
+            elastic = Rate * Sag * MathF.Min(1f, blend * ratio);
+            rate = Rate * Math.Clamp(ratio * ratio * (0.45f + 0.55f * t), 0.12f, 1f);
         }
         else if (compression < 0f) return 0f;
         if (length < BumpLength)
         {
-            rate += BumpRate;
-            elastic += BumpRate * (BumpLength - length);
+            float bumpStroke = BumpLength - length;
+            float bumpSpan = MathF.Max(0.04f, BumpLength);
+            float prog = 1f + bumpStroke / bumpSpan;
+            rate += BumpRate * prog;
+            elastic += BumpRate * bumpStroke * (1f + 0.5f * bumpStroke / bumpSpan);
         }
         // The sign of velocity after the elastic impulse selects the branch,
         // not noise in the pre-step velocity of a parked truck.
@@ -254,8 +262,12 @@ internal static class WheelSupportSolver
             // leading wheel's very first pass through fresh powder.
             float stroke = SnowTyreMaterial.PermanentStroke(c.Depth, c.Stroke(result.Height));
             float packed = c.Density * c.Depth / MathF.Max(1e-6f, c.Depth - stroke);
-            float friction = SnowMaterial.SurfaceFriction(MathF.Min(SnowMaterial.MaxDensity, packed));
-            result.Traction += c.Cohesion * strip * c.Bearing + friction * load;
+            float clampedPacked = MathF.Min(SnowMaterial.MaxDensity, packed);
+            float friction = SnowMaterial.SurfaceFriction(clampedPacked);
+            // Deep off-road lugs interlock with the compressed snow matrix inside the
+            // contact patch, mobilizing packed cohesion alongside Coulomb friction.
+            float lugCohesion = SnowMaterial.Cohesion(clampedPacked, c.Bond) * 1.18f;
+            result.Traction += MathF.Max(c.Cohesion, lugCohesion) * strip * c.Bearing + friction * load;
             float flow = MathF.Max(0, stroke - c.Depth * (1 - c.Density / SnowMaterial.MaxDensity));
             if (stroke > 0)
             {

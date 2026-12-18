@@ -18,16 +18,51 @@
 
 Короткие имена рядом с полным путём относятся к тому же каталогу. Фигурные скобки в карте перечисляют варианты пути.
 
-## Локальный индекс C#
+## Локальный индекс C# и движка (`VostokIndex` — быстро и актуально)
 
-Из корня мода запроси Graphify по конкретному классу или цепочке вызовов. Статический индекс покрывает исходники. Динамические Harmony-патчи, сетевую диспетчеризацию и XML проверяй по исходным файлам.
+Вместо устаревшего 30 MB Graphify-графа используй локальный Roslyn + Mono.Cecil индекс `tools/vostok-index.ps1` (~50–100 мс на запрос) и автогенерируемые карты подсистем в `docs/maps/` (`snow.md`, `vehicles_bov.md`, `lighting_shaders.md`, `network_wire.md`, `diagnostics_commands.md`, `harmony_hooks.md`):
 
+```powershell
+# Обновить индекс кода и карты docs/maps/ (добавь --engine при смене версии Barotrauma)
+pwsh -NoProfile -File tools/vostok-index.ps1 build
+
+# Мгновенный поиск символа -> file:start-end + сигнатура
+pwsh -NoProfile -File tools/vostok-index.ps1 find SnowField
+
+# Скелет крупного файла с диапазонами строк всех методов (без чтения 3500 строк)
+pwsh -NoProfile -File tools/vostok-index.ps1 outline SnowField.cs
+
+# Impact-анализ: определения + Harmony-хуки + привязки шейдеров + вызовы
+pwsh -NoProfile -File tools/vostok-index.ps1 impact snow.fx
+
+# Сигнатуры и private-поля из Barotrauma.dll / DedicatedServer.dll без декомпиляции
+pwsh -NoProfile -File tools/vostok-index.ps1 engine LightManager.RenderLightMap --client
+
+# Проверка всех декларативных [HarmonyPatch] против Barotrauma.dll (<0.5 с)
+pwsh -NoProfile -File tools/vostok-index.ps1 verify-harmony
+```
+
+Для быстрой итерации сборки, инкрементальных/параллельных шейдеров, секундных стражей (61 XML + PE-изоляция Server + `Math.Clamp`) и lock-safe деплоя в `Windows/` + `LocalMods/VostokMod/`:
+
+```powershell
+# Инкрементальная сборка (тёплый VBCSCompiler + кэш PrepareGameReferences) + стражи + деплой
+pwsh -NoProfile -File tools/Fast-Vostok.ps1 -Deploy
+
+# Только клиент (если правился только Source/Client/)
+pwsh -NoProfile -File tools/Fast-Vostok.ps1 -Target Client -Deploy
+
+# 2-секундный цикл одного шейдера (инкрементально + горячая перезагрузка в игре)
+pwsh -NoProfile -File tools/Fast-Vostok.ps1 -ShadersOnly -ShaderFilter snow -ShaderProfile DirectX_11 -Deploy -ReloadShaders
+```
+
+Для финальной чистой приёмки по-прежнему используй `tools/Build-Vostok.ps1`, `tools/Verify-Vostok.ps1` и `tools/Check-VostokIntegrity.ps1`.
+
+### Legacy: Graphify
+Если нужен старый граф:
 ```powershell
 $index = 'C:/Users/Admin/Documents/Codex/ProjectIndexes/VostokMod'
 graphify path 'VostokPlugin.Init()' 'ModuleHost.Attach()' --graph "$index/graphify-out/graph.json"
 ```
-
-Для запроса по одному символу используй `graphify query` с точным `--seed`, `--depth 1` и небольшим `--budget`. Если нужны только пути, выведи несколько строк результата через `Select-Object -First`: Graphify может включить рёбра сверх бюджета. Если индекс устарел после изменений C#, обнови его командой `graphify extract . --out $index --code-only --max-workers 4`. Используй `rg` для точных совпадений, XML и подтверждения найденных связей.
 
 ## Работа в Codex
 

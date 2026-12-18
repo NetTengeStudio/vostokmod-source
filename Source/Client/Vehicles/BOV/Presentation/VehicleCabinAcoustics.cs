@@ -43,7 +43,8 @@ internal static class VehicleCabinAcoustics
     }
 
     internal static float Opening(VostokVehicleComponent tracked) =>
-        MathF.Max(tracked.Tactical.HatchFraction, 1f - tracked.Modules.Health(VehicleModuleId.HullSide));
+        MathF.Max(tracked.Interaction.Hatches is { } doors ? MathF.Max(doors.Opening(0), doors.Opening(1)) :
+            tracked.Tactical.HatchFraction, 1f - tracked.Modules.Health(VehicleModuleId.HullSide));
 
     internal static SoundOrigin Inside(Item vehicle) =>
         vehicle?.GetComponent<VostokVehicleComponent>() is { } tracked ? new SoundOrigin(vehicle.ID, Opening(tracked)) : SoundOrigin.Open;

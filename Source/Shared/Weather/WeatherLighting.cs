@@ -52,7 +52,7 @@ namespace Vostok.Weather {
 
     public static class WeatherLighting {
         public const float AdaptLux = 50f, FullLux = 110000f, MoonlessShare = .60f, SnowReflection = .14f, CloudBreathing = .08f;
-        public const float NoonLightMap = .58f;
+        public const float NoonLightMap = .46f;
         public const float AdaptUpSeconds = 1.2f, AdaptDownSeconds = 3.5f;
         private static readonly LightColor Overcast = new LightColor(.74f, .83f, .95f), SkyBlue = new LightColor(.44f, .68f, 1f), Moon = new LightColor(.50f, .68f, 1f);
         private static readonly LightColor LowSun = new LightColor(1f, .65f, .35f), HighSun = new LightColor(1f, .95f, .84f);
@@ -87,19 +87,21 @@ namespace Vostok.Weather {
             float sunContrast = 1.14f, float moonlessShare = MoonlessShare) {
             float clear = 1 - Math.Clamp(state.Cloud, 0, 1), day = Brightness(state.SkyIlluminance);
             float elevation = MathF.Max(0, MathF.Sin(sun.Altitude));
-            float solar = elevation > 0 ? day * clear * clear * MathF.Exp(-ClearAirOpticalDepth / elevation) : 0;
-            float lunar = (1 - day) * (1 - moonlessShare) * MathF.Min(1, 2 * MathF.Max(0, MathF.Sin(sun.MoonAltitude)) * sun.MoonPhase) * clear * clear;
+            // Even in polar snowfall/overcast (cloud ~0.8), filtered solar radiance preserves directional relief & shadows.
+            float solarThrough = 0.22f + 0.78f * clear * clear;
+            float solar = elevation > 0 ? day * solarThrough * MathF.Exp(-ClearAirOpticalDepth / MathF.Max(0.08f, elevation)) : 0;
+            float lunar = (1 - day) * (1 - moonlessShare) * MathF.Min(1, 2 * MathF.Max(0, MathF.Sin(sun.MoonAltitude)) * sun.MoonPhase) * (0.20f + 0.80f * clear * clear);
             float altitude = Math.Clamp(sun.Altitude * (180f / MathF.PI), -6f, 30f), warmth = WeatherNoise.Smooth((altitude + 2f) / 22f);
             LightColor sunTint = LightColor.Lerp(LowSun, HighSun, warmth);
-            LightColor skyTint = LightColor.Lerp(Overcast, SkyBlue, clear * .85f);
+            LightColor skyTint = LightColor.Lerp(Overcast, SkyBlue, 0.28f + clear * .72f);
             float luma = MathF.Max(1e-4f, outdoor.Luma);
             // Physically distinct Arctic shadow vs direct-sun chromaticity (cool cobalt-cerulean sky vs warm polar sun)
-            LightColor ambientCol = LightColor.Lerp(outdoor, skyTint * (luma / MathF.Max(1e-4f, skyTint.Luma)), Math.Clamp(solar * 1.25f + .30f * clear, 0, .86f));
+            LightColor ambientCol = LightColor.Lerp(outdoor, skyTint * (luma / MathF.Max(1e-4f, skyTint.Luma)), Math.Clamp(solar * 1.15f + .36f * clear + .18f, 0, .86f));
             LightColor sunCol = LightColor.Lerp(outdoor, sunTint * (luma / MathF.Max(1e-4f, sunTint.Luma)), .78f);
-            LightColor moonCol = LightColor.Lerp(outdoor, Moon * (luma / MathF.Max(1e-4f, Moon.Luma)), .62f);
-            float clearSunShare = Math.Clamp(solar * 1.15f, 0f, 0.62f);
+            LightColor moonCol = LightColor.Lerp(outdoor, Moon * (luma / MathF.Max(1e-4f, Moon.Luma)), .66f);
+            float clearSunShare = Math.Clamp(solar * 1.18f, 0f, 0.64f);
             Vec2 moon = new Vec2(-MathF.Sin(sun.MoonAzimuth) * MathF.Cos(sun.MoonAltitude), MathF.Sin(sun.MoonAltitude));
-            return new SkyLightEnvironment(ambientCol * MathF.Max(0, 1 - clearSunShare - lunar) * 0.94f, sunCol * (clearSunShare * sunContrast), new Vec2(-sun.Sun.X, sun.Sun.Y), moonCol * (lunar * 1.05f), moon,
+            return new SkyLightEnvironment(ambientCol * MathF.Max(0, 1 - clearSunShare - lunar) * 0.96f, sunCol * (clearSunShare * sunContrast), new Vec2(-sun.Sun.X, sun.Sun.Y), moonCol * (lunar * 1.10f), moon,
                 MathF.Cos(sun.Azimuth) * MathF.Cos(sun.Altitude), MathF.Cos(sun.MoonAzimuth) * MathF.Cos(sun.MoonAltitude));
         }
 

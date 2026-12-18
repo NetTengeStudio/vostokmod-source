@@ -47,7 +47,8 @@ internal static class VehicleSeatInputSender
 
         byte pressed = (byte)(mask & ~previousKeyMask);
         previousKeyMask = mask;
-        if (VehicleUiInput.KeyboardBlocked) return;
+        if (VehicleUiInput.KeyboardBlocked || !character.AllowInput || character.IsRagdolled || character.Stun > 0 ||
+            Cinematics.CinematicClient.BlocksInput) return;
         if (VostokVehicleRiderComponent.TryGetSeat(character, out Item ignitionVehicle, out int ignitionRole) && ignitionRole == 0 &&
             ignitionVehicle.GetComponent<VostokVehicleComponent>() is { } tracked)
         {
@@ -76,10 +77,12 @@ internal static class VehicleSeatInputSender
         if (VostokVehicleRiderComponent.TryGetSeat(character, out Item seatedVehicle, out int currentRole))
         {
             vehicle = seatedVehicle;
-            if ((pressed & 47) == 32) seat = NextCrewSeat(seatedVehicle, currentRole);
+            if ((pressed & 47) == 32) seat = C4310Passage.IsTruck(vehicle) && currentRole < 2
+                ? (byte)(1 - currentRole) : NextCrewSeat(seatedVehicle, currentRole);
             if (seat == currentRole || seat == Core.VehicleSeats.Max) { return; }
         }
 
+        if (vehicle == null && (Inventory.IsMouseOnInventory || character.SelectedCharacter != null)) return;
         if (vehicle == null)
         {
             Item selected = character.SelectedItem;
@@ -96,7 +99,12 @@ internal static class VehicleSeatInputSender
             {
                 Item candidate = Plugin.VehicleAt(i);
                 if (candidate is not { Removed: false } || candidate.body is not { Enabled: true }) { continue; }
-                float distance = Vector2.DistanceSquared(character.WorldPosition, candidate.WorldPosition);
+                bool truck = C4310Passage.IsTruck(candidate);
+                Vector2 target = truck ? VehicleBoardingService.Hatch(candidate, seat < 2 ? seat : (byte)2) : candidate.WorldPosition;
+                float distance = Vector2.DistanceSquared(character.WorldPosition, target);
+                if (truck && (character.SelectedItem != null || character.FocusedCharacter != null ||
+                    character.FocusedItem != null && character.FocusedItem != candidate || distance > 310f * 310f ||
+                    !VehicleAccessGeometry.CanReach(character, candidate, out _))) continue;
                 if (distance >= nearest) { continue; }
                 vehicle = candidate;
                 nearest = distance;

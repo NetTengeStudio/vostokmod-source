@@ -16,7 +16,7 @@ internal static class VehicleAccessGeometry
         Vector2 nearest = NearestHullPoint(vehicle, character.WorldPosition);
         distance = Vector2.Distance(character.WorldPosition, nearest);
         return distance <= vehicle.InteractDistance &&
-            (clearance ?? new VehicleWorldClearance(character, vehicle)).HasLineOfSight(character.WorldPosition, nearest);
+            (clearance ?? C4310Hatches.For(vehicle)?.Sight ?? new VehicleWorldClearance(character, vehicle)).HasLineOfSight(character.WorldPosition, nearest);
     }
     internal static Vector2 NearestHullPoint(Item vehicle, Vector2 world)
     {

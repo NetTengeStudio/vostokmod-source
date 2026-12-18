@@ -47,8 +47,29 @@ internal static class IntroDirectorServer
     private static uint disembarkedMask;
     private static float elapsedSec;
 #if SERVER
+    private sealed class PeerState
+    {
+        internal bool HelloSeen;
+        internal bool OnGameScreen;
+        internal bool LocalReady;
+        internal byte ReadyFlags;
+        internal uint LastSentEpoch;
+        internal IntroState LastSentState;
+        internal double LastSeenClock;
+    }
+
     private static double nextHeartbeatAt;
-    private static readonly Dictionary<Client,double> observers = new();
+    private static readonly Dictionary<Client, double> observers = new();
+    private static readonly Dictionary<Client, PeerState> peers = new();
+    private static PluginClientDisconnectedDelegate disconnectHook;
+    private static int lastReadyCount, lastTotalCount;
+
+    private static void OnClientDisconnected(Client client)
+    {
+        if (client == null) return;
+        peers.Remove(client);
+        observers.Remove(client);
+    }
 
     // Vanilla filters remote character updates by distance to the client's
     // character or its ViewTarget. The server chooses the subject, never a
@@ -120,14 +141,31 @@ internal static class IntroDirectorServer
         ServerTime = Timing.TotalTime,
         ClientEchoTime = clientEchoTime,
         Actors = state is IntroState.Disembark or IntroState.Handoff ? strides : null,
-        DisembarkedMask = disembarkedMask
+        DisembarkedMask = disembarkedMask,
+#if SERVER
+        ReadyCount = (byte)Math.Clamp(lastReadyCount, 0, 255),
+        TotalCount = (byte)Math.Clamp(lastTotalCount, 0, 255)
+#else
+        ReadyCount = 1,
+        TotalCount = 1
+#endif
     };
 
     internal static void Attach()
     {
 #if SERVER
         VostokNet.ReceiveSpan(IntroWire.Channel, IntroWire.MaximumPacket, ReceiveFromClient);
+        disconnectHook = OnClientDisconnected;
+        VostokServices.Hooks?.RegisterHook(disconnectHook);
 #endif
+    }
+
+    internal static void Release()
+    {
+#if SERVER
+        if (disconnectHook != null) { VostokServices.Hooks?.DeregisterHook(disconnectHook); disconnectHook = null; }
+#endif
+        Reset("module unloaded");
     }
 
     private static IntroStride[] strides = Array.Empty<IntroStride>();
@@ -209,7 +247,8 @@ internal static class IntroDirectorServer
             if (clock > IntroTimeline.HardFailSafeDuration) { PerformCleanup("timeout"); return; }
             if (state == IntroState.Preparing && !heliAcquired && !Bind())
             {
-                if (clock > 3) Finish("missing airframe or landing site");
+                if (clock > IntroReadiness.BindTimeoutSec)
+                    Finish($"GracefulSkip: missing airframe or landing site after {clock:F1}s");
                 return;
             }
             if (heliItem == null || heliItem.Removed || !bov.Read(heliItem, out var obs))
@@ -239,19 +278,38 @@ internal static class IntroDirectorServer
                 if (clock >= retryAt)
                 {
                     retryAt = clock + .25f;
-                    CinematicSubScenes.CollectPassengers(passengers, standby);
+                    // Deterministically seat EVERY live player character immediately (even before client.InGame flips true)
+                    // so no player can ever remain stranded on the base while others are on the Mi-8.
+                    BoardMissingCrew();
 #if SERVER
-                    CinematicSubScenes.GetSyncCounts(out int ready, out int total);
-                    bool loaded = total > 0 && total == ready;
+                    GetIntroReadiness(out int ready, out int total);
+                    bool countsChanged = ready != lastReadyCount || total != lastTotalCount;
+                    lastReadyCount = ready;
+                    lastTotalCount = total;
+                    if (countsChanged) BroadcastSnapshot(DeliveryMethod.Reliable);
+                    var request = IntroReadiness.ReadyToStart(clock, ready, total, crew.Count > 0 && obs.Ready);
 #else
-                    bool loaded = Character.Controlled != null && !GameMain.Instance.LoadingScreenOpen && CinematicClient.LocalReady;
+                    bool localLoaded = Character.Controlled != null && !GameMain.Instance.LoadingScreenOpen && IntroDirectorClient.ComputeLocalReady();
+                    var request = IntroReadiness.ReadyToStart(clock, localLoaded ? 1 : 0, 1, crew.Count > 0 && obs.Ready);
 #endif
-                    var request = IntroReadiness.Boarding(clock, loaded, passengers.Count > 0 && obs.Ready);
                     if (request == BoardingStep.Expired) { Finish("no ready crew or free seats"); return; }
-                    if (request == BoardingStep.Try && TryBoard(passengers)) TransitionTo(IntroState.Opening);
+                    if (request == BoardingStep.Try && crew.Count > 0)
+                    {
+                        Log($"barrier release clock={clock:F2} crew={crew.Count}");
+                        TransitionTo(IntroState.Opening);
+                    }
                 }
             }
-            else elapsedSec += dt;
+            else
+            {
+                elapsedSec += dt;
+                // Catch any late-spawning player during the Opening title sequence before the Mi-8 begins its approach.
+                if (state == IntroState.Opening && clock >= retryAt)
+                {
+                    retryAt = clock + .25f;
+                    BoardMissingCrew();
+                }
+            }
             if (state == IntroState.Opening && (skipped || Age >= IntroTimeline.OpeningDuration))
             {
                 flightStart = elapsedSec;
@@ -328,6 +386,8 @@ internal static class IntroDirectorServer
         heliAcquired = true;
         Log($"acquire hp={heliItem.Condition}/{heliItem.MaxCondition} critical={obs.Critical} dx={distance:F2} h={start.Y-anchor.PadCenterMetres.Y:F2} duration={duration:F2} scale={scale} pad={site.X:F2},{site.Y:F2}");
         if (!live.WarmStart(OwnerId,Vec2.Zero)) { Finish("warm start refused"); return false; }
+        BoardMissingCrew();
+        BroadcastSnapshot(DeliveryMethod.Reliable);
         return true;
     }
 
@@ -447,45 +507,121 @@ internal static class IntroDirectorServer
         Finish(reason);
     }
 
-    private static bool TryBoard(List<Character> candidates)
+    private static void CollectAllStartingPlayers(List<Character> result)
     {
-        crew.Clear();
-        disembarkedMask = 0;
+        result.Clear();
+#if SERVER
+        if (GameMain.Server != null)
+        {
+            foreach (Client client in GameMain.Server.ConnectedClients)
+            {
+                // Include ALL connected players with a live spawned character regardless of client.InGame or NeedsMidRoundSync
+                // so fast and slow loaders are atomically seated together in the Mi-8 with zero base/helicopter split.
+                if (client?.Connection == null) continue;
+                if (client.Character is { IsDead: false, Removed: false, IsIncapacitated: false, ClientDisconnected: false } ch &&
+                    !result.Contains(ch))
+                    result.Add(ch);
+            }
+        }
+#else
+        if (Character.Controlled is { IsDead: false, Removed: false } controlled) result.Add(controlled);
+#endif
+    }
+
+#if SERVER
+    private static bool IsExpectedParticipant(Client client)
+    {
+        if (client?.Connection == null || client.NeedsMidRoundSync) return false;
+        if (client.Character is { ClientDisconnected: true }) return false;
+        if (client.SpectateOnly && client.Character == null &&
+            (GameMain.Server.ServerSettings.AllowSpectating || client.Connection == GameMain.Server.OwnerConnection)) return false;
+        if (client.AFK && GameMain.Server.ServerSettings.AllowAFK && client.Character == null) return false;
+        if (client.Character == null && client.CharacterInfo?.PermanentlyDead == true) return false;
+        return true;
+    }
+
+    private static void GetIntroReadiness(out int ready, out int total)
+    {
+        ready = 0;
+        total = 0;
+        if (GameMain.Server == null || !GameMain.Server.GameStarted) return;
+        foreach (Client client in GameMain.Server.ConnectedClients)
+        {
+            if (!IsExpectedParticipant(client)) continue;
+            total++;
+            bool liveChar = client.Character is { IsDead: false, Removed: false, ClientDisconnected: false };
+            bool peerReady = peers.TryGetValue(client, out var p) && p.LocalReady;
+            if (client.InGame && liveChar && peerReady && Vehicles.CinematicBridge.IsClientVerified(client))
+                ready++;
+        }
+    }
+#endif
+
+    private static bool BoardMissingCrew()
+    {
+        if (heliItem is not { Removed: false } || bov == null) return false;
+        CollectAllStartingPlayers(passengers);
+        if (passengers.Count == 0) return false;
+
         peopleReleased = false;
         Span<int> seatBuf = stackalloc int[16];
         int seatCount = bov.PassengerSeats(heliItem, seatBuf);
-        boardedChars.Clear();
-        int seatCursor = 0;
-        for (int i = 0; i < candidates.Count && seatCursor < seatCount; i++)
+        bool addedAny = false;
+
+        // Purge any disconnected/removed entries before assigning seats.
+        for (int i = crew.Count - 1; i >= 0; i--)
         {
-            Character ch = candidates[i];
-            if (!CinematicActors.Available(ch)) continue;
-            while (seatCursor < seatCount && bov.Occupant(heliItem, seatBuf[seatCursor]) != null) seatCursor++;
-            if (seatCursor >= seatCount) break;
-            int seatIdx = seatBuf[seatCursor];
-            if (bov.Actor(heliItem, ch, seatIdx, 4) && ReferenceEquals(bov.Occupant(heliItem, seatIdx), ch))
+            if (crew[i].Character is not { Removed: false, IsDead: false })
             {
-                boardedChars.Add((ch, seatIdx));
-                seatCursor++;
+                crew[i].Lease?.Dispose();
+                crew.RemoveAt(i);
+                addedAny = true;
             }
         }
 
-        if (boardedChars.Count == 0) return false;
-        IntroDisembarkSlot[] plans = IntroTimeline.BuildDisembarkPlan(seed, boardedChars.Count, in anchor);
-        for (int i = 0; i < boardedChars.Count; i++)
+        for (int i = 0; i < passengers.Count; i++)
         {
-            crew.Add(new CrewMember
+            Character ch = passengers[i];
+            bool alreadyInCrew = false;
+            for (int c = 0; c < crew.Count; c++)
+                if (ReferenceEquals(crew[c].Character, ch)) { alreadyInCrew = true; break; }
+            if (alreadyInCrew) continue;
+
+            int assignedSeat = -1;
+            // Reuse if already seated in Mi-8, otherwise take the first free passenger seat.
+            for (int s = 0; s < seatCount; s++)
             {
-                Character = boardedChars[i].Ch,
-                SeatIndex = boardedChars[i].Seat, Health = boardedChars[i].Ch.Vitality,
-                Plan = plans[i]
-            });
+                if (ReferenceEquals(bov.Occupant(heliItem, seatBuf[s]), ch)) { assignedSeat = seatBuf[s]; break; }
+            }
+            if (assignedSeat < 0)
+            {
+                if (!CinematicActors.Available(ch)) continue;
+                for (int s = 0; s < seatCount; s++)
+                {
+                    int candidateSeat = seatBuf[s];
+                    if (bov.Occupant(heliItem, candidateSeat) != null) continue;
+                    if (bov.Actor(heliItem, ch, candidateSeat, 4) && ReferenceEquals(bov.Occupant(heliItem, candidateSeat), ch))
+                    {
+                        assignedSeat = candidateSeat;
+                        break;
+                    }
+                }
+            }
+            if (assignedSeat >= 0)
+            {
+                crew.Add(new CrewMember { Character = ch, SeatIndex = assignedSeat, Health = ch.Vitality });
+                addedAny = true;
+                Log($"boarded #{ch.ID} ({ch.Name}) -> seat={assignedSeat} phase={state} total={crew.Count}/{passengers.Count}");
+            }
         }
 
-
-        strides = new IntroStride[crew.Count];
-        Log($"seats={crew.Count}/{candidates.Count} opening={IntroTimeline.OpeningDuration:F3}");
-        return true;
+        if (addedAny && crew.Count > 0)
+        {
+            IntroDisembarkSlot[] plans = IntroTimeline.BuildDisembarkPlan(seed, crew.Count, in anchor);
+            for (int i = 0; i < crew.Count; i++) crew[i].Plan = plans[i];
+            strides = new IntroStride[crew.Count];
+        }
+        return crew.Count > 0;
     }
 
     private static void Log(string message) => ModLog.Message("[VostokIntro] " + message);
@@ -532,15 +668,35 @@ internal static class IntroDirectorServer
         post = 8;
     }
 
+    private static bool IsCharacterDisconnected(Character ch) =>
+#if SERVER
+        ch != null && ch.ClientDisconnected;
+#else
+        false;
+#endif
+
     private static void StepDisembark(float dt)
     {
         bool doorBusy = false;
         foreach (var actor in crew) doorBusy |= actor.TraversalActive && Vehicles.Physics.VehicleBoardingService.DoorOccupied(actor.Character);
-        for (int i=0;i<crew.Count;i++)
+        for (int i = 0; i < crew.Count; i++)
         {
             var m = crew[i];
             var ch = m.Character;
-            if (ch == null || ch.Removed || ch.IsDead) { Finish("passenger unavailable"); return; }
+            if (ch == null || ch.Removed || ch.IsDead || IsCharacterDisconnected(ch))
+            {
+                // In MP, a single player disconnecting mid-disembark must not abort the intro for everyone else.
+                if (m.TraversalActive && heliItem is { Removed: false } && ch is { Removed: false })
+                    bov?.Actor(heliItem, ch, 0, 3);
+                m.Lease?.Dispose();
+                m.Lease = null;
+                m.DisembarkRequested = true;
+                m.TraversalActive = false;
+                m.Arrived = true;
+                m.SecondaryLookDone = true;
+                MarkDisembarked(i);
+                continue;
+            }
             if (!m.DisembarkRequested && !doorBusy && Age >= m.Plan.ExitDelaySec && clock >= retryAt)
             {
                 if (!bov.Actor(heliItem,ch,m.SeatIndex,1))
@@ -559,7 +715,23 @@ internal static class IntroDirectorServer
                 m.TraversalActive = false;
                 string result = bov.Ending(ch);
                 Log($"door #{ch.ID} {result} dx={ch.WorldPosition.X/100-anchor.PadCenterMetres.X:F2}");
-                if (bov.Occupant(heliItem,m.SeatIndex) == ch || result != "exited") { Finish("door traversal failed"); return; }
+                if (bov.Occupant(heliItem,m.SeatIndex) == ch || result != "exited")
+                {
+                    if (ch.Removed || ch.IsDead || IsCharacterDisconnected(ch) || crew.Count > 1)
+                    {
+                        Log($"skipping failed door actor #{ch.ID} ({result}) so remaining crew continues");
+                        m.Lease?.Dispose();
+                        m.Lease = null;
+                        m.DisembarkRequested = true;
+                        m.TraversalActive = false;
+                        m.Arrived = true;
+                        m.SecondaryLookDone = true;
+                        MarkDisembarked(i);
+                        continue;
+                    }
+                    Finish("door traversal failed");
+                    return;
+                }
                 MarkDisembarked(i);
 
                 StartOrganicScatter(m);
@@ -580,6 +752,14 @@ internal static class IntroDirectorServer
                 if (m.Lease.Failed)
                 {
                     Log($"movement #{ch.ID} {m.Lease.Failure} dx={ch.WorldPosition.X/100-anchor.PadCenterMetres.X:F2}");
+                    if (ch.Removed || ch.IsDead || IsCharacterDisconnected(ch) || crew.Count > 1)
+                    {
+                        m.Lease.Dispose();
+                        m.Lease = null;
+                        m.Arrived = true;
+                        m.SecondaryLookDone = true;
+                        continue;
+                    }
                     Finish("movement failed");
                     return;
                 }
@@ -700,24 +880,66 @@ internal static class IntroDirectorServer
         IntroWire.WriteSnapshot(writer, in snap);
         foreach (Client client in GameMain.Server.ConnectedClients)
         {
-            if (client.Connection == null || !client.InGame) continue;
+            if (client?.Connection == null) continue;
+            if (delivery == DeliveryMethod.Unreliable && !client.InGame) continue;
             VostokNet.SendBytes(IntroWire.Channel, client.Connection, writer.Span, delivery, false);
+            if (delivery == DeliveryMethod.Reliable && client.InGame && peers.TryGetValue(client, out var peer))
+            {
+                peer.LastSentEpoch = epoch;
+                peer.LastSentState = state;
+            }
         }
 #endif
     }
 
 #if SERVER
+    private static void SendSnapshotTo(Client target, double clientEchoTime, DeliveryMethod delivery)
+    {
+        if (target?.Connection == null) return;
+        sequence++;
+        IntroSnapshot snap = BuildSnapshot(clientEchoTime);
+        IntroWire.WriteSnapshot(writer, in snap);
+        VostokNet.SendBytes(IntroWire.Channel, target.Connection, writer.Span, delivery, false);
+        if (delivery == DeliveryMethod.Reliable && peers.TryGetValue(target, out var peer))
+        {
+            peer.LastSentEpoch = epoch;
+            peer.LastSentState = state;
+        }
+    }
+
+    private static bool IsConnectedClient(Client client)
+    {
+        if (client == null || GameMain.Server?.ConnectedClients is not { } connected) return false;
+        for (int i = 0; i < connected.Count; i++)
+            if (ReferenceEquals(connected[i], client)) return true;
+        return false;
+    }
+
     private static void ReceiveFromClient(Client sender, uint nonce, uint seq, ReadOnlySpan<byte> payload)
     {
-        if (sender?.Connection == null || payload.Length < 2 || payload[0] != IntroWire.Version) return;
+        if (sender?.Connection == null || payload.Length < 2 || payload[0] != IntroWire.Version || !IsConnectedClient(sender)) return;
         byte op = payload[1];
-        if (op == IntroWire.OpClientPing && IntroWire.ReadClientPing(payload, out _, out double clientTime))
+        if (op == IntroWire.OpClientHello && IntroWire.ReadClientHello(payload, out uint clientEpoch, out double helloTime, out byte flags))
         {
-            if (IsActive && !skipped) observers[sender] = clock + 5.5;
-            sequence++;
-            IntroSnapshot snap = BuildSnapshot(clientTime);
-            IntroWire.WriteSnapshot(writer, in snap);
-            VostokNet.SendBytes(IntroWire.Channel, sender.Connection, writer.Span, DeliveryMethod.Unreliable, false);
+            if (!peers.TryGetValue(sender, out var peer)) { peer = new PeerState(); peers[sender] = peer; }
+            peer.HelloSeen = true;
+            peer.ReadyFlags = flags;
+            peer.OnGameScreen = (flags & IntroWire.HelloFlagOnGameScreen) != 0;
+            peer.LocalReady = (flags & IntroWire.HelloFlagLocalReady) != 0;
+            peer.LastSeenClock = clock;
+            if (IsActive && !skipped) observers[sender] = clock + 12.0;
+            // Ensure any newly arrived player is seated if still before takeoff.
+            if (state is IntroState.Preparing or IntroState.Opening) BoardMissingCrew();
+            SendSnapshotTo(sender, helloTime, DeliveryMethod.Reliable);
+            return;
+        }
+        if (op == IntroWire.OpClientPing && IntroWire.ReadClientPing(payload, out uint pingEpoch, out double clientTime))
+        {
+            if (!peers.TryGetValue(sender, out var peer)) { peer = new PeerState(); peers[sender] = peer; }
+            peer.LastSeenClock = clock;
+            if (IsActive && !skipped) observers[sender] = clock + 12.0;
+            bool needsReliable = pingEpoch != epoch || peer.LastSentEpoch != epoch || peer.LastSentState != state;
+            SendSnapshotTo(sender, clientTime, needsReliable ? DeliveryMethod.Reliable : DeliveryMethod.Unreliable);
             return;
         }
         if (op == IntroWire.OpSkipRequest && IntroWire.ReadSkipRequest(payload, out uint requestEpoch) && requestEpoch == epoch)
@@ -743,6 +965,8 @@ internal static class IntroDirectorServer
         anchor = default;
         position = velocity = departStart = default;
 #if SERVER
+        peers.Clear();
+        lastReadyCount = lastTotalCount = 0;
         ClearInterest();
 #endif
         ReleaseAllPeople();

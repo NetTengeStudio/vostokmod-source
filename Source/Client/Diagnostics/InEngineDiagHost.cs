@@ -1,3 +1,4 @@
+#if VOSTOK_DIAG
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -2200,3 +2201,4 @@ internal static partial class InEngineDiagHost
         return sb.Length == 0 ? "diag" : sb.ToString();
     }
 }
+#endif

@@ -158,7 +158,9 @@ internal static class VehicleFireComputer
             viewReady = true; Model.ViewCenter = pivot;
             Model.PixelsPerUnit = layout.Map.Width / 130000f;
         }
-        Model.PixelsPerUnit = Math.Clamp(Model.PixelsPerUnit, layout.Map.Width / MathF.Max(worldSize.X, 1f), layout.Map.Width / 9000f);
+        float minPpu = layout.Map.Width / MathF.Max(worldSize.X, 1f);
+        float maxPpu = MathF.Max(minPpu, layout.Map.Width / 9000f);
+        Model.PixelsPerUnit = Math.Clamp(Model.PixelsPerUnit, minPpu, maxPpu);
 
         Point mouse = PlayerInput.MousePosition.ToPoint();
         Model.Cursor = mouse;
@@ -205,7 +207,9 @@ internal static class VehicleFireComputer
     private static void Zoom(float factor, Point around)
     {
         Vector2 before = FireComputerRenderer.ScreenToWorld(Model, layout.Map, around.ToVector2());
-        Model.PixelsPerUnit = Math.Clamp(Model.PixelsPerUnit * factor, layout.Map.Width / MathF.Max(Model.WorldSize.X, 1f), layout.Map.Width / 9000f);
+        float minPpu = layout.Map.Width / MathF.Max(Model.WorldSize.X, 1f);
+        float maxPpu = MathF.Max(minPpu, layout.Map.Width / 9000f);
+        Model.PixelsPerUnit = Math.Clamp(Model.PixelsPerUnit * factor, minPpu, maxPpu);
         Vector2 after = FireComputerRenderer.ScreenToWorld(Model, layout.Map, around.ToVector2());
         Model.ViewCenter += before - after;
     }

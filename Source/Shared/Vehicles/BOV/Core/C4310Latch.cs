@@ -26,7 +26,7 @@ internal struct C4310Latch
     internal void Advance(float dt, bool rear)
     {
         if (!Moving || !float.IsFinite(dt) || dt <= 0) return;
-        float seconds = rear ? Opening ? 1.18f : 1.02f : Opening ? 1f : .86f;
+        float seconds = rear ? Opening ? 1.08f : 0.92f : Opening ? 0.92f : 0.78f;
         float change = MathF.Min(dt, .1f) / seconds;
         Fraction = Opening ? MathF.Min(1, Fraction + change) : MathF.Max(0, Fraction - change);
         Moving = Fraction is > 0 and < 1;

@@ -7,7 +7,7 @@ internal readonly struct VehicleDoorFrame(Vector2 origin, float rotation, float 
 {
     internal readonly Vector2 Origin = origin;
     internal readonly float Rotation = rotation, Direction = direction < 0 ? -1f : 1f;
-    internal bool Valid => float.IsFinite(Origin.X) && float.IsFinite(Origin.Y) && float.IsFinite(Rotation) && MathF.Abs(Rotation) < MathF.PI * .25f;
+    internal bool Valid => float.IsFinite(Origin.X) && float.IsFinite(Origin.Y) && float.IsFinite(Rotation) && MathF.Abs(MathHelper.WrapAngle(Rotation)) < MathF.PI * .25f;
     internal Matrix Transform(float scale) => Matrix.CreateScale(Direction * scale, scale, 1) * Matrix.CreateRotationZ(Rotation) *
         Matrix.CreateTranslation(Origin.X, Origin.Y, 0);
     internal Matrix RelativeTo(in VehicleDoorFrame current, float scale) => Transform(scale) * Matrix.Invert(current.Transform(scale));

@@ -23,6 +23,9 @@ internal static class VehicleApproachService
         internal double Deadline;
         internal byte Seat;
         internal bool Active;
+#if SERVER
+        internal Client Owner;
+#endif
     }
 
     private static Session[] Sessions = new Session[32];
@@ -38,7 +41,7 @@ internal static class VehicleApproachService
 #endif
     }
 
-    internal static void Dispose() { Reset(); active = false; }
+    internal static void Dispose() { Reset(); active = false; VostokNet.ReceiveFrame(NetworkId, null); }
 
     internal static void Reset()
     {
@@ -56,6 +59,13 @@ internal static class VehicleApproachService
         return false;
     }
 
+    internal static bool Reserved(Item vehicle, int seat, Character except)
+    {
+        for (int i = 0; i < Sessions.Length; i++)
+            if (Sessions[i].Active && Sessions[i].Vehicle == vehicle && Sessions[i].Seat == seat && Sessions[i].Worker != except) return true;
+        return false;
+    }
+
     internal static bool Begin(Character worker, Item vehicle, byte seat, float targetLocalX)
     {
         if (GameMain.NetworkMember?.IsClient == true || worker == null || vehicle == null) return false;
@@ -70,6 +80,9 @@ internal static class VehicleApproachService
         Stop(ref Sessions[slot]);
         Sessions[slot] = new Session { Worker = worker, Vehicle = vehicle, Seat = seat, TargetLocalX = targetLocalX, Active = true,
             Deadline = Timing.TotalTime + GraceSeconds + distance * SecondsPerUnit };
+#if SERVER
+        Sessions[slot].Owner = VehicleCharacterOwnership.OwnerFor(worker);
+#endif
         Publish(in Sessions[slot]);
         return true;
     }
@@ -95,7 +108,12 @@ internal static class VehicleApproachService
             Character worker = session.Worker;
             Item vehicle = session.Vehicle;
             bool expired = Timing.TotalTime > session.Deadline;
-            if (!Valid(worker, vehicle) || expired || Steered(worker))
+            bool lost = false;
+#if SERVER
+            lost = session.Owner != null && !VehicleCharacterOwnership.StillControls(session.Owner, worker);
+#endif
+            if (lost || !Valid(worker, vehicle) || expired || Steered(worker, vehicle, session.TargetLocalX) ||
+                C4310Passage.IsTruck(vehicle) && (!C4310Passage.Stationary(vehicle) || worker.IsRagdolled || worker.Stun > 0))
             {
                 if (authoritative && expired && worker != null && vehicle != null)
                     VehicleBoardingService.Deny(worker, vehicle, session.Seat, VehicleAccessFailure.TooFar);
@@ -123,8 +141,16 @@ internal static class VehicleApproachService
         body.LinearVelocity.LengthSquared() <= MovingSpeedSquared && MathF.Abs(body.AngularVelocity) <= MovingSpin &&
         !VostokVehicleRiderComponent.IsSeated(worker) && !VehicleBoardingService.IsBoarding(worker);
 
-    private static bool Steered(Character worker) =>
-        worker.IsKeyDown(InputType.Left) || worker.IsKeyDown(InputType.Right) || worker.IsKeyDown(InputType.Up) || worker.IsKeyDown(InputType.Down);
+    private static bool Steered(Character worker, Item vehicle, float targetX)
+    {
+        if (worker.IsKeyDown(InputType.Up) || worker.IsKeyDown(InputType.Down)) return true;
+        bool left = worker.IsKeyDown(InputType.Left), right = worker.IsKeyDown(InputType.Right);
+        if (!left && !right) return false;
+        if (!C4310Passage.IsTruck(vehicle) || left && right) return true;
+        // Keeping the walk key held toward the requested door is still an approach.
+        float remaining = (targetX - VehicleAccessGeometry.Local(vehicle, worker.WorldPosition).X) * vehicle.body.Dir * vehicle.Scale;
+        return left ? remaining > Tolerance : remaining < -Tolerance;
+    }
 
     private static void Drive(ref Session session, Character worker, Item vehicle, float remaining)
     {
@@ -135,7 +161,7 @@ internal static class VehicleApproachService
         VehicleGeometry geometry = VehicleGeometry.For(vehicle);
         Vector2 local = VehicleAccessGeometry.Local(vehicle, worker.WorldPosition);
         HumanoidAnimController crouch = worker.AnimController as HumanoidAnimController;
-        if (VehicleAccessGeometry.OnDeck(worker, vehicle) || local.X <= geometry.FrontExtent || local.X >= geometry.RearExtent)
+        if (C4310Passage.IsTruck(vehicle) || VehicleAccessGeometry.OnDeck(worker, vehicle) || local.X <= geometry.FrontExtent || local.X >= geometry.RearExtent)
             crouch = null;
         if (session.CrouchController == crouch) return;
         ReleaseCrouch(ref session);
@@ -158,6 +184,9 @@ internal static class VehicleApproachService
         if (session.Worker is { Removed: false } worker) worker.OverrideMovement = null;
         ReleaseCrouch(ref session);
         session.Active = false;
+#if SERVER
+        session.Owner = null;
+#endif
     }
 
 #if SERVER

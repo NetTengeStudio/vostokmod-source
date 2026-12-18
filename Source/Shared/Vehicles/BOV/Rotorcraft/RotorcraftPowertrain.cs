@@ -57,7 +57,7 @@ internal struct RotorcraftPowertrain
         float densityRatio, EngineCondition first, EngineCondition second, float transmissionHealth, float dt,
         float bladeShare = 1f, float drivenInertia = 0, float collectiveLead = 0f)
     {
-        float inertia = rotor.Inertia * Math.Clamp(bladeShare, 1f / (rotor.Rotors * rotor.Blades), 1f) + MathF.Max(0, drivenInertia);
+        float inertia = rotor.Inertia * Math.Clamp(bladeShare, 1f / Math.Max(1, rotor.Rotors * rotor.Blades), 1f) + MathF.Max(0, drivenInertia);
         if (!(dt > 0f) || !float.IsFinite(dt)) return;
         MasterOn = master;
         StepSequence(spec, master, first, second, dt);

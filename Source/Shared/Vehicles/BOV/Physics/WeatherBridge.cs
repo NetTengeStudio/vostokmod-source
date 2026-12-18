@@ -12,7 +12,7 @@ public static class WeatherBridge
     public delegate bool SurfaceSampler(Vector2 world, float reach, float travelX, float radius, out Vector4 geometry, out Vector4 strength, out Vector4 state);
     internal delegate void WheelLoader(Vector2 ground, in WheelSnowLoad contact, out SnowPayload pickup);
     internal delegate void WheelReleaser(Vector2 worldPos, Vector2 worldVel, float spin, ref SnowPayload load);
-    internal delegate void BellyLoader(Vector2 bellyCenterWorld, float halfSpanMetres, float velX, float dt);
+    internal delegate void BellyLoader(Vector2 bellyCenterWorld, float halfSpanMetres, float velX, float dt, float slope);
     public static bool IsActive => Plugin.CinematicAvailable;
     private static object snowSupport;
     private static object owner;
@@ -121,8 +121,8 @@ public static class WeatherBridge
         return bellyLoad != null && SnowRuntime.Field is { } field &&
             field.ReadBelly(WeatherMap.Local(point), !WeatherService.Authority, out sample);
     }
-    internal static void LoadBelly(Vector2 bellyCenterWorld, float halfSpanMetres, float velX, float dt)
-        => bellyLoad?.Invoke(bellyCenterWorld, halfSpanMetres, velX, dt);
+    internal static void LoadBelly(Vector2 bellyCenterWorld, float halfSpanMetres, float velX, float dt, float slope)
+        => bellyLoad?.Invoke(bellyCenterWorld, halfSpanMetres, velX, dt, slope);
     internal static bool IsSnowSupport(object marker) => snowSupport != null && ReferenceEquals(snowSupport, marker);
     internal static Vector2 SnowAt(Vector2 world) => snowSampler == null ? Vector2.Zero : snowSampler(world);
     internal static void DisturbSnow(Vector2 world, float radiusMetres, float depthMetres) => snowDisturb?.Invoke(world, radiusMetres, depthMetres);

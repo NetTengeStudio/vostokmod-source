@@ -266,7 +266,7 @@ internal sealed class RotorcraftSpec
     internal RotorSpec RotorAt(int index) => index == 1 && TailRotor != null ? TailRotor.Rotor : Rotor;
 
     internal float TailInertia(float bladeShare) => TailRotor == null ? 0 : TailRotor.Rotor.Inertia * TailRotor.DriveRatio * TailRotor.DriveRatio *
-        Math.Clamp(bladeShare, 1f / TailRotor.Rotor.Blades, 1);
+        Math.Clamp(bladeShare, 1f / Math.Max(1, TailRotor.Rotor.Blades), 1f);
 
     internal float RotationRatio(int index) => TailRotor != null
         ? index == 0 ? Rotor.RotationDirection : TailRotor.DriveRatio * TailRotor.Rotor.RotationDirection

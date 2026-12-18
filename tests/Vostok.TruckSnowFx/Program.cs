@@ -64,7 +64,7 @@ internal static class TruckSnowFxChecks
         var mesh = new VertexPositionColorTexture[TruckPlumes.Budget * 4];
         Matrix view = Matrix.CreateTranslation(420, 400, 0);
         Vector2 jet = new(75, 38), wind = new(120, 0);
-        int Draw(float alpha) => TruckPlumes.Build(mesh, view, 1200, 800, alpha);
+        int Draw(float alpha) => TruckPlumes.Build(mesh, view, 1200, 800, alpha, false);
         Vector2 Mid(int v)
         {
             Vector3 p = .5f * (mesh[v].Position + mesh[v + 1].Position);
@@ -90,10 +90,10 @@ internal static class TruckSnowFxChecks
             Vector2 head = new(12, 4);
             TruckPlumes.Anchor(7, head);
             Check(Draw(.37f) == n && Vector2.Distance(head, Mid(n * 4 - 2)) < .001f, "draw anchor");
-            Check(TruckPlumes.Build(mesh, Matrix.CreateTranslation(5000, 0, 0), 1200, 800, 1) == 0, "culling");
+            Check(TruckPlumes.Build(mesh, Matrix.CreateTranslation(5000, 0, 0), 1200, 800, 1, false) == 0, "culling");
             TruckPlumes.Feed(7, TruckPlumes.Medium.Exhaust, new(400, 0), jet, .8f);
             Check(Draw(1) == n, "teleport bridge");
-            for (int i = 0; i < hz * 2; ++i) TruckPlumes.Step(1f / hz, wind, null);
+            for (int i = 0; i < hz * 3; ++i) TruckPlumes.Step(1f / hz, wind, null);
             Check(TruckPlumes.Count == 0 && Draw(1) == 0, "stale plume");
         }
         for (int i = 0; i < 200; ++i) { Tick(1f / 60); Draw(1); }

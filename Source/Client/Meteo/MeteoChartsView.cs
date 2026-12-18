@@ -149,11 +149,12 @@ namespace Vostok.Meteo {
             int measured = windEvent >= 0 ? windEvent : pressureEvent;
             double gapTime = gapPresent ? plotData.Gap(plotData.GapCount - 1).From : plotData.From;
             double measuredTime = measured >= 0 ? plotData.At(measured).Time : plotData.To;
-            float gapLabel = Math.Clamp(EventX(x0, width, gapTime) - 50, x0, x0 + width - 100);
-            float measuredLabel = Math.Clamp(EventX(x0, width, measuredTime) - 50, x0, x0 + width - 100);
+            float maxLabelX = MathF.Max(x0, x0 + width - 100);
+            float gapLabel = Math.Clamp(EventX(x0, width, gapTime) - 50, x0, maxLabelX);
+            float measuredLabel = Math.Clamp(EventX(x0, width, measuredTime) - 50, x0, maxLabelX);
             if (gapPresent && measured >= 0) {
-                float first = Math.Clamp(MathF.Min(gapLabel, measuredLabel), x0, x0 + width - 204);
-                float second = Math.Clamp(MathF.Max(gapLabel, measuredLabel), first + 104, x0 + width - 100);
+                float first = Math.Clamp(MathF.Min(gapLabel, measuredLabel), x0, MathF.Max(x0, x0 + width - 204));
+                float second = Math.Clamp(MathF.Max(gapLabel, measuredLabel), MathF.Min(first + 104, maxLabelX), maxLabelX);
                 if (gapTime <= measuredTime) { gapLabel = first; measuredLabel = second; }
                 else { measuredLabel = first; gapLabel = second; }
             }

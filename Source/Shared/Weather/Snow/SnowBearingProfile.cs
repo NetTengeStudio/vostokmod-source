@@ -442,11 +442,12 @@ public static class SnowBearingProfile
         }
 
         float bearMacro = sumW > 1e-5f ? sumBear / sumW : 0f;
-        maxSnowVert = field.VisualBack(idx) * center.InvNormalY;
+        maxSnowVert = field.BearingDepth(idx);
 
         // Only a real opening interrupts the bearing profile.
         float effGateMask = gateMask;
-        float thick = MathF.Max(0f, bearMacro * effGateMask);
+        float maxThick = MathF.Max(0f, maxSnowVert);
+        float thick = Math.Clamp(bearMacro * effGateMask, 0f, maxThick);
 
         float clr = float.IsFinite(center.Clearance) ? center.Clearance : 10f;
         if (clr < MinHeadroomClearance + thick)

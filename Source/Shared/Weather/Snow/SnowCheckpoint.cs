@@ -158,7 +158,22 @@ namespace Vostok.Weather.Snow
             for(int i=Math.Max(chain.NodeStart,center-reach);i<Math.Min(chain.NodeStart+chain.NodeCount,center+reach+1);i++)
             {
                 float dx=(Topology.Nodes[i].X-cmd.Point.X)/cmd.Radius;
-                float drop=cmd.Depth*RadialFlux(dx*dx,1);
+                // StampSkid tiles the chassis with adjacent strips. A bell on each
+                // strip repeats a trough at the sampling pitch. Allow half a cell for
+                // rounding the transmitted centre and extent, never sum the overlap.
+                bool strip = cmd.Op == SnowOp.Belly;
+                float drop;
+                if (strip)
+                {
+                    ref readonly var node = ref Topology.Nodes[i];
+                    if (!Supported(i) || MathF.Abs(node.X - cmd.Point.X) > cmd.Radius + .5f * node.Width) continue;
+                    // Depth is the deepest cut anywhere in this strip. Apply only
+                    // the stroke still available above the chassis at this node.
+                    float gap = (cmd.Point.Y - node.GroundY) * node.NormalY;
+                    if (gap < 0) continue;
+                    drop = MathF.Min(cmd.Depth, SnowTyreMaterial.PermanentStroke(HBack[i], HBack[i] - gap));
+                }
+                else drop = cmd.Depth * RadialFlux(dx*dx,1);
                 if(drop<=0) continue;
                 if(cmd.Op==SnowOp.Deposit) drop=-drop;
                 // A local swept contact is more precise than the quantized
@@ -167,8 +182,15 @@ namespace Vostok.Weather.Snow
                     continue;
                 if (tick.HasValue && pendingStamps.TryGetValue(i,out uint newer) && newer > tick.Value) continue;
                 float back=DisplayHeight(i,false)-VisualBack(i), tread=DisplayHeight(i,true)-VisualTread(i);
-                visualErrorOffset[i]=(MathF.Min(back,-drop*.45f-PredDeltaBack[i]),
-                    MathF.Min(tread,-drop-PredDeltaTread[i]),displayTime);
+                float cutBack = strip ? drop : drop * .45f;
+                float cutTread = strip ? MathF.Max(0, HTread[i] - (HBack[i] - cutBack)) : drop;
+                // A trailing, weaker stamp must not re-date the deeper correction
+                // of a previous page. Otherwise isolated edge cells freeze for an
+                // extra journal interval as the wheel leaves the old footprint.
+                if (drop > 0 && back <= -cutBack - PredDeltaBack[i] &&
+                    tread <= -cutTread - PredDeltaTread[i]) continue;
+                visualErrorOffset[i]=(MathF.Min(back,-cutBack-PredDeltaBack[i]),
+                    MathF.Min(tread,-cutTread-PredDeltaTread[i]),displayTime);
                 if(drop<0) visualErrorOffset[i]=(-drop,-drop,displayTime);
                 if(tick.HasValue) pendingStamps[i]=Math.Max(tick.Value,pendingStamps.GetValueOrDefault(i));
                 TouchNode(i);
@@ -181,12 +203,15 @@ namespace Vostok.Weather.Snow
             visualErrorOffset.Clear(); pendingStamps.Clear();
         }
         internal void Adopt(SnowField source,bool smooth,uint confirmedTick) =>
-            Adopt(source,smooth,confirmedTick,0f);
+            Adopt(source,smooth,confirmedTick,0f,null);
 
-        internal void Adopt(SnowField source,bool smooth,uint confirmedTick,float lagSeconds)
+        internal void Adopt(SnowField source,bool smooth,uint confirmedTick,float lagSeconds,uint? ackedClientOpSeq=null)
         {
             if(source.Topology!=Topology) throw new InvalidOperationException();
             lastConfirmedTick=confirmedTick;
+            if(ackedClientOpSeq.HasValue && unchecked((int)(ackedClientOpSeq.Value-lastAckedClientOpSeq))>0)
+                lastAckedClientOpSeq=ackedClientOpSeq.Value;
+            uint? effectiveAckOp=ackedClientOpSeq.HasValue ? lastAckedClientOpSeq : null;
             bool anyPredCleared=false;
             for(int i=0;i<Count;i++)
             {
@@ -203,13 +228,16 @@ namespace Vostok.Weather.Snow
                 float oldB=HBack[i], oldT=HTread[i];
 #endif
                 bool predChanged=false;
-                if(!smooth)
+                if(!smooth && hasPred && predEpoch[i] != TopologyEpoch)
                 {
-                    if(hasPred) { ClearPredictionNode(i); predChanged=true; anyPredCleared=true; }
+                    ClearPredictionNode(i);
+                    PredictionRejections++;
+                    predChanged=true;
+                    anyPredCleared=true;
                 }
                 else if(hasPred)
                 {
-                    predChanged=RebasePredictionForAdopt(i,b,t,confirmedTick);
+                    predChanged=RebasePredictionForAdopt(i,b,t,confirmedTick,effectiveAckOp);
                     if(!predActive[i]) anyPredCleared=true;
                 }
                 float targetVisB=Math.Clamp(b+PredDeltaBack[i],0f,MaxWireDepth);

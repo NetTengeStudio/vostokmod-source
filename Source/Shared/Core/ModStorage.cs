@@ -131,7 +131,8 @@ namespace Vostok.Core {
             } catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is NotSupportedException || error is ArgumentException) {
                 return false;
             } finally {
-                try { if (probe != null && File.Exists(probe)) { File.Delete(probe); } } catch (Exception) { }
+                try { if (probe != null && File.Exists(probe)) { File.Delete(probe); } }
+                catch (Exception cleanupErr) { ModLog.RateLimited("modstorage.probe.delete", $"Failed to delete storage probe: {cleanupErr.GetType().Name}"); }
             }
         }
 

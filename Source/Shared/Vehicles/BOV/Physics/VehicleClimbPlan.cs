@@ -18,17 +18,17 @@ internal readonly struct VehicleClimbPlan
     internal readonly VehicleDoorFrame Frame;
     internal readonly bool GroundAnchored;
     private readonly float planeZ;
-    private readonly Vector2 groundGrip, groundA, groundB, launch;
+    private readonly Vector2 groundGrip, groundA, groundB;
     private readonly VehicleClimbMotion motion;
-    private readonly C4310CabMotion cab;
+    internal readonly C4310Transit Transit;
     private readonly float headRadius;
-    internal readonly bool Rear;
-    internal bool Cab => cab.Active;
+    internal readonly float Heading;
+    private bool Truck => Transit.Active;
     internal static bool IsCab(VehicleGeometry g, int seat) =>
         (uint)seat < 2 && g is { Name: "c4310", VehiclePrefab: "bovc4310", NominalScale: .5f, SeatCount: >= 2 } &&
         g.Seats[seat] is { Entry: VehicleEntryKind.Door, Hinge: HatchHinge.Leaf };
-    internal static bool Anchored(VehicleGeometry geometry, int seat) => geometry.DoorGeometry != null || IsCab(geometry, seat);
-    internal VehicleClimbPlan(Item vehicle, Character worker, Vector2 start, byte seat, bool onDeck, float authoritativeHeight = 0, VehicleDoorFrame? frame = null)
+    internal static bool Anchored(VehicleGeometry geometry, int seat) => geometry.DoorGeometry != null || IsCab(geometry, seat) || C4310Passage.IsRear(geometry, seat);
+    internal VehicleClimbPlan(Item vehicle, Character worker, Vector2 start, byte seat, bool onDeck, float authoritativeHeight = 0, VehicleDoorFrame? frame = null, Vector2 profile = default, float? heading = null)
     {
         Start = start; OnDeck = onDeck; DeckOnly = seat == VehicleSeats.Deck;
         Side = start.X < 0 ? -1 : 1;
@@ -50,14 +50,12 @@ internal readonly struct VehicleClimbPlan
         Door = seat < geometry.SeatCount && geometry.Seats[seat].Entry == VehicleEntryKind.Door;
         planeZ = Door ? geometry.Seats[seat].Hatch.Z : 0f;
         GroundAnchored = Door && Anchored(geometry, seat);
-        if (IsCab(geometry, seat))
+        if (IsCab(geometry, seat) || C4310Passage.IsRear(geometry, seat))
         {
-            cab = new(start, VostokVehicleRiderComponent.SeatLocal(vehicle, seat), height, vehicle.Scale / 100f);
+            Heading = heading ?? Yaw(vehicle);
+            Transit = new(seat, start, VostokVehicleRiderComponent.SeatLocal(vehicle, seat), height, vehicle.Scale / 100f,
+                geometry.Seats[seat].SeatDepth, profile, Heading);
             headRadius = headExtent * vehicle.Scale / 100f;
-            Matrix anchor = Frame.Transform(vehicle.Scale);
-            groundA = Vector2.Transform(start - Vector2.UnitY * height, anchor);
-            groundB = Vector2.Transform(new(C4310CabMotion.StanceX * C4310CabMotion.Units, start.Y - height), anchor);
-            launch = Vector2.Transform(new(C4310CabMotion.LaunchX * C4310CabMotion.Units, start.Y - height), anchor);
             return;
         }
         groundGrip = GroundAnchored ? (planeZ < 0 ? geometry.DoorGeometry.Negative : geometry.DoorGeometry.Positive).LowerGrip : Vector2.Zero;
@@ -71,9 +69,6 @@ internal readonly struct VehicleClimbPlan
         if (Door)
         {
             Vector2 target = VehicleDoorMotion.SeatTarget(Hatch, VostokVehicleRiderComponent.SeatLocal(vehicle, seat), geometry.CrewVisibleSeated);
-            Rear = C4310Passage.IsRear(geometry, seat);
-            if (Rear)
-                target = VostokVehicleRiderComponent.SeatLocal(vehicle, seat) - new Vector2(0, height * .33f);
             motion = new VehicleClimbMotion(new VehicleDoorMotion(start, Hatch, target, ground, height,
                 MathF.Sign(geometry.FrontExtent), vehicle.Scale / 100f, geometry.DoorGeometry, geometry.Seats[seat].Hatch.Z, geometry.Seats[seat].Headroom, Frame.GroundSlope,
                 geometry.Seats[seat].Role is VehicleSeatRole.Driver or VehicleSeatRole.Gunner, headExtent));
@@ -90,8 +85,6 @@ internal readonly struct VehicleClimbPlan
     {
         captured = candidate;
         VehicleGeometry geometry = VehicleGeometry.For(vehicle);
-        if (IsCab(geometry, seat))
-            return CaptureCabGround(vehicle, worker, candidate, held, out captured);
         if (geometry.DoorGeometry == null) return true;
         var frame = new VehicleDoorFrame(vehicle.WorldPosition, vehicle.body.Rotation, vehicle.body.Dir);
         if (!frame.Valid) return Refuse("door frame is invalid", vehicle, worker, seat);
@@ -122,83 +115,16 @@ internal readonly struct VehicleClimbPlan
         return true;
     }
 
-    internal static bool CabExit(Item vehicle, Character worker, byte seat, out Vector2 exit, float held = 0)
-    {
-        exit = default;
-        if (vehicle?.body == null || worker?.AnimController?.Collider is not { } body ||
-            !IsCab(VehicleGeometry.For(vehicle), seat) || !(vehicle.Scale > 0)) return false;
-        float radius = ConvertUnits.ToDisplayUnits(body.Width * .5f + body.Radius + .16f);
-        float x = VehicleGeometry.For(vehicle).FrontExtent - radius / vehicle.Scale;
-        Vector2 start = new(x, GroundLocal(vehicle) + MeasureHeight(vehicle, worker));
-        if (!CaptureCabGround(vehicle, worker, start, held, out start)) return false;
-        Vector2 target = VehicleAccessGeometry.World(vehicle, start);
-        if (!new VehicleWorldClearance(worker).Fits(target, vehicle.body.Rotation, 0)) return false;
-        var path = new VehicleWorldClearance(worker, vehicle, VehicleBoardingService.Skin);
-        var plan = new VehicleClimbPlan(vehicle, worker, start, seat, true);
-        Span<Vector2> points = stackalloc Vector2[7];
-        int samples = (int)MathF.Ceiling(plan.Duration(true) * 12f);
-        Vector2 previous = target;
-        for (int i = 1; i <= samples; i++)
-        {
-            float t = i / (float)samples;
-            plan.Evaluate(vehicle, t, out Vector2 root, points, false, held);
-            Vector2 point = VehicleAccessGeometry.World(vehicle, root);
-            if (!path.CanMove(previous, point, vehicle.body.Rotation, plan.ColliderIndex(t))) return false;
-            previous = point;
-        }
-        exit = target;
-        return true;
-    }
-
-    private static bool CaptureCabGround(Item vehicle, Character worker, Vector2 candidate, float held, out Vector2 captured)
-    {
-        captured = candidate;
-        var frame = new VehicleDoorFrame(vehicle.WorldPosition, vehicle.body.Rotation, vehicle.body.Dir);
-        if (!Stationary(vehicle, in frame) || !(vehicle.Scale > 0) || held is not (0f or 1f) ||
-            !float.IsFinite(candidate.X) || !float.IsFinite(candidate.Y)) return false;
-        var clearance = new VehicleWorldClearance(worker, vehicle, VehicleBoardingService.Skin);
-        if (held == 0 && !ClearPanel(vehicle, clearance)) return false;
-        float height = MeasureHeight(vehicle, worker), reach = height * vehicle.Scale * .5f;
-        Vector2 up = VehicleCrewPoses.Up(frame.Rotation);
-        Vector2 point = VehicleAccessGeometry.World(vehicle, candidate - new Vector2(0, height));
-        if (!Support(clearance, point, up, reach, out float correction)) return false;
-        float floor = candidate.Y - height + correction / vehicle.Scale;
-        if (!C4310Passage.GroundMatches(point + up * correction, up,
-            (floor - GroundLocal(vehicle)) * vehicle.Scale)) return false;
-        float a = MathF.Min(candidate.X, C4310CabMotion.StepX * C4310CabMotion.Units);
-        float b = MathF.Max(candidate.X, C4310CabMotion.StanceX * C4310CabMotion.Units);
-        int n = Math.Max(1, (int)MathF.Ceiling((b - a) * vehicle.Scale / 20f));
-        for (int i = 0; i <= n; i++)
-        {
-            point = VehicleAccessGeometry.World(vehicle, new(MathHelper.Lerp(a, b, i / (float)n), floor));
-            if (!Support(clearance, point, up, reach, out float error) || MathF.Abs(error) > 8f) return false;
-        }
-        captured.Y = floor + height;
-        return true;
-    }
-
-    private static bool Support(VehicleWorldClearance clearance, Vector2 point, Vector2 up, float reach, out float error)
-    {
-        bool hit = clearance.Floor(point + up * reach, point - up * reach, up, out float f);
-        error = (1 - 2 * f) * reach;
-        return hit;
-    }
-
-    private static bool Stationary(Item vehicle, in VehicleDoorFrame anchor)
+    private bool Stationary(Item vehicle, in VehicleDoorFrame anchor)
     {
         var current = new VehicleDoorFrame(vehicle.WorldPosition, vehicle.body.Rotation, vehicle.body.Dir);
-        return vehicle.GetComponent<VostokVehicleComponent>()?.Steering.Aligned == true &&
+        return MathF.Abs(MathHelper.WrapAngle(Yaw(vehicle) - Heading)) <= .025f &&
             C4310CabMotion.Stable(in anchor, in current, vehicle.body.LinearVelocity, vehicle.body.AngularVelocity);
     }
 
-    internal bool CabStationary(Item vehicle) => !Cab && !Rear || Stationary(vehicle, in Frame);
-
-    private static bool ClearPanel(Item vehicle, VehicleWorldClearance clearance) =>
-        clearance.FitsPanel(VehicleAccessGeometry.World(vehicle, new(-604f, 262f)), vehicle.body.Rotation,
-            new Vector2(.88f, .78f) * (2 * vehicle.Scale));
-
+    internal bool CabStationary(Item vehicle) => !Truck || Stationary(vehicle, in Frame);
     internal bool SweepClear(Item vehicle, VehicleWorldClearance clearance, float previousT, float nextT, bool exiting, float held = 0) =>
-        !Cab || held == 1 || !cab.Moving(previousT, nextT, exiting) || ClearPanel(vehicle, clearance);
+        !Truck || held == 1 || !Transit.Moving(previousT, nextT, exiting) || C4310Passage.Panel(vehicle, Transit.Index, clearance);
 
     private static readonly ConditionalWeakTable<Character, string> lastRefusal = new();
 
@@ -261,13 +187,6 @@ internal readonly struct VehicleClimbPlan
     {
         if (!GroundAnchored) return true;
         float reach = StandingHeight * scale;
-        if (Cab)
-        {
-            Vector2 up = VehicleCrewPoses.Up(Frame.Rotation);
-            return Support(clearance, groundA, up, reach * .5f, out float a) && MathF.Abs(a) <= 8f &&
-                Support(clearance, groundB, up, reach * .5f, out float b) && MathF.Abs(b) <= 8f &&
-                Support(clearance, launch, up, reach * .5f, out float c) && MathF.Abs(c) <= 8f;
-        }
         return SampleGround(clearance, groundA, reach, out Vector2 floor) && MathF.Abs(floor.Y - groundA.Y) <= 28f &&
             SampleGround(clearance, groundB, reach, out floor) && MathF.Abs(floor.Y - groundA.Y) <= 28f;
     }
@@ -292,6 +211,7 @@ internal readonly struct VehicleClimbPlan
     internal static float MeasureHeight(Item vehicle, Character worker)
     {
         if (worker.AnimController?.Collider is not { } collider) return 112 / vehicle.Scale;
+        if (C4310Passage.IsTruck(vehicle) && worker.AnimController.collider is { Count: > 0 } shapes) collider = shapes[0];
         return Math.Clamp(ConvertUnits.ToDisplayUnits(collider.Height * .5f + collider.Radius +
             worker.AnimController.ColliderHeightFromFloor) / vehicle.Scale, 80, 400);
     }
@@ -301,14 +221,13 @@ internal readonly struct VehicleClimbPlan
 
     internal void Evaluate(Item vehicle, float t, out Vector2 body, Span<Vector2> points, bool exiting = false, float held = 0)
     {
-        if (!Cab)
+        if (!Truck)
         {
-            if (Rear && exiting) t = 1 - t;
-            motion.Evaluate(t, out body, points, exiting && !Rear, GroundAnchored ? Relative(vehicle) : null);
+            motion.Evaluate(t, out body, points, exiting, GroundAnchored ? Relative(vehicle) : null);
             return;
         }
-        float s = cab.Seconds(t, exiting);
-        var sample = cab.Evaluate(s, exiting, Relative(vehicle), Yaw(vehicle), MathF.Max(held, C4310CabMotion.Opening(s)), held == 1);
+        float s = Transit.Seconds(t, exiting);
+        var sample = Transit.Evaluate(s, exiting, Relative(vehicle), Heading, MathF.Max(held, C4310Transit.Opening(s, exiting)), held == 1);
         body = sample.Root * C4310CabMotion.Units;
         points[0] = sample.Hand * C4310CabMotion.Units;
         points[1] = sample.Support * C4310CabMotion.Units;
@@ -326,45 +245,50 @@ internal readonly struct VehicleClimbPlan
 
     internal bool TryLeafOpening(float t, bool exiting, out float fraction)
     {
-        fraction = Cab ? C4310CabMotion.Opening(cab.Seconds(t, exiting)) : 0f;
-        return Cab;
+        fraction = Truck ? C4310Transit.Opening(Transit.Seconds(t, exiting), exiting) : 0f;
+        return Truck;
     }
-
-    internal float Duration(bool exiting = false) => Cab ? cab.Duration : Door ? exiting ? motion.DoorMotion.ExitDuration : motion.DoorMotion.Duration : 0;
-    internal float ApproachSeconds => Cab ? cab.Approach : Door ? motion.DoorMotion.WalkShare * motion.DoorMotion.Duration : 0;
-    internal float ExitDoorClearSeconds => Cab ? cab.Clear : Rear ? (1 - motion.DoorMotion.EnterTime) * Duration(true) :
-        Door ? motion.DoorMotion.ExitDoorClearSeconds : 0;
-
-    internal int ColliderIndex(float t, bool exiting = false) => Cab ? C4310CabMotion.Collider(cab.Seconds(t, exiting)) : OnDeck && !DeckOnly && !Door && t >= .34f ? 1 : 0;
-
-    internal float Facing(Item vehicle) => Cab ? -vehicle.body.Dir :
+    internal float Duration(bool exiting = false) => Truck ? Transit.TotalDuration(exiting) : Door ? exiting ? motion.DoorMotion.ExitDuration : motion.DoorMotion.Duration : 0;
+    internal float ApproachSeconds => Truck ? Transit.Approach : Door ? motion.DoorMotion.WalkShare * motion.DoorMotion.Duration : 0;
+    internal float ExitDoorClearSeconds => Truck ? C4310CabMotion.ExitCross : Door ? motion.DoorMotion.ExitDoorClearSeconds : 0;
+    internal int ColliderIndex(float t, bool exiting = false) => Truck ? C4310CabMotion.Collider(Transit.Seconds(t, exiting), exiting) : OnDeck && !DeckOnly && !Door && t >= .34f ? 1 : 0;
+    internal float Facing(Item vehicle) => Truck ? -vehicle.body.Dir :
         MathF.Sign((OnDeck ? Hatch.X : Landing.X) - Start.X + .001f) * vehicle.body.Dir;
-
     internal void Pose(Item vehicle, Character worker, HumanoidSkeleton skeleton, float t, bool clipped, bool compact, ref HumanoidPose pose, bool exiting = false, float held = 0)
     {
-        if (Cab)
+        if (Truck)
         {
-            float s = cab.Seconds(t, exiting), support = C4310CabMotion.GroundWeight(s);
-            cab.Pose(skeleton, s, exiting, Relative(vehicle), Yaw(vehicle), MathF.Max(held, C4310CabMotion.Opening(s)),
-                vehicle.body.Dir, vehicle.body.Rotation, ConvertUnits.ToSimUnits(vehicle.WorldPosition), headRadius, ref pose, held == 1);
+            float s = Transit.Seconds(t, exiting), support = C4310Transit.GroundWeight(s, exiting);
+            float opening = MathF.Max(held, C4310Transit.Opening(s, exiting));
+            Transit.Pose(skeleton, s, exiting, Relative(vehicle), Heading, opening,
+                vehicle.body.Dir, vehicle.body.Rotation, ConvertUnits.ToSimUnits(vehicle.WorldPosition), headRadius, ref pose, held == 1,
+                vehicle.GetComponent<VostokVehicleComponent>().Steering.SteerAngle / VehicleSteeringState.MaxSteerAngle);
+            if (Transit.Index < 2 && pose.BehindVehicle)
+            {
+#if CLIENT
+                vehicle.body.UpdateDrawPosition();
+                float clipRot = vehicle.body.DrawRotation;
+                Vector2 clipAnchor = vehicle.body.DrawPosition;
+#else
+                float clipRot = vehicle.body.Rotation;
+                Vector2 clipAnchor = vehicle.WorldPosition;
+#endif
+                Vector2 cabUp = VehicleCrewPoses.Up(clipRot);
+                pose.Clipped = true;
+                pose.ClipNormal = cabUp;
+                float clipMetres = MathHelper.Lerp(1.48f, C4310CabMotion.Sill.Y, Math.Clamp(opening * 1.4f, 0f, 1f));
+                pose.ClipOrigin = clipAnchor + cabUp * (clipMetres * C4310CabMotion.Units * vehicle.Scale);
+            }
             pose.Velocity = Vector2.Lerp(VehicleCrewPoses.PointVelocity(vehicle, ConvertUnits.ToDisplayUnits(pose.Collider), worker),
                 -(worker.Submarine?.Velocity ?? Vector2.Zero), support);
             pose.AngularVelocity = vehicle.body.AngularVelocity * (1f - support);
-            pose.VisibleBones = pose.CollidingBones = HumanoidBones.All;
             return;
         }
         Matrix cabinTransform = default;
         bool cabinPlane = Door && VehiclePoseSockets.TryCabinPlane(vehicle, planeZ, out cabinTransform);
         Vector2 up = cabinPlane ? VehiclePoseSockets.Up(vehicle) : VehicleCrewPoses.Up(vehicle.body.Rotation);
         float rotation = cabinPlane ? MathF.Atan2(-up.X, up.Y) : vehicle.body.Rotation;
-        if (Rear)
-        {
-            if (exiting) t = 1 - t;
-            exiting = false;
-            motion.Compose(skeleton, t, ConvertUnits.ToSimUnits(vehicle.Scale), vehicle.body.Dir, rotation,
-                ConvertUnits.ToSimUnits(vehicle.WorldPosition), Vector2.Zero, ref pose);
-        }
-        else motion.Pose(skeleton, t, ConvertUnits.ToSimUnits(vehicle.Scale), vehicle.body.Dir, rotation,
+        motion.Pose(skeleton, t, ConvertUnits.ToSimUnits(vehicle.Scale), vehicle.body.Dir, rotation,
             ConvertUnits.ToSimUnits(vehicle.WorldPosition), ref pose, exiting, GroundAnchored ? Relative(vehicle) : null,
             cabinPlane ? cabinTransform : null);
         Vector2 colliderWorld = ConvertUnits.ToDisplayUnits(pose.Collider);

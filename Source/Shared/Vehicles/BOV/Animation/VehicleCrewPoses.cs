@@ -11,20 +11,44 @@ internal static class VehicleCrewPoses
 {
     private static readonly Vector2 RearGrip = new(.12f, -.03f), ReceiverGrip = new(-.12f, .1f), FeedCover = new(-.08f, .15f);
 
-    internal static void Seated(HumanoidSkeleton skeleton, Character character, Item vehicle, Vector2 seatWorld, float facing, ref HumanoidPose pose)
+    internal static void Seated(HumanoidSkeleton skeleton, Character character, Item vehicle, Vector2 seatWorld, float facing, ref HumanoidPose pose, float deltaTime = 0f)
     {
         float rotation = vehicle.body.Rotation;
-        if (VehicleGeometry.For(vehicle).Name == "c4310" &&
-            VostokVehicleRiderComponent.TryGetSeat(character, out Item owner, out int index) && owner == vehicle &&
-            VehicleClimbPlan.IsCab(VehicleGeometry.For(vehicle), index))
+        if (C4310Passage.IsTruck(vehicle) &&
+            VostokVehicleRiderComponent.TryGetSeat(character, out Item owner, out int index) && owner == vehicle)
         {
             Vector2 local = VostokVehicleRiderComponent.SeatLocal(vehicle, index);
-            var cab = new C4310CabMotion(local, local, VehicleClimbPlan.MeasureHeight(vehicle, character), vehicle.Scale / 100f);
+            var steering = vehicle.GetComponent<VostokVehicleComponent>().Steering;
+            var route = new C4310Transit(index, local, local, VehicleClimbPlan.MeasureHeight(vehicle, character),
+                vehicle.Scale / 100f, VehicleGeometry.For(vehicle).Seats[index].SeatDepth, default, steering.Heading);
             float head = character.AnimController?.GetLimb(LimbType.Head)?.body is { } body ? body.Height * .5f + body.Radius : .2f;
-            cab.Pose(skeleton, C4310CabMotion.Finish, false, Matrix.Identity, VehicleClimbPlan.Yaw(vehicle), 0,
-                vehicle.body.Dir, rotation, ConvertUnits.ToSimUnits(vehicle.WorldPosition), head, ref pose);
-            pose.ColliderIndex = 0;
-            pose.Velocity = PointVelocity(vehicle, seatWorld, character);
+            route.Pose(skeleton, C4310CabMotion.Finish, false, Matrix.Identity, steering.Heading, 0,
+                vehicle.body.Dir, rotation, ConvertUnits.ToSimUnits(vehicle.WorldPosition), head, ref pose, steering: steering.SteerAngle / VehicleSteeringState.MaxSteerAngle);
+            pose.AuthoredTrajectory = false;
+            if (index < 2)
+            {
+#if CLIENT
+                vehicle.body.UpdateDrawPosition();
+                float clipRot = vehicle.body.DrawRotation;
+                Vector2 clipAnchor = vehicle.body.DrawPosition;
+#else
+                float clipRot = rotation;
+                Vector2 clipAnchor = vehicle.WorldPosition;
+#endif
+                Vector2 cabUp = Up(clipRot);
+                pose.VisibleBones = HumanoidBones.All;
+                pose.Clipped = true;
+                pose.ClipNormal = cabUp;
+                // Real model.bovmesh cab door window sill sits at Y=1.52m; clip legs/waist/boots
+                // behind the steel door & dashboard using the camera-facing door opening only.
+                float doorOpen = 0f;
+                if (C4310Hatches.For(vehicle) is { } doors)
+                    doorOpen = doors.Opening(C4310Leaf.Side(0, vehicle.body.Dir < 0));
+                float clipMetres = MathHelper.Lerp(1.48f, C4310CabMotion.Sill.Y, Math.Clamp(doorOpen * 1.4f, 0f, 1f));
+                pose.ClipOrigin = clipAnchor + cabUp * (clipMetres * C4310CabMotion.Units * vehicle.Scale);
+            }
+            LivingCrewMotion.ApplyTruckCrew(character, vehicle, index, deltaTime, Up(rotation), pose.Direction, ref pose);
+            pose.Velocity = PointVelocity(vehicle, ConvertUnits.ToDisplayUnits(pose.Collider), character);
             pose.AngularVelocity = vehicle.body.AngularVelocity;
             return;
         }
@@ -40,11 +64,12 @@ internal static class VehicleCrewPoses
         pose.Collider = seat;
         pose.ColliderAngle = rotation;
         pose.ColliderMode = HumanoidColliderMode.Disabled;
+        LivingCrewMotion.ApplyGenericCrew(character, vehicle, deltaTime, up, facing, ref pose);
         pose.Velocity = PointVelocity(vehicle, seatWorld, character);
         pose.AngularVelocity = vehicle.body.AngularVelocity;
     }
 
-    internal static void Cockpit(HumanoidSkeleton skeleton, Character character, Item vehicle, Vector2 seatWorld, Vector2 sillWorld, Vector2 ceilingWorld, float facing, ref HumanoidPose pose, bool controls = true, float seatDepth = 0)
+    internal static void Cockpit(HumanoidSkeleton skeleton, Character character, Item vehicle, Vector2 seatWorld, Vector2 sillWorld, Vector2 ceilingWorld, float facing, ref HumanoidPose pose, bool controls = true, float seatDepth = 0, float deltaTime = 0f)
     {
         Vector2 up = VehiclePoseSockets.Up(vehicle);
         float rotation = MathF.Atan2(-up.X, up.Y);
@@ -53,16 +78,17 @@ internal static class VehicleCrewPoses
         {
             geometry.TrySeatedFeet(skeleton, in transform, ref pose);
         }
+        LivingCrewMotion.ApplyGenericCrew(character, vehicle, deltaTime, up, facing, ref pose);
         pose.Velocity = PointVelocity(vehicle, seatWorld, character);
         pose.AngularVelocity = vehicle.body.AngularVelocity;
         pose.VisibleBones = HumanoidBones.All;
-        pose.AuthoredTrajectory = true;
+        pose.AuthoredTrajectory = false;
         pose.Clipped = true;
         pose.ClipOrigin = sillWorld;
         pose.ClipNormal = up;
     }
 
-    internal static void Commander(HumanoidSkeleton skeleton, Character character, Item vehicle, VehicleTacticalState gun, float rise, ref HumanoidPose pose)
+    internal static void Commander(HumanoidSkeleton skeleton, Character character, Item vehicle, VehicleTacticalState gun, float rise, ref HumanoidPose pose, float deltaTime = 0f)
     {
         float rotation = vehicle.body.Rotation;
         Vector2 up = Up(rotation);
@@ -100,6 +126,7 @@ internal static class VehicleCrewPoses
         pose.Collider = pose.Torso;
         pose.ColliderAngle = rotation;
         pose.ColliderMode = HumanoidColliderMode.Disabled;
+        LivingCrewMotion.ApplyGenericCrew(character, vehicle, deltaTime, up, direction, ref pose);
         pose.Velocity = PointVelocity(vehicle, rimWorld, character);
         pose.AngularVelocity = vehicle.body.AngularVelocity;
         pose.VisibleBones = HumanoidBones.UpperBody | HumanoidBones.Bit(HumanoidBone.Waist);

@@ -228,7 +228,7 @@ internal sealed class VehicleFleet
         {
             hot.Drive.WheelContacts ??= new WheelContact[WheelDriveline.Axles];
             component.TreadSnow ??= new TreadSnowState();
-            if (hot.Spec.Geometry.Name == "c4310" && hot.Spec.Geometry.SeatCount == 10 && item.Prefab.Identifier == "bovc4310")
+            if (component.Interaction.Cabin != null)
                 component.Interaction.Hatches = new C4310Hatches(item, component);
         }
         if (refs.Weapon != null)
@@ -380,7 +380,7 @@ internal sealed class VehicleFleet
             if (driving)
             {
                 store.Vehicles.SetInput(store.Vehicles.HandleAt(i), localThrottle, localBrake * (1f / 255f), localSteering);
-                if ((localThrottle != 0 || localBrake != 0) && vehicle.body?.FarseerBody is { Awake: false } farseer)
+                if ((localThrottle != 0 || localBrake != 0 || localSteering != 0) && vehicle.body?.FarseerBody is { Awake: false } farseer)
                 {
                     farseer.Awake = true;
                 }
@@ -412,7 +412,7 @@ internal sealed class VehicleFleet
             float stop = store.Vehicles.GetBrake(i);
             float turn = store.Vehicles.GetSteering(i);
             refs.Tracked.Steering.ResolveControls(ref turn, ref drive, ref stop,
-                damage.EngineOutput * damage.TransmissionEfficiency, driverId != 0, engineRunning, in hot.Telemetry);
+                damage.EngineOutput * damage.TransmissionEfficiency, driverId != 0, engineRunning, in hot.Telemetry, hot.Spec.Wheeled != null);
             if (driverId == 0 && !store.Vehicles.HasDirectInput(i))
             {
                 drive = turn = 0;
@@ -427,7 +427,7 @@ internal sealed class VehicleFleet
             VehicleBodySystem.EnsureMassProperties(ref hot, vehicle.body.FarseerBody);
             hot.Telemetry.FuelPercent = fuel == null
                 ? byte.MaxValue
-                : (byte)Math.Clamp((int)MathF.Round(fuel.Fraction * byte.MaxValue), 0, byte.MaxValue);
+                : (byte)Math.Clamp((int)MathF.Round(fuel.Fraction * byte.MaxValue), fuel.HasFuel ? 1 : 0, byte.MaxValue);
             StepArmament(i, ref hot, ref refs, vehicle, modules, fuel, engineRunning, fixedDeltaTime);
             AdvanceTrackPhase(ref hot, vehicle, fixedDeltaTime);
             if (WheeledDiagnostics.Streaming && hot.Spec.Wheeled != null && store.Tick % 120u == 0)
@@ -475,14 +475,14 @@ internal sealed class VehicleFleet
             float motionNoise = refs.Tracked.Rotor != null
                 ? refs.Tracked.Rotor.State.Power.RotorSpeed / hot.Spec.Geometry.Rotorcraft.Rotor.NominalSpeed * RotorNoiseRange
                 : Math.Clamp(MathF.Abs(hot.Telemetry.BeltSpeed) / hot.Spec.Drivetrain.MaxSpeed, 0, 1) * 2500f;
-            aiTarget.SoundRange = MathF.Max(aiTarget.SoundRange, MathF.Max(engineNoise, motionNoise));
+            aiTarget.SoundRange = MathF.Max(aiTarget.SoundRange, MathF.Max(refs.Tracked.Interaction.Cabin?.Honking == true ? 6500f : engineNoise, motionNoise));
         }
         hot.LastCondition = vehicle.Condition;
     }
 
     internal bool SetInput(uint handle, float throttle, float brake) => store.Vehicles.SetInput(handle, throttle, brake);
     private static bool CanDrive(Character character, VehicleModuleState modules) =>
-        character is { Removed: false, IsDead: false, IsIncapacitated: false, CanInteract: true, Stun: <= 0 } &&
+        character is { Removed: false, IsDead: false, IsIncapacitated: false, IsRagdolled: false, CanInteract: true, Stun: <= 0 } &&
         (modules == null || modules.Condition(VehicleModuleId.Driver) < VehicleModuleCondition.Disabled);
 
     internal void ResetDriver(Item vehicle, ushort driverId)
@@ -496,6 +496,7 @@ internal sealed class VehicleFleet
     {
         ref VehicleSlotRefs refs = ref store.Refs[index];
         refs.Tracked?.Steering?.CancelAutomatic();
+        if (refs.Tracked?.Interaction.Cabin != null && VehicleFleetStore.IsAuthoritative) WheeledDrive.Neutral(ref store.Hot[index].Drive);
         store.Vehicles.ResetNetworkInput(index);
         store.Vehicles.ClearDirectInput(index);
 #if SERVER
@@ -540,7 +541,7 @@ internal sealed class VehicleFleet
 
         if (accepted) refs.Tracked.Steering.ObserveRequest(packet.Steering,
             !packet.Brake && refs.Tracked.Ignition.State == VehicleIgnitionState.Running && refs.Fuel is not { HasFuel: false });
-        if (accepted && (packet.Throttle != 0 || packet.Brake)) item.body.FarseerBody.Awake = true;
+        if (accepted && (packet.Throttle != 0 || packet.Brake || packet.Steering != 0)) item.body.FarseerBody.Awake = true;
         return accepted;
     }
 
@@ -640,7 +641,11 @@ internal sealed class VehicleFleet
         ref HotVehicleStepState hot = ref store.Hot[index];
         ref ColdVehicleBindingState cold = ref store.Cold[index];
         Item item = refs.Item;
-        if (refs.Tracked != null) refs.Tracked.Interaction.Hatches = null;
+        if (refs.Tracked != null)
+        {
+            if (refs.Tracked.Interaction.Hatches is { } doors) refs.Tracked.OpenTruckDoors = doors.OpenMask;
+            refs.Tracked.Interaction.Hatches = null;
+        }
 #if CLIENT
         item?.GetComponent<VostokVehicleVisualComponent>()?.StopPresentation();
 #endif
@@ -653,7 +658,11 @@ internal sealed class VehicleFleet
                 if (cell.Mass > 0 && cell.Volume > 0)
                     remaining.Add(cell.Material());
             }
-            for (int i = 0; i < ts.Pending.Length; i++) remaining.Add(ts.Pending[i]);
+            for (int i = 0; i < ts.Pending.Length; i++)
+            {
+                remaining.Add(ts.Pending[i]);
+                remaining.Add(ts.Incoming[i]);
+            }
             if (remaining.Mass > 0) WeatherBridge.ReleaseWheelSnow(item.WorldPosition, default, 0f, ref remaining);
             ts.Reset();
         }

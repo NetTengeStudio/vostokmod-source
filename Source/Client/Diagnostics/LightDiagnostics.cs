@@ -10,6 +10,7 @@ using Barotrauma.Lights;
 using HarmonyLib;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Vostok.Core;
 
 namespace Vostok.Diagnostics {
     internal static class LightDiagnostics {
@@ -48,7 +49,7 @@ namespace Vostok.Diagnostics {
                     lmRt.GetData(0, new Rectangle(lmRt.Width / 2, lmRt.Height / 8, 1, 1), px, 0, 1); Color cTop = px[0];
                     lmRt.GetData(0, new Rectangle((lmRt.Width * 5) / 6, lmRt.Height / 2, 1, 1), px, 0, 1); Color cRight = px[0];
                     lightMapSample = new { center = new { cMid.R, cMid.G, cMid.B }, top = new { cTop.R, cTop.G, cTop.B }, right = new { cRight.R, cRight.G, cRight.B } };
-                } catch { }
+                } catch (Exception ex) { ModLog.RateLimited("lightdiag.readback", $"LightMap readback skipped: {ex.GetType().Name}"); }
             }
             File.WriteAllText(Path.Combine(folder, "lights.json"), JsonSerializer.Serialize(new {
                 enabled = manager?.LightingEnabled,

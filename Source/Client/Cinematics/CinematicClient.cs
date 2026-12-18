@@ -298,7 +298,8 @@ internal static class CinematicClient
         {
             bool roundLoading = GameMain.GameSession != null &&
                 (GameMain.Instance.LoadingScreenOpen || ReferenceEquals(connection, GameMain.Client) && GameMain.Client?.RoundStarting == true);
-            if (!roundLoading && Screen.Selected is not GameScreen && Intro.IntroDirectorClient.IsCameraActive)
+            if (!roundLoading && (Screen.Selected is not GameScreen || !ReferenceEquals(connection, GameMain.Client)) &&
+                Intro.IntroDirectorClient.Phase != Intro.IntroDirectorClient.ClientPhase.Idle)
                 Intro.IntroDirectorClient.Reset();
             if (!roundLoading && (views.Count > 0 || camera != null || replica.Latest != null || readyPending || syncVeil)) Reset();
             connection = GameMain.Client;
@@ -341,7 +342,8 @@ internal static class CinematicClient
         else
         {
             if (readyPending) Ready();
-            if (now >= nextViewport && GameMain.GameScreen?.Cam is Camera obs)
+            bool hasActiveScenes = views.Count > 0 || replica.Latest?.Scenes is { Length: > 0 };
+            if (hasActiveScenes && now >= nextViewport && GameMain.GameScreen?.Cam is Camera obs)
             {
                 nextViewport = now + .2;
                 float rx = obs.Resolution.X, ry = obs.Resolution.Y;

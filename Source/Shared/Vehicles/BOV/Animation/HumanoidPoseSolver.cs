@@ -85,7 +85,7 @@ internal static class HumanoidPoseSolver
                 if (excess > 0) next -= pose.CeilingNormal * excess;
             }
             float length = next.Length();
-            if (length > .45f) next *= .45f / length;
+            if (length > .24f) next *= .24f / length;
             if (Vector2.DistanceSquared(next, displacement) < 1e-8f) break;
             displacement = next;
             supported.Torso = pose.Torso + displacement;
@@ -96,7 +96,8 @@ internal static class HumanoidPoseSolver
     private static void Contact(HumanoidSkeleton skeleton, Span<BoneTransform> bones, HumanoidBone bone, in HumanoidEffector effector, ref Vector2 correction, ref float weight)
     {
         if (!effector.Active || effector.Contact <= 0 || !bones[(int)bone].Valid) return;
-        float support = effector.Contact;
+        // Quadratic contact weight ensures smooth C1 ramp-in/out of torso support pull without 2-frame jumps.
+        float support = effector.Contact * effector.Contact;
         correction += (effector.Target - bones[(int)bone].Position + skeleton.SurfaceOffset(bone, bones[(int)bone].Angle, effector.SurfaceNormal)) * support;
         weight += support;
     }
@@ -170,10 +171,12 @@ internal static class HumanoidPoseSolver
             if (MathF.Abs(MathHelper.WrapAngle(nextAngle - handAngle)) < 1e-4f) break;
             handAngle = nextAngle;
         }
-        if (effector.Contact < .5f && float.IsFinite(freeLimbStep) && float.IsFinite(previousUpper) && float.IsFinite(previousLower))
+        if (float.IsFinite(freeLimbStep) && float.IsFinite(previousUpper) && float.IsFinite(previousLower))
         {
-            float steppedUpper = Approach(skeleton, upper, bones[(int)skeleton.ParentOf(upper)].Angle, previousUpper, upperAngle, facing, freeLimbStep);
-            float steppedLower = Approach(skeleton, lower, steppedUpper, previousLower, lowerAngle, facing, freeLimbStep);
+            // Rate-limit free limbs strongly, and still cap pinned limbs against sudden 1-frame branch flips.
+            float stepCap = effector.Contact < .5f ? freeLimbStep : freeLimbStep * 2.2f;
+            float steppedUpper = Approach(skeleton, upper, bones[(int)skeleton.ParentOf(upper)].Angle, previousUpper, upperAngle, facing, stepCap);
+            float steppedLower = Approach(skeleton, lower, steppedUpper, previousLower, lowerAngle, facing, stepCap);
             if (MathF.Abs(MathHelper.WrapAngle(steppedUpper - upperAngle)) > 1e-5f || MathF.Abs(MathHelper.WrapAngle(steppedLower - lowerAngle)) > 1e-5f)
             {
                 upperAngle = steppedUpper;
@@ -226,7 +229,8 @@ internal static class HumanoidPoseSolver
         float spread = MathF.Acos(Math.Clamp(cosine, -1, 1));
         float parentAngle = bones[(int)skeleton.ParentOf(upper)].Angle;
         Span<float> candidates = stackalloc float[4];
-        float bestError = float.PositiveInfinity, bestContinuity = float.NegativeInfinity, bestPole = float.NegativeInfinity;
+        float bestError = float.PositiveInfinity, bestScore = float.NegativeInfinity;
+        bool bestAnatomical = false;
         for (int side = 0; side < 2; side++)
         {
             float direction = heading + (side == 0 ? spread : -spread);
@@ -244,15 +248,27 @@ internal static class HumanoidPoseSolver
             }
             candidateLower = skeleton.ClampRelativeAngle(lower, candidateUpper, candidateLower);
             float error = Vector2.DistanceSquared(target, joint + Rotate(lowerBone, candidateLower));
+            bool anatomical = skeleton.BendsAnatomically(lower, candidateUpper, candidateLower);
             float preferred = bend != 0 ? bend : 1;
             Vector2 poleDirection = new(MathF.Cos(pole), MathF.Sin(pole));
             Vector2 bias = joint - (root + reached) * .5f + poleDirection * 1e-4f;
             float poleScore = bias.LengthSquared() > 1e-10f ? Vector2.Dot(Vector2.Normalize(bias), poleDirection) * preferred : 0f;
             float continuity = float.IsFinite(previousUpper) ? MathF.Cos(MathHelper.WrapAngle(candidateUpper - previousUpper)) : 0f;
+            // Pole direction dominates so elbows naturally hang down/back and knees bend forward,
+            // while continuity prevents flicker near straight-limb singularities.
+            float score = poleScore * 0.72f + continuity * 0.28f;
 
-            if (error > bestError + BendTolerance || MathF.Abs(error - bestError) <= BendTolerance &&
-                (continuity < bestContinuity || continuity == bestContinuity && poleScore <= bestPole)) continue;
-            bestError = error; bestContinuity = continuity; bestPole = poleScore;
+            bool better;
+            if (side == 0) better = true;
+            else if (anatomical != bestAnatomical && MathF.Abs(error - bestError) <= 0.0025f)
+                better = anatomical;
+            else if (MathF.Abs(error - bestError) <= BendTolerance)
+                better = score > bestScore;
+            else
+                better = error < bestError;
+
+            if (!better) continue;
+            bestError = error; bestScore = score; bestAnatomical = anatomical;
             candidates[0] = candidateUpper; candidates[1] = candidateLower;
             candidates[2] = joint.X; candidates[3] = joint.Y;
         }
@@ -262,7 +278,7 @@ internal static class HumanoidPoseSolver
         reached = mid + Rotate(lowerBone, lowerAngle);
     }
 
-    private const float BendTolerance = 1e-8f;
+    private const float BendTolerance = 0.0004f;
 
     internal static float ChainLength(float upper, float lower, float bend) =>
         MathF.Sqrt(MathF.Max(0, upper * upper + lower * lower + 2 * upper * lower * MathF.Cos(bend)));

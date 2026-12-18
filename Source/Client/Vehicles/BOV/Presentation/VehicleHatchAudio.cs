@@ -23,6 +23,6 @@ internal struct VehicleHatchAudio
         SoundOrigin roof = new(item.ID, 1f);
         for (int seat = 0; seat < seats; seat++)
             if ((changed >> seat & 1) != 0)
-                VehicleImpactAudio.PlayMechanism(VehicleImpactAudio.Hatch, "hatch", item, VehicleBoardingService.Hatch(item, (byte)seat), .55f, in roof);
+                VehicleImpactAudio.PlayMechanism(VehicleImpactAudio.Hatch, "hatch", item, doors == null ? VehicleBoardingService.Hatch(item, (byte)seat) : doors.Contact(seat, doors.Opening(seat)), .55f, in roof);
     }
 }

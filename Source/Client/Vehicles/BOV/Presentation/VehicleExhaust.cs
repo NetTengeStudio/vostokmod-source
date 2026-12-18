@@ -19,7 +19,7 @@ internal struct VehicleExhaust
         bool started = !running && float.IsFinite(rpm) && rpm >= 150;
         running = float.IsFinite(rpm) && rpm >= 150;
         float normalizedLoad = float.IsFinite(load) ? Math.Clamp(load, 0, 1) : 0;
-        accelerationBurst = MathF.Max(started || normalizedLoad - previousLoad > .12f ? .6f : accelerationBurst - dt, 0);
+        accelerationBurst = MathF.Max(started ? 1.15f : (normalizedLoad - previousLoad > .10f ? .75f : accelerationBurst - dt), 0);
         previousLoad = normalizedLoad;
         float rotation = body.Rotation;
         Vector2 up = new(-MathF.Sin(rotation), MathF.Cos(rotation));
@@ -29,16 +29,26 @@ internal struct VehicleExhaust
             : body.Dir * (tracked?.Steering.Projection ?? 1);
         Vector2 rear = new(up.Y, -up.X);
         Vector2 mount = tracked?.ExhaustEmitter ?? new Vector2(425, 142);
-        Vector2 emitter = item.WorldPosition + (rear * (mount.X * projection) + up * mount.Y) * item.Scale;
+        Vector2 emitter;
+        bool exhaustBehind = false;
+        if (truck && VehicleMeshRenderer.TryProjectTruck3D(item, new Vector3(mount.X, mount.Y, -190f), false, out Vector2 exWorld, out float exZ))
+        {
+            emitter = exWorld;
+            exhaustBehind = exZ < 0f;
+        }
+        else
+        {
+            emitter = item.WorldPosition + (rear * (mount.X * projection) + up * mount.Y) * item.Scale;
+        }
         Vector2 inherited = PointVelocity(item, emitter);
         if (running && truck && !item.InWater)
         {
-            float burst = accelerationBurst / .6f;
-            float soot = Math.Clamp(.14f + .56f * normalizedLoad + .27f * burst, 0, 1);
-            float quality = VehicleFx.Quality switch { 0 => .3f, 1 => .6f, _ => 1 };
-            float flux = quality * (.24f + .45f * normalizedLoad + .22f * burst) * Math.Clamp(rpm / 950, .65f, 1.25f);
-            Vector2 jet = rear * ((28 + normalizedLoad * 65) * projection) + up * (23 + normalizedLoad * 34);
-            TruckPlumes.Feed(((uint)item.ID << 2) | 3, TruckPlumes.Medium.Exhaust, emitter, inherited + jet, flux, soot);
+            float burst = Math.Clamp(accelerationBurst / .75f, 0f, 1.4f);
+            float soot = Math.Clamp(.14f + .56f * normalizedLoad + .30f * burst, 0, 1);
+            float quality = VehicleFx.Quality switch { 0 => .4f, 1 => .72f, _ => 1 };
+            float flux = quality * (.44f + .52f * normalizedLoad + .34f * burst) * Math.Clamp(rpm / 900, .72f, 1.35f);
+            Vector2 jet = rear * ((36 + normalizedLoad * 82) * projection) + up * (38 + normalizedLoad * 52 + burst * 28);
+            TruckPlumes.Feed(((uint)item.ID << 3) | 6u, TruckPlumes.Medium.Exhaust, emitter, inherited + jet, flux, soot, behind: exhaustBehind);
             spawnTimer = 0;
         }
         else if (running)

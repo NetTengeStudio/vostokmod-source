@@ -1097,6 +1097,14 @@ internal static partial class VehicleMeshRenderer
             lightIndex.Query(item.WorldPosition, sinR, cosR, .01f / meshScale, ref local);
         }
         local.WriteTo(frame);
+        if (frame.Geometry?.Name == "c4310" && item.GetComponent<VostokVehicleComponent>() is { Interaction.Cabin: { DashboardLight: > 0 } cab } cabTruck &&
+            frame.LocalLightCount < 4)
+        {
+            int slot = frame.LocalLightCount++;
+            Vector3 cabPos = Vector3.Transform(new Vector3(-2.85f, 1.48f, 0f), Matrix.CreateRotationY(cabTruck.Steering.Heading));
+            frame.LocalLightPos[slot] = new Vector4(cabPos.X, cabPos.Y, cabPos.Z + 0.55f, 1f / 2.8f);
+            frame.LocalLightCol[slot] = new Vector4(new Vector3(.65f, .34f, .14f) * cab.DashboardLight, .82f);
+        }
 
         LightSample target = EvaluateEnvironmentLight(item, frame, sinR, cosR);
         if (local.WeightSum > 1e-4f)

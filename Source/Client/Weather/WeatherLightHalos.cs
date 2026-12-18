@@ -74,8 +74,8 @@ internal static class WeatherLightHalos
         }
     }
 
-    // A sprite-only native bulb is still owned by the item. Never
-    // synthesize a second light solely because its range was set to zero.
+    // Only count a native light as owning room illumination if it actually emits radial light (Range > 1 and Alpha > 0).
+    // Vanilla opdeco_heater has a sprite-only LightComponent (range=0, alpha=0) and must receive warm room lighting here!
     internal static bool NativeOwns(Item item, out bool requested)
     {
         requested = false;
@@ -84,7 +84,7 @@ internal static class WeatherLightHalos
         {
             if (components[i] is not LightComponent light) continue;
             requested |= light.IsOn;
-            if (light.Light != null) return true;
+            if (light.Light != null && light.Light.Range > 1f && light.Light.Color.A > 0) return true;
         }
         return false;
     }
@@ -104,19 +104,30 @@ internal static class WeatherLightHalos
                 if (item.body != null) trucks.Add(item);
                 continue;
             }
-            if (item.InWater || item.Condition <= 0 || NativeOwns(item, out bool requested) || !requested) continue;
             bool fire = item.Prefab.Identifier == Barrel;
-            // Same interpolated display frame as the station geometry/headlights.
-            Vector2 metres = (item.DrawPosition - WeatherMap.DrawFrame) / WeatherService.UnitsPerMetre;
-            Vec2 p = new(metres.X, metres.Y);
             if (fire) {
+                float radiance = Fire.BarrelFire.Radiance(item);
+                if (radiance <= 0.01f && !item.InWater && item.Condition > 0) {
+                    var lightComp = item.GetComponent<LightComponent>();
+                    var decon = item.GetComponent<Deconstructor>();
+                    if ((lightComp != null && lightComp.IsOn) || (decon != null && decon.IsActive))
+                        radiance = 0.85f + 0.12f * MathF.Sin((float)now * 6.3f + item.ID * 2.1f);
+                }
+                if (item.InWater || item.Condition <= 0 || radiance <= 0.01f) continue;
+                Vector2 metres = (item.DrawPosition - WeatherMap.DrawFrame) / WeatherService.UnitsPerMetre;
+                Vec2 p = new(metres.X, metres.Y);
                 float tilt = item.body?.DrawRotation ?? 0;
-                p += new Vec2(-MathF.Sin(tilt), MathF.Cos(tilt)) * (.5f * item.Rect.Height / WeatherService.UnitsPerMetre + .09f);
-                // This emitterless component requested light; it does not own a native bulb.
-                // Keep its extra source only when its whole footprint is in the zone.
-                if (lights.CanReplace(p.X, p.Y, 3.85f))
-                    lights.Emit(p, 3.85f, new Vector3(.84f, .34f, .068f) * (Fire.BarrelFire.Radiance(item) * VisualSettings.BarrelLight));
-            } else lights.Emit(p, 2.65f, new Vector3(.40f, .18f, .072f));
+                p += new Vec2(-MathF.Sin(tilt), MathF.Cos(tilt)) * (.5f * item.Rect.Height / WeatherService.UnitsPerMetre + .14f);
+                lights.Emit(p, 4.6f, new Vector3(0.82f, .36f, .10f) * (radiance * VisualSettings.BarrelLight));
+                continue;
+            }
+            if (item.InWater || item.Condition <= 0 || NativeOwns(item, out bool requested) || !requested) continue;
+            {
+                Vector2 metres = (item.DrawPosition - WeatherMap.DrawFrame) / WeatherService.UnitsPerMetre;
+                Vec2 p = new(metres.X, metres.Y);
+                float pulse = 0.95f + 0.05f * MathF.Sin((float)now * 1.25f + item.ID * 1.7f);
+                lights.Emit(p, 3.6f, new Vector3(0.50f, 0.22f, 0.075f) * pulse);
+            }
         }
         for (int i = flashCount - 1; i >= 0; i--) {
             ref readonly TransientFlash fl = ref flashes[i];

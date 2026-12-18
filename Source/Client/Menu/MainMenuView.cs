@@ -351,7 +351,7 @@ internal sealed class MainMenuView
         Rectangle clip = Rectangle.Intersect(frame, batch.GraphicsDevice.ScissorRectangle);
         if (clip.Width <= 0 || clip.Height <= 0) return;
         double remainder = Timing.Accumulator;
-        if (double.IsFinite(remainder)) sampleOffset = Math.Clamp(remainder, sampleOffset, Timing.Step);
+        if (double.IsFinite(remainder)) sampleOffset = Math.Clamp(remainder, Math.Min(sampleOffset, Timing.Step), Timing.Step);
         display = motion.Sample(sampleOffset);
         MenuPose link = display.Pose(MenuMotion.Community);
         targets[MenuMotion.Community].Presented = Rectangle.Empty;

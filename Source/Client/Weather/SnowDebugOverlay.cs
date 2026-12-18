@@ -50,7 +50,7 @@ internal static class SnowDebugOverlay
         }
 
         string cmd = args[0].Trim().ToLowerInvariant();
-#if SNOW_RD
+#if SNOW_RD && VOSTOK_DIAG
         if (cmd == "xray")
         {
             Diagnostics.GpuPipelineProbe.ArmForDiag(Diagnostics.InEngineDiagHost.CapturesRoot,

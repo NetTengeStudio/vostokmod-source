@@ -14,7 +14,7 @@ using Buffer = SharpDX.Direct3D11.Buffer;
 
 namespace VostokSnowVerify;
 
-internal sealed class Dx11VostokRenderer : IDisposable
+internal sealed partial class Dx11VostokRenderer : IDisposable
 {
     [StructLayout(LayoutKind.Sequential)]
     private struct FlatVertex

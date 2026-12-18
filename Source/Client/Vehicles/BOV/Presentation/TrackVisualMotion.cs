@@ -205,6 +205,7 @@ internal struct TrackVisualMotion
     internal readonly float WheelSpeed(int axle) => truck != null && hasWheelSample && (uint)axle < WheelDriveline.Axles
         ? WheelDriveline.Speed(WheelSpeeds, axle) : BeltSpeed;
     internal readonly float TruckHeading(bool draw, float fallback) => truck == null ? fallback : draw ? truck.DrawHeading : truck.Heading;
+    internal readonly float TruckSteerAngle(bool draw, float fallback) => truck == null ? fallback : draw ? truck.DrawSteerAngle : truck.SteerAngle;
     internal readonly float WheelOffset(int axle, bool draw) => (uint)axle >= (uint)WheelOffsets.Length ? 0f :
         draw && truck != null ? truck.DrawOffset(axle) : WheelOffsets[axle];
 

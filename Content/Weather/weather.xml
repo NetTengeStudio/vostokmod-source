@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <Weather map="*" blendSeconds="90" warningSeconds="120" startRegime="Snowfall">
-  <Cycle latitude="-78.4645" altitude="3488" dayOfYear="265" season="Equinox" minutesPerDay="120" startHour="11" lockTime="false" moonlight="0.25" />
-  <Lighting dayLight="0.58" daySkyBrightness="1.00" sunContrast="1.14" moonlessShare="0.60" indoorDarkFloor="0" hazeStrength="0.72" />
+  <Cycle latitude="-78.4645" altitude="3488" dayOfYear="265" season="Equinox" minutesPerDay="120" startHour="11" lockTime="false" moonlight="0.08" />
+  <Lighting dayLight="0.46" daySkyBrightness="1.00" sunContrast="1.14" moonlessShare="0.60" indoorDarkFloor="0" hazeStrength="0.72" />
   <Snow cellMetres="0.3" marginMetres="80" depositionMetresPerSecond="0.00012" initialDepth="0.68" initialDensity="155" spinUpSeconds="300" spinUpWind="13" maximumDepth="3" transportPerSecond="3" windThreshold="5" carryDepth="0.00015" reposeSlope="0.55" fallSpeedMetresPerSecond="0.8" />
   <Gameplay indoorTemperature="18" flightWindLimit="17" flightVisibility="150" blockedDoorDepth="0.55" deepSnowDepth="0.6" snowSupport="true" />
   <Quality particles="20480" maskWidth="192" maximumCells="12000000" />

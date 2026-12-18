@@ -13,8 +13,14 @@ namespace Vostok.Core {
         void Release();
     }
 
+    public readonly record struct RoundContext(ulong Generation);
+
     public interface IRoundEnd {
         void RoundEnd();
+    }
+
+    public interface IRoundReady {
+        void OnRoundReady(RoundContext context);
     }
 
     internal interface IContentModule {
@@ -91,6 +97,35 @@ namespace Vostok.Core {
             owner.Patch(target, prefix, postfix, transpiler, finalizer, null);
         }
 
+        internal static void PatchRequired(Harmony owner, MethodBase target, string label, HarmonyMethod prefix = null,
+            HarmonyMethod postfix = null, HarmonyMethod transpiler = null, HarmonyMethod finalizer = null) {
+            ArgumentNullException.ThrowIfNull(owner);
+            if (target == null)
+                throw new MissingMethodException($"Required Harmony target missing: {label}");
+            Patch(owner, target, prefix, postfix, transpiler, finalizer);
+        }
+
+        // Shared hot-dispatch hub patches are owned by HotDispatchHubs (unpatched in ModuleHost.Release()),
+        // never bound to the first subscribing module's registration lease or Undo list.
+        internal static void PatchHub(Harmony hubOwner, MethodBase target, string label, HarmonyMethod prefix = null,
+            HarmonyMethod postfix = null, HarmonyMethod transpiler = null, HarmonyMethod finalizer = null) {
+            ArgumentNullException.ThrowIfNull(hubOwner);
+            if (target == null)
+                throw new MissingMethodException($"Required Harmony hub target missing: {label}");
+            hubOwner.Patch(target, prefix, postfix, transpiler, finalizer, null);
+        }
+
+        internal static bool PatchOptional(Harmony owner, MethodBase target, string label, HarmonyMethod prefix = null,
+            HarmonyMethod postfix = null, HarmonyMethod transpiler = null, HarmonyMethod finalizer = null) {
+            ArgumentNullException.ThrowIfNull(owner);
+            if (target == null) {
+                ModLog.RateLimited("patch.opt.missing." + label, $"Optional Harmony target missing: {label}");
+                return false;
+            }
+            Patch(owner, target, prefix, postfix, transpiler, finalizer);
+            return true;
+        }
+
         // Separate lease for optional presentation adapters. A rejected scene layout must
         // never tear down weather networking/physics, the parent or an unrelated owner.
         internal static bool AttachOptional(Harmony parent, string suffix, Action<Harmony> install) {
@@ -115,7 +150,7 @@ namespace Vostok.Core {
         }
 
         internal static void CheckOwners(ModuleSpec[] plan) {
-            var reserved = new HashSet<string>(StringComparer.Ordinal) { "vostok.host" };
+            var reserved = new HashSet<string>(StringComparer.Ordinal) { "vostok.host", "vostok.hub.hotdispatch" };
             foreach (var spec in plan) reserved.Add("vostok." + spec.Id);
             foreach (var method in Harmony.GetAllPatchedMethods()) {
                 if (Harmony.GetPatchInfo(method) is not { } patches) continue;
@@ -136,7 +171,9 @@ namespace Vostok.Core {
             VostokComponentMigration.Attach(hostHarmony);
             Tagged.Attach(hostHarmony);
             Humans.Attach(hostHarmony);
+#if SERVER
             ModuleCatalog.DeclareDocuments();
+#endif
             foreach (var spec in plan) {
                 if (Blocked(spec)) continue;
                 var entry = new Entry(spec, new Harmony("vostok." + spec.Id));
@@ -210,7 +247,13 @@ namespace Vostok.Core {
 
         private static void StartRound() {
             RoundGeneration++;
+            var context = new RoundContext(RoundGeneration);
             CharacterRuntime.Reset();
+            // Phase 1: open the new round scope in VostokNet BEFORE any module's RoundStart() executes.
+#if CLIENT
+            VostokNet.RoundTransitionStarting(RoundGeneration);
+#endif
+            // Phase 2: module RoundStart().
             foreach (var entry in modules) {
                 if (entry.Closed) continue;
                 entry.Started = true;
@@ -220,9 +263,15 @@ namespace Vostok.Core {
                     Disable(entry);
                 }
             }
-#if CLIENT
-            VostokNet.RoundStarted();
-#endif
+            // Phase 3: post-start hook for initial snapshots & dependent directors.
+            foreach (var entry in modules) {
+                if (entry.Closed || !entry.Started || entry.Spec.Module is not IRoundReady ready) continue;
+                try { ready.OnRoundReady(context); }
+                catch (Exception error) {
+                    ReportFailure(entry.Spec.Id + " round ready", error);
+                    Disable(entry);
+                }
+            }
         }
 
         private static void EndRound() {
@@ -307,6 +356,7 @@ namespace Vostok.Core {
             Cleanup("migration", VostokComponentMigration.Release);
             Unpatch(hostHarmony);
             hostHarmony = null;
+            HotDispatchHubs.Reset();
             PatchGuard.Reset();
             CharacterRuntime.Reset();
         }

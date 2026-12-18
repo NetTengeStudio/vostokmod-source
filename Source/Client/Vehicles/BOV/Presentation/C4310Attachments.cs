@@ -3,14 +3,34 @@ using System.Buffers;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Vostok.Vehicles.Core;
+using Vostok.Vehicles.Animation;
 
 namespace Vostok.Vehicles;
 
 internal static partial class VehicleMeshRenderer
 {
+    // Runtime partition only. No change to the serialized mesh contract.
+    private const int SteeringRimKind = 8;
     private sealed class C4310Attachments
     {
         private readonly MeshVertex[][] fittings = new MeshVertex[C4310Leaf.Count][];
+
+        private static bool OnWheel(Vector3 a, Vector3 b, Vector3 c)
+        {
+            // The column stalk and hub share vertices at low detail. Test the
+            // axial slab and central hub separately to leave the stalk fixed.
+            static bool Member(Vector3 p, ref bool hubOrRim)
+            {
+                Vector3 v = p - C4310SteeringWheel.Centre;
+                float axial = Vector3.Dot(v, C4310SteeringWheel.Axis);
+                if (axial is < -.09f or > .025f) return false;
+                float radial2 = v.LengthSquared() - axial * axial;
+                hubOrRim |= axial > -.061f || radial2 < .028f * .028f;
+                return radial2 < .225f * .225f;
+            }
+            bool hit = false;
+            return Member(a, ref hit) && Member(b, ref hit) && Member(c, ref hit) && hit;
+        }
 
         private static bool OnDoor(Vector3 p, bool cab)
         {
@@ -59,13 +79,14 @@ internal static partial class VehicleMeshRenderer
             int[] owners = ArrayPool<int>.Shared.Rent(triangles);
             try
             {
-                int positive = 0, negative = 0;
+                int positive = 0, negative = 0, steering = 0;
                 for (int i = 0; i < triangles; i++)
                 {
                     Vector3 a = source[i * 3].Position, b = source[i * 3 + 1].Position, c = source[i * 3 + 2].Position;
                     bool attached = OnDoor(a, cab) && OnDoor(b, cab) && OnDoor(c, cab) ||
                         cab && Lining(source[i * 3]) && Lining(source[i * 3 + 1]) && Lining(source[i * 3 + 2]);
                     int side = attached && a.Z * b.Z > 0 && a.Z * c.Z > 0 ? a.Z > 0 ? 0 : 1 : -1;
+                    if (cab && side < 0 && OnWheel(a, b, c)) { side = 2; steering++; }
                     owners[i] = side;
                     if (side == 0) positive++;
                     if (side == 1) negative++;
@@ -73,9 +94,25 @@ internal static partial class VehicleMeshRenderer
                 var expected = cab ? source.Length == 102552 ? (466, 465) : (174, 173)
                     : source.Length == 10884 ? (96, 399) : (61, 156);
                 if ((positive, negative) != expected) return false;
-                SplitGroups(source, owners.AsSpan(0, triangles), 2, (_, side, group) =>
+                if (cab && steering != (source.Length == 102552 ? 260 : 150))
+                {
+                    // Unknown mesh revision. Keep the steering wheel on the hull.
+                    for (int i = 0; i < triangles; i++) if (owners[i] == 2) owners[i] = -1;
+                    steering = 0;
+                }
+                SplitGroups(source, owners.AsSpan(0, triangles), steering == 0 ? 2 : 3, (_, side, group) =>
                 {
                     if (side < 0) IndexCpu(parts, part, group);
+                    else if (side == 2)
+                    {
+                        var rim = new PreparedPart
+                        {
+                            Kind = SteeringRimKind, Wheel = -1, Pivot = C4310SteeringWheel.Centre,
+                            TextureName = part.TextureName, Alpha = part.Alpha, VertexAlbedo = part.VertexAlbedo
+                        };
+                        parts.Add(rim);
+                        IndexCpu(parts, rim, group);
+                    }
                     else fittings[side + (cab ? 0 : 2)] = group.ToArray();
                 });
                 return true;

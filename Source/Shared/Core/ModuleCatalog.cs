@@ -86,14 +86,14 @@ internal static class ModuleCatalog
 #endif
     ]);
 
+#if SERVER
     internal static void DeclareDocuments()
     {
-#if SERVER
         DocNet.Register(PaperRules.Type());
         DocNet.Register(PcCore.Node());
         DocNet.Register(PcCore.Dossier());
-#endif
     }
+#endif
 
     internal static ModuleSpec[] Sort(ModuleSpec[] specs)
     {

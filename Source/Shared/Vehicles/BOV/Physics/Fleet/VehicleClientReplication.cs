@@ -65,7 +65,7 @@ internal sealed class VehicleClientReplication
         {
             VehicleMotionChannel.RecordPrediction(vehicle);
             store.Vehicles.SetInput(store.Vehicles.HandleAt(index), localThrottle, localBrake * (1f / 255f), localSteering);
-            if ((localThrottle != 0 || localBrake != 0) && vehicle.body?.FarseerBody is { Awake: false } farseer)
+            if ((localThrottle != 0 || localBrake != 0 || localSteering != 0) && vehicle.body?.FarseerBody is { Awake: false } farseer)
             {
                 farseer.Awake = true;
             }
@@ -79,13 +79,15 @@ internal sealed class VehicleClientReplication
                 (hasAuthoritative ? authoritative.FuelPercent > 0 : store.Refs[index].Fuel is not { HasFuel: false });
             float turn = localSteering;
             steering.ResolveControls(ref turn, ref drive, ref stop, damage.EngineOutput * damage.TransmissionEfficiency,
-                driverId != 0, engineRunning, in hot.Telemetry);
+                driverId != 0, engineRunning, in hot.Telemetry, hot.Spec.Wheeled != null);
             store.Refs[index].Tracked.Interaction.HoldForTraversal(ref drive, ref turn, ref stop, 1);
             if (turn == 0) steering.ReleaseInput();
             if (!engineRunning) drive = 0;
+#if VOSTOK_DIAG
             Diagnostics.InEngineDiagHost.SampledVehicle = vehicle.ID;
             Diagnostics.InEngineDiagHost.AppliedDrive = drive;
             Diagnostics.InEngineDiagHost.AppliedBrake = stop;
+#endif
             WheeledDynamics.Step(vehicle, in hot.Spec, in damage, store.GroundProbe, drive, stop,
                 fixedDeltaTime, ref hot.Drive, out hot.Telemetry, engineRunning, steering.Projection);
             // Match the server ordering. The motion channel only reconciles

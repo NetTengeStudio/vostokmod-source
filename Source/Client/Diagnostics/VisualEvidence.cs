@@ -41,8 +41,13 @@ internal static partial class GpuPipelineProbe
         Vector2 py = cam?.WorldToScreen(anchor + new Vector2(0, 100)) ?? default;
         return new {
             schema = 1, source = "Barotrauma.DrawMap/SNOW_RD", session = probeSession,
-            frame = drawMapFrame, admittedUpdate = InEngineDiagHost.AdmittedUpdate,
+            frame = drawMapFrame,
+#if VOSTOK_DIAG
+            admittedUpdate = InEngineDiagHost.AdmittedUpdate,
             paused = InEngineDiagHost.ScenePaused, hostRunning = InEngineDiagHost.Running,
+#else
+            admittedUpdate = 0, paused = false, hostRunning = false,
+#endif
             snowVerifiedTick = WeatherNetwork.VerifiedTick, // replica journal, not a local clock
             roundEpoch = WeatherService.Epoch, map = Submarine.MainSub?.Info?.Name,
             inRound = GameMain.GameSession?.IsRunning == true,

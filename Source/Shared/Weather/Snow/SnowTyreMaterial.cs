@@ -119,11 +119,13 @@ internal static class SnowTyreMaterial
         // fraction. After division by strip area, J/m² divided by Pa is m.
         // Slip cannot export more grains than pass the open lug cavities.
         float workToDepth = pressure / (force * (column.Yield + column.Friction * pressure + column.Cohesion));
-        float lugSweep = poreDepth * MathF.Min(1, slipDistance / MathF.Max(2 * halfLength, column.Length));
+        float lugSweep = poreDepth * MathF.Min(1f, slipDistance / MathF.Max(2f * halfLength, column.Length));
         float scour = MathF.Min(depth - plastic, MathF.Min(lugSweep, MathF.Max(0, shearWork) * workToDepth));
         float bow = MathF.Min(plastic, MathF.Max(0, plowWork) * workToDepth);
         if (!(plastic + scour > 0)) return 0;
-        nextTread = MathF.Max(0, depth - plastic - scour);
+        // Retain a thin compacted residual tyre pan rather than scouring all the way to bare concrete.
+        float floorPan = MathF.Min(depth, 0.032f);
+        nextTread = MathF.Max(floorPan, depth - plastic - scour);
         // Keep the unloaded side of the cross-section, up to the shoulder
         // slope the material can sustain across half the combined tyre width.
         float shoulder = width * .5f * MathF.Tan(SnowMaterial.InternalFrictionAngle(column.Density));
@@ -144,15 +146,16 @@ internal readonly record struct BellySample(float NormalX, float NormalY, float 
 {
     internal float Reaction(float area, float normalSpeed, float inverseMass, float dt)
     {
-        // Only elastic deflection can return energy. The rest of the
-        // penetration is irreversibly compacted or expelled from the strip.
+        // Only elastic deflection can return energy. Loose snow under an open
+        // undercarriage escapes laterally into the wheel ruts rather than acting
+        // as a confined rigid slab; confinement rises nonlinearly with packing.
         float elasticRange = Depth * SnowTyreMaterial.YieldStrain;
         float elastic = Stroke - SnowTyreMaterial.PermanentStroke(Depth, Stroke);
-        // Integrate over the portion of the linear cross-section actually
-        // submerged. The flat case retains the full bearing width.
         float fraction = ShoulderHeight > 1e-6f
             ? Math.Clamp((Stroke - normalSpeed * dt) / ShoulderHeight, 0f, 1f) : 1f;
-        float limit = Yield * area * fraction;
+        float comp = SnowMaterial.CompactionMetric(Density);
+        float confinement = 0.24f + 0.62f * comp * comp;
+        float limit = Yield * confinement * area * fraction;
         return limit * Math.Clamp((elastic - normalSpeed * dt) /
             MathF.Max(1e-8f, elasticRange + dt * dt * inverseMass * limit), 0f, 1f);
     }

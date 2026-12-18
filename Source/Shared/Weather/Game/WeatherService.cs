@@ -48,11 +48,34 @@ namespace Vostok.Weather {
         public static event Action<bool> StormWarning;
         private static float accumulator;
         private const string SnowSimulationName = "snow simulation", FlightsName = "snow flights", BloodName = "snow blood", SupportName = "snow support", NetworkName = "weather network", ClientName = "weather client";
-        private static readonly SubsystemGuard guard = new SubsystemGuard(FaultPolicy.TripLimit, typeof(WeatherService).Assembly, ModLog.Error);
+        private static readonly SubsystemGuard guard = new SubsystemGuard(FaultPolicy.TripLimit, typeof(WeatherService).Assembly, ModLog.Error, FaultRecoveryMode.ResetOnTrip);
+        private static readonly SubsystemGuard mapGuard = new SubsystemGuard(FaultPolicy.TripLimit, typeof(WeatherService).Assembly, ModLog.Error, FaultRecoveryMode.StatelessRetry);
+        private const string MapRebuildName = "weather map";
+        private static readonly Action rebuildMap = WeatherMap.Rebuild;
         private static readonly Action snowSimulation = SimulateSnow, contactLoads = StepContactLoads, flightsStep = StepFlights, bloodStep = StepBlood, supportUpdate = StepSupport, supportRelease = SnowContacts.ReleaseSupport, networkTick = WeatherNetwork.Tick;
+        private static void ResetSnowSubsystem()
+        {
+#if SERVER
+            WeatherNetwork.RetirePublisher();
+#else
+            WeatherNetwork.Reset();
+#endif
+        }
         private static void StepSupport() => SnowContacts.UpdateSupport(frameSeconds);
+        private static readonly Action resetContactLoads = ResetContactLoads;
+        private static void ResetContactLoads() {
+            SnowRuntime.Field?.CancelContactStep();
+            SnowContacts.BeginNativeStep();
+            SnowContacts.ClearCharacters();
+        }
         private static void StepContactLoads() {
-            SnowRuntime.Step(frameSeconds);
+            try
+            {
+                SnowRuntime.Step(frameSeconds);
+                SnowRuntime.Field.CommitContactStep();
+                SnowContacts.PublishStances(SnowRuntime.Field);
+            }
+            finally { SnowRuntime.Field?.CancelContactStep(); }
         }
 #if CLIENT
         private static readonly Action clientStep = StepClient;
@@ -63,9 +86,10 @@ namespace Vostok.Weather {
             SnowField snow = SnowRuntime.Field;
             if (snow == null) return;
             var journal=snow.Journal;
-            journal?.Gravity();
+            // Match SnowJournal.ReplayBatch stage 1 order: StepGravity runs BEFORE BeginContactStep(false).
             snow.StepGravity(journal==null ? Current : SnowJournal.Sample(Director,journal.TickTime),
                 journal==null ? frameSeconds : SnowJournal.Dt);
+            journal?.Gravity();
             if (!snow.Flights.Impacts.IsEmpty) WeatherNetwork.Impacts(snow.Flights.Impacts);
         }
         private static void StepBlood() => WeatherBlood.Step(frameSeconds);
@@ -82,12 +106,14 @@ namespace Vostok.Weather {
                         accumulator -= SnowStep;
                         WeatherGameplay.Step(SnowStep);
                     }
-                    journal?.Atmosphere(Clock.Seconds,false);
-                    WeatherState stepWeather = journal==null ? Current : SnowJournal.Sample(Director,journal.TickTime);
+                    double stepTime = journal == null ? Clock.Seconds
+                        : (journal.Tick % SnowJournal.Interval == 0 ? Clock.Seconds : journal.TickTime + SnowJournal.Dt);
+                    WeatherState stepWeather = journal==null ? Current : SnowJournal.Sample(Director,stepTime);
                     if (journal != null && Grid != null) {
                         Grid.SetPenetration(WeatherGrid.PenetrationLength(stepWeather.WindSpeed));
                         journal.SyncPenetration(Grid.Penetration);
                     }
+                    journal?.Atmosphere(Clock.Seconds,false);
                     SnowRuntime.Weather(stepWeather, journal==null ? frameSeconds : SnowJournal.Dt);
                 }
                 else {
@@ -108,8 +134,9 @@ namespace Vostok.Weather {
             Stop();
             if (Submarine.MainSub?.Info == null || !Config.Applies(Submarine.MainSub.Info.Name)) return;
             uint epoch = unchecked((uint)Environment.TickCount) ^ WeatherNoise.Seed(Level.Loaded?.Seed);
+            if (epoch == 0) epoch = 1;
             runtime = new WeatherRuntime(Config, WeatherNoise.Seed(Level.Loaded?.Seed ?? Submarine.MainSub.Info.Name), epoch, Authority, Clock);
-            Active = true; guard.Reset(); pumpEscaped = 0; PumpCalls = 0;
+            Active = true; guard.Reset(); mapGuard.Reset(); pumpEscaped = 0; PumpCalls = 0;
             WeatherMap.Reset(); WeatherMap.Rebuild(); WeatherGameplay.Reset(); WeatherNetwork.Reset();
 #if SERVER
             WeatherNetwork.StartSnowHistory();
@@ -127,22 +154,22 @@ namespace Vostok.Weather {
             PumpCalls++;
             try {
 #if CLIENT
-            if (WeatherMap.RebuildDue && Screen.Selected is GameScreen) WeatherMap.Rebuild();
+            if (WeatherMap.RebuildDue && Screen.Selected is GameScreen) mapGuard.Run(MapRebuildName, rebuildMap);
 #endif
-            guard.Run(NetworkName, networkTick);
+            guard.Run(NetworkName, networkTick, ResetSnowSubsystem);
             } catch { pumpEscaped++; throw; }
         }
         internal static void Step(float dt) {
             if (!Active || dt <= 0 || !float.IsFinite(dt)) return;
             if (!Synchronized) {
-                if (WeatherMap.RebuildDue) WeatherMap.Rebuild();
+                if (WeatherMap.RebuildDue) mapGuard.Run(MapRebuildName, rebuildMap);
                 return;
             }
             frameSeconds = dt;
             Diagnostics.SnowSessionRecording.BeginStep(dt);
             runtime.Step(dt);
             WeatherMap.CheckMoved();
-            if (WeatherMap.RebuildDue) WeatherMap.Rebuild();
+            if (WeatherMap.RebuildDue) mapGuard.Run(MapRebuildName, rebuildMap);
             WeatherMap.Refresh(Current, dt);
             Grid?.Settle(dt);
             WeatherBov.Update(Current);
@@ -150,7 +177,7 @@ namespace Vostok.Weather {
             using (Diagnostics.FrameCosts.Snow.Measure())
 #endif
             {
-                guard.Run(SnowSimulationName, snowSimulation);
+                guard.Run(SnowSimulationName, snowSimulation, ResetSnowSubsystem);
                 if (Authority && SnowRuntime.Ready) guard.Run(FlightsName, flightsStep);
                 else if (!Authority && SnowRuntime.Field != null && SnowRuntime.Field.Flights.Count > 0)
                 {
@@ -180,10 +207,11 @@ namespace Vostok.Weather {
 #if CLIENT && SNOW_RD
                 using (Diagnostics.FrameCosts.SnowLoads.Measure())
 #endif
-                if (SnowRuntime.Ready) guard.Run("snow contact loads", contactLoads);
+                if (SnowRuntime.Ready) guard.Run("snow contact loads", contactLoads, resetContactLoads);
             }
 #if SERVER
             WeatherNetwork.EndSnowTick();
+            VostokSnowShovel.ShovelNet.Flush();
 #endif
             Diagnostics.SnowSessionRecording.EndStep();
 #if CLIENT
@@ -249,6 +277,7 @@ namespace Vostok.Weather {
             WeatherClient.Release();
 #endif
             Flights?.Clear(); WeatherBov.Release(); WeatherGameplay.Reset(); WeatherMap.Reset(); SnowContacts.ReleaseSupport(); SnowRuntime.Stop();
+            VostokSnowShovel.ShovelNet.Reset();
             Active = false; Grid = null; runtime = null; Clock.Reset(); accumulator = 0; warned = false;
             WeatherNetwork.Reset();
         }

@@ -7,7 +7,8 @@ namespace Vostok.Vehicles.Physics;
 
 internal sealed class VehicleSteeringState
 {
-    internal float Heading, YawRate;
+    internal const float MaxSteerAngle = 0.5934f; // ~34 deg centerline lock (KamAZ-4310)
+    internal float Heading, YawRate, SteerAngle;
     private float target;
     private bool initialized, turning, latched;
     private bool automatic, commandHeld, completing, remotePose;
@@ -20,7 +21,7 @@ internal sealed class VehicleSteeringState
     internal void Restore(float heading)
     {
         if (!float.IsFinite(heading)) return;
-        Heading = MathHelper.WrapAngle(heading); YawRate = 0; initialized = true;
+        Heading = MathHelper.WrapAngle(heading); YawRate = 0; SteerAngle = 0; initialized = true;
         turning = !Aligned;
         target = MathF.Round(Heading / MathF.PI) * MathF.PI;
         latched = false;
@@ -28,12 +29,14 @@ internal sealed class VehicleSteeringState
         CancelAutomatic();
     }
 
-    internal void Remote(float heading, float rate, Item item)
+    internal void Remote(float heading, float rate, Item item, float steerAngle = 0f)
     {
         if (!float.IsFinite(heading) || !float.IsFinite(rate)) return;
         bool wasTurning = turning;
         remotePose = true;
-        Heading = MathHelper.WrapAngle(heading); YawRate = rate; initialized = true;
+        Heading = MathHelper.WrapAngle(heading); YawRate = rate;
+        SteerAngle = float.IsFinite(steerAngle) ? Math.Clamp(steerAngle, -MaxSteerAngle, MaxSteerAngle) : 0f;
+        initialized = true;
         turning = !Aligned;
         if (wasTurning && !turning) automatic = false;
         if (turning || wasTurning) latched = true;
@@ -51,22 +54,19 @@ internal sealed class VehicleSteeringState
     // Networking supplies an absolute sample, not another yaw integration.
     // Keep an active local command and its target through ordinary samples;
     // remote occupants and aircraft still use Remote with no local steering.
-    internal void ReconcileWheeled(float heading, float rate, float seconds, bool relocated)
+    internal void ReconcileWheeled(float heading, float rate, float steerAngle, float seconds, bool relocated)
     {
-        if (!float.IsFinite(heading + rate + seconds) || seconds <= 0f) return;
+        if (!float.IsFinite(heading + rate + steerAngle + seconds) || seconds <= 0f) return;
         bool reset = !initialized || relocated;
         float gain = reset ? 1f : 1f - MathF.Exp(-8f * MathF.Min(seconds, .1f));
-        Heading += MathHelper.WrapAngle(heading - Heading) * gain;
+        Heading = MathHelper.WrapAngle(Heading + MathHelper.WrapAngle(heading - Heading) * gain);
         YawRate += (rate - YawRate) * gain;
+        float clampedSteer = Math.Clamp(steerAngle, -MaxSteerAngle, MaxSteerAngle);
+        SteerAngle += (clampedSteer - SteerAngle) * (reset ? 1f : 1f - MathF.Exp(-14f * MathF.Min(seconds, .1f)));
         initialized = true;
-        if (reset || remotePose || (!turning && !Aligned && MathF.Abs(rate) > 0f))
-        {
-            Heading = MathHelper.WrapAngle(Heading);
-            turning = !Aligned;
-            target = TurnTarget(Heading, rate);
-            latched = turning;
-            if (relocated || remotePose) CancelAutomatic();
-        }
+        turning = !Aligned;
+        latched = false;
+        if (reset || remotePose) CancelAutomatic();
         remotePose = false;
     }
 
@@ -87,8 +87,16 @@ internal sealed class VehicleSteeringState
         commandHeld = pressed;
     }
     internal void ResolveControls(ref float steering, ref float throttle, ref float brake,
-        float availablePower, bool hasDriver, bool engineRunning, in VehicleTelemetry previous)
+        float availablePower, bool hasDriver, bool engineRunning, in VehicleTelemetry previous, bool wheeled = false)
     {
+        if (wheeled)
+        {
+            // Wheeled vehicles use real Ackermann steering (no tank pivot auto-spin).
+            automatic = false;
+            completing = false;
+            commandHeld = false;
+            return;
+        }
         bool pressed = steering == 2;
         float speed = MathF.Abs(previous.AverageGroundSpeed);
         bool enabled = hasDriver && engineRunning && availablePower > 0 && brake < .2f &&
@@ -164,36 +172,88 @@ internal sealed class VehicleSteeringState
     private void StepWheeled(Item item, float steering, float brake, bool engineRunning, VehicleMobilitySpec mobility,
         in TrackedDriveState drive, in VehicleTelemetry support, float dt)
     {
-        float speed = MathF.Abs(support.AverageGroundSpeed);
-        if (!engineRunning || brake >= .2f) steering = 0;
-        if (!automatic && support.AverageGroundSpeed < 0) steering = -steering;
-        if (steering == 0)
+        // Real Ackermann steering for 6x6 wheeled trucks:
+        // - Steering input turns the front kingpins even at 0 speed (NO tank spin in place).
+        // - Yaw rate integrates ONLY from rolling speed: omega = (v / L) * tan(delta),
+        //   limited by tire lateral grip and front-axle snow slip.
+        // - Reverse motion naturally flips yaw sign for authentic 2-3 point turns.
+        float signedSpeed = support.AverageGroundSpeed;
+        float absSpeed = MathF.Abs(signedSpeed);
+
+        // 1. Hydraulic power-steering actuator (works at standstill; engine off = heavier manual effort).
+        float steerRate = engineRunning ? 1.65f : 0.60f;
+        if (absSpeed < 0.25f) steerRate *= 0.80f; // tire scrub resistance at standstill
+
+        if (steering == 2f)
         {
-            latched = false;
-            if (turning) target = MathF.Round(Heading / MathF.PI) * MathF.PI;
+            // Quick-center steering wheel (T key) — straightens wheels without spinning chassis.
+            float step = MathF.Max(steerRate * 1.4f, 2.2f) * dt;
+            if (MathF.Abs(SteerAngle) <= step) SteerAngle = 0f;
+            else SteerAngle -= MathF.CopySign(step, SteerAngle);
         }
-        else if (!turning && !latched)
+        else if (MathF.Abs(steering) > 0.01f)
         {
-            if (speed > WheeledEntrySpeed || speed < .01f && !automatic) return;
-            target = TurnTarget(Heading, steering);
-            if (MathF.Abs(target - Heading) < .002f) target += MathF.CopySign(MathF.PI, steering);
-            turning = true; latched = true;
+            // A (steering = -1) turns driver's left (+SteerAngle -> +Z when facing -X);
+            // D (steering = +1) turns driver's right (-SteerAngle -> -Z when facing -X).
+            float targetSteer = Math.Clamp(-steering, -1f, 1f) * MaxSteerAngle;
+            float delta = targetSteer - SteerAngle;
+            float maxStep = steerRate * dt;
+            SteerAngle = Math.Clamp(SteerAngle + Math.Clamp(delta, -maxStep, maxStep), -MaxSteerAngle, MaxSteerAngle);
         }
-        if (!turning) { YawRate = 0; return; }
-        if (steering != 0 && MathF.Sign(steering) != MathF.Sign(target - Heading))
-            target = TurnTarget(Heading, steering);
-        float remaining = target - Heading;
+        else if (absSpeed > 0.06f && support.ContactCount >= 1)
+        {
+            // Caster / pneumatic-trail self-centering scales with rolling speed;
+            // wheels hold their turned angle when parked at zero speed.
+            float selfCenter = Math.Clamp(absSpeed * 0.55f, 0f, 2.2f) * dt;
+            if (MathF.Abs(SteerAngle) <= selfCenter) SteerAngle = 0f;
+            else SteerAngle -= MathF.CopySign(selfCenter, SteerAngle);
+        }
+
+        // 2. Chassis yaw rate from Ackermann rolling kinematics (ZERO rotation at standstill).
         bool afloat = mobility.Amphibious && item.InWater && support.ContactCount < 2;
-        float lateralAcceleration = afloat ? AfloatSteering * 9.81f :
-            support.ContactCount >= 2 ? drive.CorneringForce / MathF.Max(1, item.body.FarseerBody.Mass) : 0f;
-        float limit = AvailableTurnRate(speed, mobility.TurnRadius, lateralAcceleration);
-        float desiredYaw = MathF.Sign(remaining) * limit;
-        float response = 1f - MathF.Exp(-dt * 8f);
-        YawRate = Math.Clamp(YawRate + (desiredYaw - YawRate) * response, -limit, limit);
-        float travel = YawRate * dt;
-        if (travel * remaining > 0 && MathF.Abs(travel) >= MathF.Abs(remaining) || MathF.Abs(remaining) < .002f)
-        { Heading = MathHelper.WrapAngle(target); YawRate = 0; turning = false; completing = automatic; automatic = false; }
-        else Heading += travel;
+        if (absSpeed < 0.025f || (!afloat && support.ContactCount < 1))
+        {
+            YawRate *= MathF.Exp(-24f * dt);
+            if (MathF.Abs(YawRate) < 1e-4f) YawRate = 0f;
+            turning = !Aligned;
+            item.body.Dir = MathF.Cos(Heading) < 0 ? -1 : 1;
+            return;
+        }
+
+        VehicleGeometry geometry = VehicleGeometry.For(item);
+        float wheelbase = MathF.Max(2.2f, geometry.LengthMetres * 0.512f); // ~3.97 m on K-4310
+        float desiredYaw = (signedSpeed / wheelbase) * MathF.Tan(SteerAngle);
+
+        // Front-axle snow/tire slip understeer: heavy spin reduces cornering authority,
+        // while 6x6 driven front axle still pulls the nose through deep snow.
+        float frontSlip = MathF.Abs(drive.Wheels[0].Speed - signedSpeed);
+        float slipGrip = Math.Clamp(1f / (1f + 0.14f * frontSlip), 0.42f, 1f);
+        if (brake >= 0.5f && absSpeed > 0.5f) slipGrip *= 0.65f; // heavy braking reduces front steering authority
+        desiredYaw *= slipGrip;
+
+        float mass = MathF.Max(1f, item.body.FarseerBody.Mass);
+        float lateralAcc = afloat
+            ? AfloatSteering * 9.81f
+            : MathF.Max(1.9f, drive.CorneringForce / mass);
+        float maxRate = lateralAcc / MathF.Max(0.45f, absSpeed);
+        desiredYaw = Math.Clamp(desiredYaw, -maxRate, maxRate);
+
+        // Subtle lane-straightening assist ONLY when wheels are centered, rolling, and within +-8 deg of 0/180.
+        if (MathF.Abs(SteerAngle) < 0.035f && absSpeed > 0.35f)
+        {
+            float nearest = MathF.Round(Heading / MathF.PI) * MathF.PI;
+            float err = MathHelper.WrapAngle(nearest - Heading);
+            if (MathF.Abs(err) < 0.14f)
+            {
+                desiredYaw += Math.Clamp(err * 3.2f, -0.35f, 0.35f);
+            }
+        }
+
+        float response = 1f - MathF.Exp(-dt * 8.5f);
+        YawRate += (desiredYaw - YawRate) * response;
+        Heading = MathHelper.WrapAngle(Heading + YawRate * dt);
+        turning = !Aligned;
+        latched = false;
         item.body.Dir = MathF.Cos(Heading) < 0 ? -1 : 1;
     }
 

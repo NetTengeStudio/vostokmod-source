@@ -11,7 +11,8 @@ public sealed class VostokVehicleFuelComponent : ItemComponent
 
     [Serialize(705f, IsPropertySaveable.Yes, alwaysUseInstanceValues: true),
      Editable(MinValueFloat = 0f, MaxValueFloat = 5000f)]
-    public float Fuel { get; set; }
+    public float Fuel { get => (float)litres; set => litres = float.IsFinite(value) ? Math.Max(0, value) : 0; }
+    private double litres;
 
     [Serialize(705f, IsPropertySaveable.Yes, alwaysUseInstanceValues: true),
      Editable(MinValueFloat = 1f, MaxValueFloat = 5000f)]
@@ -32,13 +33,14 @@ public sealed class VostokVehicleFuelComponent : ItemComponent
     internal void Advance(bool engineRunning, float throttle, float leakUnitsPerSecond, float deltaTime)
     {
         VehicleGeometry geometry = VehicleGeometry.For(item);
-        Fuel = VehicleFuelModel.Advance(Fuel, Capacity, engineRunning, throttle, leakUnitsPerSecond,
+        litres = VehicleFuelModel.AdvanceLitres(litres, Capacity, engineRunning, throttle, leakUnitsPerSecond,
             deltaTime, geometry.FullLoadFuelUse, geometry.IdleFuelUse);
     }
 
     internal void Burn(float litresPerSecond, float leakLitresPerSecond, float deltaTime)
     {
-        if (!(deltaTime > 0f) || !float.IsFinite(litresPerSecond) || !float.IsFinite(leakLitresPerSecond)) return;
-        Fuel = Math.Clamp(Fuel - (MathF.Max(0f, litresPerSecond) + MathF.Max(0f, leakLitresPerSecond)) * deltaTime, 0f, MathF.Max(1f, Capacity));
+        if (!(deltaTime > 0f) || !float.IsFinite(deltaTime) || !float.IsFinite(litresPerSecond) || !float.IsFinite(leakLitresPerSecond)) return;
+        double capacity = float.IsFinite(Capacity) ? Math.Max(1, Capacity) : 1;
+        litres = Math.Max(0, Math.Min(litres, capacity) - (MathF.Max(0f, litresPerSecond) + MathF.Max(0f, leakLitresPerSecond)) * (double)deltaTime);
     }
 }

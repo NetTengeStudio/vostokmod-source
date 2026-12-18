@@ -68,12 +68,13 @@ internal static class VehicleCrewHud
             { boarding.Seat = climbSeat; boarding.Progress = climbProgress; boarding.Failed = false; boarding.Visible = true; boarding.AddToGUIUpdateList(order: -100); }
             return;
         }
-        if (!VostokVehicleRiderComponent.IsSeated(observer) && VehicleBoardingService.Failure(out VehicleAccessFailure reason))
+        if (VehicleBoardingService.Failure(out VehicleAccessFailure reason) && (!VostokVehicleRiderComponent.TryGetSeat(observer, out Item failedRide, out _) ||
+            C4310Passage.IsTruck(failedRide)))
         {
             EnsureView();
             if (boarding != null)
             { boarding.Failed = true; boarding.Reason = reason; boarding.Visible = true; boarding.AddToGUIUpdateList(order: -100); }
-            return;
+            if (!VostokVehicleRiderComponent.IsSeated(observer)) return;
         }
         if (!TryGetVehicle(observer, out Item vehicle, out int seat))
         {

@@ -1,4 +1,4 @@
-#if SNOW_RD
+#if SNOW_RD && VOSTOK_DIAG
 using System;
 using System.Diagnostics;
 using System.IO;

@@ -15,11 +15,13 @@ internal sealed class TruckVisualPose
 
     private Axles offsets, previousOffsets, shownOffsets, angles, increments, shownAngles;
     private float scale, sag, rest, travel, spinScale, turnScale;
-    private float turn, turnStep, shownTurn, previousHeading, elapsed, remaining;
+    private float turn, turnStep, shownTurn, previousHeading, previousSteer, elapsed, remaining;
     private bool local, remote, initialized;
     private byte lastSequence;
     internal float Heading { get; private set; }
     internal float DrawHeading { get; private set; }
+    internal float SteerAngle { get; private set; }
+    internal float DrawSteerAngle { get; private set; }
     internal ReadOnlySpan<float> Offsets => offsets;
     internal float DrawOffset(int axle) => shownOffsets[axle];
     internal float Angle(int axle, bool positiveZ) => shownAngles[axle] + (positiveZ ? shownTurn : -shownTurn);
@@ -40,8 +42,10 @@ internal sealed class TruckVisualPose
         remote = replica;
         initialized = true;
         previousHeading = Heading;
+        previousSteer = SteerAngle;
         Heading = DrawHeading = steering?.Heading ?? 0;
-        if (reset) previousHeading = Heading;
+        SteerAngle = DrawSteerAngle = steering?.SteerAngle ?? 0;
+        if (reset) { previousHeading = Heading; previousSteer = SteerAngle; }
         scale = ConvertUnits.ToDisplayUnits(1f) / item.Scale;
         sag = TruckAxleFrame.StaticSag((GameMain.World?.Gravity.Length() ?? 9.80665f) *
             MathF.Abs(item.body.FarseerBody.GravityScale), spec.Suspension.FrequencyHz);
@@ -76,8 +80,10 @@ internal sealed class TruckVisualPose
         if (local && Plugin.TryGetVehicleTelemetry(item.ID, out VehicleTelemetry latest))
         {
             float now = item.GetComponent<VostokVehicleComponent>()?.Steering.Heading ?? Heading;
+            float nowSteer = item.GetComponent<VostokVehicleComponent>()?.Steering.SteerAngle ?? SteerAngle;
             float delta = MathHelper.WrapAngle(now - Heading);
             DrawHeading = Heading + alpha * delta;
+            DrawSteerAngle = SteerAngle + alpha * (nowSteer - SteerAngle);
             shownTurn = turn + alpha * delta * turnScale;
             ReadOnlySpan<WheelContact> solved = Plugin.TruckContacts(item.ID);
             // VehicleMeshRenderer already called body.UpdateDrawPosition(). Use
@@ -93,9 +99,10 @@ internal sealed class TruckVisualPose
                 float nominalSpeed = i < solved.Length && solved[i].Axle.Valid && solved[i].RadiusRatio > 0
                     ? solved[i].RimSpeed / solved[i].RadiusRatio : WheelDriveline.Speed(latest.WheelSpeeds, i);
                 shownAngles[i] = angles[i] + alpha * nominalSpeed * spinScale;
-                if (i >= solved.Length || (latest.ContactMask & 1 << i) == 0) continue;
+                if (i >= solved.Length) continue;
                 ref readonly WheelContact contact = ref solved[i];
-                if (!contact.Axle.Valid || !(contact.Load > 0)) continue;
+                if (!contact.Axle.Valid || contact.Normal.LengthSquared() < 0.5f) continue;
+                if ((latest.ContactMask & (1 << i)) == 0 && contact.Compression <= contact.Axle.FreeCompression + 1e-4f) continue;
                 float compression = contact.Axle.DrawCompression(contact.Compression, contact.Normal,
                     contact.SurfaceVelocity, drawOrigin, drawUp, projection, alpha);
                 shownOffsets[i] = (contact.Axle.Sag - compression) * scale;
@@ -104,6 +111,7 @@ internal sealed class TruckVisualPose
         }
 
         DrawHeading = previousHeading + MathHelper.WrapAngle(Heading - previousHeading) * alpha;
+        DrawSteerAngle = MathHelper.Lerp(previousSteer, SteerAngle, alpha);
         shownTurn = turn + (alpha - 1f) * turnStep;
         for (int i = 0; i < WheelDriveline.Axles; ++i)
         {

@@ -37,7 +37,7 @@ internal sealed class AssetLifecycle : IModule, IContentModule
         if (mounted && Harmony.GetPatchInfo(update) is { } info)
             foreach (var hook in info.Prefixes)
                 if (hook.PatchMethod?.DeclaringType == typeof(AssetLifecycle)) return;
-        harmony.Patch(AccessTools.Method(typeof(Enabled), "SortContent", Type.EmptyTypes),
+        harmony.Patch(AccessTools.Method(typeof(Barotrauma.ContentPackageManager.EnabledPackages), "SortContent", Type.EmptyTypes),
             postfix: ModuleHost.Bind(typeof(AssetLifecycle), nameof(Changed)));
         harmony.Patch(update,
             prefix: ModuleHost.Bind(typeof(AssetLifecycle), nameof(Tick)));

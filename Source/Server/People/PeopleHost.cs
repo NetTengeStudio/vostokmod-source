@@ -364,10 +364,14 @@ namespace Vostok.People {
         }
 
         private static void OnRequest(Client sender, uint nonce, uint seq, byte[] payload) {
-            if (server == null) { return; }
+            if (server == null || sender?.Connection == null || payload == null) { return; }
             ulong account = Access.Id(sender);
             int revision = store.Revision;
             if (!server.Handle(account, sender, nonce, seq, payload, Timing.TotalTime, reply, out PeopleOp op)) { return; }
+            if (reply.Length > ChannelRegistry.MaxSingleWirePayloadBytes) {
+                ModLog.RateLimited("people.reply.oversized", $"PeopleHost reply for op={op} exceeded safe wire cap ({reply.Length} > {ChannelRegistry.MaxSingleWirePayloadBytes})", error: true);
+                return;
+            }
             VostokNet.SendBytes(Channel, sender.Connection, reply.Span, DeliveryMethod.Reliable);
             lobbyDirty = true;
             if (FirstBook(sender.Connection, op, reply.Span)) {

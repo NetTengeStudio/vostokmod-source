@@ -1,7 +1,6 @@
 using System;
 using Vostok.Core;
 using Vostok.Vehicles.Physics;
-using Vostok.Vehicles.Effects;
 using Vostok.Weather;
 using Vostok.Weather.Snow;
 
@@ -27,7 +26,7 @@ internal readonly record struct WheelSnowSample(float Depth, float Compact, floa
         {
             loaded &= contact.Load > 0;
             bearing = loaded ? contact.LoadLimit > 0 ? Math.Clamp(contact.Load / contact.LoadLimit, 0, 1) : load : 0;
-            depth = contact.SnowSinkage;
+            depth = float.IsFinite(contact.SnowSinkage) ? Math.Clamp(contact.SnowSinkage, 0f, WheeledSnow.MaximumDepth) : 0f;
             compact = contact.SnowCompaction;
             ground = contact.GroundSpeed;
             slip = contact.SlipSpeed;
@@ -46,8 +45,33 @@ internal readonly record struct WheelSnowSample(float Depth, float Compact, floa
 
 internal struct WheelSnowFx
 {
-    private float grains, fine, peel, previous;
+    private float grains, powder, fine, peel, previous;
     private uint sequence;
+
+    private static Vec2 Exit(SnowField field, int support, Vec2 hub, Vec2 side, Vec2 normal, float radius)
+    {
+        ref readonly var ch = ref field.Topology.Chains[field.Topology.Nodes[support].ChainId];
+        float lo = 0, hi = 1.48f;
+        for (int k = 0; k < 7; k++)
+        {
+            float angle = (lo + hi) * .5f;
+            (float sin, float cos) = MathF.SinCos(angle);
+            Vec2 point = hub + (side * sin - normal * cos) * radius;
+            int i = ch.NodeStart + field.Topology.BinarySearchChainX(in ch, point.X);
+            if (!field.Supported(i) || point.Y >= field.TopAt(i, point.X, true)) hi = angle;
+            else lo = angle;
+        }
+        var (s, c) = MathF.SinCos(hi);
+        return hub + (side * s - normal * c) * radius;
+    }
+
+    private static int Take(ref float phase, float amount)
+    {
+        phase += amount;
+        int n = (int)phase;
+        phase -= n;
+        return n;
+    }
 
     internal void Emit(SnowParticles pool, SnowField field, uint key, Vec2 hub, Vec2 velocity, float radius,
         Vec2 tangent, Vec2 normal, in WheelSnowSample s, float seconds)
@@ -58,69 +82,73 @@ internal struct WheelSnowFx
             this = default;
             return;
         }
-
-        float roll = MathF.Min(9, MathF.Abs(s.Ground));
-        float skid = MathF.Min(9, MathF.Abs(s.Slip));
-        float available = WeatherNoise.Smooth((s.Depth - SnowField.MinRenderDepth) / .115f);
-        float supply = available * Math.Clamp(4 * s.Load, 0, 1) * (1 - .58f * s.Compact);
-        float shear = skid * s.Shear;
-        float rate = supply * (roll * (12 + 15 * s.Plow) + 35 * shear);
-        if (skid > .16f && supply > 0)
-        {
-            float ratio = Math.Clamp(s.Slip / MathF.Max(.45f, MathF.Max(MathF.Abs(s.Rim), MathF.Abs(s.Ground))), -1, 1);
-            pool.Wake.Emit(field, hub, radius, tangent, normal, s.Depth, s.Compact, ratio, s.Rim, s.Ground,
-                s.Load, seconds * available * s.Shear, ref fine);
-        }
-
-        float lip = MathF.Acos(Math.Clamp(1 - s.Depth / radius, .42f, 1));
-        if (rate > 4)
-        {
-            Vec2 along = tangent * -MathF.Sign(shear > .2f * roll ? s.Slip : s.Ground);
-            (float sin, float cos) = MathF.SinCos(lip + .12f);
-            Vec2 origin = hub + (along * sin - normal * cos) * (radius + .02f);
-            Vec2 drift = along * (.45f * shear + .09f * roll) + normal * (.42f + .18f * shear + .12f * roll);
-            if (field.Grid.SegmentClear(hub, origin))
-                TruckPlumes.Feed(key, TruckPlumes.Medium.Snow, WeatherMap.World(origin),
-                    new Microsoft.Xna.Framework.Vector2(drift.X, drift.Y) * WeatherService.UnitsPerMetre, rate / (rate + 146),
-                    offset: WeatherMap.World(origin) - WeatherMap.World(hub));
-        }
-        grains += seconds * MathF.Min(275, rate);
-        int contact = (int)grains;
-        grains -= contact;
-        if (MathF.Abs(s.Rim) > .25f) peel += MathF.Max(0, previous - s.Coating) * 24f;
+        float loss = MathF.Max(0, previous - s.Coating);
         previous = s.Coating;
-        int shed = Math.Min((int)peel, 3);
-        peel -= shed;
-        if (contact + shed == 0) return;
+        float roll = MathF.Min(12, MathF.Abs(s.Ground));
+        float skid = MathF.Min(12, MathF.Abs(s.Slip));
+        float spin = MathF.Min(14, MathF.Abs(s.Rim));
+        if (!(s.Load > 0 && s.Depth > SnowField.MinRenderDepth) || MathF.Max(roll, skid) < .035f) return;
+        Vec2 bottom = hub - normal * radius;
+        int support = field.FindCover(bottom, .35f, includePrediction: true);
+        if (support < 0 || !field.Supported(support))
+            support = field.FindCover(bottom + normal * .18f, .35f, includePrediction: true);
+        if (support < 0 || !field.Supported(support)) return;
+        float minBurial = MathF.Min(MathF.Max(0f, s.Depth * 0.5f), radius);
+        float burial = Math.Clamp((field.TopAt(support, bottom.X, true) - bottom.Y) * normal.Y, minBurial, radius);
+        if (!(burial > SnowField.MinRenderDepth)) return;
 
-        float sliding = WeatherNoise.Smooth((skid - .10f) / (.30f + .38f * roll));
-        for (int i = 0; i < contact + shed && pool.Count < SnowParticles.Capacity; ++i)
+        float engaged = WeatherNoise.Smooth((burial - SnowField.MinRenderDepth) / .085f);
+        float rolling = roll * (.52f + .48f * s.Plow);
+        float sliding = skid * MathF.Max(s.Shear, 0.35f);
+        float fresh = Math.Clamp(s.Depth / MathF.Max(burial, .015f), 0, 1);
+        float supply = engaged * MathF.Sqrt(Math.Clamp(4.5f * s.Load, 0, 1)) *
+            (.60f + .40f * (1 - s.Compact)) * (.72f + .28f * fresh);
+        float swept = supply * (rolling * 1.35f + 2.45f * sliding);
+        if (skid > .10f && supply > 0)
         {
-            uint h = WeatherNoise.Hash(unchecked(++sequence + key * 2654435761u));
-            float a = (h & 255) / 255f, b = ((h >> 8) & 255) / 255f;
-            float c = ((h >> 16) & 255) / 255f, d = (h >> 24) / 255f;
-            bool tread = i >= contact;
-            bool slide = !tread && (a < sliding || s.Rim == 0);
-            float sign = -MathF.Sign(slide ? s.Slip : s.Rim);
-            bool clod = !tread && c < .035f + .17f * s.Compact;
-            float r = clod ? .010f + .009f * b : .003f + .005f * b;
-            float angle = tread ? .64f + .62f * a : lip + .04f + .24f * b;
-            (float sin, float cos) = MathF.SinCos(angle);
-            Vec2 radial = tangent * (sin * sign) - normal * cos;
-            Vec2 exit = tangent * (cos * sign) + normal * sin;
-            Vec2 pos = hub + radial * (radius + r);
-            if (!field.Grid.SegmentClear(hub, pos)) continue;
-            float speed = MathF.Min(14, MathF.Abs(s.Rim));
-            Vec2 flight = tread ? velocity + (exit + radial * .16f) * speed
-                : slide ? tangent * (.35f * s.Ground) + exit * (skid * (.54f + .44f * d))
-                : velocity + exit * (speed * (.53f + .37f * d));
+            float ratio = Math.Clamp(s.Slip / MathF.Max(.45f, MathF.Max(spin, roll)), -1, 1);
+            pool.Wake.Emit(field, hub, radius, tangent, normal, burial, s.Compact, ratio, s.Rim, s.Ground,
+                s.Load, seconds * MathF.Max(s.Shear, 0.35f * MathF.Abs(ratio)), ref fine);
+        }
+        int crystals = Take(ref grains, seconds * MathF.Min(420, 108 * swept));
+        int clouds = Take(ref powder, seconds * MathF.Min(48, 14 * swept * (1 - .22f * s.Compact)));
+        int shed = spin > .20f ? Take(ref peel, MathF.Min(6, loss * 34 + sliding * seconds * 9f)) : 0;
+        int count = crystals + clouds + shed;
+        if (count == 0) return;
+
+        float drive = MathF.Abs(s.Slip) > .25f * roll ? s.Slip : s.Ground;
+        Vec2 aft = tangent * -MathF.Sign(drive);
+        Vec2 release = Exit(field, support, hub, aft, normal, radius);
+        Vec2 bow = Exit(field, support, hub, -aft, normal, radius);
+        ref readonly var ch = ref field.Topology.Chains[field.Topology.Nodes[support].ChainId];
+        float launch = MathF.Min(11.5f, .65f + .55f * roll + 1.25f * sliding);
+        for (int k = 0; k < count && pool.Count < SnowParticles.Capacity; k++)
+        {
+            uint bits = WeatherNoise.Hash(unchecked(++sequence + key * 2654435761u));
+            float a = (bits & 255) / 255f, b = ((bits >> 8) & 255) / 255f;
+            float c = ((bits >> 16) & 255) / 255f, d = (bits >> 24) / 255f;
+            bool mist = k < clouds;
+            bool tread = k >= clouds + crystals;
+            bool leading = !tread && roll > 0 && a < .20f * rolling / (rolling + sliding + .001f);
+            bool clod = !mist && (tread || c < .14f + .24f * s.Compact);
+            Vec2 side = leading ? -aft : aft;
+            float r = mist ? .026f + .028f * b : clod ? .018f + .020f * b : .010f + .014f * b;
+            Vec2 at = (leading ? bow : release) + side * (.010f + .075f * d);
+            int i = ch.NodeStart + field.Topology.BinarySearchChainX(in ch, at.X);
+            if (!field.Supported(i) || MathF.Abs(field.Topology.Nodes[i].X - at.X) > field.Topology.Nodes[i].Width * 1.5f) continue;
+            float top = field.TopAt(i, at.X, true);
+            Vec2 pos = new(at.X, MathF.Max(at.Y, top) + r * (.55f + .65f * a));
+            float speed = launch * (.62f + .78f * c);
+            Vec2 flight = velocity * (leading ? .55f : .16f) +
+                side * (speed * (.58f + .76f * b)) + normal * (speed * (.34f + .52f * d));
+            if (mist) flight *= .65f;
             pool.SpawnWheelGrain(new SnowParticles.Item {
-                Position = pos, Velocity = flight, Radius = r, Length = r * (1 + .35f * d),
-                Angle = a * MathF.Tau, Spin = (b - .5f) * 28, Lifetime = .23f + .26f * d,
-                Opacity = .56f + .30f * b, Solidity = clod ? .84f : .5f,
-                Drag = clod ? .82f : 1.8f, GravityScale = clod ? 1f : .78f,
-                ArchKey = key, ArchCeiling = hub.Y + radius * 1.15f, Seed = c * 97,
-                Kind = clod ? SnowParticles.Kind.Clod : SnowParticles.Kind.Spray,
+                Position = pos, Velocity = flight, Radius = r, Length = r * (mist ? 1.25f : 1.15f + .65f * d),
+                Angle = a * MathF.Tau, Spin = (b - .5f) * 28, Lifetime = (mist ? .38f : .38f) + .34f * d,
+                Opacity = mist ? .26f + .16f * c : .86f + .14f * b, Solidity = mist ? .18f : clod ? .92f : .62f,
+                Drag = mist ? 3.4f : clod ? .68f : 1.35f, GravityScale = mist ? .18f : clod ? 1f : .72f,
+                ArchKey = key, ArchCeiling = hub.Y - radius * 0.22f, Seed = c * 97,
+                Kind = mist ? SnowParticles.Kind.Mist : clod ? SnowParticles.Kind.Clod : SnowParticles.Kind.Spray,
                 ShattersLeft = clod ? (byte)1 : (byte)0
             });
         }

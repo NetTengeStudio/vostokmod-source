@@ -157,27 +157,69 @@ internal static class VehicleTacticalVisuals
     internal static void Draw(SpriteBatch batch, Item owner, float depth)
     {
         Initialize(batch.GraphicsDevice);
+        double now = Timing.TotalTime;
         foreach (var rope in VehicleTowService.Tethers)
         {
-            if (rope.A != owner || rope.Cable is not { Removed: false } cable) continue;
-            bool carried = rope.B == null;
-            if (!carried && rope.B is not { Removed: false, body: { Enabled: true } }) continue;
+            if (rope.A != owner) continue;
+            if (!rope.BuiltIn && rope.Cable is not { Removed: false }) continue;
+            bool carried = rope.TargetKind == VehicleTowService.TetherTargetKind.Carried;
+            if (rope.TargetKind is VehicleTowService.TetherTargetKind.Vehicle or VehicleTowService.TetherTargetKind.Item &&
+                rope.B is not { Removed: false, body: { Enabled: true } }) continue;
+
             Vector2 a = VehicleAccessGeometry.World(rope.A, rope.AnchorA);
-            Vector2 b = carried ? cable.WorldPosition : VehicleAccessGeometry.World(rope.B, rope.AnchorB);
-            float length = carried ? cable.GetComponent<VostokVehicleTowCableComponent>()?.LengthMetres ?? 12 : rope.Length;
-            float distance = Vector2.Distance(a, b);
-            float sag = Service.VehicleTowAnchor.Sag(distance, length);
-            Vector2 previous = new(a.X, -a.Y);
-            for (int n = 1; n <= 16; n++)
+            Vector2 b = rope.TargetKind switch
             {
-                float t = n / 16f; Vector2 point = Vector2.Lerp(a, b, t); point.Y -= 4 * sag * t * (1 - t);
+                VehicleTowService.TetherTargetKind.Vehicle => VehicleAccessGeometry.World(rope.B, rope.AnchorB),
+                VehicleTowService.TetherTargetKind.Item => rope.B.WorldPosition,
+                VehicleTowService.TetherTargetKind.StaticWorld => rope.AnchorB,
+                _ => rope.Cable.WorldPosition
+            };
+            float length = carried && rope.Cable != null
+                ? rope.Cable.GetComponent<VostokVehicleTowCableComponent>()?.LengthMetres ?? 12f
+                : rope.Length;
+            float distance = Vector2.Distance(a, b);
+            if (distance < 2f) continue;
+            float sag = Service.VehicleTowAnchor.Sag(distance, length);
+            float tension = Math.Clamp(rope.Tension, 0f, 1f);
+            Vector2 span = b - a;
+            Vector2 perp = new Vector2(-span.Y, span.X) / distance;
+            float vibeAmp = tension > 0.12f ? (tension - 0.12f) * 2.2f : 0f;
+            Color coreColor = tension < 0.55f
+                ? Color.Lerp(new Color(124, 132, 140), new Color(216, 162, 78), tension / 0.55f)
+                : Color.Lerp(new Color(216, 162, 78), new Color(236, 86, 52), (tension - 0.55f) / 0.45f);
+            Color outlineColor = new(24, 28, 32, 235);
+            Color highlightColor = Color.Lerp(new Color(210, 222, 234, 180), new Color(255, 214, 160, 210), tension);
+
+            const int segments = 20;
+            Vector2 previous = new(a.X, -a.Y);
+            for (int n = 1; n <= segments; n++)
+            {
+                float t = n / (float)segments;
+                Vector2 point = Vector2.Lerp(a, b, t);
+                point.Y -= 4f * sag * t * (1f - t);
+                if (vibeAmp > 0.01f && n < segments)
+                {
+                    float wave = MathF.Sin((float)now * 58f + t * MathF.Tau * 2.5f) * MathF.Sin(t * MathF.PI);
+                    point += perp * (wave * vibeAmp);
+                }
                 Vector2 next = new(point.X, -point.Y), segment = next - previous;
-                batch.Draw(white, previous, null, Color.Lerp(new Color(126, 115, 80), new Color(200, 96, 58), rope.Tension),
-                    MathF.Atan2(segment.Y, segment.X), new Vector2(0, .5f), new Vector2(segment.Length(), 3), SpriteEffects.None, depth - .006f);
+                float segLen = segment.Length();
+                if (segLen > 0.1f)
+                {
+                    float angle = MathF.Atan2(segment.Y, segment.X);
+                    batch.Draw(white, previous, null, outlineColor, angle, new Vector2(0, .5f), new Vector2(segLen + 0.8f, 4.6f), SpriteEffects.None, depth - .0058f);
+                    batch.Draw(white, previous, null, coreColor, angle, new Vector2(0, .5f), new Vector2(segLen + 0.4f, 2.8f), SpriteEffects.None, depth - .0060f);
+                    batch.Draw(white, previous, null, highlightColor, angle, new Vector2(0, .85f), new Vector2(segLen, 1.1f), SpriteEffects.None, depth - .0062f);
+                }
                 previous = next;
             }
+            // Forged steel tow shackles at hook & anchor endpoints.
+            Color shackleColor = rope.WinchDrive != 0 ? new Color(230, 178, 76) : new Color(176, 184, 192);
+            batch.Draw(white, new Vector2(a.X, -a.Y), null, outlineColor, 0f, new Vector2(.5f), new Vector2(9f, 9f), SpriteEffects.None, depth - .0063f);
+            batch.Draw(white, new Vector2(a.X, -a.Y), null, shackleColor, 0f, new Vector2(.5f), new Vector2(6f, 6f), SpriteEffects.None, depth - .0064f);
+            batch.Draw(white, new Vector2(b.X, -b.Y), null, outlineColor, 0f, new Vector2(.5f), new Vector2(9f, 9f), SpriteEffects.None, depth - .0063f);
+            batch.Draw(white, new Vector2(b.X, -b.Y), null, shackleColor, 0f, new Vector2(.5f), new Vector2(6f, 6f), SpriteEffects.None, depth - .0064f);
         }
-        double now = Timing.TotalTime;
         for (int i = 0; i < Traces.Length; i++)
         {
             ref Trace trace = ref Traces[i];

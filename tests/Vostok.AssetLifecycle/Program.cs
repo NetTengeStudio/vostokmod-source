@@ -143,10 +143,12 @@ void TestIntro(string dir)
 {
     Check(IntroReadiness.Boarding(0, true, false) == BoardingStep.Wait, "empty crew");
     Check(IntroReadiness.Boarding(0, true, true) == BoardingStep.Try, "available");
-    Check(IntroReadiness.Boarding(27.99f, false, true) == BoardingStep.Wait, "sync grace");
-    Check(IntroReadiness.Boarding(28, false, true) == BoardingStep.Try, "late sync");
-    Check(IntroReadiness.Boarding(32, true, false) == BoardingStep.Wait, "recoverable delay");
-    Check(IntroReadiness.Boarding(32.01f, true, true) == BoardingStep.Expired, "hard deadline");
+    Check(IntroReadiness.Boarding(IntroReadiness.HardFallbackSec - 0.01f, false, true) == BoardingStep.Wait, "sync grace");
+    Check(IntroReadiness.Boarding(IntroReadiness.HardFallbackSec, false, true) == BoardingStep.Try, "hard fallback");
+    Check(IntroReadiness.ReadyToStart(IntroReadiness.BarrierTimeoutSec - 0.01f, 1, 2, true) == BoardingStep.Wait, "barrier wait");
+    Check(IntroReadiness.ReadyToStart(IntroReadiness.BarrierTimeoutSec, 1, 2, true) == BoardingStep.Try, "barrier partial release");
+    Check(IntroReadiness.Boarding(IntroReadiness.ExpireSec, true, false) == BoardingStep.Wait, "recoverable delay");
+    Check(IntroReadiness.Boarding(IntroReadiness.ExpireSec + 0.01f, true, true) == BoardingStep.Expired, "hard deadline");
     bool notified = false;
     Check(IntroReadiness.AwaitWeather(24.99, 25, ref notified, out bool warn) && !warn, "warmup");
     Check(!IntroReadiness.AwaitWeather(25, 25, ref notified, out warn) && warn, "one warning");

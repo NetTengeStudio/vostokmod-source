@@ -23,7 +23,7 @@ namespace Vostok.Weather {
                 Normal = InverseLengthSquared > 0 ? new Vec2(Delta.Y, -Delta.X) / MathF.Sqrt(length) : default;
             }
         }
-        private struct Polygon { internal int First, Count, SnowOwner; internal ulong SnowSurfaceId; internal WeatherRect Bounds; internal bool Enabled, SnowSupport, Gate, FrontSurface, Rectangle, SnowPlatform, SnowStairs, IsHorizontalGate, GateFlipped; internal float GateOpenFraction; }
+        private struct Polygon { internal int First, Count, SnowOwner; internal ulong SnowSurfaceId; internal WeatherRect Bounds; internal bool Enabled, SnowSupport, Gate, FrontSurface, Rectangle, SnowPlatform, SnowStairs, SnowFoundation, IsHorizontalGate, GateFlipped; internal float GateOpenFraction; }
         private struct Node { internal WeatherRect Bounds; internal int First, Count, Left, Right; }
         private sealed class ByAxis : IComparer<int> {
             private readonly WeatherGeometry geometry;
@@ -154,6 +154,13 @@ namespace Vostok.Weather {
             return CollectionsMarshal.AsSpan(vertices).Slice(polygon.First, polygon.Count);
         }
         internal ulong SnowSurfaceId(int shape) => polygons[shape].SnowSurfaceId;
+        internal bool IsSnowFoundation(int shape) => (uint)shape < (uint)polygons.Count && polygons[shape].SnowFoundation;
+        internal void MarkSnowFoundation(int shape, string prefab)
+        {
+            if (!string.Equals(prefab, "CC_CW_H4", StringComparison.OrdinalIgnoreCase)) return;
+            ref var polygon = ref CollectionsMarshal.AsSpan(polygons)[shape];
+            polygon.SnowFoundation = true;
+        }
         internal bool IsSnowPlatform(int shape) => polygons[shape].SnowPlatform;
         internal void MarkSnowPlatform(int shape)
         {

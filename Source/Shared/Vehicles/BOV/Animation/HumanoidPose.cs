@@ -40,5 +40,6 @@ internal struct HumanoidPose
     internal float CeilingOffset;
     internal bool ExtendedHipFlexion;
     internal float FreeLimbAngularSpeed;
+    internal float DynamicsSoftness;
     internal bool Rejected;
 }
