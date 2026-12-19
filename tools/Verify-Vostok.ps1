@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Xml', 'Client', 'Server', 'Both', 'Arch')]
+    [ValidateSet('Xml', 'Client', 'Server', 'Both', 'Arch', 'Package')]
     [string]$Check = 'Xml',
 
     [string]$OutputDirectory,
@@ -15,7 +15,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 $ModRoot = (Resolve-Path -LiteralPath $ModRoot).Path
 . (Join-Path $PSScriptRoot 'Build/ReleaseBundle.ps1')
 
-if ($Check -eq 'Xml') {
+if ($Check -in 'Xml', 'Package') {
     $packageRoot = if ($ManifestRoot) { (Resolve-Path -LiteralPath $ManifestRoot).Path } else { $ModRoot }
     $assemblies = @()
     $referenceCount = 0
@@ -54,7 +54,19 @@ if ($Check -eq 'Xml') {
         }
     }
     Assert-VostokExactPaths @('Windows/Client/VostokModClient.dll', 'Windows/Server/VostokModServer.dll') $assemblies 'PluginInfo assembly'
-    Write-Output "XML passed: 2 manifests, $referenceCount local file references."
+    Write-Output "XML structure passed: 2 manifests, $referenceCount local file references (not a binary freshness check)."
+    if ($Check -eq 'Package') {
+        $gameVersion = [version]'1.15.40.0'
+        $filelist = [xml](Get-Content -LiteralPath (Join-Path $packageRoot 'filelist.xml') -Raw)
+        if ([version]$filelist.contentpackage.gameversion -ne $gameVersion) { throw "Expected game $gameVersion." }
+        foreach ($side in 'Client', 'Server') {
+            $dll = Join-Path $packageRoot "Windows/$side/VostokMod$side.dll"
+            $pdb = [IO.Path]::ChangeExtension($dll, '.pdb')
+            Assert-VostokDllPdbPair $dll $pdb $side $gameVersion
+            Assert-VostokPdbSource $pdb $side $ModRoot
+        }
+        Write-Output 'PACKAGE: both Windows DLL/PDB pairs match the source checkout. Game not run.'
+    }
     return
 }
 
@@ -78,6 +90,8 @@ if ($BuildProject) {
         throw "Restore the helper project's dependencies before building: $BuildProject"
     }
 }
+
+if (!$BuildProject) { Assert-VostokWindowsBuildInputs $env:GamePath }
 
 if ($OutputDirectory) {
     Assert-VostokOutsideGame ([IO.Path]::GetFullPath($OutputDirectory)) $env:GamePath
@@ -120,6 +134,15 @@ try {
             if (!(Test-Path -LiteralPath $assembly -PathType Leaf)) {
                 $failed = $true
                 Write-Output "Expected assembly is missing: $assembly"
+            } elseif (!$BuildProject) {
+                try {
+                    $pdb = [IO.Path]::ChangeExtension($assembly, '.pdb')
+                    Assert-VostokDllPdbPair $assembly $pdb $target ([version]'1.15.40.0')
+                    Assert-VostokPdbSource $pdb $target $ModRoot
+                } catch {
+                    $failed = $true
+                    Write-Output "Production output rejected: $($_.Exception.Message)"
+                }
             }
             Get-Content -LiteralPath $log -Tail 5
         }

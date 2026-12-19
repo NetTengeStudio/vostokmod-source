@@ -67,7 +67,7 @@ public static class SnowBearingProfile
         Span<Vec2> outPrevGhosts,
         Span<Vec2> outNextGhosts,
         out int runCount,
-        Span<int> outRunChains = default)
+        Span<int> outRunChains = default, Span<float> outVisibleY = default)
     {
         runCount = 0;
         if (field == null || field.Topology == null || field.Topology.Chains.Length == 0 ||
@@ -90,6 +90,7 @@ public static class SnowBearingProfile
         Span<int> sampleK = stackalloc int[320];
 
         bool writeGround = outGroundY.Length >= outPoints.Length;
+        bool writeVisible = !outVisibleY.IsEmpty && outVisibleY.Length >= outPoints.Length;
         bool writeGhosts = outPrevGhosts.Length >= outRunStarts.Length && outNextGhosts.Length >= outRunStarts.Length;
 
         for (int h = 0; h < hits; h++)
@@ -186,6 +187,39 @@ public static class SnowBearingProfile
                 ClampSlopes(sampleX, sampleGround, sampleBearY, sampleThick, count, maxSlope);
             }
 
+            // The visual atlas has a sample at every field column. Collision
+            // decimates that grid 4:1; capping only its retained vertices can
+            // bridge an entire boot/rut trough between them. Bound each coarse
+            // edge by the minimum fine-column tread depth over its own span.
+            // Account for changes of native floor grade under the chord.
+            if (writeVisible) sampleMaxSnowY[..count].Fill(float.PositiveInfinity);
+            for (int i = 0; i + 1 < count; i++)
+            {
+                float dx = sampleX[i + 1] - sampleX[i];
+                if (!(dx > 0)) continue;
+                float cap = float.PositiveInfinity, visibleCap = float.PositiveInfinity;
+                for (int k = sampleK[i]; k <= sampleK[i + 1]; k++)
+                {
+                    int n = ch.NodeStart + k;
+                    ref readonly var node = ref topo.Nodes[n];
+                    float t = (node.X - sampleX[i]) / dx;
+                    float chordGround = sampleGround[i] + (sampleGround[i + 1] - sampleGround[i]) * t;
+                    bool supported = field.Supported(n);
+                    float cover = supported ? field.BearingDepth(n) : 0f;
+                    float offset = node.GroundY - chordGround;
+                    cap = MathF.Min(cap, cover + offset);
+                    if (writeVisible)
+                        visibleCap = MathF.Min(visibleCap, (supported ? field.GeometryTread(n) * node.InvNormalY : 0f) + offset);
+                }
+                for (int j = i; j <= i + 1; j++)
+                {
+                    if (writeVisible) sampleMaxSnowY[j] = MathF.Min(sampleMaxSnowY[j], sampleGround[j] + visibleCap);
+                    sampleBearY[j] = MathF.Min(sampleBearY[j], sampleGround[j] + cap);
+                    sampleThick[j] = MathF.Max(0f, sampleBearY[j] - sampleGround[j]);
+                }
+            }
+            ClampSlopes(sampleX, sampleGround, sampleBearY, sampleThick, count, maxSlope);
+
             // Compute exact non-overlapping chunk boundary indices [chunkLo .. chunkHi]:
             // Bucket b ends at the FIRST sample index with sampleX >= maxX; Bucket b+1 starts at the FIRST sample index with sampleX >= minX (= prev maxX)!
             // Thus Chunk b ends on the EXACT same vertex index that Chunk b+1 begins on -> ZERO overlap, ZERO gap!
@@ -232,6 +266,12 @@ public static class SnowBearingProfile
                     if (p1.X - p0.X < 0.06f) continue;
                     Vec2 pm = new(0.5f * (p0.X + p1.X), 0.5f * (p0.Y + p1.Y));
                     float g0 = sampleGround[emitStart], g1 = sampleGround[emitEnd], gm = 0.5f * (g0 + g1);
+                    if (writeVisible)
+                    {
+                        float a = sampleMaxSnowY[emitStart], b = sampleMaxSnowY[emitEnd];
+                        outVisibleY[totalWritten] = a; outVisibleY[totalWritten + 1] = .5f * (a + b);
+                        outVisibleY[totalWritten + 2] = b;
+                    }
                     if (writeGround) outGroundY[totalWritten] = g0;
                     outPoints[totalWritten++] = p0;
                     if (writeGround) outGroundY[totalWritten] = gm;
@@ -247,6 +287,7 @@ public static class SnowBearingProfile
                         Vec2 pt = MakeAnchorPoint(sampleX[i], sampleGround[i], sampleBearY[i], sampleThick[i]);
                         if (totalWritten > writeStart && pt.X - outPoints[totalWritten - 1].X < 0.04f)
                             continue;
+                        if (writeVisible) outVisibleY[totalWritten] = sampleMaxSnowY[i];
                         if (writeGround) outGroundY[totalWritten] = sampleGround[i];
                         outPoints[totalWritten++] = pt;
                         if (sampleOneWay[i]) anyOneWay = true;
@@ -259,6 +300,12 @@ public static class SnowBearingProfile
                         if (b.X - a.X < 0.06f) { totalWritten = writeStart; continue; }
                         float ga = writeGround ? outGroundY[writeStart] : a.Y;
                         float gb = writeGround ? outGroundY[writeStart + 1] : b.Y;
+                        if (writeVisible)
+                        {
+                            float capB = outVisibleY[writeStart + 1];
+                            outVisibleY[writeStart + 1] = .5f * (outVisibleY[writeStart] + capB);
+                            outVisibleY[totalWritten] = capB;
+                        }
                         if (writeGround) outGroundY[writeStart + 1] = 0.5f * (ga + gb);
                         outPoints[writeStart + 1] = new Vec2(0.5f * (a.X + b.X), 0.5f * (a.Y + b.Y));
                         if (writeGround) outGroundY[totalWritten] = gb;
@@ -387,7 +434,7 @@ public static class SnowBearingProfile
     private static Vec2 MakeAnchorPoint(float x, float groundY, float bearY, float thick)
     {
         // Ramp endpoint vertices sit flush/slightly tucked into solid ground (zero toe-stub lip)
-        float y = thick < MinActiveBearingHeight ? groundY - 0.01f : bearY;
+        float y = thick < MinActiveBearingHeight ? MathF.Min(bearY, groundY - 0.01f) : bearY;
         return new Vec2(x, y);
     }
 

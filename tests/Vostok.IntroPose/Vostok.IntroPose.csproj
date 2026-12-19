@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);CLIENT</DefineConstants>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
@@ -10,6 +11,9 @@
                       ../../Source/Shared/Net/Wire.cs;
                       ../../Source/Shared/Intro/IntroTimeline.cs;
                       ../../Source/Shared/Intro/IntroWire.cs;
-                      ../../Source/Shared/Intro/IntroPoseGate.cs" />
+                      ../../Source/Shared/Intro/IntroPoseGate.cs;
+                      ../../Source/Shared/Intro/IntroCrewCleanup.cs;
+                      ../../Source/Shared/Vehicles/BOV/Presentation/VehicleMotionOrder.cs;
+                      ../../Source/Shared/Vehicles/BOV/Presentation/VehicleNativeBaseline.cs" />
   </ItemGroup>
 </Project>

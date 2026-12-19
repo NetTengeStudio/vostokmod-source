@@ -19,6 +19,6 @@
     </Reference>
     <Compile Include="$(VehicleRoot)/Core/DrivetrainSpec.cs;$(VehicleRoot)/Core/WheeledSpec.cs;$(VehicleRoot)/Core/WheelDriveline.cs;$(VehicleRoot)/Core/TrackedLayout.cs;$(VehicleRoot)/Core/BodyInertia.cs;$(VehicleRoot)/Core/PlanarMass.cs;$(VehicleRoot)/Core/WheelSweep.cs"/>
     <Compile Include="$(VehicleRoot)/Physics/TruckAxleFrame.cs;$(VehicleRoot)/Physics/TruckBellyFootprint.cs;$(VehicleRoot)/Physics/WheelSupportSolver.cs;$(VehicleRoot)/Physics/WheeledDrive.cs;$(VehicleRoot)/Physics/TrackedRuntimeState.cs;$(VehicleRoot)/Physics/WheeledSnow.cs"/>
-    <Compile Include="../../Source/Shared/Weather/Snow/SnowTyreMaterial.cs;../../Source/Shared/Weather/Snow/SnowMaterial.cs;../../Source/Shared/Weather/SnowContact.cs"/>
+    <Compile Include="../../Source/Shared/Core/Vec2.cs;../../Source/Shared/Weather/Snow/TyreTrail.cs;../../Source/Shared/Weather/Snow/SnowTyreMaterial.cs;../../Source/Shared/Weather/Snow/SnowMaterial.cs;../../Source/Shared/Weather/SnowContact.cs"/>
   </ItemGroup>
 </Project>

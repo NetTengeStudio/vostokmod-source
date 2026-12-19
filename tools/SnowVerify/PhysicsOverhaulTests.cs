@@ -357,7 +357,18 @@ internal static partial class Program
         for(int i=0;i<100;i++) world.Step(1f/60);
         var original = foot.ContactList?.Contact;
         Assert(original?.IsTouching == true, "Control capsule failed to land");
-        bool Update(out bool pending) => SnowContacts.UpdateBearingFixtures(bed,fixtures,pts,starts,counts,oneWay,prev,next,1,100,Vector2.Zero,false,out pending);
+        var history = new SnowBearingHistory();
+        var applied = new Vec2[pts.Length]; float[] ground = [0f,0f,0f], visible = [1f,1f,1f];
+        history.Remember(pts,ground,starts,counts);
+        bool Update(out bool pending)
+        {
+            pts.CopyTo(applied,0);
+            pending = history.Limit(applied,ground,starts,counts,1,visible);
+            Vec2[] pg=[new(prev[0].X,applied[0].Y)], ng=[new(next[0].X,applied[^1].Y)];
+            bool ok = SnowContacts.TryUpdateAppliedFixtures(bed,fixtures,applied,starts,counts,oneWay,pg,ng,1,100,Vector2.Zero,false);
+            if(ok) history.Remember(applied,ground,starts,counts);
+            return ok;
+        }
         float Ray()
         {
             float hit = float.NaN;
@@ -371,7 +382,7 @@ internal static partial class Program
             bool pending; int steps=0;
             do {
                 float old=Ray(); Assert(Update(out pending), "Compatible partition rejected");
-                float y=Ray(); Assert(MathF.Abs(y - Math.Clamp(target,old-.012f,old+.002f))<.00002f,"Raycast stale or displacement not bounded");
+                float y=Ray(); Assert(MathF.Abs(y - Math.Clamp(target,old-SnowBearingHistory.MaxDrop,old+SnowBearingHistory.MaxRise))<.00002f,"Raycast stale or displacement not bounded");
                 Assert(MathF.Abs(chain.PrevVertex.Y/scale-y)<.00002f && MathF.Abs(chain.NextVertex.Y/scale-y)<.00002f,"Ghost step does not join the neighbor");
                 world.Step(1f/60); Assert(foot.ContactList?.Contact==original && bed.FixtureList[0]==fix,"Fixture/contact replaced on height change");
                 Assert(++steps<16,"Bounded surface failed to converge");

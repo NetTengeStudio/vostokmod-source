@@ -126,12 +126,25 @@ internal static class TopologyTransferChecks
         Near(Ledger(wheel)+pickup,start,1e-7,"parked tyre budget");
         Console.WriteLine($"PASS parked resolved tyre: 240 ticks + 20 rebuilds, back/tread {back:F5}/{tread:F5}, ledger error {Ledger(wheel)+pickup-start:E2}");
 
-        // Exercise the runtime's actual publication calls, without a render
-        // callback, network socket, or engine installation. Hydrate only two
-        // static slots as the existing SnowDrive harness does.
-        var flags=BindingFlags.NonPublic|BindingFlags.Static;
-        typeof(SnowRuntime).GetProperty("Topology",flags)!.SetValue(null,wheel.Topology);
-        typeof(SnowRuntime).GetProperty("Field",flags)!.SetValue(null,wheel);
+        // A complete last-valid publication is available to rendering AND the truck;
+        // the network's private target can change underneath it without replacing it.
+        SnowRoundHarness.Start(17);
+        wheel=SnowRoundHarness.Publish(wheel);
+        var bridgeOwner=new object();
+        Vostok.Vehicles.WeatherBridge.PublishSnow(bridgeOwner, static _ => default);
+        Vostok.Vehicles.WeatherBridge.PublishWheelLoad(bridgeOwner,
+            static (Microsoft.Xna.Framework.Vector2 _, in WheelSnowLoad load, out SnowPayload pickup) => pickup=default);
+        var bed = new Microsoft.Xna.Framework.Vector2(wheel.Topology.Nodes[center].X*100, wheel.Topology.Nodes[center].GroundY*100);
+        float WheelDepth()
+        {
+            Span<TyreColumn> cols=stackalloc TyreColumn[TyreColumn.Capacity];
+            int n=Vostok.Vehicles.WeatherBridge.ReadTyre(bed,.596f,cols,out int node);
+            for(int i=0;i<n;++i) if(cols[i].Node==node) return cols[i].Depth;
+            return 0;
+        }
+        bool BellyHere() => Vostok.Vehicles.WeatherBridge.ReadBelly(bed+new Microsoft.Xna.Framework.Vector2(0,5),out _,out _);
+        Near(WheelDepth(),tread,1e-6,"published tyre missing before resync");
+        Check(BellyHere(),"published belly missing before resync");
         var first=SnowRuntime.BeginReplica();
         first.SeedColumn(center,.07f,.06f,190);
         Near(SnowRuntime.Field.HTread[center],tread,1e-7,"partial legacy block became visible");
@@ -146,11 +159,21 @@ internal static class TopologyTransferChecks
             var bytes=tx.WireBlock(i);
             Check(rx.ReadBlock(bytes,out int id,out _,emitRemoteVfx:false)==SnowFieldReplication.Outcome.Applied && id==i,"legacy read");
             Check(rx.ReadBlock(bytes,out _,out _,emitRemoteVfx:false)==SnowFieldReplication.Outcome.Stale,"duplicate");
-            Check(ReferenceEquals(SnowRuntime.Field,wheel),"partial blocks leaked");
+            Check(ReferenceEquals(SnowRuntime.PublishedField,wheel) && SnowRuntime.RenderReady,"partial blocks leaked");
+            Near(WheelDepth(),tread,1e-6,"resync dropped tyre support");
+            Check(BellyHere(),"resync dropped belly support");
         }
         Check(SnowRuntime.CommitReplica(second) && ReferenceEquals(SnowRuntime.Field,second),"baseline requires draw callback");
         Near(SnowRuntime.Field.HTread[center],.12,.0002,"baseline not visible");
         Console.WriteLine($"PASS no-render generation switch: {tx.BlockCount} reverse-ordered material blocks + duplicates; stale baseline refused");
+
+        Near(WheelDepth(),.12,.0002,"tyre did not swap with rendered baseline");
+        var staleRound=SnowRuntime.BeginReplica();
+        SnowRoundHarness.Start(18);
+        Check(!SnowRuntime.RenderReady && WheelDepth()==0 && !BellyHere() && !SnowRuntime.CommitReplica(staleRound),
+            "old round leaked support or staged material");
+        Vostok.Vehicles.WeatherBridge.Release(bridgeOwner);
+        Console.WriteLine("PASS truck resync: tyre+belly kept old published round; complete field swapped; old epoch rejected");
 
         // Replay verification uses the production full checkpoint and root,
         // not an approximate wire hash. Only config fingerprint/limits are

@@ -27,8 +27,9 @@ internal static class BuildFreshness
 
     internal static string ResolveStagedClient(string sourceRoot)
     {
-        string env = Environment.GetEnvironmentVariable("VOSTOK_STAGED_CLIENT_DLL");
-        return !string.IsNullOrWhiteSpace(env) ? env : Path.Combine(sourceRoot, "Windows", "Client", "VostokModClient.dll");
+        // The build validated the complete overlay and copied these exact bytes beside the harness.
+        // Never measure against the repository fixture, or against a different path supplied after build.
+        return Path.Combine(AppContext.BaseDirectory, "VostokModClient.dll");
     }
 
     internal static List<string> CheckFiles(string sourceRoot, string gameRoot)

@@ -20,6 +20,7 @@ internal static class WheeledDynamics
         if (item.Removed || item.body is not { Enabled: true } physics || item.ParentInventory != null || item.Scale <= 0)
         {
             if (drive.WheelContacts != null) Array.Clear(drive.WheelContacts);
+            drive.TyreTrails = default;
             return;
         }
         Body body = physics.FarseerBody;
@@ -81,6 +82,7 @@ internal static class WheeledDynamics
         if (!(inertia > 0) || !float.IsFinite(inertia))
         {
             if (state.WheelContacts != null) Array.Clear(state.WheelContacts);
+            state.TyreTrails = default;
             return;
         }
         Vector2 drag = Vector2.Zero;
@@ -289,7 +291,7 @@ internal static class WheeledDynamics
         tirePickups.Clear();
         for (int i = 0; i < count; i++)
         {
-            if ((mask & (1 << i)) == 0) continue;
+            if ((mask & (1 << i)) == 0) { state.TyreTrails[i] = default; continue; }
             ref readonly WheelContact contact = ref contacts[i];
             Vector2 force = contact.Normal * contact.Load + contact.Tangent * ((contact.Impulse + contact.ResistanceImpulse) / dt);
             body.ApplyForce(force, contact.Point);
@@ -304,11 +306,13 @@ internal static class WheeledDynamics
                 ref readonly var support = ref probed[i];
                 if (support.SnowColumns > 0)
                     WeatherBridge.LoadSupportedTyre(display, support.SnowCenter,
-                        columns.Slice(i * TyreColumn.Capacity, support.SnowColumns), support.SnowHeight, in patch);
+                        columns.Slice(i * TyreColumn.Capacity, support.SnowColumns), support.SnowHeight, in patch, ref state.TyreTrails[i]);
+                else state.TyreTrails[i] = default;
                 if (Vostok.Diagnostics.SnowLiveTrace.SampleStep)
                     Vostok.Diagnostics.SnowLiveTrace.Write("wheel.snow.contact",
                         $"vehicle={vehicle?.ID} axle={i} loadN={patch.Force:F1} slip={patch.Slip:F3} travel={patch.Travel:F4} shearJ={patch.ShearWork:F4} plowJ={patch.PlowWork:F4} sink={patch.Sinkage:F4} dt={dt:F4}");
             }
+            else state.TyreTrails[i] = default;
         }
         if (activeTyres && up.Y > .2f && !inWater && count >= 2)
         {

@@ -240,9 +240,15 @@ public sealed class SnowProfileAtlas : IDisposable
         float invNy = nd.InvNormalY;
         // An opening leaf releases a column over several ticks. The
         // remaining material stays visible until flight owns the mass.
-        float hb = field.DisplayHeight(idx,false) * invNy;
-        float ht = MathF.Min(hb,field.DisplayHeight(idx,true) * invNy);
-        float comp = field.Strata(idx, true).Packing;
+        // These are the shader's geometry channels, not a cosmetic preview:
+        // both back pass and front-lip clipping must enclose the collision tread.
+        float tread = field.GeometryTread(idx);
+        float hb = field.GeometryBack(idx) * invNy;
+        float ht = tread * invNy;
+        // A remote unconfirmed stamp may still make loose snow look pressed (or
+        // a fresh deposit looser) without carving the floor out from under a peer.
+        float preview = (tread - field.DisplayHeight(idx, true)) / MathF.Max(.04f, tread);
+        float comp = Math.Clamp(field.Strata(idx, true).Packing + .35f * Math.Clamp(preview, -1f, 1f), 0f, 1f);
         float stain = field.Stain[idx];
         primary = new HalfVector4(hb, ht, comp, stain);
 

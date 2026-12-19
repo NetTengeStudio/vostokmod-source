@@ -20,6 +20,7 @@ internal static class VehicleMotionChannel
 #if CLIENT
     private enum PoseSource : byte { Unclaimed, Motion, AwaitingNativeBaseline, Native }
     private static ulong nextBaselineTicket;
+    private static VehicleClockProof clockProof;
 #endif
     private const string NetworkId = "vostok.vehicles.motion.v7";
     private static bool active;
@@ -70,7 +71,7 @@ internal static class VehicleMotionChannel
         sendSlot = 0;
         baselineRequests.Clear();
 #else
-        Array.Clear(Slots); Array.Clear(Map);
+        Array.Clear(Slots); Array.Clear(Map); clockProof = default;
 #endif
     }
 
@@ -83,7 +84,7 @@ internal static class VehicleMotionChannel
 
 #if SERVER
     private static void Ignore(IReadMessage message, Client client) { }
-    private sealed class BaselineBudget { internal Vostok.Net.Gate Gate; }
+    private sealed class BaselineBudget { internal Vostok.Net.Gate Gate, ClockProbeGate; }
     private static readonly ConditionalWeakTable<NetworkConnection, BaselineBudget> baselineRequests = new();
 
     private static void ReceiveBaselineRequest(Client sender, uint session, uint sequence, ReadOnlySpan<byte> payload)
@@ -92,16 +93,17 @@ internal static class VehicleMotionChannel
             sender?.Connection is not { } connection || !sender.InGame || !VehicleConfigChannel.IsVerified(sender) ||
             GameMain.GameSession?.IsRunning != true || session == 0) return;
         var budget = baselineRequests.GetValue(connection, static _ => new BaselineBudget());
-        if (!budget.Gate.Take(Lidgren.Network.NetTime.Now, 12, 12)) return;
         ushort id = BinaryPrimitives.ReadUInt16LittleEndian(payload);
         uint epoch = BinaryPrimitives.ReadUInt32LittleEndian(payload[2..]);
-        if (BinaryPrimitives.ReadUInt64LittleEndian(payload[6..]) == 0 || !Plugin.MatchesVehiclePoseHandle(id, epoch)) return;
+        ulong ticket = BinaryPrimitives.ReadUInt64LittleEndian(payload[6..]);
+        bool probe = VehicleClockProof.IsProbe(id, epoch);
+        double now = Lidgren.Network.NetTime.Now;
+        if (ticket == 0 || !(probe ? budget.ClockProbeGate.Take(now, 1, 1) : budget.Gate.Take(now, 12, 12)) ||
+            (!probe && !Plugin.MatchesVehiclePoseHandle(id, epoch))) return;
 
         Span<byte> reply = stackalloc byte[VehicleNativeBaseline.ReplyBytes];
-        payload.CopyTo(reply);
-        BinaryPrimitives.WriteUInt32LittleEndian(reply[14..], session);
         // Same raw server clock and float encoding as GameServer UPDATE_INGAME's position segments.
-        BinaryPrimitives.WriteSingleLittleEndian(reply[18..], (float)Lidgren.Network.NetTime.Now);
+        VehicleClockProof.WriteReply(payload, reply, session, (float)now);
         VostokNet.SendBytes(VehicleNativeBaseline.Channel, connection, reply, DeliveryMethod.Reliable, compress: false);
     }
 
@@ -192,7 +194,9 @@ internal static class VehicleMotionChannel
             };
         }
 
-        double now = Timing.TotalTime;
+        // GameServer.UpdateInGame and native PosInfo use server NetTime.Now.
+        // Motion keeps its double wire type; playout still estimates its own local offset.
+        double now = Lidgren.Network.NetTime.Now;
         uint slot = sendSlot++;
         for (int c = 0; c < clients.Count; c++)
         {
@@ -240,6 +244,7 @@ internal static class VehicleMotionChannel
         internal readonly VehicleMotionBuffer Buffer = new();
         internal readonly VehicleMotionBuffer Prediction = new();
         internal VehiclePlayoutClock Clock;
+        internal VehicleMotionOrder Order;
         internal bool HasAuthority(double now) => Clock.HasAuthority(now);
         internal PoseSource Source;
         internal PhysicsBody PoseBody;
@@ -289,6 +294,7 @@ internal static class VehicleMotionChannel
             for (int j = 0; j < i; j++) if (entries[j].Id == e.Id) return;
         }
         double now = Timing.TotalTime;
+        bool commonClock = clockProof.Confirmed(GameMain.Client?.ClientPeer?.ServerConnection, ModuleHost.RoundGeneration);
         for (int i = 0; i < count; i++)
         {
             ref readonly Entry e = ref entries[i];
@@ -305,17 +311,18 @@ internal static class VehicleMotionChannel
                 Map[e.Id] = (ushort)(index + 1);
             }
             Slot slot = Slots[index];
+            if (!commonClock && slot.Order.NeedsSharedClock && GameMain.Client?.ClientPeer?.ServerConnection is { } connection)
+                ProbeClock(connection, ModuleHost.RoundGeneration, Lidgren.Network.NetTime.Now);
+            if (!slot.Order.TryAdvance(e.Epoch, tick, time, commonClock, out bool cutHistory)) continue;
             if (slot.Clock.Silent(now))
             { slot.HasAck = slot.HasCorrection = false; slot.Prediction.Clear(); }
-            if (slot.Epoch != 0 && slot.Epoch != e.Epoch)
+            if (cutHistory)
             {
-                if ((slot.Epoch & 65535) == (e.Epoch & 65535) &&
-                    unchecked((short)((e.Epoch >> 16) - (slot.Epoch >> 16))) <= 0) continue;
                 slot.Buffer.Clear(); slot.Prediction.Clear(); slot.HasCorrection = slot.HasAck = false;
                 slot.Clock = default;
+                slot.Relocated = true;
             }
             slot.Epoch = e.Epoch;
-            if (slot.Buffer.TryLatest(out VehicleMotionSnapshot prior) && e.Snapshot.Time <= prior.Time) continue;
             byte relocations = (byte)(e.Flags >> 3);
             if (relocations != slot.Relocations)
             {
@@ -416,13 +423,20 @@ internal static class VehicleMotionChannel
     {
         if (!active || payload.Length != VehicleNativeBaseline.ReplyBytes) return;
         ushort id = BinaryPrimitives.ReadUInt16LittleEndian(payload);
+        ulong echo = BinaryPrimitives.ReadUInt64LittleEndian(payload[6..]);
+        uint session = BinaryPrimitives.ReadUInt32LittleEndian(payload[14..]);
+        if (VehicleClockProof.IsProbe(id, BinaryPrimitives.ReadUInt32LittleEndian(payload[2..])))
+        {
+            clockProof.Accept(GameMain.Client?.ClientPeer?.ServerConnection, ModuleHost.RoundGeneration, echo, session);
+            return;
+        }
         int index = Map[id] - 1;
         if (index < 0 || Slots[index] is not { } slot || slot.Source != PoseSource.AwaitingNativeBaseline ||
             slot.Item is not { Removed: false, body: { Enabled: true } body } || !ReferenceEquals(slot.PoseBody, body) ||
             !slot.BaselineCurrent || BinaryPrimitives.ReadUInt32LittleEndian(payload[2..]) != slot.Epoch) return;
-        slot.Baseline.AcceptMarker(BinaryPrimitives.ReadUInt64LittleEndian(payload[6..]),
-            BinaryPrimitives.ReadUInt32LittleEndian(payload[14..]), BinaryPrimitives.ReadSingleLittleEndian(payload[18..]),
-            Lidgren.Network.NetTime.Now);
+        float marker = BinaryPrimitives.ReadSingleLittleEndian(payload[18..]);
+        if (slot.Baseline.AcceptMarker(echo, session, marker, Lidgren.Network.NetTime.Now))
+            slot.Order.FenceNative(marker);
     }
 
     private static void RequestBaseline(Item item, Slot slot, double now)
@@ -437,8 +451,7 @@ internal static class VehicleMotionChannel
         Span<byte> request = stackalloc byte[VehicleNativeBaseline.RequestBytes];
         BinaryPrimitives.WriteUInt16LittleEndian(request, item.ID);
         BinaryPrimitives.WriteUInt32LittleEndian(request[2..], slot.Epoch);
-        ulong ticket = ++nextBaselineTicket;
-        if (ticket == 0) ticket = ++nextBaselineTicket;
+        ulong ticket = VehicleClockProof.Next(ref nextBaselineTicket);
         BinaryPrimitives.WriteUInt64LittleEndian(request[6..], ticket);
         SendResult sent = VostokNet.TrySendBytesResult(VehicleNativeBaseline.Channel, request, DeliveryMethod.Reliable,
             out uint session, out _, compress: false);
@@ -450,6 +463,20 @@ internal static class VehicleMotionChannel
         slot.BaselineRound = ModuleHost.RoundGeneration;
         slot.BaselineHandle = slot.Epoch;
         slot.Baseline.Begin(ticket, session, now);
+        ProbeClock(connection, slot.BaselineRound, now);
+    }
+
+    private static void ProbeClock(NetworkConnection connection, ulong round, double now)
+    {
+        if (!clockProof.ShouldProbe(connection, round, now)) return;
+        // The entire probe is optional, bounded and separate from the real vehicle
+        // request. A lost/rate-limited probe may be retried on motion recovery.
+        Span<byte> request = stackalloc byte[VehicleNativeBaseline.RequestBytes];
+        ulong ticket = VehicleClockProof.Next(ref nextBaselineTicket);
+        VehicleClockProof.WriteProbe(request, ticket);
+        SendResult sent = VostokNet.TrySendBytesResult(VehicleNativeBaseline.Channel, request, DeliveryMethod.Reliable,
+            out uint nonce, out _, compress: false);
+        clockProof.Start(connection, round, ticket, sent == SendResult.Sent ? nonce : 0u, now);
     }
 
     internal static bool UpdatePosition(Item item, float deltaTime, List<PosInfo> nativeBuffer)
@@ -461,6 +488,15 @@ internal static class VehicleMotionChannel
         Slot slot = Slots[index]; double now = Timing.TotalTime;
         if (!ReferenceEquals(slot.PoseBody, body))
         {
+            if (slot.PoseBody != null)
+            {
+                // A body instance cannot inherit interpolation history or queued
+                // native local coordinates from its predecessor. Keep the server
+                // cursor so their delayed motion cannot seed the replacement.
+                slot.Buffer.Clear(); slot.Prediction.Clear(); nativeBuffer.Clear();
+                slot.Clock = default; slot.HasCorrection = slot.HasAck = false;
+                slot.Relocated = true;
+            }
             slot.PoseBody = body;
             slot.Source = PoseSource.Unclaimed;
             slot.MotionPeer = slot.BaselinePeer = null;
@@ -609,6 +645,7 @@ internal static class VehicleMotionChannel
         body.AngularVelocity = angularVelocity;
         slot.Source = PoseSource.Native;
         slot.Baseline.Applied(now);
+        slot.Order.FenceNative(sample.Timestamp);
         slot.AppliedPoseEpoch = slot.Epoch;
         return true;
     }

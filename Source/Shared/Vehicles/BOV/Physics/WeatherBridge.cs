@@ -87,15 +87,15 @@ public static class WeatherBridge
     internal static int ReadTyre(Vector2 bed, float radius, Span<TyreColumn> strips, out int center)
     {
         center = -1;
-        if (wheelLoad == null || !SnowRuntime.Ready || SnowRuntime.Field is not { } field) return 0;
+        if (wheelLoad == null || SnowRuntime.PublishedField is not { } field) return 0;
         return field.ReadTyre(WeatherMap.Local(bed), radius, false, strips, out center);
     }
 
     internal static void LoadSupportedTyre(Vector2 bed, int center, ReadOnlySpan<TyreColumn> strips,
-        float solvedHeight, in WheelSnowLoad load)
+        float solvedHeight, in WheelSnowLoad load, ref TyreTrail previous)
     {
         if (wheelLoad != null && WeatherService.Authority && SnowRuntime.Field is { } field)
-            field.LoadSupportedTyre(WeatherMap.Local(bed), center, strips, solvedHeight, in load);
+            field.SweepSupportedTyre(WeatherMap.Local(bed), center, strips, solvedHeight, in load, ref previous, SnowContacts.NativeStep);
     }
 
     internal static void LoadSurface(Vector2 world, Vector4 patch, Vector4 motion, ushort predictor) => surfaceLoad?.Invoke(world, patch, motion, predictor);
@@ -120,7 +120,7 @@ public static class WeatherBridge
     {
         sample = default;
         center = -1;
-        return wheelLoad != null && SnowRuntime.Ready && SnowRuntime.Field is { } field &&
+        return wheelLoad != null && SnowRuntime.PublishedField is { } field &&
             field.ReadBelly(WeatherMap.Local(point), false, out sample, out center);
     }
 

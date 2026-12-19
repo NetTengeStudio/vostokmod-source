@@ -18,9 +18,13 @@ internal static class SnowRuntime
     // Field belongs to simulation/readers. A new baseline is written only to
     // ReplicaTarget until all legacy blocks or the hybrid replay are complete.
     internal static SnowField ReplicaTarget { get; private set; }
-    private static bool hasPublishedCover;
-    internal static bool Ready => Field != null && Topology != null && (WeatherService.Authority || WeatherNetwork.SnowReady);
-    internal static bool RenderReady => Field != null && hasPublishedCover && WeatherService.Active;
+    // Network readiness controls writes. The visible cover and the read-only
+    // vehicle support are one game-thread publication, scoped to this round.
+    private static uint publishedEpoch, stagedEpoch;
+    internal static SnowField PublishedField => WeatherService.Active && publishedEpoch != 0 &&
+        publishedEpoch == WeatherService.Epoch ? Field : null;
+    internal static bool Ready => Field != null && Topology != null && (WeatherService.Authority || (PublishedField != null && WeatherNetwork.SnowReady));
+    internal static bool RenderReady => PublishedField != null;
 
     private static readonly List<WeatherRect> rotorWake = new(4);
     private static readonly List<SnowJournal.WakeSource> journalWakeSources = new(4);
@@ -108,6 +112,13 @@ internal static class SnowRuntime
         if (++TopologyEpoch == 0) TopologyEpoch = 1;
         var nextField = new SnowField(nextTopology, config) { TopologyEpoch = TopologyEpoch };
 
+        // A shape edit/reindex in the same coordinates is not a new world.
+        // Keep installed support as a limiter baseline; new hatch/stacked floors
+        // are matched by substrate. Only a coordinate rebase discards local lines.
+        // Round teardown (Stop) and World identity changes release separately.
+        if (fixedMovement.LengthSquared() != 0f) SnowContacts.ReleaseSupport();
+        SnowContacts.ClearCharacters();
+
         if (WeatherService.Authority)
         {
             if (prevField == null)
@@ -116,17 +127,14 @@ internal static class SnowRuntime
             }
             else
             {
-                if (!sameLayout) { SnowContacts.ReleaseSupport(); SnowContacts.ClearCharacters(); }
                 nextField.TransferFrom(prevField, fixedMovement);
             }
         }
         else
         {
-            SnowContacts.ReleaseSupport();
-            SnowContacts.ClearCharacters();
             // Keep surviving covers at their last committed values. First join
             // stays bare; never show an invented equilibrium, or a half-page.
-            if (prevField != null && hasPublishedCover)
+            if (PublishedField != null)
                 nextField.TransferFrom(prevField, fixedMovement);
         }
 
@@ -134,7 +142,8 @@ internal static class SnowRuntime
         nextField.CharacterFallHit = multiplayer ? null : CheckCharacterFallHit;
         Topology = nextTopology;
         Field = ReplicaTarget = nextField;
-        if (WeatherService.Authority) hasPublishedCover = true;
+        stagedEpoch = 0;
+        if (WeatherService.Authority) publishedEpoch = WeatherService.Epoch;
 #if SERVER
         if (!sameLayout && WeatherService.Active)
             WeatherNetwork.TransitionPublisherEpoch(nextField, TopologyEpoch);
@@ -156,17 +165,19 @@ internal static class SnowRuntime
         // replacing its current gate/collision grid. The new view must inherit
         // that live binding, not any private grid used for legacy log replay.
         candidate.InheritLiveGrid(Field);
+        stagedEpoch = WeatherService.Epoch;
         return ReplicaTarget = candidate;
     }
 
     internal static bool CommitReplica(SnowField candidate)
     {
-        if (candidate == null || candidate != ReplicaTarget || candidate.Topology != Topology ||
+        if (!WeatherService.Active || stagedEpoch == 0 || stagedEpoch != WeatherService.Epoch ||
+            candidate == null || candidate != ReplicaTarget || candidate.Topology != Topology ||
             candidate.TopologyEpoch != TopologyEpoch || Field == null ||
             !ReferenceEquals(candidate.LiveGrid, Field.LiveGrid)) return false;
         candidate.RefreshGateFrontMasks();
         Field = candidate;
-        hasPublishedCover = true;
+        publishedEpoch = WeatherService.Epoch;
         return true;
     }
 
@@ -236,7 +247,7 @@ internal static class SnowRuntime
         journalWakeSources.Clear();
         Field?.Flights.Clear();
         Field = ReplicaTarget = null;
-        hasPublishedCover = false;
+        publishedEpoch = stagedEpoch = 0;
         Topology = null;
         TopologyEpoch = 0;
     }

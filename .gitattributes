@@ -1,0 +1,5 @@
+# Source archives are not installable releases. Historical fixtures remain available in Git.
+Windows/Client/VostokModClient.dll export-ignore
+Windows/Client/VostokModClient.pdb export-ignore
+Windows/Server/VostokModServer.dll export-ignore
+Windows/Server/VostokModServer.pdb export-ignore

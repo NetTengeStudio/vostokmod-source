@@ -301,6 +301,15 @@ internal sealed class SnowReplica
         }
     }
 
+    // A committed page proves the material present on the server, not that any
+    // particular local input was processed. Transport sequence numbers are absent
+    // by construction. The two-endpoint fixture publishes through this same path.
+    internal void PublishCommitted(SnowField view, float lagSeconds, bool alreadySynced)
+    {
+        if (!Loaded || Replaying || Waiting) throw new InvalidOperationException("Incomplete committed snow view");
+        view.Adopt(Confirmed, smooth: false, Tick, lagSeconds, smoothFlights: alreadySynced);
+    }
+
     // Applied only to private staging, never directly to the published field. A rejected
     // transaction discards the stage; all pages enter the read view in one adopt.
     internal void ApplyCommitted(uint tick, byte[] payload)

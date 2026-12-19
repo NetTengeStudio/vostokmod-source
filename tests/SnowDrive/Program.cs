@@ -40,10 +40,8 @@ internal static partial class SnowDrive
         grid.PaintConvex([new Vec2(-50,-1),new Vec2(50,-1),new Vec2(50,0),new Vec2(-50,0)],snowSurfaceId:1); grid.Seal();
         var field = new SnowField(SnowTopology.Build(grid),null);
         field.Initialize(depth,density);
-        typeof(SnowRuntime).GetProperty("Field",BindingFlags.Static|BindingFlags.NonPublic).SetValue(null,field);
-        typeof(SnowRuntime).GetProperty("Topology",BindingFlags.Static|BindingFlags.NonPublic).SetValue(null,field.Topology);
         WeatherService.Grid = grid;
-        return field;
+        return SnowRoundHarness.Publish(field);
     }
     static double picked;
     static float startX = 0;
@@ -107,17 +105,27 @@ internal static partial class SnowDrive
         float frontStatic=0,overlap=0,wire=0,cut=0,back=0,frontGroundHeight=0,peakRimDelta=0;
         int nIdle=360;
         float soil12=0,plow12=0,shear12=0,when12=0;
+        float firstLoadedX = float.NaN, lastLoadedX = float.NaN;
+        int allAxles = 0;
         int length = mode=="gas" ? 420 : 180;
         for(int i=1-nIdle;i<=length;i++)
         {
             bool idle=i<=0;
             if(gravity)f.StepGravity(cold,dt);
+            SnowContacts.BeginNativeStep(); f.BeginContactStep(false);
             WheeledDynamics.Step(b,1,1,false,world,in spec,in Damage,probe,!idle&&mode=="gas"?1:0,idle?1:brake,dt,ref drive,out var tel,mode=="gas",1);
             if(!idle && towN>0) b.ApplyLinearImpulse(new Vector2(-towN*dt,0),b.WorldCenter);
             world.Step(dt);
+            picked += f.CommitContactStep().Mass;
             if(!float.IsFinite(b.Position.X+b.Position.Y+b.Rotation+drive.BeltSpeed))throw new Exception("not finite");
             if(i<0)continue;
             ref readonly WheelContact c = ref drive.WheelContacts[0];
+            if (i > 0 && mode == "wheel-section" && c.SnowForce > 0 && c.SnowSinkage > 0)
+            {
+                if (float.IsNaN(firstLoadedX)) firstLoadedX = c.Ground.X;
+                lastLoadedX = c.Ground.X;
+                if ((tel.ContactMask & 7) == 7) allAxles++;
+            }
             float speed=-b.LinearVelocity.X, weighted=0;
             foreach(ref readonly var wheel in drive.WheelContacts.AsSpan())
             {
@@ -153,6 +161,22 @@ internal static partial class SnowDrive
         }
         double error=Ledger(f)-beginLedger;
         if(Math.Abs(error)>1e-5)throw new Exception($"mass budget: {error} kg/m");
+        if (mode == "wheel-section")
+        {
+            float left = MathF.Min(firstLoadedX, lastLoadedX), right = MathF.Max(firstLoadedX, lastLoadedX);
+            if (!(right - left > 2f) || allAxles < 60) throw new Exception("insufficient measured loaded axle travel");
+            int marked = 0;
+            for (int j = 0; j < f.Count; ++j)
+            {
+                ref readonly var node = ref f.Topology.Nodes[j];
+                if (node.X < left + .12f || node.X > right - .12f || MathF.Abs(node.GroundY) > .02f) continue;
+                if (!(f.HTread[j] < depth - .005f)) throw new Exception($"gap under actual moving wheel at {node.X:F3}");
+                marked++;
+            }
+            if (marked < 40) throw new Exception("insufficient terrain columns");
+            Console.WriteLine($"PASS actual Farseer axle section: {right-left:F3}m, {marked} consecutive marked cells, {allAxles}/{length} ticks on 3 axles, mass error {error:E1}");
+            return;
+        }
         if(mode=="gas"&&when12==0) throw new Exception("12m not crossed");
         string Optional(float x)=>mode=="gas"?x.ToString("F6"):"";
         summary.WriteLine($"{mode},{kg:F1},{density:F0},{pass},{brake:F3},{towN:F0},{frontStatic:F1},{overlap:F6},{wire:F6},{frontGroundHeight:F6},{Optional(first01)},{v1:F6},{v3:F6},{Optional(v5)},{Optional(x5)},{meanSlip3:F6},{maxSlip:F6},{peakRimDelta:F6},{Optional(when12)},{Optional(soil12)},{Optional(plow12)},{Optional(shear12)},{Optional(cut)},{Optional(back)},{error:G6},{x0-b.Position.X:F6},{startX:F6},{gravity}");
@@ -239,7 +263,7 @@ internal static partial class SnowDrive
                 else if(!(rolling+plow < virgin))throw new Exception("repeat costs more than virgin lane");
                 if(pass==1 && rho==160 && slip==0) {
                     if(hz==60)work60=rolling;
-                    if(hz>60 && Math.Abs(rolling/work60-1)>.05)throw new Exception("crush work did not converge");
+                    if(hz>60 && Math.Abs(rolling/work60-1)>.05)throw new Exception($"crush work did not converge: hz={hz} rho={rho} slip={slip} pass={pass} rolling={rolling:R} work60={work60:R} error={100*(rolling/work60-1):F3}% limit=5%");
                 }
                 r.WriteLine($"{hz},{rho:F0},{slip:F2},{pass},{speed:F2},{load:F0},{rolling:F5},{plow:F5},{rolling+plow:F5},{Profile(f,depth).Item1:F6},{error:G6},{proxy:F5},{centreRoll:F5},{centrePlow:F5},{centreProxy:F5}");
             }
@@ -249,11 +273,19 @@ internal static partial class SnowDrive
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         ConvertUnits.SetDisplayUnitToSimUnitRatio(100);
+        SnowRoundHarness.Start(27);
         var spec = Spec();
         var owner = new object();
         WeatherBridge.PublishSnow(owner, p=>default);
         WeatherBridge.PublishWheelLoad(owner, Load);
         Console.WriteLine($"engine {typeof(World).Assembly.GetName().Version}, unit {ConvertUnits.ToDisplayUnits(1f)}, authority {WeatherService.Authority.ToString().ToLowerInvariant()}; no wind, no re-deposition from tyres, gravity option {(Array.IndexOf(args,"--gravity")>=0).ToString().ToLowerInvariant()}");
+        if (Array.IndexOf(args,"--wheel-section") >= 0)
+        {
+            using var sink = new StreamWriter(Stream.Null);
+            var f=Field(.4f,160f);
+            Drive(f,in spec,.4f,160f,0,1,sink,sink,"wheel-section",35000f);
+            return;
+        }
         Flip(in spec);
         ConstantAxle();
         gravity=Array.IndexOf(args,"--gravity")>=0;

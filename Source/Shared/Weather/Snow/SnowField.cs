@@ -543,20 +543,25 @@ public sealed partial class SnowField
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public float NodeMass(int idx) => (float)Mass(idx);
 
+    // Geometry belongs to the published material + its reconciled local prediction.
+    // Unreliable HOT/LOG appearance and smooth adoption never move either contour.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float VisualBack(int idx)
+    internal float GeometryBack(int idx)
     {
         float v = HBack[idx] + PredDeltaBack[idx];
         return float.IsFinite(v) ? Math.Clamp(v, 0f, MaxWireDepth) : 0f;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float VisualTread(int idx)
+    internal float GeometryTread(int idx)
     {
-        float b = MathF.Max(0f, VisualBack(idx));
+        float b = GeometryBack(idx);
         float v = HTread[idx] + PredDeltaTread[idx];
         return float.IsFinite(v) ? Math.Clamp(v, 0f, b) : 0f;
     }
+
+    public float VisualBack(int idx) => GeometryBack(idx);
+    public float VisualTread(int idx) => GeometryTread(idx);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public float Depth(int idx) => (uint)idx < (uint)Count

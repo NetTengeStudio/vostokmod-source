@@ -93,7 +93,7 @@ internal static class TruckFieldChecks
         return Config(settings);
     }
 
-    private static void Journal()
+    private static void Journal(bool swept = false)
     {
         const float grade = 16.7f;
         WeatherConfig config = SyntheticWeather();
@@ -102,6 +102,8 @@ internal static class TruckFieldChecks
         var weather = new WeatherDirector(config, 1207);
         using var journal = new SnowJournal(authority);
         byte[] packet = null;
+        var trails = new TyreTrail[3];
+        Span<TyreColumn> window = stackalloc TyreColumn[TyreColumn.Capacity];
         for (int tick = 0; tick < SnowJournal.Interval; ++tick)
         {
             journal.Atmosphere(tick * (double)Dt, false);
@@ -112,7 +114,18 @@ internal static class TruckFieldChecks
             for (int axle = 0; axle < 3; ++axle)
             {
                 float x = 1f + tick / 15f - (axle == 0 ? 0f : axle == 1 ? 3.7f : 5.05f);
-                Stamp(authority, x, grade, 4, .45f, axle == 0 ? 38000 : 28100, false, out _);
+                if (!swept) Stamp(authority, x, grade, 4, .45f, axle == 0 ? 38000 : 28100, false, out _);
+                else
+                {
+                    x = -.5f + tick * .38f - (axle == 0 ? 0f : axle == 1 ? 3.7f : 5.05f);
+                    float angle = grade * (MathF.PI / 180);
+                    var bed = new Vec2(x, x * MathF.Tan(angle));
+                    int n = authority.ReadTyre(bed, Radius, false, window, out int center);
+                    var load = new WheelSnowLoad(.14f, Width, axle == 0 ? 38000f : 28100f, Dt, .05f, .45f,
+                        3f, .38f / MathF.Cos(angle), 7f, new(-MathF.Sin(angle), MathF.Cos(angle)), MathF.Cos(angle),
+                        true, Radius);
+                    authority.SweepSupportedTyre(bed, center, window[..n], .32f, in load, ref trails[axle], (uint)tick);
+                }
             }
             packet = journal.Finish();
         }
@@ -126,7 +139,7 @@ internal static class TruckFieldChecks
             authority.Density.AsSpan().SequenceEqual(replica.Density) &&
             authority.Crust.AsSpan().SequenceEqual(replica.Crust), "journal geometry, density or crust mismatch");
         for (int i = 0; i < authority.Count; ++i) Check(authority.Mass(i) == replica.Mass(i), "journal mass mismatch");
-        Console.WriteLine($"SnowJournal: {packet.Length} bytes, 12 ticks, split replay 5+7, {authority.Count} columns exactly equal");
+        Console.WriteLine($"SnowJournal ({(swept ? "swept" : "legacy")}): {packet.Length} bytes, 12 ticks, split replay 5+7, {authority.Count} columns exactly equal");
     }
 
     private static void Underbody()
@@ -178,11 +191,11 @@ internal static class TruckFieldChecks
     private static void Steering()
     {
         var state = new VehicleSteeringState();
-        state.ReconcileWheeled(MathF.PI - .04f, .20f, Dt, false);
+        state.ReconcileWheeled(MathF.PI - .04f, .20f, 0f, Dt, false);
         float previous = state.Heading;
-        state.ReconcileWheeled(-MathF.PI + .04f, .22f, Dt, false);
+        state.ReconcileWheeled(-MathF.PI + .04f, .22f, 0f, Dt, false);
         Check(state.Heading > previous && state.Heading - previous < .02f, "shortest correction across pi");
-        state.ReconcileWheeled(-1.2f, -.3f, Dt, true);
+        state.ReconcileWheeled(-1.2f, -.3f, 0f, Dt, true);
         Check(MathF.Abs(state.Heading + 1.2f) < 1e-5f && state.YawRate < 0, "relocation resets local turn");
         Check(VehicleSteeringState.TurnTarget(-1.2f, -.25f) == -MathF.PI &&
             VehicleSteeringState.TurnTarget(-1.2f, .25f) == 0, "mid-turn seat change");
@@ -191,9 +204,56 @@ internal static class TruckFieldChecks
             VehicleSteeringState.AvailableTurnRate(3, 9, .3f) <= .1001f, "steering requires travel and lateral grip");
     }
 
-    private static void Main()
+    private static void SweptSection()
+    {
+        const float h = .35f;
+        var field = Field(0, .4f);
+        TyreTrail trail = default;
+        double start = field.TotalMass, carried = 0;
+        void Hit(float x, uint tick, float travel)
+        {
+            var bed = new Vec2(x, 0);
+            Span<TyreColumn> window = stackalloc TyreColumn[TyreColumn.Capacity];
+            int n = field.ReadTyre(bed, Radius, false, window, out int center);
+            const float force = 38000f;
+            var load = new WheelSnowLoad(.14f, Width, force, Dt, .05f, 0, 0, travel, 0,
+                Vec2.UnitY, 1, true, Radius);
+            field.BeginContactStep(false);
+            field.SweepSupportedTyre(bed, center, window[..n], h, in load, ref trail, tick);
+            int queued = field.PendingStrips;
+            field.SweepSupportedTyre(bed, center, window[..n], h, in load, ref trail, tick);
+            Check(field.PendingStrips == queued, "same axle/native tick duplicated a load");
+            carried += field.CommitContactStep().Mass;
+        }
+        float Depth(float x) => field.HTread[field.FindGround(new(x, 0), .1f, .1f)];
+        // With isolated endpoint stamps the centre 40 cm of this section stays virgin.
+        Hit(-.60f, 1, 1.20f);
+        Check(Depth(0) > .399f, "initial endpoint already overlaps middle of section");
+        Hit(.60f, 2, 1.20f);
+        int traversed = 0;
+        for (int i = 0; i < field.Count; ++i)
+            if (field.Topology.Nodes[i].X is >= -.58f and <= .58f && MathF.Abs(field.Topology.Nodes[i].GroundY) < .02f)
+            {
+                Check(field.HTread[i] < .388f, $"unmarked column {i} on traversed section");
+                ++traversed;
+            }
+        Check(traversed >= 28, "too few traversed columns");
+        Hit(3.2f, 3, 0); // relocation: bounded section must not be joined
+        Check(Depth(1.9f) > .399f, "teleport carved a connecting strip");
+        Hit(4.4f, 5, 1.2f); // native tick 4 had no loaded contact
+        Check(Depth(3.8f) > .399f, "airborne interval carved a connecting strip");
+        float untouched = Depth(5.4f);
+        for (uint t = 6; t < 26; t++) Hit(4.4f, t, 0);
+        Check(Depth(5.4f) == untouched, "stationary contact advanced the trail");
+        Check(Math.Abs(field.TotalMass + carried - start) < 1e-6, "swept load mass ledger");
+        Console.WriteLine($"PASS authority swept tyre: {traversed} consecutive columns, teleport/lift/idle/duplicate excluded, mass error {field.TotalMass+carried-start:E1}");
+    }
+
+    private static void Main(string[] args)
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        SweptSection();
+        if (Array.IndexOf(args, "--sweep") >= 0) return;
         foreach (float grade in new float[] { 0, 16.7f, -28.3f })
         {
             SnowField field = Field(grade, .4f);
@@ -236,6 +296,7 @@ internal static class TruckFieldChecks
         Underbody();
         Steering();
         Journal();
+        Journal(swept: true);
         Console.WriteLine("PASS field");
     }
 }

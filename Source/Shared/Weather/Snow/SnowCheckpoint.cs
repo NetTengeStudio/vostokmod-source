@@ -154,8 +154,8 @@ namespace Vostok.Weather.Snow
             if(r.Failed || !r.End) throw new InvalidDataException();
         }
 
-        // Visual compensation belongs to the mesh only, never to support,
-        // prediction or physics. Repeated corrections start at the displayed value.
+        // Visual compensation drives material appearance only, never the atlas
+        // geometry, contact support, prediction or physics. Repeated corrections start at the displayed value.
         private readonly Dictionary<int,(float Back,float Tread,double Born)> visualErrorOffset=new(1024);
         private readonly List<int> expiredOffsets=new(1024);
         private readonly Dictionary<int,uint> pendingStamps=new(1024);

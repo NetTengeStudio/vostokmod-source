@@ -17,7 +17,7 @@ public sealed partial class SnowField
     private readonly int[] elasticNodes;
     private int elasticCount;
 
-    internal float BearingDepth(int i) => MathF.Max(0, VisualTread(i) - elasticDepth[i]) * Topology.Nodes[i].InvNormalY;
+    internal float BearingDepth(int i) => MathF.Max(0, GeometryTread(i) - elasticDepth[i]) * Topology.Nodes[i].InvNormalY;
 
     internal void RecoverElastic(float dt)
     {

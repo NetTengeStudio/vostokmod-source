@@ -6,6 +6,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
+    <GamePath Condition="'$(GamePath)' == ''">C:/Steam/steamapps/common/Barotrauma</GamePath>
+    <VostokClientDll Condition="'$(VostokClientDll)' == ''">$(VOSTOK_STAGED_CLIENT_DLL)</VostokClientDll>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,41 +21,49 @@
 
   <ItemGroup>
     <Reference Include="0Harmony">
-      <HintPath>C:\Steam\steamapps\common\Barotrauma\0Harmony.dll</HintPath>
+      <HintPath>$(GamePath)/0Harmony.dll</HintPath>
     </Reference>
     <Reference Include="Lidgren.NetStandard">
-      <HintPath>C:\Steam\steamapps\common\Barotrauma\Lidgren.NetStandard.dll</HintPath>
+      <HintPath>$(GamePath)/Lidgren.NetStandard.dll</HintPath>
     </Reference>
     <Reference Include="VostokModClient">
-      <HintPath Condition="'$(VostokClientDll)' != ''">$(VostokClientDll)</HintPath>
-      <HintPath Condition="'$(VostokClientDll)' == ''">..\..\Windows\Client\VostokModClient.dll</HintPath>
+      <HintPath>$(VostokClientDll)</HintPath>
     </Reference>
     <Reference Include="MonoGame.Framework.Windows.NetStandard">
-      <HintPath>C:\Steam\steamapps\common\Barotrauma\MonoGame.Framework.Windows.NetStandard.dll</HintPath>
+      <HintPath>$(GamePath)/MonoGame.Framework.Windows.NetStandard.dll</HintPath>
     </Reference>
     <Reference Include="BarotraumaCore">
-      <HintPath>C:\Steam\steamapps\common\Barotrauma\BarotraumaCore.dll</HintPath>
+      <HintPath>$(GamePath)/BarotraumaCore.dll</HintPath>
     </Reference>
     <Reference Include="XNATypes">
-      <HintPath>C:\Steam\steamapps\common\Barotrauma\XNATypes.dll</HintPath>
+      <HintPath>$(GamePath)/XNATypes.dll</HintPath>
     </Reference>
     <Reference Include="System.Collections.Immutable">
-      <HintPath>C:\Steam\steamapps\common\Barotrauma\System.Collections.Immutable.dll</HintPath>
+      <HintPath>$(GamePath)/System.Collections.Immutable.dll</HintPath>
     </Reference>
     <Reference Include="Farseer.NetStandard">
-      <HintPath>C:\Steam\steamapps\common\Barotrauma\Farseer.NetStandard.dll</HintPath>
+      <HintPath>$(GamePath)/Farseer.NetStandard.dll</HintPath>
     </Reference>
     <Reference Include="Barotrauma">
-      <HintPath>C:\Steam\steamapps\common\Barotrauma\Barotrauma.dll</HintPath>
+      <HintPath>$(GamePath)/Barotrauma.dll</HintPath>
     </Reference>
   </ItemGroup>
   <!-- A cached assembly under an alternate output directory can win
        reference resolution. Pin the runtime to the exact build under test. -->
-  <Target Name="StageVerifiedSnowAssembly" AfterTargets="Build">
+  <Target Name="RequireVerifiedSnowOverlay" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(VostokClientDll)' == '' Or !Exists('$(VostokClientDll)')"
+           Text="Set VOSTOK_STAGED_CLIENT_DLL or -p:VostokClientDll to a freshly built bundle/Windows/Client/VostokModClient.dll. The tracked DLL is not a release." />
     <PropertyGroup>
-      <SnowClientPath Condition="'$(VostokClientDll)' != ''">$(VostokClientDll)</SnowClientPath>
-      <SnowClientPath Condition="'$(SnowClientPath)' == ''">$(MSBuildProjectDirectory)\..\..\Windows\Client\VostokModClient.dll</SnowClientPath>
+      <SnowClientPath>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(VostokClientDll)'))</SnowClientPath>
+      <SnowOverlay>$([MSBuild]::NormalizePath('$(SnowClientPath)', '..', '..', '..'))</SnowOverlay>
+      <ExpectedClientPath>$([MSBuild]::NormalizePath('$(SnowOverlay)', 'Windows/Client/VostokModClient.dll'))</ExpectedClientPath>
+      <ExactOverlayPath>$([System.String]::Equals('$(ExpectedClientPath)', '$(SnowClientPath)'))</ExactOverlayPath>
     </PropertyGroup>
+    <Error Condition="!Exists('$(SnowOverlay)/Windows/Client/VostokModClient.dll') Or '$(ExactOverlayPath)' != 'True'"
+           Text="Expected the Windows/Client/VostokModClient.dll under a complete Windows overlay." />
+    <Exec Command="pwsh -NoLogo -NoProfile -File &quot;$(MSBuildProjectDirectory)/../Verify-Vostok.ps1&quot; -Check Package -ManifestRoot &quot;$(SnowOverlay)&quot;" />
+  </Target>
+  <Target Name="StageVerifiedSnowAssembly" AfterTargets="Build" DependsOnTargets="RequireVerifiedSnowOverlay">
     <Copy SourceFiles="$(SnowClientPath)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="false" />
     <GetFileHash Files="$(TargetDir)VostokModClient.dll">
       <Output TaskParameter="Hash" PropertyName="SnowClientHash" />

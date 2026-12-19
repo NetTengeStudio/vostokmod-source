@@ -204,19 +204,91 @@ public sealed partial class SnowField
         }
         return FinishLoad(start, predicted, out pickup);
     }
-    // The native suspension has already solved these columns. It passes the
-    // same pre-commit support window; do not raycast or solve it a second time.
-    internal void LoadSupportedTyre(Vec2 bed, int center, ReadOnlySpan<TyreColumn> columns, float solvedHeight,
-        in WheelSnowLoad load)
+    // Only the two measured bed hits bound travel. Never extend a patch from
+    // wheel RPM, and never connect an airborne tick, correction, or another deck.
+    internal void SweepSupportedTyre(Vec2 bed, int center, ReadOnlySpan<TyreColumn> columns, float solvedHeight,
+        in WheelSnowLoad load, ref TyreTrail previous, uint nativeStep)
     {
         if (!collecting || predicting || columns.IsEmpty || !(load.Force > 0 && load.Seconds > 0 &&
             load.Sinkage > 0 && load.HalfLength > 0 && load.Width > 0 && load.TyreRadius > 0) ||
             !float.IsFinite(bed.X + bed.Y + solvedHeight + load.HalfLength + load.Width + load.Force +
                 load.Travel + load.Slip + load.TangentX + load.Seconds + load.PlowWork + load.ShearWork + load.Sinkage) ||
-            (uint)center >= (uint)Count || !Supported(center)) return;
-        int chain = Topology.Nodes[center].ChainId;
+            (uint)center >= (uint)Count || !Supported(center)) { previous = default; return; }
+        int chainId = Topology.Nodes[center].ChainId;
         foreach (ref readonly var col in columns)
-            if ((uint)col.Node >= (uint)Count || Topology.Nodes[col.Node].ChainId != chain || !Supported(col.Node)) return;
+            if ((uint)col.Node >= (uint)Count || Topology.Nodes[col.Node].ChainId != chainId || !Supported(col.Node))
+            { previous = default; return; }
+
+        if (ReferenceEquals(previous.Binding, Topology) && previous.Step == nativeStep) return;
+        var start = previous;
+        float travelX = load.Travel * load.TangentX;
+        int n = start.Samples(Topology, nativeStep, bed, travelX, load.HalfLength, SnowTopology.NodeSpacing);
+        previous = new TyreTrail(Topology, nativeStep, center, bed, solvedHeight, travelX);
+        if (n > 1 && ((uint)start.Center >= (uint)Count || Topology.Nodes[start.Center].ChainId != chainId ||
+            !ContinuousBed(start.Center, center))) n = 1;
+
+        var part = load with { Seconds = load.Seconds / n, Travel = load.Travel / n,
+            ShearWork = load.ShearWork / n, PlowWork = load.PlowWork / n };
+        if (n > 1)
+        {
+            // The contact transaction has not committed. All samples see the
+            // same field, independent of truck/axle ordering. Share dt and work,
+            // not force (N). Interpolate wheel clearance, not material depth.
+            Span<TyreColumn> storage = stackalloc TyreColumn[TyreColumn.Capacity];
+            ref readonly var chain = ref Topology.Chains[chainId];
+            float skin0 = start.Bed.Y - Topology.Nodes[start.Center].GroundAt(start.Bed.X);
+            float skin1 = bed.Y - Topology.Nodes[center].GroundAt(bed.X);
+            for (int j = 1; j < n; ++j)
+            {
+                float t = (float)j / n;
+                float x = start.Bed.X + (bed.X - start.Bed.X) * t;
+                int idx = chain.NodeStart + Topology.BinarySearchChainX(in chain, x);
+                Vec2 point = new(x, Topology.Nodes[idx].GroundAt(x) + skin0 + (skin1 - skin0) * t);
+                int count = ReadTyre(idx, point, part.TyreRadius, false, storage);
+                if (count == 0) continue;
+                var slice = storage[..count];
+                float height = start.Height + (solvedHeight - start.Height) * t;
+                // A deeper pocket between measured hits cannot carry more than
+                // the available axle force. Use the actual intermediate strips.
+                if (SnowTyreMaterial.Reaction(slice, part.Width, height) > part.Force + 1f)
+                {
+                    float high = SnowTyreMaterial.Envelope(slice);
+                    for (int k = 0; k < 18; ++k)
+                    {
+                        float mid = (height + high) * .5f;
+                        if (SnowTyreMaterial.Reaction(slice, part.Width, mid) > part.Force) height = mid;
+                        else high = mid;
+                    }
+                    height = high;
+                }
+                StampSupportedTyre(point, idx, slice, height, in part);
+            }
+        }
+        // The endpoint is the native suspension's original pre-commit window.
+        StampSupportedTyre(bed, center, columns, solvedHeight, in part);
+    }
+
+    private bool ContinuousBed(int first, int last)
+    {
+        if (first > last) (first, last) = (last, first);
+        // Extremely dense or discontinuous modded geometry must not turn a
+        // recovery jump into an unbounded walk through the topology.
+        if (last - first > TyreTrail.MaxSamples * 8) return false;
+        for (int i = first; i <= last; ++i)
+        {
+            ref readonly var node = ref Topology.Nodes[i];
+            if (!Supported(i) || node.IsBridge || !(HTread[i] > 0f)) return false;
+            if (i == first) continue;
+            ref readonly var left = ref Topology.Nodes[i - 1];
+            if (node.LeftX > left.RightX + .005f ||
+                MathF.Abs(node.GroundAt(node.LeftX) - left.GroundAt(node.LeftX)) > .025f) return false;
+        }
+        return true;
+    }
+
+    private void StampSupportedTyre(Vec2 bed, int center, ReadOnlySpan<TyreColumn> columns, float solvedHeight,
+        in WheelSnowLoad load)
+    {
         float velX = load.Travel * load.TangentX / load.Seconds;
         float slip = load.TangentX < 0f ? -load.Slip : load.Slip;
         using var entry = Journal?.Capture(SnowOp.WheelSupported, bed, load.HalfLength + .08f, 0,

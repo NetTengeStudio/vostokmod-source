@@ -7,7 +7,7 @@
   </PropertyGroup>
   <Import Project="../Vostok.CompileCheck/Vostok.CompileCheck.csproj"/>
   <ItemGroup>
-    <Compile Include="Program.cs;WeatherAcceptance.cs"/>
+    <Compile Include="Program.cs;WeatherAcceptance.cs;../SnowRoundHarness.cs"/>
     <Reference Update="@(Reference)" Private="true"/>
   </ItemGroup>
 </Project>

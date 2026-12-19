@@ -157,7 +157,10 @@ internal static partial class SnowContacts
         internal readonly List<Fixture> Fixtures = new(4);
         internal ulong LastSectionStamp;
         internal bool Settling;
-        internal double UpdatedAt = double.NegativeInfinity;
+        internal readonly SnowBearingHistory Applied = new();
+        internal SnowField Source;
+        internal SnowTopology Layout;
+        internal uint LastNativeStep;
         internal double LastTouchedAt;
         internal Vector2 LastFrameOffset;
     }
@@ -211,6 +214,7 @@ internal static partial class SnowContacts
     // Advance on every attempted native step, even if a Harmony patch skips
     // the original. A producer may only sweep adjacent, observed native ticks.
     private static uint nativeContactStep;
+    internal static uint NativeStep => nativeContactStep;
     internal static void BeginNativeStep()
     {
         nativeContactStep = unchecked(nativeContactStep + 1);
@@ -382,7 +386,7 @@ internal static partial class SnowContacts
     internal static void UpdateSupport(float dt)
     {
         SnowField field = SnowRuntime.Field;
-        if (field == null || !WeatherService.Config.SnowSupport || !SnowRuntime.Ready || GameMain.World == null || GameMain.World.IsLocked)
+        if (field == null || !WeatherService.Config.SnowSupport || !(SnowRuntime.Ready || SnowRuntime.RenderReady) || GameMain.World == null || GameMain.World.IsLocked)
             return;
 
         if (!ReferenceEquals(boundWorld, GameMain.World))
@@ -409,9 +413,10 @@ internal static partial class SnowContacts
             Vec2 localPos = WeatherMap.Local(c.WorldPosition);
 
             int centerBucket = (int)MathF.Floor(localPos.X * invChunkW);
-            bool anyRebuilt = false;
-            for (int b = centerBucket - 1; b <= centerBucket + 1; b++)
-                if (EnsureChunk(field, c.Submarine, frameOffset, b, now, upm, chunkW)) anyRebuilt = true;
+            // Occupied first: an empty neighbor can then continue this actual seam.
+            bool anyRebuilt = EnsureChunk(field, c.Submarine, frameOffset, centerBucket, now, upm, chunkW);
+            anyRebuilt |= EnsureChunk(field, c.Submarine, frameOffset, centerBucket - 1, now, upm, chunkW, preload: true);
+            anyRebuilt |= EnsureChunk(field, c.Submarine, frameOffset, centerBucket + 1, now, upm, chunkW, preload: true);
 
             bool localControl = WeatherService.Authority
 #if CLIENT
@@ -430,18 +435,16 @@ internal static partial class SnowContacts
                 bool macroMismatch = false;
                 if (id >= 0)
                 {
-                    // Compare against a 5-node macro average matching SnowBearingProfile.SmoothRadiusMetres
-                    // so crisp footprints and rut edges never spam ForceRefreshFloorY() or twitch the collider.
-                    ref readonly var ch = ref field.Topology.Chains[field.Topology.Nodes[id].ChainId];
-                    int lo = Math.Max(ch.NodeStart, id - 2), hi = Math.Min(ch.NodeStart + ch.NodeCount - 1, id + 2);
-                    float sumY = 0f; int samples = 0;
-                    for (int k = lo; k <= hi; k++)
-                    {
-                        sumY += field.Topology.Nodes[k].GroundY + field.BearingDepth(k);
-                        samples++;
-                    }
-                    if (samples > 0 && MathF.Abs(sumY / samples - floor) > .095f)
-                        macroMismatch = true;
+                    // The controller raycasts the installed line, not the next field target.
+                    // A rut edge can be lower than both its neighbours during a rebuild.
+                    float ground = field.Topology.Nodes[id].GroundAt(localPos.X);
+                    for (int b = centerBucket - 1; b <= centerBucket + 1; b++)
+                        if (chunks.TryGetValue(new ChunkKey(c.Submarine, b), out BearingChunk active) &&
+                            active.Applied.TryFloor(localPos.X, ground, out float appliedY))
+                        {
+                            macroMismatch = MathF.Abs(appliedY - floor) > .095f;
+                            break;
+                        }
                 }
                 if (anyRebuilt || macroMismatch)
                     anim.ForceRefreshFloorY();
@@ -490,7 +493,87 @@ internal static partial class SnowContacts
         }
     }
 
-    private static bool EnsureChunk(SnowField field, Submarine frame, Vector2 frameOffset, int bucket, double now, float upm, float chunkW)
+    private static bool warmOccupied;
+    private static readonly Func<Fixture, bool> warmOccupant = fixture =>
+    {
+        if (fixture.IsSensor || fixture.Body == null || !fixture.Body.Enabled || fixture.Body.BodyType == BodyType.Static)
+            return true;
+        warmOccupied = true; return false;
+    };
+
+    // Cold streaming only. A Farseer broadphase query covers every actual body
+    // extent in the proposed ribbon plus a native step of possible travel.
+    // Other frames/categories may veto a preload; a false veto is safe.
+    private static bool VacantForPreload(ReadOnlySpan<Vec2> target, ReadOnlySpan<float> bed, float scale, Vector2 position)
+    {
+        Vector2 lo = new(float.PositiveInfinity), hi = new(float.NegativeInfinity);
+        for (int i = 0; i < target.Length; i++)
+        {
+            lo.X = MathF.Min(lo.X, target[i].X); hi.X = MathF.Max(hi.X, target[i].X);
+            lo.Y = MathF.Min(lo.Y, MathF.Min(bed[i], target[i].Y));
+            hi.Y = MathF.Max(hi.Y, MathF.Max(bed[i], target[i].Y));
+        }
+        Vector2 travel = new(Settings.MaxTranslation + 2f * Settings.LinearSlop);
+        AABB bounds = new(position + lo * scale - travel, position + hi * scale + travel);
+        warmOccupied = false;
+        boundWorld.QueryAABB(warmOccupant, ref bounds);
+        return !warmOccupied;
+    }
+
+    private static bool TrySeamShift(BearingChunk adjacent, Vec2 p, float ground, float roof, out float delta)
+    {
+        delta = 0f;
+        if (adjacent == null || !adjacent.Applied.TryFloor(p.X, ground, out float applied)) return false;
+        delta = MathF.Min(roof, applied) - p.Y;
+        return true;
+    }
+
+    private static float Taper(float offset, float distance, float slope) =>
+        MathF.CopySign(MathF.Max(0, MathF.Abs(offset) - slope * distance), offset);
+
+    internal static float PreloadShift(bool hasLeft, float l, bool hasRight, float h, float distance, float width, float slope)
+    {
+        if (distance <= 0f) return hasLeft ? l : Taper(h, width, slope);
+        if (distance >= width) return hasRight ? h : Taper(l, width, slope);
+        // Where two full tapers cannot fit, use the direct connecting grade.
+        // Never allow an opposed edge to move an already matched endpoint.
+        if (hasLeft && hasRight && MathF.Abs(l) + MathF.Abs(h) >= slope * width)
+            return l + (h - l) * (distance / width);
+        float dl = Taper(l, distance, slope), dr = Taper(h, width-distance, slope);
+        return MathF.Min(0, MathF.Min(dl,dr)) + MathF.Max(0, MathF.Max(dl,dr));
+    }
+
+    // Empty space may start at its real roof without lifting anybody. If the
+    // installed neighboring bucket is still settling, continue its ACTUAL
+    // edge height and taper that difference off inside this run only.
+    private static bool PreloadFromSeams(Span<Vec2> target, ReadOnlySpan<float> bed, ReadOnlySpan<float> roof,
+        ReadOnlySpan<int> starts, ReadOnlySpan<int> counts, int runs, Submarine frame, int bucket)
+    {
+        chunks.TryGetValue(new(frame, bucket - 1), out var left);
+        chunks.TryGetValue(new(frame, bucket + 1), out var right);
+        float slope = Math.Clamp(SnowTuning.MaxPassableSlope, .20f, .60f);
+        bool pending = false;
+        for (int r = 0; r < runs; r++)
+        {
+            int a = starts[r], b = a + counts[r] - 1;
+            bool hasLeft = TrySeamShift(left, target[a], bed[a], roof[a], out float l);
+            bool hasRight = TrySeamShift(right, target[b], bed[b], roof[b], out float h);
+            float width = target[b].X - target[a].X;
+            if (l == 0f && h == 0f) continue;
+            for (int i = a; i <= b; i++)
+            {
+                Vec2 p = target[i];
+                float delta = PreloadShift(hasLeft, l, hasRight, h, p.X - target[a].X, width, slope);
+                // Even at a concave substrate kink the visible roof wins.
+                float y = MathF.Min(roof[i], MathF.Max(MathF.Min(p.Y, bed[i] - .01f), p.Y + delta));
+                pending |= y != p.Y;
+                target[i] = new(p.X, y);
+            }
+        }
+        return pending;
+    }
+
+    private static bool EnsureChunk(SnowField field, Submarine frame, Vector2 frameOffset, int bucket, double now, float upm, float chunkW, bool preload = false)
     {
         ChunkKey key = new(frame, bucket);
         ref BearingChunk chunk = ref CollectionsMarshal.GetValueRefOrAddDefault(chunks, key, out bool exists);
@@ -503,7 +586,10 @@ internal static partial class SnowContacts
 
         bool offsetChanged = Vector2.DistanceSquared(chunk.LastFrameOffset, frameOffset) > 1.0f;
         if (boundWorld.IsLocked) return false;
-        if (chunk.LastSectionStamp == stamp && (!chunk.Settling || chunk.UpdatedAt == now))
+        // Profile stamps are field-local: a baseline swap may reuse the same numeric stamp.
+        bool sameSource = ReferenceEquals(chunk.Source, field) && ReferenceEquals(chunk.Layout, field.Topology);
+        if (exists && (chunk.LastNativeStep == nativeContactStep ||
+            (sameSource && chunk.LastSectionStamp == stamp && !chunk.Settling)))
         {
             if (offsetChanged && chunk.Body != null)
             {
@@ -514,6 +600,8 @@ internal static partial class SnowContacts
         }
 
         Span<Vec2> runPoints = stackalloc Vec2[768];
+        Span<float> runGround = stackalloc float[runPoints.Length];
+        Span<float> visibleY = stackalloc float[runPoints.Length];
         Span<int> runStarts = stackalloc int[32];
         Span<int> runCounts = stackalloc int[32];
         Span<bool> runOneWay = stackalloc bool[32];
@@ -523,18 +611,46 @@ internal static partial class SnowContacts
 
         int pointCount = SnowBearingProfile.ExtractRuns(
             field, leftX, rightX,
-            runPoints, Span<float>.Empty, runStarts, runCounts, runOneWay,
-            prevGhosts, nextGhosts, out int runCount, runChains);
+            runPoints, runGround, runStarts, runCounts, runOneWay,
+            prevGhosts, nextGhosts, out int runCount, runChains, visibleY);
 
         chunk.LastSectionStamp = stamp;
         chunk.Settling = false;
-        chunk.UpdatedAt = now;
+        chunk.Source = field;
+        chunk.Layout = field.Topology;
+        chunk.LastNativeStep = nativeContactStep;
         chunk.LastFrameOffset = frameOffset;
 
         if (pointCount < 3 || runCount == 0)
         {
             ClearChunkFixtures(chunk);
+            chunk.Applied.Clear();
             return true;
+        }
+
+        // Clip the target before choosing mutate-in-place vs replacement. A new
+        // run, changed one-way flag, moved seam or new epoch cannot skip the limit.
+        int refined = chunk.Applied.Refine(runPoints, runGround, visibleY, runStarts, runCounts, runCount,
+            2.001f * Settings.LinearSlop / ConvertUnits.ToSimUnits(upm));
+        if (refined > 0)
+        {
+            pointCount = refined; runPoints = chunk.Applied.Refined; runGround = chunk.Applied.RefinedGround;
+            visibleY = chunk.Applied.RefinedVisible; runStarts = chunk.Applied.RefinedStarts;
+            runCounts = chunk.Applied.RefinedCounts;
+        }
+        bool coldVacant = !exists && preload && VacantForPreload(runPoints[..pointCount], runGround,
+            ConvertUnits.ToSimUnits(upm), ConvertUnits.ToSimUnits(-frameOffset));
+        chunk.Settling = coldVacant
+            ? PreloadFromSeams(runPoints, runGround, visibleY, runStarts, runCounts, runCount, frame, bucket)
+            : chunk.Applied.Limit(runPoints, runGround, runStarts, runCounts, runCount, visibleY);
+        if (chunk.Settling)
+        {
+            for (int r = 0; r < runCount; r++)
+            {
+                int lo = runStarts[r], hi = lo + runCounts[r] - 1;
+                prevGhosts[r] = TransitionGhost(prevGhosts[r], runPoints[lo], runPoints[lo + 1]);
+                nextGhosts[r] = TransitionGhost(nextGhosts[r], runPoints[hi], runPoints[hi - 1]);
+            }
         }
 
         if (chunk.Body == null)
@@ -546,8 +662,12 @@ internal static partial class SnowContacts
         }
         else
         {
-            if (UpdateBearingFixtures(chunk.Body, chunk.Fixtures, runPoints, runStarts, runCounts, runOneWay, prevGhosts, nextGhosts, runCount, upm,
-                ConvertUnits.ToSimUnits(-frameOffset), offsetChanged, out chunk.Settling, runChains, field.TopologyEpoch)) return false;
+            if (TryUpdateAppliedFixtures(chunk.Body, chunk.Fixtures, runPoints, runStarts, runCounts, runOneWay, prevGhosts, nextGhosts, runCount, upm,
+                ConvertUnits.ToSimUnits(-frameOffset), offsetChanged, runChains, field.TopologyEpoch))
+            {
+                chunk.Applied.Remember(runPoints[..pointCount], runGround[..pointCount], runStarts[..runCount], runCounts[..runCount]);
+                return false;
+            }
             if (offsetChanged) chunk.Body.Position = ConvertUnits.ToSimUnits(-frameOffset);
             ClearChunkFixtures(chunk);
         }
@@ -556,6 +676,10 @@ internal static partial class SnowContacts
             chunk.Body, runPoints, runStarts, runCounts, runOneWay, prevGhosts, nextGhosts,
             runCount, frame, upm, chunk.Fixtures, runChains, field.TopologyEpoch);
 
+        if (fixturesAdded == runCount)
+            chunk.Applied.Remember(runPoints[..pointCount], runGround[..pointCount], runStarts[..runCount], runCounts[..runCount]);
+        else
+            chunk.Applied.Clear(); // Never inherit a profile not installed by Farseer.
         if (fixturesAdded == 0)
         {
             ClearChunkFixtures(chunk);
@@ -566,18 +690,21 @@ internal static partial class SnowContacts
         return true;
     }
 
-    internal static bool UpdateBearingFixtures(Body body, List<Fixture> fixtures, ReadOnlySpan<Vec2> points,
+    // Ghosts determine edge normals, not collidable height. Preserve their
+    // original X; never extrapolate the settling line above the target ghost.
+    internal static Vec2 TransitionGhost(Vec2 target, Vec2 end, Vec2 neighbor)
+    {
+        float y = end.Y + (target.X - end.X) * ((neighbor.Y - end.Y) / (neighbor.X - end.X));
+        return new(target.X, MathF.Min(target.Y, y));
+    }
+
+    internal static bool TryUpdateAppliedFixtures(Body body, List<Fixture> fixtures, ReadOnlySpan<Vec2> points,
         ReadOnlySpan<int> starts, ReadOnlySpan<int> counts, ReadOnlySpan<bool> oneWay, ReadOnlySpan<Vec2> prev, ReadOnlySpan<Vec2> next,
-        int runs, float upm, Vector2 position, bool moved, out bool settling,
+        int runs, float upm, Vector2 position, bool moved,
         ReadOnlySpan<int> runChains = default, uint topologyEpoch = 0)
     {
-        settling = false;
         if (body?.World == null || body.World.IsLocked || fixtures.Count != runs) return false;
         float scale = ConvertUnits.ToSimUnits(upm);
-        float xEps = 0.0001f * scale;
-        float yEps = 0.00045f * scale;
-        float minStep = -0.012f * scale;
-        float maxStep = 0.002f * scale;
         float minDistSq = 4f * Settings.LinearSlop * Settings.LinearSlop;
 
         for (int r = 0; r < runs; r++)
@@ -590,7 +717,7 @@ internal static partial class SnowContacts
             for (int k = 0; k < count; k++)
             {
                 Vec2 p = points[start + k];
-                if (!float.IsFinite(p.X + p.Y) || MathF.Abs(p.X * scale - verts[k].X) > xEps) return false;
+                if (!float.IsFinite(p.X + p.Y) || p.X * scale != verts[k].X) return false;
             }
         }
 
@@ -602,29 +729,16 @@ internal static partial class SnowContacts
             for (int k = 0; k < verts.Count; k++)
             {
                 Vector2 v = verts[k];
-                float dy = points[start + k].Y * scale - v.Y;
-                if (MathF.Abs(dy) < yEps) continue;
-                float change = Math.Clamp(dy, minStep, maxStep);
-                verts[k] = new Vector2(v.X, v.Y + change);
-                settling |= change != dy;
+                float y = points[start + k].Y * scale;
+                if (y == v.Y) continue;
+                verts[k] = new Vector2(v.X, y);
                 moved = true;
             }
-            s.PrevVertex = Ghost(prev[r], s.PrevVertex, verts[0], verts[1], scale, xEps, minStep, maxStep, minDistSq, ref settling);
-            s.NextVertex = Ghost(next[r], s.NextVertex, verts[^1], verts[^2], scale, xEps, minStep, maxStep, minDistSq, ref settling);
+            s.PrevVertex = ResolveGhost(prev[r], verts[0], verts[1], scale, minDistSq);
+            s.NextVertex = ResolveGhost(next[r], verts[^1], verts[^2], scale, minDistSq);
         }
         if (moved) body.SetTransformIgnoreContacts(ref position, 0f);
         return true;
-    }
-
-    private static Vector2 Ghost(Vec2 p, Vector2 previous, Vector2 end, Vector2 neighbor, float scale, float xEps, float minStep, float maxStep, float minDistSq, ref bool settling)
-    {
-        Vector2 g = new(p.X * scale, p.Y * scale);
-        if (!float.IsFinite(g.X + g.Y) || Vector2.DistanceSquared(g, end) <= minDistSq) return end + (end - neighbor);
-        if (MathF.Abs(g.X - previous.X) > xEps) return g;
-        float dy = g.Y - previous.Y;
-        float step = Math.Clamp(dy, minStep, maxStep);
-        settling |= step != dy;
-        return new Vector2(g.X, previous.Y + step);
     }
 
     private static void ClearChunkFixtures(BearingChunk chunk)
@@ -670,12 +784,12 @@ internal static partial class SnowContacts
             for (int i = 0; i < count; i++)
             {
                 Vec2 pt = runPoints[start + i];
-                if (!float.IsFinite(pt.X + pt.Y)) continue;
+                if (!float.IsFinite(pt.X + pt.Y)) break;
                 Vector2 simPt = new(pt.X * scale, pt.Y * scale);
-                if (verts.Count > 0 && Vector2.DistanceSquared(verts[^1], simPt) <= minDistSq) continue;
+                if (verts.Count > 0 && Vector2.DistanceSquared(verts[^1], simPt) <= minDistSq) break;
                 verts.Add(simPt);
             }
-            if (verts.Count < 3) continue;
+            if (verts.Count != count) continue;
 
             ChainShape shape = new(verts, createLoop: false)
             {

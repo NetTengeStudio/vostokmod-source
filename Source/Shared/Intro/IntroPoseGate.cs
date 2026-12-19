@@ -7,6 +7,27 @@ namespace Vostok.Intro;
 /// <summary>The arrival must publish a measured pose before asking a client to present it.</summary>
 internal static class IntroPoseGate
 {
+    // A round's accepted server cursor survives terminal/Idle and local timeouts.
+    // Two sends may share one simulation timestamp; in that case sequence orders them.
+    internal static bool Accepts(in IntroSnapshot next, in IntroSnapshot last, bool hasLast)
+    {
+        if (next.Epoch == 0 || !double.IsFinite(next.ServerTime) || next.ServerTime < 0) return false;
+        if (!hasLast) return true;
+        if (next.ServerTime < last.ServerTime) return false;
+        if (next.Epoch != last.Epoch) return unchecked((int)(next.Epoch - last.Epoch)) > 0;
+        if (unchecked((int)(next.Sequence - last.Sequence)) <= 0) return false;
+        return next.State == IntroState.Idle || next.State >= last.State;
+    }
+
+    internal static bool CanReceive(in IntroSnapshot next, in IntroSnapshot last, bool onStation,
+        bool sameRound, bool hasSnapshot, bool done, out bool newScene)
+    {
+        bool hasCursor = sameRound && hasSnapshot;
+        newScene = !hasCursor || next.Epoch != last.Epoch;
+        return onStation && Accepts(in next, in last, hasCursor) &&
+            (!sameRound || !done || hasCursor && newScene);
+    }
+
     internal static bool IsPosition(Vec2 p) =>
         float.IsFinite(p.X) && float.IsFinite(p.Y) && (p.X != 0f || p.Y != 0f);
 

@@ -165,6 +165,62 @@ function Assert-VostokDllPdbPair([string]$DllPath, [string]$PdbPath, [string]$Si
     } finally { $dfs.Dispose() }
 }
 
+function Assert-VostokWindowsBuildInputs([string]$GamePath) {
+    if (!$GamePath) { throw 'Set GamePath to the Windows Barotrauma 1.15.40.0 installation. NuGet references are compile-only.' }
+    foreach ($file in 'Barotrauma.exe', 'DedicatedServer.exe', 'Barotrauma.dll', 'DedicatedServer.dll', 'Mono.Cecil.dll') {
+        if (!(Test-Path -LiteralPath (Join-Path $GamePath $file) -PathType Leaf)) { throw "Required installed game file is missing: $file." }
+    }
+    foreach ($name in 'Barotrauma', 'DedicatedServer') {
+        $id = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $GamePath "$name.dll"))
+        if ($id.Name -cne $name -or $id.Version -ne [version]'1.15.40.0') { throw "Expected $name 1.15.40.0 in GamePath; found $id." }
+    }
+}
+
+# Pair identity alone also passes old, internally consistent DLL/PDB pairs. The portable
+# PDB from the shipping project records *every* input document, including AccessChecks.cs.
+# Resolve only files discovered from the checkout, never an absolute build-machine path in a PDB.
+function Assert-VostokPdbSource([string]$PdbPath, [string]$Side, [string]$Root) {
+    $expected = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    foreach ($directory in @("Source/Shared", "Source/$Side")) {
+        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $Root $directory) -Filter '*.cs' -File -Recurse) {
+            $name = [IO.Path]::GetRelativePath($Root, $file.FullName).Replace('\', '/')
+            $expected.Add($name, $file.FullName)
+        }
+    }
+    $expected.Add('tools/Build/AccessChecks.cs', (Join-Path $Root 'tools/Build/AccessChecks.cs'))
+    $count = $expected.Count
+    $fs = [IO.File]::OpenRead($PdbPath)
+    try {
+        $pdb = [Reflection.Metadata.MetadataReaderProvider]::FromPortablePdbStream($fs)
+        try {
+            $reader = $pdb.GetMetadataReader()
+            foreach ($handle in $reader.Documents) {
+                $doc = $reader.GetDocument($handle)
+                $name = $reader.GetString($doc.Name).Replace('\', '/')
+                # The SDK generates this one TFM attribute outside Source/ in a temporary obj path.
+                if ($name -cmatch '(?:^|/)\.NETCoreApp,Version=v8\.0\.AssemblyAttributes\.cs$') { continue }
+                if ($name -cnotmatch '(?:^|/)(Source/(?:Client|Server|Shared)/.+\.cs|tools/Build/AccessChecks\.cs)$' -or
+                    !$expected.ContainsKey($Matches[1])) {
+                    throw "$Side PDB: unexpected, removed or duplicate input '$name'; rebuild the Windows pair."
+                }
+                $rel = $Matches[1]
+                if ($reader.GetGuid($doc.HashAlgorithm) -ne [guid]'8829d00f-11b8-4213-878b-770e8597ac16') {
+                    throw "$Side PDB: expected SHA256 document checksum for '$rel'."
+                }
+                $recorded = [Convert]::ToHexString($reader.GetBlobBytes($doc.Hash))
+                if ((Get-FileHash -LiteralPath $expected[$rel] -Algorithm SHA256).Hash -cne $recorded) {
+                    throw "$Side PDB: source bytes differ for '$rel'; SOURCE-ONLY until rebuilt from this checkout."
+                }
+                [void]$expected.Remove($rel)
+            }
+        } finally { $pdb.Dispose() }
+    } finally { $fs.Dispose() }
+    if ($expected.Count) {
+        throw "$Side PDB lacks $($expected.Count) source inputs, including '$(@($expected.Keys)[0])'; rebuild."
+    }
+    Write-Output "[SOURCE-OK] $Side $count managed source checksums."
+}
+
 # The published object is one immutable overlay, not a series of edits to repo files or LocalMods.
 # Only a new sibling path is allowed; rename is the one visibility point. Failure leaves an old bundle untouched.
 function Publish-VostokBundle([string]$Stage, [string]$Destination) {

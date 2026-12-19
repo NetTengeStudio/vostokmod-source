@@ -19,6 +19,7 @@ internal struct TrackedDriveState
     internal Vostok.Vehicles.Core.WheelDriveBuffer Wheels;
     internal bool WheelsInitialized, LowRange;
     internal WheelContact[] WheelContacts;
+    internal Vostok.Weather.Snow.TyreTrailBuffer TyreTrails;
     internal bool WheeledInitialized;
     internal float WheeledEmptyMass;
     internal Microsoft.Xna.Framework.Vector2 WheeledEmptyCenter;
@@ -32,6 +33,7 @@ internal struct TrackedDriveState
         System.Array.Fill(SurfaceRollingResistance, 1f);
         if (WheelContacts != null) System.Array.Clear(WheelContacts);
         SurfaceContactMask = 0;
+        TyreTrails = default;
         BeltSpeed = 0f;
         EngineRpm = 0f;
         EnginePowerFraction = 0f;

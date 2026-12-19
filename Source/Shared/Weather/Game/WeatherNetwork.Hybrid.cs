@@ -609,8 +609,8 @@ internal static partial class WeatherNetwork
             }
             float lagSeconds = (float)Math.Clamp(WeatherService.Clock.Seconds - replica.Seconds, 0.0, .25);
             // A transport acknowledgement is not proof of an applied foot or wheel contact.
-            clientReplicaField.Adopt(replica.Confirmed,!UsesCommittedSnow && clientFieldSynced,replica.Tick,lagSeconds,
-                smoothFlights: UsesCommittedSnow && clientFieldSynced);
+            if (UsesCommittedSnow) replica.PublishCommitted(clientReplicaField, lagSeconds, clientFieldSynced);
+            else clientReplicaField.Adopt(replica.Confirmed, clientFieldSynced, replica.Tick, lagSeconds);
             adoptPending=false;
             clientFieldSynced=clientFieldSynced || SnowRuntime.CommitReplica(clientReplicaField);
             if(clientFieldSynced) SyncState = SnowSyncState.Live;

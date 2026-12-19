@@ -879,16 +879,19 @@ internal static class IntroDirectorServer
     {
         if (peopleReleased) return;
         peopleReleased = true;
-        for (int i = crew.Count - 1; i >= 0; i--)
+        IntroCrewCleanup.Drain(crew, static m =>
         {
-            CrewMember m = crew[i];
             if (m.TraversalActive && heliItem is { Removed: false } && m.Character is { Removed: false })
                 bov?.Actor(heliItem, m.Character, 0, 3);
-
-            m.Lease?.Dispose();
+        }, static m =>
+        {
+            // CinematicActorLease.Dispose removes its input owner before touching
+            // the actor's current controller. A failure restoring this actor must
+            // not prevent the rest of the crew from regaining control.
+            var lease = m.Lease;
             m.Lease = null;
-        }
-        crew.Clear();
+            lease?.Dispose();
+        }, static error => ModLog.Error("[VostokIntro] Crew cleanup: " + error));
     }
 
 

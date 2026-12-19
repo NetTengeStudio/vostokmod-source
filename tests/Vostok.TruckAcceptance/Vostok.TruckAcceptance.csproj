@@ -6,7 +6,7 @@
   <Import Project="../Vostok.CompileCheck/Vostok.CompileCheck.csproj"/>
   <ItemGroup>
     <!-- Existing synthetic civilian three-axle mass/geometry. NOT a prefab. -->
-    <Compile Include="TruckAcceptance.cs;../SnowDrive/Program.cs"/>
+    <Compile Include="TruckAcceptance.cs;../SnowDrive/Program.cs;../SnowRoundHarness.cs"/>
     <Reference Update="@(Reference)" Private="true"/>
   </ItemGroup>
 </Project>

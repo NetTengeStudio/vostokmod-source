@@ -21,7 +21,7 @@
   <Reference Include="$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Linux/BarotraumaCore.dll;$(PkgBarotrauma_ReferenceAssemblies_Vanilla)/assemblies/Linux/Barotrauma.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/MonoGame.Framework.Linux.NetStandard.dll;$(PkgBarotrauma_ReferenceAssemblies_Libraries)/assemblies/Facepunch.Steamworks.Posix64.dll"/>
  </ItemGroup>
  <ItemGroup>
-  <Compile Include="Program.cs"/>
+  <Compile Include="Program.cs;../SnowRoundHarness.cs"/>
   <Compile Include="DriveInput.cs;Controls.cs" Condition="'$(BuildTarget)' == 'Client'"/>
   <Reference Update="@(Reference)" Private="true"/>
  </ItemGroup>

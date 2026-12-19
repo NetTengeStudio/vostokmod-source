@@ -43,7 +43,7 @@ internal static class IntroDirectorClient
     private static double lastSnapshotAt, nextPingAt, previousFrameTime, waiting;
     private static bool cameraOwned, hudHidden, drawingIntroCamera;
     private static byte lastSentFlags;
-    private static Item previousSubject;
+    private static Item previousSubject, heldDoor;
     private static Submarine previousSubjectFrame;
     private static Vec2 previousDrawPosition;
     private static float savedZoom, savedRotation;
@@ -112,43 +112,40 @@ internal static class IntroDirectorClient
 
     private static void ReceiveSnapshotInternal(ReadOnlySpan<byte> payload, bool onStation, ulong roundGen)
     {
-        if (!IntroWire.ReadSnapshot(payload, out var s)) return;
-        // A delayed terminal/Idle packet must not release a newer presentation.
-        bool sameRound = roundGen == boundRoundGeneration;
-        if (sameRound && boundEpoch != 0 && s.Epoch != 0 && unchecked((int)(s.Epoch - boundEpoch)) < 0)
-            return;
-        if (s.State == IntroState.Idle)
+        // A packet is not permission to start an arrival on a different map.
+        if (!onStation)
         {
-            if (sameRound && hasSnapshot && (s.Epoch == 0 || s.Epoch == boundEpoch &&
-                unchecked((int)(s.Sequence - latest.Sequence)) <= 0)) return;
-            if (phase is > ClientPhase.Idle and < ClientPhase.Done) GracefulSkip("server idle");
+            if (phase is > ClientPhase.Idle and < ClientPhase.Done) GracefulSkip("left station");
             return;
         }
-        // If this round timed out / gracefully skipped before receiving any snapshot, do not let a late mid-intro packet hijack the camera.
-        if (phase == ClientPhase.Done && roundGen == boundRoundGeneration && boundEpoch == 0 && s.State > IntroState.Preparing)
-            return;
-        bool newRoundOrEpoch = (roundGen != boundRoundGeneration) ||
-            (s.Epoch != 0 && (boundEpoch == 0 || unchecked((int)(s.Epoch - boundEpoch)) > 0));
-        if (newRoundOrEpoch && onStation && s.State < IntroState.Completed)
+        if (!IntroWire.ReadSnapshot(payload, out var s)) return;
+        bool sameRound = roundGen == boundRoundGeneration;
+        if (!IntroPoseGate.CanReceive(in s, in latest, onStation, sameRound, hasSnapshot,
+            phase == ClientPhase.Done, out bool newScene)) return;
+        if (newScene)
         {
-            // A strictly newer server Epoch or RoundGeneration atomically supersedes any previous Done/GracefulSkip state.
-            boundRoundGeneration = roundGen;
-            boundEpoch = s.Epoch;
-            hasSnapshot = false;
+            ClearDoorHold();
+            ReleaseCamera();
+            cameraRig.Reset();
             ResetDrawHistory();
+            hasSnapshot = false;
             lastSentFlags = 0;
             waiting = 0;
             skipReason = "none";
-            phase = s.State == IntroState.Preparing ? ClientPhase.Preparing : ClientPhase.Playing;
         }
-        else if (phase == ClientPhase.Idle && onStation && s.State < IntroState.Completed)
+        boundRoundGeneration = roundGen;
+        if (s.State == IntroState.Idle || s.State == IntroState.Completed || s.Skipped)
         {
-            boundRoundGeneration = roundGen;
+            // Terminal-first or terminal from a newer epoch MUST become the watermark:
+            // a delayed Preparing must never reacquire the veil/input for this epoch.
             boundEpoch = s.Epoch;
-            phase = s.State == IntroState.Preparing ? ClientPhase.Preparing : ClientPhase.Playing;
+            latest = s;
+            hasSnapshot = true;
+            if (s.State == IntroState.Idle && phase is > ClientPhase.Idle and < ClientPhase.Done)
+                GracefulSkip("server idle");
+            else CompleteIntro(s.State == IntroState.Idle ? "server idle" : s.Skipped ? "server skipped" : "server completed");
+            return;
         }
-        if (phase is ClientPhase.Idle or ClientPhase.Done) return;
-        if (hasSnapshot && (unchecked((int)(s.Sequence - latest.Sequence)) <= 0 || s.State < latest.State)) return;
         double now = Now;
         if (s.ClientEchoTime > 0 && now >= s.ClientEchoTime)
         {
@@ -166,12 +163,10 @@ internal static class IntroDirectorClient
         if (s.State == IntroState.Preparing) phase = ClientPhase.Preparing;
         else if (IsCameraPhase(s.State) && !s.Skipped) phase = ClientPhase.Playing;
         else if (s.State >= IntroState.Takeoff && s.State < IntroState.Completed) phase = ClientPhase.Releasing;
-        if (s.HeliItemId != 0 && Entity.FindEntityByID(s.HeliItemId) is Item heli && !heli.Removed)
-            Vehicles.Physics.VehicleBoardingService.SetDoorHold(heli, s.DoorOpen);
+        UpdateDoorHold(in s);
         if (s.State == IntroState.Preparing && s.TotalCount > 0)
             CinematicOverlay.SetSyncProgress(s.ReadyCount, s.TotalCount, s.ReadyCount >= s.TotalCount, false);
-        if (s.Skipped || s.State >= IntroState.Takeoff) ReleaseCamera();
-        if (s.State == IntroState.Completed) CompleteIntro("server completed");
+        if (s.State >= IntroState.Takeoff) ReleaseCamera();
     }
 
     internal static void Update(double dt)
@@ -237,7 +232,12 @@ internal static class IntroDirectorClient
 
         // A station name / hello is not a renderable scene. Leave ordinary input
         // live until a measured server baseline and the local body both exist.
-        if (!cameraOwned && hasSnapshot && onGameScreen && TryResolveSubject(out _, requireFirstPose: true) &&
+        if (cameraOwned && IsCameraPhase(latest.State) && !latest.Skipped && !TryResolveSubject(out _))
+        {
+            GracefulSkip("airframe pose unavailable");
+            return;
+        }
+        if (!cameraOwned && hasSnapshot && onGameScreen && TryResolveSubject(out _) &&
             GameMain.GameScreen?.Cam is Camera cam)
         {
             CinematicOverlay.PrepareArrival();
@@ -256,8 +256,7 @@ internal static class IntroDirectorClient
         }
         if (!hasSnapshot || latest.State == IntroState.Idle) return;
         activeState = latest.State;
-        if (latest.HeliItemId != 0 && Entity.FindEntityByID(latest.HeliItemId) is Item heli && !heli.Removed)
-            Vehicles.Physics.VehicleBoardingService.SetDoorHold(heli, latest.DoorOpen);
+        UpdateDoorHold(in latest);
         if (latest.Skipped || !IsCameraPhase(activeState))
         {
             phase = ClientPhase.Releasing;
@@ -351,20 +350,37 @@ internal static class IntroDirectorClient
         IntroPoseTrace.RenderSample(item, in latest, cam, item.body.DrawPosition, Now - lastSnapshotAt, cameraOwned);
     }
 
-    private static bool TryResolveSubject(out Item subject, bool requireFirstPose = false)
+    private static bool TryResolveSubject(out Item subject)
     {
         subject = null;
-        if (!IntroPoseGate.HasBaseline(in latest) ||
+        if (!IntroDirectorServer.OnStation || !IntroPoseGate.HasBaseline(in latest) ||
             Entity.FindEntityByID(latest.HeliItemId) is not Item { Removed: false, body.Enabled: true } item) return false;
         Vector2 p = item.WorldPosition;
-        // The entity's initial XML pose is not the first live MP pose. After
-        // acquisition this condition is no longer a latch on transport authority:
-        // the one draw transform follows whichever source owns the native body.
-        bool poseApplied = !requireFirstPose || IntroDirectorServer.Authority ||
+        // Both initial acquisition and continued presentation require a live pose
+        // owner; held/expired bodies are not renewed by intro heartbeats.
+        bool poseApplied = IntroDirectorServer.Authority ||
             Vehicles.VehicleMotionChannel.HasAppliedPose(item);
         if (!IntroPoseGate.CanPresent(in latest, new Vec2(p.X / UnitsPerMetre, p.Y / UnitsPerMetre), poseApplied)) return false;
         subject = item;
         return true;
+    }
+
+    private static void UpdateDoorHold(in IntroSnapshot s)
+    {
+        // The authority already owns its own door hold in single player.
+        if (IntroDirectorServer.Authority) return;
+        if (!s.DoorOpen || s.HeliItemId == 0) { ClearDoorHold(); return; }
+        if (Entity.FindEntityByID(s.HeliItemId) is not Item { Removed: false } item ||
+            ReferenceEquals(heldDoor, item)) return;
+        ClearDoorHold();
+        Vehicles.Physics.VehicleBoardingService.SetDoorHold(item, true);
+        heldDoor = item;
+    }
+
+    private static void ClearDoorHold()
+    {
+        if (heldDoor != null) Vehicles.Physics.VehicleBoardingService.SetDoorHold(heldDoor, false);
+        heldDoor = null;
     }
 
     private static void ResetDrawHistory()
@@ -441,6 +457,7 @@ internal static class IntroDirectorClient
     private static void CompleteIntro(string reason)
     {
         skipReason = reason;
+        ClearDoorHold();
         phase = ClientPhase.Done;
         activeState = IntroState.Completed;
         ReleaseCamera();
@@ -448,6 +465,7 @@ internal static class IntroDirectorClient
 
     internal static void Reset()
     {
+        ClearDoorHold();
         ReleaseCamera();
         phase = ClientPhase.Idle;
         hasSnapshot = false;

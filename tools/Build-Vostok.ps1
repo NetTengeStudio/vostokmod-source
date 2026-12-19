@@ -20,7 +20,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . (Join-Path $PSScriptRoot 'Build/ReleaseBundle.ps1')
 $modRoot = Split-Path -Parent $PSScriptRoot
-$pwsh = (Get-Process -Id $PID).Path
+$pwsh = (Get-Command pwsh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+if (!$ShadersOnly) { Assert-VostokWindowsBuildInputs $env:GamePath }
 if ($RunDirectory -and $OutputRoot) { throw 'Pass either -RunDirectory or -OutputRoot, not both.' }
 if (!$RunDirectory) {
     if (!$OutputRoot) { $OutputRoot = Join-Path ([IO.Path]::GetTempPath()) 'vostok_build' }
@@ -111,7 +112,6 @@ try {
             Copy-Item -LiteralPath (Join-Path $modRoot $manifest) -Destination (Join-Path $stage $manifest)
             $files.Add($manifest)
         }
-        $gameVersion = [version](([xml](Get-Content -LiteralPath (Join-Path $stage 'filelist.xml') -Raw)).contentpackage.gameversion)
         foreach ($side in 'Client', 'Server') {
             $name = "VostokMod$side"
             $target = Join-Path $stage "Windows/$side"
@@ -121,10 +121,9 @@ try {
                 Copy-Item -LiteralPath (Join-Path $verifyRun "$side/bin/$name.$extension") -Destination (Join-Path $stage $rel)
                 $files.Add($rel)
             }
-            Assert-VostokDllPdbPair (Join-Path $target "$name.dll") (Join-Path $target "$name.pdb") $side $gameVersion
         }
-        & $pwsh -NoProfile -File $verify -Check Xml -ManifestRoot $stage -ModRoot $modRoot
-        if ($LASTEXITCODE -ne 0) { throw 'Release manifest validation failed.' }
+        & $pwsh -NoProfile -File $verify -Check Package -ManifestRoot $stage -ModRoot $modRoot
+        if ($LASTEXITCODE -ne 0) { throw 'Release package/source validation failed.' }
 
         if (!$SkipVerify) {
             $dll = Join-Path $stage 'Windows/Client/VostokModClient.dll'
