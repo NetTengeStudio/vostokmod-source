@@ -44,11 +44,18 @@ public sealed partial class SnowField
         TouchNode(i);
     }
 
-    internal int ContactColumn(Vec2 point, float clearance, bool predicted)
+    internal int ContactColumn(Vec2 point, float clearance, bool predicted, int requiredChain = -1)
     {
         if (!float.IsFinite(point.X + point.Y + clearance)) return -1;
         Span<int> chains = stackalloc int[64];
-        int n = Topology.QueryChainsX(point.X - .04f, point.X + .04f, chains);
+        int n;
+        if (requiredChain < 0) n = Topology.QueryChainsX(point.X - .04f, point.X + .04f, chains);
+        else if ((uint)requiredChain >= (uint)Topology.Chains.Length) return -1;
+        else
+        {
+            chains[0] = requiredChain;
+            n = 1;
+        }
         int hit = -1;
         float best = float.MaxValue;
         for (int k = 0; k < n; ++k)
@@ -177,9 +184,142 @@ public sealed partial class SnowField
         return FinishLoad(start, predicted, out _);
     }
 
+    // Integrate an already-qualified, continuously loaded sole over one native step.
+    // Quadrature apportions one load impulse; it does not apply the full force once
+    // per sampled pose. ContactStrip remains the single mutation path.
+    internal float StampLoadedBootSweep(Vec2 prevHeel, Vec2 prevToe, Vec2 heel, Vec2 toe,
+        float width, float pressurePa, float descent, float slip, float distance, float dt, bool predicted,
+        int supportChain = -1)
+    {
+        if (!(width > 0 && pressurePa > 0 && dt > 0 && distance >= 0) ||
+            !float.IsFinite(prevHeel.X + prevHeel.Y + prevToe.X + prevToe.Y + heel.X + heel.Y + toe.X + toe.Y +
+                width + pressurePa + descent + slip + distance + dt)) return 0;
+        Vec2 end = (heel + toe) * .5f;
+        int center = supportChain >= 0 ? BootColumnOnChain(end, supportChain, predicted) : ContactColumn(end, .00005f, predicted);
+        if (center < 0) return 0;
+        ref readonly var origin = ref Topology.Nodes[center];
+        int chainId = origin.ChainId;
+        ref readonly var chain = ref Topology.Chains[chainId];
+
+        Vec2 start = (prevHeel + prevToe) * .5f;
+        float sweep = MathF.Max((heel - prevHeel).Length(), (toe - prevToe).Length());
+        int prev = BootColumnOnChain(start, chainId, predicted, checkHeight: supportChain < 0);
+        if (prev < 0 || sweep > .32f)
+        {
+            prev = center;
+            start = end;
+            prevHeel = heel;
+            prevToe = toe;
+            sweep = distance = 0f;
+        }
+        // Never paint a bridge over an unloaded, missing or different hard support.
+        for (int i = Math.Min(prev, center); i <= Math.Max(prev, center); i++)
+        {
+            if (Supported(i)) continue;
+            prev = center;
+            start = end;
+            prevHeel = heel;
+            prevToe = toe;
+            sweep = distance = 0f;
+            break;
+        }
+
+        float radius = .28f;
+        int first = Math.Min(prev, center), last = Math.Max(prev, center);
+        float lo = MathF.Min(start.X, end.X) - radius, hi = MathF.Max(start.X, end.X) + radius;
+        while (first > chain.NodeStart && Topology.Nodes[first - 1].X >= lo && Supported(first - 1)) first--;
+        while (last + 1 < chain.NodeStart + chain.NodeCount && Topology.Nodes[last + 1].X <= hi && Supported(last + 1)) last++;
+        int columns = last - first + 1;
+        if ((uint)(columns - 1) >= 96) return 0;
+
+        using var entry = predicted ? null : Journal?.Capture(SnowOp.FootSweep, end, .30f + sweep, 0,
+            [prevHeel.X, prevHeel.Y, prevToe.X, prevToe.Y, heel.X, heel.Y, toe.X, toe.Y,
+                width, pressurePa, descent, slip, distance, dt, chainId]);
+        Span<float> accumulated = stackalloc float[columns];
+        Span<float> edges = stackalloc float[columns];
+        Span<float> penetration = stackalloc float[columns];
+        Span<float> shape = stackalloc float[columns];
+        accumulated.Clear(); edges.Clear(); penetration.Clear();
+
+        int steps = sweep <= .0005f ? 0 : Math.Clamp((int)MathF.Ceiling(sweep / (.5f * SnowTopology.NodeSpacing)), 2, 16);
+        for (int k = 0; k <= steps; k++)
+        {
+            float u = steps == 0 ? 1f : (float)k / steps;
+            float time = steps == 0 ? 1f : (k > 0 && k < steps ? 1f : .5f) / steps;
+            Vec2 h = Vec2.Lerp(prevHeel, heel, u);
+            Vec2 t = Vec2.Lerp(prevToe, toe, u);
+            Vec2 m = (h + t) * .5f;
+            float span = Math.Clamp(MathF.Abs(h.X - t.X), .065f, .45f);
+            float half = .5f * span;
+            float bevel = MathF.Min(.062f, half * .55f), edgeRadius = half + bevel;
+            float pitch = t.X == h.X ? 0f : (t.Y - h.Y) / (t.X - h.X);
+            float integral = 0f;
+            shape.Clear();
+            for (int q = 0; q < columns; q++)
+            {
+                ref readonly var node = ref Topology.Nodes[first + q];
+                float dx = node.X - m.X;
+                if (MathF.Abs(dx) >= edgeRadius) continue;
+                float y = m.Y + Math.Clamp(dx, -half, half) * pitch;
+                float clearance = (y - node.GroundY) * node.NormalY - (predicted ? VisualTread(first + q) : HTread[first + q]);
+                if (clearance > .00005f) continue;
+                float w = QuinticFade((MathF.Abs(dx) - half + bevel) / (2 * bevel));
+                shape[q] = w;
+                integral += w * node.ArcWidth;
+                edges[q] = MathF.Max(edges[q], 1.18f * (edgeRadius - MathF.Abs(dx)) * node.InvNormalY);
+                penetration[q] = MathF.Max(penetration[q], -clearance);
+            }
+            if (!(integral > 0f)) continue;
+            float peak = pressurePa * MathF.Min(2.4f, span * origin.InvNormalY / integral);
+            for (int q = 0; q < columns; q++)
+                accumulated[q] += time * MathF.Min(220000f, peak * shape[q]);
+        }
+
+        int begin = strips.Count, activeFirst = -1, activeLast = -1;
+        for (int q = 0; q < columns; q++)
+        {
+            if (accumulated[q] < 1f || (predicted ? VisualTread(first + q) : HTread[first + q]) < MinRenderDepth) continue;
+            if (activeFirst < 0) activeFirst = first + q;
+            activeLast = first + q;
+        }
+        for (int q = 0; q < columns && activeFirst >= 0; q++)
+        {
+            int i = first + q;
+            if (accumulated[q] < 1f || (predicted ? VisualTread(i) : HTread[i]) < MinRenderDepth) continue;
+            strips.Add(new ContactStrip(i, SnowOp.Foot, activeFirst, activeLast, accumulated[q], width,
+                distance, slip, descent, dt, Penetration: penetration[q], Edge: edges[q]));
+        }
+        return FinishLoad(begin, predicted, out _);
+    }
+
+    private int BootColumnOnChain(Vec2 point, int chainId, bool predicted, bool checkHeight = true)
+    {
+        if ((uint)chainId >= (uint)Topology.Chains.Length) return -1;
+        ref readonly var chain = ref Topology.Chains[chainId];
+        int i = chain.NodeStart + Topology.BinarySearchChainX(in chain, point.X);
+        ref readonly var node = ref Topology.Nodes[i];
+        if (MathF.Abs(node.X - point.X) > .56f * node.Width || !Supported(i) || node.NormalY < .45f) return -1;
+        if (!checkHeight) return i; // the prior sample was already natively loaded
+        float back = predicted ? VisualBack(i) : HBack[i];
+        float normal = (point.Y - node.GroundAt(point.X)) * node.NormalY;
+        return back >= MinRenderDepth && normal >= -.10f && normal <= back + .00005f ? i : -1;
+    }
+
     public float StampFootContinuous(Vec2 prevSole, Vec2 curSole, Vec2 heel, Vec2 toe,
         float stanceWeight, float downSpeed, float velX, float dt, bool predicted, byte eventKind = 0, float relaxation = 0f)
     {
+        if (eventKind == 0 && (prevSole.X != curSole.X || prevSole.Y != curSole.Y))
+        {
+            Vec2 move = curSole - prevSole;
+            float span = MathF.Abs(toe.X - heel.X);
+            int endpoint = ContactColumn(curSole, .00005f, predicted);
+            if (endpoint < 0) return 0f;
+            int chain = Topology.Nodes[endpoint].ChainId;
+            if (BootColumnOnChain(prevSole, chain, predicted) >= 0)
+                return StampLoadedBootSweep(heel - move, toe - move, heel, toe,
+                    Math.Clamp(.44f * span, .08f, .145f), SnowLocomotion.ReferencePressure * stanceWeight,
+                    downSpeed, velX, move.Length(), dt, predicted, chain);
+        }
         using var opScope = predicted ? BeginClientOp() : default;
         using var entry = predicted ? null : Journal?.Capture(SnowOp.Foot, curSole, .14f, 0,
             [heel.X, heel.Y, toe.X, toe.Y, stanceWeight, downSpeed, velX, dt, eventKind, relaxation]);

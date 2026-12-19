@@ -2386,14 +2386,15 @@ internal static partial class VehicleMeshRenderer
                 (u * texture.Width - origin.X) * scale.X, ground), rotation);
             // Reject gaps and disconnected decks. Bind to the visible front
             // profile rather than transforming a flat shadow with chassis pitch.
-            if (!field.TopUnder(probe.X, probe.Y + .65f, 1.65f, out _, out int node))
+            if (!field.TopUnder(probe.X, probe.Y + .65f, 1.65f, out _, out int node) ||
+                !Weather.WeatherClient.TryReadPackedSnowCover(field, node, probe.X, out var profile))
             {
                 previousChain = -1;
                 continue;
             }
             ref readonly var n = ref field.Topology.Nodes[node];
-            float bed = n.GroundAt(probe.X);
-            float top = field.FrontHeightAtX(node, probe.X);
+            float bed = profile.GroundY;
+            float top = profile.FrontY;
             float gap = MathF.Max(0, probe.Y - top);
             float depth = MathF.Min(top - bed, .16f + .12f * gap);
             if (depth <= .002f || gap >= .85f) { previousChain = -1; continue; }

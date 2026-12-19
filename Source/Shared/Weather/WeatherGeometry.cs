@@ -92,7 +92,15 @@ namespace Vostok.Weather {
         internal float ExposedWidth(int shape, float x, float width, out float centroid)
         {
             ref readonly var p = ref CollectionsMarshal.AsSpan(polygons)[shape];
-            float edge = LeafDistance(p, new Vec2(x, 0), out Vec2 outward);
+            return ExposedWidth(p, x, width, p.GateOpenFraction, out centroid);
+        }
+
+        internal float ExposedWidth(int shape, float x, float width, float open, out float centroid) =>
+            ExposedWidth(polygons[shape], x, width, open, out centroid);
+
+        private static float ExposedWidth(in Polygon p, float x, float width, float open, out float centroid)
+        {
+            float edge = LeafDistance(p, new Vec2(x, 0), open, out Vec2 outward);
             float exposed = Math.Clamp(.5f * width + edge, 0, width);
             centroid = x + outward.X * .5f * (width - exposed);
             return exposed;
@@ -110,10 +118,12 @@ namespace Vostok.Weather {
 
         // Door.Draw retracts towards left/top, reversed on the corresponding flipped axis.
         // Clip the same convex leaf for support, sweeps and segment visibility.
-        private static float LeafDistance(in Polygon p, Vec2 point, out Vec2 outward)
+        private static float LeafDistance(in Polygon p, Vec2 point, out Vec2 outward) =>
+            LeafDistance(p, point, p.GateOpenFraction, out outward);
+
+        private static float LeafDistance(in Polygon p, Vec2 point, float open, out Vec2 outward)
         {
             var b = p.Bounds;
-            float open = p.GateOpenFraction;
             if (p.IsHorizontalGate)
             {
                 outward = p.GateFlipped ? -Vec2.UnitX : Vec2.UnitX;
@@ -176,6 +186,29 @@ namespace Vostok.Weather {
             polygons[shape] = p;
         }
         internal int SnowOwner(int shape) => polygons[shape].SnowOwner;
+        // Compare only the immutable shapes used by the snow sweep; moving
+        // gate state is replayed separately. An inserted decorative polygon
+        // must not invalidate replay, but added/removed physical geometry must.
+        internal bool SameSnowSolids(WeatherGeometry other)
+        {
+            if (ReferenceEquals(this, other)) return true;
+            int j = 0;
+            for (int i = 0; i < polygons.Count; i++)
+            {
+                var a = polygons[i];
+                if (!a.Gate && !SupportsSnow(a)) continue;
+                while (j < other.polygons.Count && !other.polygons[j].Gate && !SupportsSnow(other.polygons[j])) j++;
+                if (j == other.polygons.Count) return false;
+                var b = other.polygons[j++];
+                if (a.SnowSurfaceId != b.SnowSurfaceId || a.SnowOwner != b.SnowOwner || a.Count != b.Count ||
+                    a.Gate != b.Gate || a.SnowStairs != b.SnowStairs || a.SnowFoundation != b.SnowFoundation) return false;
+                for (int n = 0; n < a.Count; n++)
+                    if (vertices[a.First+n] != other.vertices[b.First+n]) return false;
+            }
+            for (; j < other.polygons.Count; j++)
+                if (other.polygons[j].Gate || SupportsSnow(other.polygons[j])) return false;
+            return true;
+        }
         internal WeatherRect SnowBounds(int shape) => polygons[shape].Bounds;
         public ReadOnlySpan<Vec2> PolygonVertices(int shape, out bool frontSurface) {
             if ((uint)shape >= (uint)polygons.Count) throw new ArgumentOutOfRangeException(nameof(shape));

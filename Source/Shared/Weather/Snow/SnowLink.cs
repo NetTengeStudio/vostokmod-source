@@ -67,6 +67,13 @@ internal sealed class SnowLink
         w.U8((byte)kind); w.U32(Epoch); w.U32(Generation); w.U32(tick); w.U32(seq);
         return w;
     }
+    internal static bool FitsEmptyOutbox(int payloadBytes)
+    {
+        if (payloadBytes <= 0 || payloadBytes > SnowCheckpoint.Limit) return false;
+        int chunks=(payloadBytes+Chunk-1)/Chunk;
+        return chunks<=MaxOutboxPackets && payloadBytes+chunks*(HeaderSize+8)<=MaxOutboxBytes;
+    }
+
     internal bool Enqueue(SnowMessage kind,uint tick,byte[] payload)
     {
         if(payload.Length==0 || payload.Length>SnowCheckpoint.Limit) throw new InvalidDataException();

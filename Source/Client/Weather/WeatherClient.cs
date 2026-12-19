@@ -378,9 +378,20 @@ namespace Vostok.Weather {
         private static int nestedMaps;
         private static bool inMap;
         internal static bool NestedMap => nestedMaps!=0;
+        internal static bool TryReadPackedSnowCover(Snow.SnowField snow, int support, float x, out PackedSnowCover sample)
+        {
+            sample = default;
+            return inMap && !NestedMap && painter != null && painter.TryReadPackedCover(snow, support, x, out sample);
+        }
+        internal static bool TryReadLastPreparedSnowCoverDiagnostic(Snow.SnowField snow, int support, float x, out PackedSnowCover sample)
+        {
+            sample = default;
+            return !NestedMap && painter != null && painter.TryReadPackedCover(snow, support, x, out sample);
+        }
         private static void Begin(GameScreen __instance, GraphicsDevice graphics, SpriteBatch spriteBatch,out bool __state) {
             if(inMap){__state=false;nestedMaps++;return;}
             inMap=true;__state=true;
+            painter?.InvalidateSnowCover();
 #if CLIENT && SNOW_RD
             painter?.BeginInspectionFrame();
 #endif
@@ -397,6 +408,7 @@ namespace Vostok.Weather {
                     // Nothing has been presented: a lost/incompatible weather resource must
                     // not leave lighting, sky or snow half enabled for this DrawMap.
                     WeatherLight.Suspend();
+                    painter?.InvalidateSnowCover();
                     if (!painterRejected) ModLog.Warning("Weather frame preparation failed; using native rendering: " + failure);
                     painterRejected = true; retryPainterAt = Timing.TotalTime + 10;
                 }
@@ -415,10 +427,15 @@ namespace Vostok.Weather {
             WeatherRect zone = WeatherService.Grid.Bounds, seen = Covering(camera, WeatherMap.DrawFrame, graphics.Viewport.Width, graphics.Viewport.Height);
             viewOverlapsZone = zone.Overlaps(seen);
             view = viewOverlapsZone ? zone.Intersect(seen) : seen;
-            if (SnowRuntime.Field == null || field == null || particles == null || !PreparePainter(graphics)) {
+            if (SnowRuntime.Field is not { } snow || field == null || particles == null || !PreparePainter(graphics)) {
                 WeatherLight.Suspend();
                 return;
             }
+            // Native light-map staging can request a truck's local contour
+            // before DrawBack. Prepare the same packed rows for that reader,
+            // both color passes, the foundation and any mask/bloom replay.
+            if (viewOverlapsZone && snowVisible && (SnowRuntime.Ready || SnowRuntime.RenderReady))
+                painter.PrepareSnowCover(snow, view);
             if (viewOverlapsZone && (field.Width == 0 || view.Left < field.Bounds.Left || view.Right > field.Bounds.Right ||
                 view.Top > field.Bounds.Top || view.Bottom < field.Bounds.Bottom)) {
                 int maskWidth = Math.Max(64, (int)(WeatherService.Config.MaskWidth * quality));
@@ -539,7 +556,7 @@ namespace Vostok.Weather {
             //   Slice 3 Foreground Volumetric Air, Headlight Beams & Hero Flakes (L3).
             if (NestedMap || editing || !drawing || !viewOverlapsZone || painter == null) return;
             bool drawFarAtmo = weatherVisualsEnabled && !farAtmosphereDrawn && immersed;
-            bool drawBackSnow = snowVisible && !backSnowDrawn && painter.HasSnowMaterial &&
+            bool drawBackSnow = snowVisible && !backSnowDrawn && painter.SnowCoverReady(SnowRuntime.Field) &&
                 (SnowRuntime.Ready || SnowRuntime.RenderReady) && SnowRuntime.Field != null;
             if (!drawFarAtmo && !drawBackSnow) return;
             if (drawFarAtmo) farAtmosphereDrawn = true;
@@ -614,7 +631,7 @@ namespace Vostok.Weather {
                 }
                 if (drawGroundSnow) {
                     painter.DrawSnow(SnowRuntime.Field, state, transform, WeatherService.UnitsPerMetre, pixelsPerMetre, 1f);
-                    if (Diagnostics.GpuPipelineProbe.Stage1CaptureActive) {
+                    if (Diagnostics.GpuPipelineProbe.Stage1CaptureActive && painter.SnowCoverReady(SnowRuntime.Field)) {
                         Diagnostics.GpuPipelineProbe.NotifyPass1Drawn(painter, SnowRuntime.Field,
                             state, transform, WeatherService.UnitsPerMetre, pixelsPerMetre);
                     }
@@ -696,7 +713,7 @@ namespace Vostok.Weather {
             SnowLiveTrace.RenderState("weather.front.before", spriteBatch.GraphicsDevice);
             long drawEnd = 0;
             try {
-                if (snowVisible && backSnowDrawn && (SnowRuntime.Ready || SnowRuntime.RenderReady) && SnowRuntime.Field != null) {
+                if (snowVisible && backSnowDrawn && (SnowRuntime.Ready || SnowRuntime.RenderReady) && painter.SnowCoverReady(SnowRuntime.Field)) {
                     // Blend the 0.48 m concrete ground slab directly beneath outdoor snow chains seamlessly
                     // into the snow texture (strictly after Submarine.DrawFront draws CC_CW_H4 and before LightMap * 2;
                     // never touches indoor room floors, roofs, or bridges).
@@ -770,7 +787,7 @@ namespace Vostok.Weather {
             // replay the previous frame's pre-packed snow in that case.
             if (source == null || !drawing || !covered || painter == null || GameMain.GameScreen?.Cam == null) return source;
             Camera camera = GameMain.GameScreen.Cam;
-            bool drawSnow = snowVisible && backSnowDrawn && (SnowRuntime.Ready || SnowRuntime.RenderReady) && SnowRuntime.Field != null;
+            bool drawSnow = snowVisible && backSnowDrawn && (SnowRuntime.Ready || SnowRuntime.RenderReady) && painter.SnowCoverReady(SnowRuntime.Field);
             Matrix transform = WeatherMap.DrawTransform(camera.Transform) * Matrix.CreateScale(source.Width / (float)GameMain.GraphicsWidth, source.Height / (float)GameMain.GraphicsHeight, 1);
             return painter.BloomSource(source, SnowRuntime.Field, particles, active, WeatherService.Current, WeatherService.Clock.Seconds, transform, WeatherService.UnitsPerMetre, PixelsPerMetre(camera) * source.Width / GameMain.GraphicsWidth, immersed && weatherVisualsEnabled, drawSnow);
         }

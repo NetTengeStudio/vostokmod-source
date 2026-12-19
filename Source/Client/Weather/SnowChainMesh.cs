@@ -83,6 +83,56 @@ public sealed class SnowChainMesh : IDisposable
         this.device = device; // Null allowed for offline DX11 harness
     }
 
+    private int DrawSpanIndex(int chain)
+    {
+        int lo = 0, hi = chainSpans.Length - 1;
+        while (lo <= hi)
+        {
+            int mid = lo + ((hi - lo) >> 1);
+            int current = chainSpans[mid].ChainId;
+            if (current < chain) lo = mid + 1;
+            else if (current > chain) hi = mid - 1;
+            else return mid;
+        }
+        return -1;
+    }
+
+    internal bool DrawSpanOverlaps(int chain, in WeatherRect view)
+    {
+        int index = DrawSpanIndex(chain);
+        return index >= 0 && chainSpans[index].Bounds.Overlaps(view);
+    }
+
+    internal bool TrySamplePackedProfile(SnowProfileAtlas atlas, SnowField field, int chain, float x,
+        float frontLipRatio, out PackedSnowCover sample)
+    {
+        sample = default;
+        if (field == null || atlas == null || !ReferenceEquals(topology, field.Topology) ||
+            builtAtlasHeight != atlas.Height || !float.IsFinite(x)) return false;
+        int index = DrawSpanIndex(chain);
+        if (index < 0) return false;
+        ref readonly ChainDrawSpan span = ref chainSpans[index];
+
+        // Each emitted quad owns one actual shader mapping. At a shared
+        // x use the right quad, or the last quad at the chain endpoint.
+        int count = span.PrimitiveCount / 2;
+        int lo = 0, hi = count - 1;
+        while (lo <= hi)
+        {
+            int mid = lo + ((hi - lo) >> 1);
+            int idx = span.IndexStart + mid * 6;
+            ref readonly SnowChainVertex left = ref cpuVertices[cpuIndices[idx]];
+            float rightX = cpuVertices[cpuIndices[idx + 2]].Position.X;
+            if (x < left.Position.X) { hi = mid - 1; continue; }
+            if (x > rightX || (x == rightX && mid + 1 < count)) { lo = mid + 1; continue; }
+            int row = (int)MathF.Floor(left.SegRangeAndAtlas.W * atlas.Height);
+            if (!atlas.TryReadPackedRows(field, chain, row, out var heights, out var state)) return false;
+            sample = PackedSnowCover.Sample(x, in left, heights, state, frontLipRatio);
+            return true;
+        }
+        return false;
+    }
+
     public void Build(SnowTopology newTopology, SnowProfileAtlas atlas, SnowField field = null)
     {
         if (newTopology == null || atlas == null)

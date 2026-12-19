@@ -1,6 +1,11 @@
 using Vostok.Core;
+using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using FarseerPhysics;
 using System;
+#if CLIENT
+using System.Collections.Generic;
+#endif
 using Barotrauma;
 using Barotrauma.Networking;
 using Vostok.Vehicles.Core;
@@ -12,6 +17,10 @@ namespace Vostok.Vehicles;
 
 internal static class VehicleMotionChannel
 {
+#if CLIENT
+    private enum PoseSource : byte { Unclaimed, Motion, AwaitingNativeBaseline, Native }
+    private static ulong nextBaselineTicket;
+#endif
     private const string NetworkId = "vostok.vehicles.motion.v7";
     private static bool active;
     internal static void Initialize()
@@ -19,8 +28,10 @@ internal static class VehicleMotionChannel
         active = true; Reset();
 #if SERVER
         VostokNet.ReceiveFrame(NetworkId, Ignore);
+        VostokNet.ReceiveSpan(VehicleNativeBaseline.Channel, VehicleNativeBaseline.RequestBytes, ReceiveBaselineRequest);
 #else
         VostokNet.ReceiveFrame(NetworkId, Receive);
+        VostokNet.ReceiveSpan(VehicleNativeBaseline.Channel, VehicleNativeBaseline.ReplyBytes, ReceiveBaselineReply);
 #endif
     }
     internal static void Dispose() { active = false; Reset(); }
@@ -29,7 +40,7 @@ internal static class VehicleMotionChannel
 #if CLIENT
         int index = Map[id] - 1;
         if (index < 0 || Slots[index] is not { } slot) return "net=local";
-        return FormattableString.Invariant($"net=replica epoch={slot.Epoch} driver={slot.Driver} ack={slot.Ack} delay={slot.Clock.Delay:F3}s jitter={slot.Clock.Jitter:F3}s age={Timing.TotalTime-slot.Clock.ReceivedAt:F3}s positionError={slot.PositionCorrection.Length():F3}m angularError={slot.RotationCorrection:F3}rad authority={slot.HasAuthority(Timing.TotalTime)}");
+        return FormattableString.Invariant($"net=replica epoch={slot.Epoch} driver={slot.Driver} ack={slot.Ack} delay={slot.Clock.Delay:F3}s jitter={slot.Clock.Jitter:F3}s age={Timing.TotalTime-slot.Clock.ReceivedAt:F3}s positionError={slot.PositionCorrection.Length():F3}m angularError={slot.RotationCorrection:F3}rad authority={slot.HasAuthority(Timing.TotalTime)} source={slot.Source} frame={slot.Item.body?.Submarine?.ID ?? 0}");
 #else
         return "net=authority";
 #endif
@@ -57,6 +68,7 @@ internal static class VehicleMotionChannel
     {
 #if SERVER
         sendSlot = 0;
+        baselineRequests.Clear();
 #else
         Array.Clear(Slots); Array.Clear(Map);
 #endif
@@ -71,6 +83,28 @@ internal static class VehicleMotionChannel
 
 #if SERVER
     private static void Ignore(IReadMessage message, Client client) { }
+    private sealed class BaselineBudget { internal Vostok.Net.Gate Gate; }
+    private static readonly ConditionalWeakTable<NetworkConnection, BaselineBudget> baselineRequests = new();
+
+    private static void ReceiveBaselineRequest(Client sender, uint session, uint sequence, ReadOnlySpan<byte> payload)
+    {
+        if (!active || payload.Length != VehicleNativeBaseline.RequestBytes ||
+            sender?.Connection is not { } connection || !sender.InGame || !VehicleConfigChannel.IsVerified(sender) ||
+            GameMain.GameSession?.IsRunning != true || session == 0) return;
+        var budget = baselineRequests.GetValue(connection, static _ => new BaselineBudget());
+        if (!budget.Gate.Take(Lidgren.Network.NetTime.Now, 12, 12)) return;
+        ushort id = BinaryPrimitives.ReadUInt16LittleEndian(payload);
+        uint epoch = BinaryPrimitives.ReadUInt32LittleEndian(payload[2..]);
+        if (BinaryPrimitives.ReadUInt64LittleEndian(payload[6..]) == 0 || !Plugin.MatchesVehiclePoseHandle(id, epoch)) return;
+
+        Span<byte> reply = stackalloc byte[VehicleNativeBaseline.ReplyBytes];
+        payload.CopyTo(reply);
+        BinaryPrimitives.WriteUInt32LittleEndian(reply[14..], session);
+        // Same raw server clock and float encoding as GameServer UPDATE_INGAME's position segments.
+        BinaryPrimitives.WriteSingleLittleEndian(reply[18..], (float)Lidgren.Network.NetTime.Now);
+        VostokNet.SendBytes(VehicleNativeBaseline.Channel, connection, reply, DeliveryMethod.Reliable, compress: false);
+    }
+
     private const float NearRelevanceSquared = 6000f * 6000f, DistantRelevanceSquared = 14000f * 14000f;
     internal const uint IntervalTicks = 3u;
     internal const uint FarEverySends = 2u, DistantEverySends = 10u, RestingEverySends = 20u;
@@ -207,6 +241,19 @@ internal static class VehicleMotionChannel
         internal readonly VehicleMotionBuffer Prediction = new();
         internal VehiclePlayoutClock Clock;
         internal bool HasAuthority(double now) => Clock.HasAuthority(now);
+        internal PoseSource Source;
+        internal PhysicsBody PoseBody;
+        internal uint AppliedPoseEpoch;
+        internal VehicleNativeBaseline<PosInfo> Baseline;
+        internal VehicleNativeBaselineRetry BaselineRetry;
+        internal NetworkConnection MotionPeer, BaselinePeer;
+        internal ulong MotionRound;
+        internal ulong BaselineRound;
+        internal uint BaselineHandle;
+
+        internal bool BaselineCurrent => BaselinePeer != null && ReferenceEquals(BaselinePeer, GameMain.Client?.ClientPeer?.ServerConnection) &&
+            BaselineRound == ModuleHost.RoundGeneration && BaselineHandle == Epoch;
+        internal bool NativeLeaseCurrent(double now) => BaselineCurrent && Baseline.NativeLeaseCurrent(now);
         internal Vector2 PositionCorrection, VelocityCorrection;
         internal float RotationCorrection, AngularCorrection;
         internal uint Epoch, PredictionTick;
@@ -316,7 +363,26 @@ internal static class VehicleMotionChannel
     {
         if (!active || item == null) return false;
         int index = Map[item.ID] - 1;
-        return index >= 0 && Slots[index]?.Item == item && Slots[index].HasAuthority(Timing.TotalTime);
+        return index >= 0 && Slots[index] is { } slot && ReferenceEquals(slot.Item, item) &&
+            (slot.HasAuthority(Timing.TotalTime) || (ReferenceEquals(slot.PoseBody, item.body) &&
+                (slot.Source is PoseSource.Motion or PoseSource.AwaitingNativeBaseline ||
+                    slot.Source == PoseSource.Native && !slot.NativeLeaseCurrent(Lidgren.Network.NetTime.Now))));
+    }
+
+    // Read-only readiness for consumers of the actual item draw pose; never marks a map/XML pose as received.
+    internal static bool HasAppliedPose(Item item)
+    {
+        if (!active || item?.body == null) return false;
+        int index = Map[item.ID] - 1;
+        if (index < 0 || Slots[index] is not { } slot || !ReferenceEquals(slot.Item, item) ||
+            !ReferenceEquals(slot.PoseBody, item.body) || slot.AppliedPoseEpoch == 0 || slot.AppliedPoseEpoch != slot.Epoch)
+            return false;
+        return slot.Source switch
+        {
+            PoseSource.Motion => slot.HasAuthority(Timing.TotalTime),
+            PoseSource.Native => slot.NativeLeaseCurrent(Lidgren.Network.NetTime.Now),
+            _ => false
+        };
     }
 
     internal static void RecordPrediction(Item item)
@@ -332,14 +398,81 @@ internal static class VehicleMotionChannel
         slot.Prediction.Push(in pose);
     }
 
-    internal static bool UpdatePosition(Item item, float deltaTime)
+    // Called after real native decoding. A controlled item can retain at most one sample;
+    // a reordered native sample may arrive before the Reliable marker reply.
+    internal static void ObserveNativePosition(Item item, List<PosInfo> nativeBuffer)
     {
-        if (!active || item?.body == null || item.ParentInventory != null || GameMain.NetworkMember == null) return false;
+        if (!active || item == null || nativeBuffer.Count == 0) return;
+        int index = Map[item.ID] - 1;
+        if (index < 0 || Slots[index] is not { } slot || !ReferenceEquals(slot.Item, item) ||
+            !ReferenceEquals(slot.PoseBody, item.body) || slot.Source == PoseSource.Unclaimed) return;
+        PosInfo newest = nativeBuffer[^1];
+        nativeBuffer.Clear();
+        if (slot.BaselineCurrent && (slot.Source is PoseSource.AwaitingNativeBaseline or PoseSource.Native))
+            slot.Baseline.Observe(newest, newest.Timestamp, Lidgren.Network.NetTime.Now);
+    }
+
+    private static void ReceiveBaselineReply(ReadOnlySpan<byte> payload)
+    {
+        if (!active || payload.Length != VehicleNativeBaseline.ReplyBytes) return;
+        ushort id = BinaryPrimitives.ReadUInt16LittleEndian(payload);
+        int index = Map[id] - 1;
+        if (index < 0 || Slots[index] is not { } slot || slot.Source != PoseSource.AwaitingNativeBaseline ||
+            slot.Item is not { Removed: false, body: { Enabled: true } body } || !ReferenceEquals(slot.PoseBody, body) ||
+            !slot.BaselineCurrent || BinaryPrimitives.ReadUInt32LittleEndian(payload[2..]) != slot.Epoch) return;
+        slot.Baseline.AcceptMarker(BinaryPrimitives.ReadUInt64LittleEndian(payload[6..]),
+            BinaryPrimitives.ReadUInt32LittleEndian(payload[14..]), BinaryPrimitives.ReadSingleLittleEndian(payload[18..]),
+            Lidgren.Network.NetTime.Now);
+    }
+
+    private static void RequestBaseline(Item item, Slot slot, double now)
+    {
+        if (GameMain.Client?.ClientPeer?.ServerConnection is not { } connection ||
+            !ReferenceEquals(connection, slot.MotionPeer) || slot.MotionRound != ModuleHost.RoundGeneration ||
+            slot.Epoch == 0 || slot.AppliedPoseEpoch != slot.Epoch || !slot.BaselineRetry.TryStart(now)) return;
+
+        // A retry starts a new causal proof: discard the old marker and any candidate tied to it.
+        slot.BaselinePeer = null;
+        slot.Baseline = default;
+        Span<byte> request = stackalloc byte[VehicleNativeBaseline.RequestBytes];
+        BinaryPrimitives.WriteUInt16LittleEndian(request, item.ID);
+        BinaryPrimitives.WriteUInt32LittleEndian(request[2..], slot.Epoch);
+        ulong ticket = ++nextBaselineTicket;
+        if (ticket == 0) ticket = ++nextBaselineTicket;
+        BinaryPrimitives.WriteUInt64LittleEndian(request[6..], ticket);
+        SendResult sent = VostokNet.TrySendBytesResult(VehicleNativeBaseline.Channel, request, DeliveryMethod.Reliable,
+            out uint session, out _, compress: false);
+        if (sent == SendResult.Sent && session == 0) sent = SendResult.Faulted;
+        slot.BaselineRetry.ReportSend(sent, now);
+        if (sent != SendResult.Sent) return;
+
+        slot.BaselinePeer = connection;
+        slot.BaselineRound = ModuleHost.RoundGeneration;
+        slot.BaselineHandle = slot.Epoch;
+        slot.Baseline.Begin(ticket, session, now);
+    }
+
+    internal static bool UpdatePosition(Item item, float deltaTime, List<PosInfo> nativeBuffer)
+    {
+        if (!active || item?.body is not { Enabled: true } body || item.Removed || item.ParentInventory != null ||
+            GameMain.Client == null) return false;
         int index = Map[item.ID] - 1;
         if (index < 0 || Slots[index]?.Item != item) return false;
         Slot slot = Slots[index]; double now = Timing.TotalTime;
-        if (!float.IsFinite(deltaTime) || deltaTime <= 0) return false;
-        if (!slot.HasAuthority(now)) { slot.Prediction.Clear(); slot.HasCorrection = false; return false; }
+        if (!ReferenceEquals(slot.PoseBody, body))
+        {
+            slot.PoseBody = body;
+            slot.Source = PoseSource.Unclaimed;
+            slot.MotionPeer = slot.BaselinePeer = null;
+            slot.Baseline = default;
+            slot.AppliedPoseEpoch = 0;
+        }
+        if (!float.IsFinite(deltaTime) || deltaTime <= 0)
+        {
+            if (slot.Source == PoseSource.Unclaimed) return false;
+            nativeBuffer.Clear();
+            return true;
+        }
         if (slot.Clock.Silent(now)) { slot.Prediction.Clear(); slot.HasCorrection = false; }
         bool cinematic = item.GetComponent<VostokVehicleComponent>()?.Rotor?.CinematicControlled == true;
         if (cinematic) { slot.Prediction.Clear(); slot.HasCorrection = false; }
@@ -348,7 +481,14 @@ internal static class VehicleMotionChannel
             slot.Driver == Character.Controlled?.ID && VostokVehicleRiderComponent.TryGetSeat(Character.Controlled,
                 out Item vehicle, out int seat) && vehicle == item && seat == 0 &&
                 VehicleInputSampler.TrySample(item, VostokVehicleRiderComponent.ControllerForSeat(item, 0), out _, out _));
-        if (!slot.Buffer.Sample(slot.Clock.Advance(now, local), out VehicleMotionSnapshot sample, slot.Clock.Reckon)) return false;
+        if (!slot.HasAuthority(now) || !slot.Buffer.Sample(slot.Clock.Advance(now, local), out VehicleMotionSnapshot sample, slot.Clock.Reckon))
+        {
+            slot.Prediction.Clear();
+            slot.HasCorrection = false;
+            return UpdateNativeBaseline(item, body, slot, nativeBuffer, local);
+        }
+
+        bool changedOwner = slot.Source != PoseSource.Motion;
         VostokVehicleComponent tracked = item.GetComponent<VostokVehicleComponent>();
         if (local && tracked?.Spec.Wheeled != null)
         {
@@ -356,10 +496,11 @@ internal static class VehicleMotionChannel
             item.body.Dir = MathF.Cos(tracked.Steering.Heading) < 0 ? -1 : 1;
         }
         else tracked?.Steering.Remote(sample.Heading, sample.YawRate, item, sample.SteerAngle);
-        Vector2 current = ConvertUnits.ToSimUnits(item.WorldPosition);
+        Submarine oldFrame = body.Submarine;
+        Vector2 current = body.SimPosition + (oldFrame?.SimPosition ?? Vector2.Zero);
         Vector2 error = sample.Position - current;
         float angleError = MathHelper.WrapAngle(sample.Rotation - item.body.Rotation);
-        Vector2 oldWorldVelocity = item.body.FarseerBody.GetLinearVelocityFromWorldPoint(item.body.FarseerBody.Position) + (item.Submarine?.Velocity ?? Vector2.Zero);
+        Vector2 oldWorldVelocity = body.FarseerBody.GetLinearVelocityFromWorldPoint(body.FarseerBody.Position) + (oldFrame?.Velocity ?? Vector2.Zero);
         Vector2 velocityError = sample.Velocity - oldWorldVelocity;
         float angularError = sample.AngularVelocity - item.body.AngularVelocity;
         if (local && slot.HasCorrection)
@@ -368,7 +509,13 @@ internal static class VehicleMotionChannel
             velocityError = slot.VelocityCorrection; angularError = slot.AngularCorrection;
         }
         else if (local && slot.Prediction.SampleHistory(slot.Buffer.TryLatest(out VehicleMotionSnapshot latest) ?
-            latest.Time + slot.Clock.Offset : double.NaN, out _)) return true;
+            latest.Time + slot.Clock.Offset : double.NaN, out _))
+        {
+            if (slot.Source == PoseSource.Unclaimed) return false;
+            nativeBuffer.Clear();
+            if (changedOwner) RebaseDraw(body);
+            return true;
+        }
         float remoteBlend = 1f - MathF.Exp(-20f * Math.Clamp(deltaTime, 0, .1f));
         float blend = local ? 1f - MathF.Exp(-8f * Math.Clamp(deltaTime, 0, .1f)) : remoteBlend;
         bool snap = slot.Relocated || error.LengthSquared() > 4f || MathF.Abs(angleError) > .5f;
@@ -378,9 +525,14 @@ internal static class VehicleMotionChannel
         float rotation = item.body.Rotation + angleError * applied;
         Hull hull = Hull.FindHull(ConvertUnits.ToDisplayUnits(world), item.CurrentHull);
         Submarine frame = hull?.Submarine;
-        item.CurrentHull = hull; item.Submarine = frame; item.body.Submarine = frame;
-        item.SetTransform(world - (frame?.SimPosition ?? Vector2.Zero), rotation,
-            findNewHull: false, setPrevTransform: snap);
+        CommitPose(item, body, world - (frame?.SimPosition ?? Vector2.Zero), rotation, hull, frame, snap || changedOwner);
+        slot.Source = PoseSource.Motion;
+        slot.MotionPeer = GameMain.Client?.ClientPeer?.ServerConnection;
+        slot.MotionRound = ModuleHost.RoundGeneration;
+        slot.BaselinePeer = null;
+        slot.Baseline = default;
+        slot.AppliedPoseEpoch = slot.Epoch;
+        nativeBuffer.Clear();
         Vector2 correctedVelocity = oldWorldVelocity + velocityError * applied;
         item.body.AngularVelocity += angularError * applied;
         Vector2 arm = item.body.FarseerBody.WorldCenter - item.body.FarseerBody.Position;
@@ -392,6 +544,102 @@ internal static class VehicleMotionChannel
             slot.RotationCorrection *= 1 - applied; slot.AngularCorrection *= 1 - applied;
         }
         return true;
+    }
+
+    private static bool UpdateNativeBaseline(Item item, PhysicsBody body, Slot slot, List<PosInfo> nativeBuffer, bool local)
+    {
+        if (slot.Source == PoseSource.Unclaimed) return false;
+        nativeBuffer.Clear();
+        if (slot.Source == PoseSource.Motion)
+        {
+            slot.Source = PoseSource.AwaitingNativeBaseline;
+            slot.BaselineRetry.BeginHandoff(slot.MotionRound);
+        }
+        double now = Lidgren.Network.NetTime.Now;
+        if (slot.Source == PoseSource.Native && !slot.NativeLeaseCurrent(now))
+        {
+            // A native silence gap revokes the old causal proof. Even a queued newest packet
+            // cannot revive control until it passes a new server marker for this transition.
+            slot.Source = PoseSource.AwaitingNativeBaseline;
+            slot.BaselinePeer = null;
+            slot.Baseline = default;
+            slot.BaselineRetry.BeginHandoff(slot.MotionRound);
+        }
+        if (!slot.BaselineCurrent || !slot.Baseline.TryTake(now, out var sample))
+        {
+            if (slot.Source == PoseSource.AwaitingNativeBaseline)
+            {
+                RequestBaseline(item, slot, now);
+                if (!local)
+                {
+                    body.LinearVelocity = Vector2.Zero;
+                    body.AngularVelocity = 0f;
+                }
+            }
+            return true;
+        }
+
+        // Apply exactly one decoded native sample through the stock physics timestamp cursor.
+        nativeBuffer.Add(sample);
+        float rotation, angularVelocity;
+        Vector2 position, velocity;
+        try { body.CorrectPosition(nativeBuffer, out position, out velocity, out rotation, out angularVelocity); }
+        finally { nativeBuffer.Clear(); }
+
+        Vector2 displayPosition = ConvertUnits.ToDisplayUnits(position);
+        Hull hull = null;
+        Submarine frame = null;
+        if (Level.Loaded != null && Level.IsPositionAboveLevel(displayPosition))
+        {
+            hull = Hull.FindHull(displayPosition, item.CurrentHull, useWorldCoordinates: false);
+            frame = hull?.Submarine ?? Submarine.FindContainingInLocalCoordinates(displayPosition, inflate: 0f);
+        }
+        if (frame == null)
+        {
+            hull = Hull.FindHull(displayPosition, item.CurrentHull);
+            frame = hull?.Submarine;
+            if (frame != null)
+            {
+                position -= frame.SimPosition;
+                velocity -= frame.Velocity;
+            }
+        }
+        CommitPose(item, body, position, rotation, hull, frame, slot.Source != PoseSource.Native);
+        body.LinearVelocity = velocity;
+        body.AngularVelocity = angularVelocity;
+        slot.Source = PoseSource.Native;
+        slot.Baseline.Applied(now);
+        slot.AppliedPoseEpoch = slot.Epoch;
+        return true;
+    }
+
+    private static void CommitPose(Item item, PhysicsBody body, Vector2 localPosition, float rotation,
+        Hull hull, Submarine frame, bool resetDraw)
+    {
+        bool frameChanged = !ReferenceEquals(body.Submarine, frame) || !ReferenceEquals(item.Submarine, frame);
+        bool rebase = frameChanged || resetDraw;
+        item.SetTransform(localPosition, rotation, findNewHull: false, setPrevTransform: rebase);
+        item.CurrentHull = hull;
+        item.Submarine = frame;
+        body.Submarine = frame;
+        item.IsActive = true;
+        if (rebase) RebaseDraw(body);
+        if (frameChanged)
+        {
+            foreach (Item contained in item.ContainedItems)
+            {
+                if (contained != null) contained.Submarine = frame;
+            }
+        }
+    }
+
+    private static void RebaseDraw(PhysicsBody body)
+    {
+        // Native draw interpolation also has residual offsets from MoveToTargetPosition.
+        // Rebasing a frame/owner must clear those offsets and pair previous/current transforms.
+        body.TargetPosition = null;
+        body.TargetRotation = null;
+        body.UpdateDrawPosition(interpolate: false);
     }
 #endif
 }

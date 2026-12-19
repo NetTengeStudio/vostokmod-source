@@ -10,7 +10,7 @@ internal enum SnowOp : byte
 {
     Foot=1, Wheel, Belly, Body, Prone, Blade, Dig, Deposit, Melt, Scatter, Stain,
     Gate, Vertical, Launch, Clod, Translate, FootCarry,
-    WeatherCtrl, Wake, Penetration
+    WeatherCtrl, Wake, Penetration, FootSweep, WheelSupported, BellyLoaded
 }
 
 // Exact inputs go into the checkpoint journal. A compact, idempotent stamp can
@@ -85,6 +85,7 @@ internal sealed class SnowJournal : IDisposable
     internal const int Interval=12;
     internal const float Dt=1f/60f;
     private readonly SnowField field;
+    private readonly bool runtimeOwnsContactBoundary;
     private readonly WireWriter exact=new(65536);
     internal readonly List<SnowImpulse> Hot=new(256);
     private int depth;
@@ -103,9 +104,10 @@ internal sealed class SnowJournal : IDisposable
         if (depth == 1 && float.IsFinite(actualDepth))
             pendingDepth = MathF.Max(0f, actualDepth);
     }
-    internal SnowJournal(SnowField f)
+    internal SnowJournal(SnowField f, bool runtimeOwnsContactBoundary = false)
     {
         field=f;
+        this.runtimeOwnsContactBoundary=runtimeOwnsContactBoundary;
         exact.U64(0);
         exact.U16(0);
         syncedPenetration=-1f;
@@ -219,11 +221,11 @@ internal sealed class SnowJournal : IDisposable
     internal void Gravity()
     {
         phase=2;
-        field.BeginContactStep(false);
+        if (!runtimeOwnsContactBoundary) field.BeginContactStep(false);
     }
     internal ReadOnlySpan<byte> FinishView()
     {
-        field.CommitContactStep();
+        if (!runtimeOwnsContactBoundary) field.CommitContactStep();
         Hot.Clear();
         phase=0;
         if(++Tick%Interval!=0) return default;
@@ -321,6 +323,13 @@ internal sealed class SnowJournal : IDisposable
     private static Vec2 V(ref WireReader r) => new(r.F32(),r.F32());
     private static SnowPayload Payload(ref WireReader r) =>
         new(){Stain=r.F32(),Mass=D(ref r),Volume=D(ref r)};
+    private static int ContactIndex(ref WireReader r, int count, bool allowMissing = false)
+    {
+        float value = r.F32();
+        if (r.Failed || !float.IsFinite(value) || value != MathF.Truncate(value) ||
+            value < (allowMissing ? -1 : 0) || value >= count) throw new InvalidDataException("Snow contact index");
+        return (int)value;
+    }
     private static void Apply(SnowField f,WeatherDirector director,WeatherDirector referenceDirector,
         List<WakeSource> wakeSources,List<WeatherRect> wakeBounds,ref WireReader r)
     {
@@ -376,6 +385,27 @@ internal sealed class SnowJournal : IDisposable
         {
             case SnowOp.Foot:
                 f.StampFootContinuous(p,p,V(ref r),V(ref r),r.F32(),r.F32(),r.F32(),r.F32(),false,(byte)r.F32(),r.F32()); break;
+            case SnowOp.FootSweep:
+            {
+                Vec2 previousHeel = V(ref r), previousToe = V(ref r), heel = V(ref r), toe = V(ref r);
+                float bootWidth = r.F32(), pressure = r.F32(), descent = r.F32(), slip = r.F32(), distance = r.F32(), dt = r.F32();
+                int chain = ContactIndex(ref r, f.Topology.Chains.Length, allowMissing: true);
+                f.StampLoadedBootSweep(previousHeel, previousToe, heel, toe, bootWidth, pressure, descent, slip, distance, dt, false, chain);
+                break;
+            }
+            case SnowOp.WheelSupported:
+            {
+                int center = ContactIndex(ref r, f.Count);
+                f.ReplaySupportedTyre(p, center, r.F32(), r.F32(), r.F32(), r.F32(),
+                    r.F32(), r.F32(), r.F32(), r.F32(), r.F32(), r.F32(), r.F32());
+                break;
+            }
+            case SnowOp.BellyLoaded:
+            {
+                int center = ContactIndex(ref r, f.Count);
+                f.StampLoadedSkid(p, center, r.F32(), r.F32(), r.F32(), r.F32(), r.F32(), r.F32(), r.F32());
+                break;
+            }
             case SnowOp.Wheel:
                 f.StampWheel(p,r.F32(),r.F32(),r.F32(),r.F32(),r.F32(),r.F32(),r.F32(),
                     r.F32()!=0,false,out _,r.F32(),r.F32(),r.F32()!=0,r.F32()); break;

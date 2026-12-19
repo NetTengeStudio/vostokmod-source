@@ -90,7 +90,7 @@ internal static class Program
         TestVehicleConfigChannelServerRebind();
 #else
         TestJoinInboxRoundScope();
-        TestOffThreadInboxFifoOrdering();
+        TestOffThreadInboxLimitsAndClose();
         TestClientJoinDisconnectClearsOffThread();
         TestSteamP2PNullSenderAndRoundFence();
         TestDocNetSilentCleanupAndNullChunk();
@@ -968,25 +968,64 @@ internal static class Program
         Console.WriteLine("PASS TestJoinInboxRoundScope");
     }
 
-    private static void TestOffThreadInboxFifoOrdering()
+    private static BoundedReadMessage DeferredWord(NetworkConnection sender, uint value)
     {
-        var join = new VostokNet.ClientJoin();
-        var m1 = new WriteOnlyMessage(); m1.WriteUInt32(0xAABBCCDDu);
-        var r1 = new BoundedReadMessage(); r1.Reset(m1.Buffer, m1.LengthBits, null);
-        join.EnqueueOffThread(r1);
-        Require(join.HasOffThreadPending, "Off-thread packet P1 must be visible to main thread guard");
+        var m = new WriteOnlyMessage();
+        m.WriteRangedInteger((int)VostokNetHeader.ModWord, VostokNetProtocol.MinHeader, VostokNetProtocol.MaxHeader);
+        m.WriteUInt16(VostokNetProtocol.HashChannel("join.test.word"));
+        m.WriteUInt32(value);
+        var r = new BoundedReadMessage();
+        r.Reset(m.Buffer, m.LengthBits, sender);
+        return r;
+    }
 
-        // Overflow test: queue obeys OffThreadLimit
-        for (int i = 0; i < VostokNet.ClientJoin.OffThreadLimit + 10; i++)
+    private static void WithBoundClient(Action<GameClient, VostokNet.ClientJoin, VostokNet.JoinedPeer> check)
+    {
+        var previousClient = GameMain.Client;
+        var previousThread = GameMain.MainThread;
+        var join = new VostokNet.ClientJoin();
+        try
         {
-            var mx = new WriteOnlyMessage(); mx.WriteUInt32((uint)i);
-            var rx = new BoundedReadMessage(); rx.Reset(mx.Buffer, mx.LengthBits, null);
-            join.EnqueueOffThread(rx);
+            GameMain.MainThread = System.Threading.Thread.CurrentThread;
+            var client = (GameClient)RuntimeHelpers.GetUninitializedObject(typeof(GameClient));
+            var peer = (LidgrenClientPeer)RuntimeHelpers.GetUninitializedObject(typeof(LidgrenClientPeer));
+            peer.isActive = true;
+            peer.ContentPackageOrderReceived = true;
+            peer.ServerConnection = new PipeConnection(Option.None);
+            client.ClientPeer = peer;
+            client.connected = true;
+            GameMain.Client = client;
+            VostokNet.JoinedPeer session = join.Observe(client)
+                ?? throw new InvalidOperationException("test client did not establish the production binding");
+            Require(session.Current && ReferenceEquals(session.Connection, peer.ServerConnection), "native peer/connection identity");
+            check(client, join, session);
         }
-        Require(join.HasOffThreadPending, "Queue must retain pending packets up to limit");
-        join.Close();
-        Require(!join.HasOffThreadPending, "Close must clear off-thread inbox");
-        Console.WriteLine("PASS TestOffThreadInboxFifoOrdering (HasOffThreadPending + limit + close)");
+        finally
+        {
+            join.Close();
+            GameMain.Client = previousClient;
+            GameMain.MainThread = previousThread;
+        }
+    }
+
+    private static void TestOffThreadInboxLimitsAndClose()
+    {
+        WithBoundClient((_, join, session) =>
+        {
+            TransportMetrics.Reset();
+            join.EnqueueOffThread(DeferredWord(null, 1));
+            join.EnqueueOffThread(DeferredWord(new PipeConnection(Option.None), 2));
+            Require(!join.HasOffThreadPending, "null and unbound Lidgren senders must not be queued");
+            join.EnqueueOffThread(DeferredWord(session.Connection, 3));
+            Require(join.HasOffThreadPending, "bound packet must be visible to the main thread guard");
+            for (int i = 0; i < VostokNet.ClientJoin.OffThreadLimit + 10; i++)
+                join.EnqueueOffThread(DeferredWord(session.Connection, (uint)i));
+            string stats = TransportMetrics.FormatSummary(0);
+            Require(stats.Contains($"offQ {VostokNet.ClientJoin.OffThreadLimit} offDrop 13 "), $"wrong admission rate: {stats}");
+            join.Close();
+            Require(!join.HasOffThreadPending, "Close must clear deferred ingress");
+        });
+        Console.WriteLine("PASS bound deferred ingress: null/unbound rejected, exact limit and close");
     }
 
     private static void TestIntroDirectorClientFsmTransitions()
@@ -1095,29 +1134,23 @@ internal static class Program
 
     private static void TestClientJoinDisconnectClearsOffThread()
     {
-        var join = new VostokNet.ClientJoin();
-        var joinedType = typeof(VostokNet).GetNestedType("JoinedPeer", BindingFlags.NonPublic);
-        var currentField = typeof(VostokNet.ClientJoin).GetField("current", BindingFlags.Instance | BindingFlags.NonPublic);
-        var inboxField = joinedType.GetField("Inbox", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-        Require(joinedType != null && currentField != null && inboxField != null, "ClientJoin internals missing");
-
-        var sessionA = (VostokNet.JoinedPeer)RuntimeHelpers.GetUninitializedObject(joinedType);
-        var inboxA = new JoinInbox();
-        inboxField.SetValue(sessionA, inboxA);
-        currentField.SetValue(join, sessionA);
-
-        var m = new WriteOnlyMessage();
-        m.WriteUInt32(0xDEADBEEFu);
-        var r = new BoundedReadMessage();
-        r.Reset(m.Buffer, m.LengthBits, null);
-        join.EnqueueOffThread(r);
-        Require(join.HasOffThreadPending, "Queued off-thread null-sender packet must be pending before Disconnect");
-
-        join.Disconnect(sessionA);
-        Require(!join.HasOffThreadPending && join.Current == null && inboxA.Count == 0,
-            "Disconnect(sessionA) must clear off-thread queue, current session, and session inbox");
-        join.Close();
-        Console.WriteLine("PASS TestClientJoinDisconnectClearsOffThread (session A off-thread queue cleared before reconnect)");
+        WithBoundClient((client, join, session) =>
+        {
+            var old = DeferredWord(session.Connection, 1);
+            join.EnqueueOffThread(old);
+            Require(join.HasOffThreadPending, "a bound receipt must be pending before disconnect");
+            join.Disconnect(session);
+            Require(!join.HasOffThreadPending && join.Current == null && session.Inbox.Count == 0,
+                "disconnect must clear both queues before reconnect");
+            client.ClientPeer.ServerConnection = new PipeConnection(Option.None);
+            var next = join.Observe(client);
+            Require(next != null && !ReferenceEquals(next, session), "replacement peer connection must be bound");
+            join.EnqueueOffThread(old);
+            Require(!join.HasOffThreadPending, "a receipt from the disconnected connection must not join the new queue");
+            join.EnqueueOffThread(DeferredWord(next.Connection, 2));
+            Require(join.HasOffThreadPending, "new connection admits its own receipt");
+        });
+        Console.WriteLine("PASS deferred ingress discarded on disconnect and old receipts remain unbound");
     }
 
     private static void TestIntroLateJoinAndReorderResilience()

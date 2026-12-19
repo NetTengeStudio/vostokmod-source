@@ -4,22 +4,48 @@ param(
     [string]$Check = 'Xml',
 
     [string]$OutputDirectory,
+    [string]$RunDirectory,
     [string]$ModRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$ManifestRoot,
     [string]$BuildProject
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $ModRoot = (Resolve-Path -LiteralPath $ModRoot).Path
+. (Join-Path $PSScriptRoot 'Build/ReleaseBundle.ps1')
 
 if ($Check -eq 'Xml') {
+    $packageRoot = if ($ManifestRoot) { (Resolve-Path -LiteralPath $ManifestRoot).Path } else { $ModRoot }
+    $assemblies = @()
     $referenceCount = 0
     foreach ($manifest in 'filelist.xml', 'PluginInfo.xml') {
-        $manifestPath = Join-Path $ModRoot $manifest
+        $manifestPath = Join-Path $packageRoot $manifest
         [xml]$document = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8
+        if ($manifest -eq 'filelist.xml') {
+            $pluginEntries = @($document.SelectNodes('/contentpackage/PluginInfo/@file'))
+            if ($pluginEntries.Count -ne 1 -or $pluginEntries[0].Value.Replace('\', '/') -cne '%ModDir%/PluginInfo.xml') {
+                throw 'Expected one native PluginInfo.xml reference in filelist.xml.'
+            }
+        }
         foreach ($attribute in $document.SelectNodes('//@file | //@assemblypath')) {
             if ($attribute.Value -match '^%ModDir%[/\\](.+)$') {
-                $referencePath = Join-Path $ModRoot $Matches[1]
+                $relative = $Matches[1].Replace('\', '/')
+                if ($relative -match '(^|/)\.\.(/|$)|^/|:') { throw "Invalid local manifest path: $($attribute.Value)" }
+                if ($attribute.Name -eq 'assemblypath') {
+                    $referencePath = Join-Path $packageRoot $relative
+                    $assemblies += $relative
+                    $expected = switch ($attribute.OwnerElement.targets) {
+                        'Client' { 'Windows/Client/VostokModClient.dll' }
+                        'Server' { 'Windows/Server/VostokModServer.dll' }
+                        default { throw "Unexpected platform target '$($attribute.OwnerElement.targets)'." }
+                    }
+                    if ($attribute.OwnerElement.platforms -cne 'Windows' -or $relative -cne $expected) {
+                        throw "Unexpected assembly manifest mapping: $expected"
+                    }
+                } else {
+                    $referencePath = Join-Path $ModRoot $relative
+                }
                 if (!(Test-Path -LiteralPath $referencePath -PathType Leaf)) {
                     throw "$manifest references missing file: $($attribute.Value)"
                 }
@@ -27,6 +53,7 @@ if ($Check -eq 'Xml') {
             }
         }
     }
+    Assert-VostokExactPaths @('Windows/Client/VostokModClient.dll', 'Windows/Server/VostokModServer.dll') $assemblies 'PluginInfo assembly'
     Write-Output "XML passed: 2 manifests, $referenceCount local file references."
     return
 }
@@ -40,8 +67,8 @@ if ($Check -eq 'Arch') {
     return
 }
 
-if (!$OutputDirectory) {
-    throw 'Pass -OutputDirectory in a writable workspace to keep logs and binaries.'
+if ([bool]$OutputDirectory -eq [bool]$RunDirectory) {
+    throw 'Pass exactly one of -OutputDirectory (creates a unique run) or -RunDirectory (caller owns exact path).'
 }
 $source = Join-Path $ModRoot 'Source'
 if ($BuildProject) {
@@ -52,10 +79,14 @@ if ($BuildProject) {
     }
 }
 
-# Each run keeps its own logs and intermediate files.
-$runName = 'vostok-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + "-$PID"
-New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-$runPath = (New-Item -ItemType Directory -Path (Join-Path $OutputDirectory $runName)).FullName
+if ($OutputDirectory) {
+    Assert-VostokOutsideGame ([IO.Path]::GetFullPath($OutputDirectory)) $env:GamePath
+    New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+    $RunDirectory = Join-Path $OutputDirectory ('vostok-' + [guid]::NewGuid().ToString('N'))
+}
+Assert-VostokOutsideGame ([IO.Path]::GetFullPath($RunDirectory)) $env:GamePath
+# Never select another run by mtime and never reuse a caller's old build path.
+$runPath = (New-Item -ItemType Directory -Path $RunDirectory -ErrorAction Stop).FullName
 $tempPath = (New-Item -ItemType Directory -Path (Join-Path $runPath 'temp')).FullName
 $previousTemp = $env:TEMP
 $previousTmp = $env:TMP
@@ -77,7 +108,7 @@ try {
             $buildOptions = @('--artifacts-path', (Join-Path $runPath 'msbuild'))
         }
         & dotnet build $project -c Release -v:minimal --nologo @buildOptions `
-            -p:UseSharedCompilation=false "-p:ModSources=$source" -o "$targetPath/bin" *> $log
+            -warnaserror -p:UseSharedCompilation=false "-p:ModSources=$source" -o "$targetPath/bin" *> $log
         $buildExit = $LASTEXITCODE
         Write-Output "$target build exit=$buildExit. Log: $log"
         if ($buildExit -ne 0) {

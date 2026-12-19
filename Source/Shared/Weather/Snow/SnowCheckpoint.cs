@@ -22,12 +22,25 @@ namespace Vostok.Weather.Snow
             replayGrid.SetGate(gate,fraction,(flags&1)!=0,(flags&2)!=0,(flags&4)!=0);
         }
         internal int Pages => SnowFieldReplication.CountFor(Count)+1; // 0 = global solver + transfers
-        internal byte[] CapturePage(int page)
+        internal byte[] CapturePage(int page, bool committedFormat = false)
         {
-            var w=new WireWriter(2560);
+            var writer = new WireWriter(2560);
+            CapturePage(page, writer, committedFormat);
+            return writer.Span.ToArray();
+        }
+
+        internal void CapturePage(int page, WireWriter w, bool committedFormat = false)
+        {
+            w.Clear();
             if(page==0)
             {
                 w.U32(Revision);
+                if (committedFormat)
+                {
+                    Flights.SaveExact(w, committedFormat: true);
+                    SaveTransportExact(w);
+                    return;
+                }
                 WeatherWire.Double(w,weatherClock);
                 w.U32((uint)weatherCursor); w.U32((uint)weatherNodeOffset);
                 w.F32(gravityClock); w.F32(avalancheClock); w.F32(snowWetness); w.Bool(saltationWasActive);
@@ -49,9 +62,13 @@ namespace Vostok.Weather.Snow
                 void Save<T>(T[] a) where T:unmanaged => w.Raw(MemoryMarshal.AsBytes(a.AsSpan(start,n)));
                 Save(HBack); Save(HTread); Save(Density); Save(ActiveCompaction); Save(Crust); Save(Stain);
                 Save(PowderMass); Save(CompactedMass); Save(MeltFilm); Save(HFront);
-                Save(pressedTread); Save(vehicleFrontCut); Save(weatherVisitedAt); Save(pendingSnowfall); Save(pendingRefill); Save(FrontMask);
+                if (!committedFormat)
+                {
+                    Save(pressedTread); Save(vehicleFrontCut); Save(weatherVisitedAt); Save(pendingSnowfall); Save(pendingRefill);
+                }
+                else Save(vehicleFrontCut); // Coupled rim input for native gate-mask refresh on the reader.
+                Save(FrontMask);
             }
-            return w.Span.ToArray();
         }
 
         private static void ReadColumn<T>(ref WireReader r,T[] a,int start,int n) where T:unmanaged
@@ -62,13 +79,22 @@ namespace Vostok.Weather.Snow
             source.CopyTo(bytes);
         }
 
-        internal void RestorePage(int page,ReadOnlySpan<byte> raw)
+        internal void RestorePage(int page,ReadOnlySpan<byte> raw,bool committedFormat = false)
         {
             if((uint)page>=(uint)Pages) throw new InvalidDataException();
             var r=new WireReader(raw);
             if(page==0)
             {
-                Revision=r.U32(); weatherClock=WeatherWire.Double(ref r);
+                Revision=r.U32();
+                if (committedFormat)
+                {
+                    Flights.LoadExact(ref r, committedFormat: true);
+                    LoadTransportExact(ref r);
+                    if (r.Failed || !r.End) throw new InvalidDataException("Snow flight page length");
+                    return;
+                }
+                ClearTransport();
+                weatherClock=WeatherWire.Double(ref r);
                 weatherCursor=(int)r.U32(); weatherNodeOffset=(int)r.U32();
                 gravityClock=r.F32(); avalancheClock=r.F32(); snowWetness=r.F32(); saltationWasActive=r.Bool();
                 float pen=r.F32();
@@ -104,13 +130,24 @@ namespace Vostok.Weather.Snow
                 ReadColumn(ref r,Density,start,n); ReadColumn(ref r,ActiveCompaction,start,n);
                 ReadColumn(ref r,Crust,start,n); ReadColumn(ref r,Stain,start,n);
                 ReadColumn(ref r,PowderMass,start,n); ReadColumn(ref r,CompactedMass,start,n);
-                ReadColumn(ref r,MeltFilm,start,n); ReadColumn(ref r,HFront,start,n); ReadColumn(ref r,pressedTread,start,n);
-                ReadColumn(ref r,vehicleFrontCut,start,n); ReadColumn(ref r,weatherVisitedAt,start,n);
-                ReadColumn(ref r,pendingSnowfall,start,n); ReadColumn(ref r,pendingRefill,start,n); ReadColumn(ref r,FrontMask,start,n);
+                ReadColumn(ref r,MeltFilm,start,n); ReadColumn(ref r,HFront,start,n);
+                if (!committedFormat)
+                {
+                    ReadColumn(ref r,pressedTread,start,n); ReadColumn(ref r,vehicleFrontCut,start,n);
+                    ReadColumn(ref r,weatherVisitedAt,start,n); ReadColumn(ref r,pendingSnowfall,start,n); ReadColumn(ref r,pendingRefill,start,n);
+                }
+                else ReadColumn(ref r,vehicleFrontCut,start,n);
+                ReadColumn(ref r,FrontMask,start,n);
                 for(int i=start;i<start+n;i++)
                 {
                     if(!double.IsFinite(HBack[i]+HTread[i]+PowderMass[i]+CompactedMass[i]) ||
                         PowderMass[i]<0 || CompactedMass[i]<0) throw new InvalidDataException();
+                    if (committedFormat && (!float.IsFinite(Density[i] + ActiveCompaction[i] + Crust[i] + Stain[i] + MeltFilm[i] + HFront[i] + FrontMask[i]) ||
+                        HBack[i] < 0 || HTread[i] < 0 || HTread[i] > HBack[i] || Density[i] <= 0 ||
+                        !float.IsFinite(vehicleFrontCut[i]) || vehicleFrontCut[i] is <0f or >1f))
+                        throw new InvalidDataException("Invalid committed snow material");
+                    int chain = Topology.Nodes[i].ChainId;
+                    chainMaxHeight[chain] = MathF.Max(chainMaxHeight[chain], HBack[i]);
                     TouchNode(i);
                 }
             }
@@ -205,9 +242,9 @@ namespace Vostok.Weather.Snow
         internal void Adopt(SnowField source,bool smooth,uint confirmedTick) =>
             Adopt(source,smooth,confirmedTick,0f,null);
 
-        internal void Adopt(SnowField source,bool smooth,uint confirmedTick,float lagSeconds,uint? ackedClientOpSeq=null)
+        internal void Adopt(SnowField source,bool smooth,uint confirmedTick,float lagSeconds,uint? ackedClientOpSeq=null,bool smoothFlights = false)
         {
-            if(source.Topology!=Topology) throw new InvalidOperationException();
+            if(source.Topology!=Topology && !source.Topology.CanRebind(Topology)) throw new InvalidOperationException();
             lastConfirmedTick=confirmedTick;
             if(ackedClientOpSeq.HasValue && unchecked((int)(ackedClientOpSeq.Value-lastAckedClientOpSeq))>0)
                 lastAckedClientOpSeq=ackedClientOpSeq.Value;
@@ -221,7 +258,8 @@ namespace Vostok.Weather.Snow
                 bool stateChanged=b!=HBack[i] || t!=HTread[i] || source.Crust[i]!=Crust[i] || source.Stain[i]!=Stain[i]
                     || source.HFront[i]!=HFront[i] || source.FrontMask[i]!=FrontMask[i]
                     || source.MeltFilm[i]!=MeltFilm[i] || source.ActiveCompaction[i]!=ActiveCompaction[i]
-                    || source.Density[i]!=Density[i];
+                    || source.Density[i]!=Density[i] || source.PowderMass[i]!=PowderMass[i]
+                    || source.CompactedMass[i]!=CompactedMass[i];
                 if(!pending && !hasPred && !stateChanged) continue;
                 float prevDispB=DisplayHeight(i,false), prevDispT=DisplayHeight(i,true);
 #if SNOW_RD
@@ -300,7 +338,8 @@ namespace Vostok.Weather.Snow
                 slumpQueued[idx]=true;
                 slumpQueue.Add(idx);
             }
-            Flights.AdoptFrom(source.Flights,smooth,lagSeconds);
+            AdoptTransportDisplay(source);
+            Flights.AdoptFrom(source.Flights,smooth || smoothFlights,lagSeconds);
         }
     }
 
@@ -336,10 +375,10 @@ namespace Vostok.Weather.Snow
             }
             return output.ToArray();
         }
-        internal static byte[][] Capture(SnowField f)
+        internal static byte[][] Capture(SnowField f, bool committedFormat = false)
         {
             var pages=new byte[f.Pages][];
-            for(int i=0;i<pages.Length;i++) pages[i]=f.CapturePage(i);
+            for(int i=0;i<pages.Length;i++) pages[i]=f.CapturePage(i, committedFormat);
             return pages;
         }
         internal static byte[] Leaves(byte[][] pages)
@@ -403,24 +442,48 @@ namespace Vostok.Weather
 {
     public sealed partial class SnowFlights
     {
-        internal void SaveExact(WireWriter w)
+        internal void SaveExact(WireWriter w, bool committedFormat = false)
         {
             w.U32(serial); w.U16((ushort)nextSlot); WeatherWire.Double(w,Exported);
             w.U16(OwnedCount);
             foreach(int slot in Active)
             {
                 if (flights[slot].Preview) continue;
-                Flight f=flights[slot]; Contact c=contacts[slot];
-                w.U8((byte)slot); w.U32(f.Serial);
-                w.F32(f.Position.X); w.F32(f.Position.Y); w.F32(f.Velocity.X); w.F32(f.Velocity.Y);
-                WeatherWire.Double(w,f.Payload.Mass); WeatherWire.Double(w,f.Payload.Volume); w.F32(f.Payload.Stain);
-                w.F32(f.Width); w.F32(f.Aspect); w.F32(f.Angle); w.F32(f.Spin);
-                w.F32(f.CrackStress); w.F32(f.CrackDamage); w.U8((byte)f.Fragment);
-                w.Bool(f.Resting); w.Bool(f.AwaitingDeposit); w.Bool(c.Bound);
-                if(c.Bound) { w.U64(c.Source); w.F32(c.Normal.X); w.F32(c.Normal.Y); }
+                w.U8((byte)slot);
+                WriteFlight(w, flights[slot], contacts[slot], committedFormat);
             }
+            if (!committedFormat) return;
+            w.Var((uint)transferOverflow.Count);
+            foreach (var transfer in transferOverflow) WriteFlight(w, transfer, default, committedFormat);
         }
-        internal void LoadExact(ref WireReader r)
+
+        private static void WriteFlight(WireWriter w, in Flight f, in Contact c, bool committedFormat)
+        {
+            w.U32(f.Serial);
+            w.F32(f.Position.X); w.F32(f.Position.Y); w.F32(f.Velocity.X); w.F32(f.Velocity.Y);
+            WeatherWire.Double(w,f.Payload.Mass); WeatherWire.Double(w,f.Payload.Volume); w.F32(f.Payload.Stain);
+            w.F32(f.Width); w.F32(f.Aspect); w.F32(f.Angle); w.F32(f.Spin);
+            w.F32(f.CrackStress); w.F32(f.CrackDamage); w.U8((byte)f.Fragment);
+            w.Bool(f.Resting); w.Bool(f.AwaitingDeposit);
+            if (committedFormat) w.Bool(f.Conservative);
+            w.Bool(c.Bound);
+            if(c.Bound) { w.U64(c.Source); w.F32(c.Normal.X); w.F32(c.Normal.Y); }
+        }
+
+        private static Flight ReadFlight(ref WireReader r, out Contact contact, bool committedFormat)
+        {
+            var f=new Flight{Serial=r.U32(),Position=new(r.F32(),r.F32()),Velocity=new(r.F32(),r.F32()),
+                Payload=new SnowPayload{Mass=WeatherWire.Double(ref r),Volume=WeatherWire.Double(ref r),Stain=r.F32()},
+                Width=r.F32(),Aspect=r.F32(),Angle=r.F32(),Spin=r.F32(),CrackStress=r.F32(),CrackDamage=r.F32(),
+                Fragment=(FragmentStage)r.U8(),Resting=r.Bool(),AwaitingDeposit=r.Bool()};
+            if (committedFormat) f.Conservative = r.Bool();
+            contact = r.Bool() ? new Contact{Bound=true,Source=r.U64(),Normal=new(r.F32(),r.F32())} : default;
+            if(r.Failed || !double.IsFinite(f.Payload.Mass+f.Payload.Volume+f.Position.X+f.Position.Y) ||
+               f.Payload.Mass<=0 || f.Payload.Volume<=0) throw new InvalidDataException("Snow flight material");
+            return f;
+        }
+
+        internal void LoadExact(ref WireReader r, bool committedFormat = false)
         {
             Clear(); rests.Clear(); Array.Clear(contacts);
             serial=r.U32(); nextSlot=r.U16(); Exported=WeatherWire.Double(ref r);
@@ -429,20 +492,30 @@ namespace Vostok.Weather
             for(int i=0;i<count;i++)
             {
                 int slot=r.U8();
-                var f=new Flight{Serial=r.U32(),Position=new(r.F32(),r.F32()),Velocity=new(r.F32(),r.F32()),
-                    Payload=new SnowPayload{Mass=WeatherWire.Double(ref r),Volume=WeatherWire.Double(ref r),Stain=r.F32()},
-                    Width=r.F32(),Aspect=r.F32(),Angle=r.F32(),Spin=r.F32(),CrackStress=r.F32(),CrackDamage=r.F32(),
-                    Fragment=(FragmentStage)r.U8(),Resting=r.Bool(),AwaitingDeposit=r.Bool()};
-                if(r.Bool())
+                var f=ReadFlight(ref r,out var c,committedFormat);
+                if((uint)slot >= (uint)Capacity || positions[slot]>=0) throw new InvalidDataException("Snow flight slot");
+                if(c.Bound)
                 {
-                    var c=new Contact{Bound=true,Source=r.U64(),Normal=new(r.F32(),r.F32())};
                     contacts[slot]=c;
                     if(!rests.TryAdd(c.Source,slot)) throw new InvalidDataException();
                 }
-                if(r.Failed || positions[slot]>=0 || !double.IsFinite(f.Payload.Mass+f.Payload.Volume+f.Position.X+f.Position.Y)
-                    || f.Payload.Mass<=0 || f.Payload.Volume<=0) throw new InvalidDataException();
                 ReplaceCore(slot,f,false);
             }
+            if (!committedFormat) return;
+            // The old layouts' booked carriers can outnumber this layout's
+            // preallocation. Accept only complete records inside the bounded page.
+            const int TransferRecordBytes = 69;
+            int extra = r.Count(r.Remaining / TransferRecordBytes);
+            if (r.Failed || extra > r.Remaining / TransferRecordBytes)
+                throw new InvalidDataException("Snow overflow transfer count");
+            transferOverflow.EnsureCapacity(extra);
+            for (int i = 0; i < extra; ++i)
+            {
+                Flight f = ReadFlight(ref r, out Contact c, committedFormat);
+                if (!f.Conservative || f.Resting || c.Bound) throw new InvalidDataException("Snow overflow transfer");
+                transferOverflow.Add(f);
+            }
         }
+
     }
 }

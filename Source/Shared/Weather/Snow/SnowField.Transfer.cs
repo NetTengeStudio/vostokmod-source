@@ -44,6 +44,10 @@ public sealed partial class SnowField
     {
         if (previous == null) return;
         Flights.CopyFrom(previous.Flights, offset);
+        // Geometry edits are outside the hot tick. Reserve for old in-flight
+        // parcels, every old donor, clipped destination, both directed wind
+        // receivers per old cell, and all old gate-source escrow records.
+        Flights.ReserveTransferCapacity(checked(4 * previous.Count + Count + previous.Flights.TransferCount));
         Flights.RecordExport(previous.Flights.Exported);
         TotalSnowfallMass = previous.TotalSnowfallMass;
         TotalErodedMass = previous.TotalErodedMass;
@@ -69,6 +73,7 @@ public sealed partial class SnowField
         {
             Remesh(previous, offset);
         }
+        CopyTransportFrom(previous, offset, identical);
         for (int c = 0; c < Topology.Chains.Length; c++) TouchChain(c);
         RefreshGateFrontMasks();
         Revision = unchecked(previous.Revision + 1);
@@ -182,12 +187,11 @@ public sealed partial class SnowField
     {
         if (!(mass>0)) return;
         var load=new SnowPayload {Mass=mass,Volume=volume,Stain=stain};
-        // Retired supports do not magically become a different deck. Let the
-        // existing flight/impact solver find it. When outside the simulated
-        // domain, below numeric resolution, or the spill pool is exhausted,
-        // carry the remainder on the existing exported-mass ledger.
-        if (mass>1e-8 && Grid.Bounds.Contains(origin.X,origin.Y) && Flights.CanAcceptSpill)
-            Flights.Launch(origin,new Vec2(0,-.12f),ref load,width);
-        Flights.RecordExport(load.Mass);
+        // Retired supports do not magically become a different deck. Only
+        // coordinates physically rebased outside the new simulation domain are
+        // exported. Inside it, all evacuated parcels own swept trajectories.
+        if (!Grid.Bounds.Contains(origin.X,origin.Y)) { Flights.RecordExport(load.Mass); return; }
+        if (!Flights.LaunchTransfer(origin,new Vec2(0,-.12f),ref load,width))
+            throw new InvalidOperationException("Reserved snow remesh transit capacity exhausted.");
     }
 }

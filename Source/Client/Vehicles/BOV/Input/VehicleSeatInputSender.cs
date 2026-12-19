@@ -30,6 +30,7 @@ internal static class VehicleSeatInputSender
 
     internal static void Update()
     {
+        VehicleSeatChannel.PumpExit();
         Character character = Character.Controlled;
         if (Screen.Selected != GameMain.GameScreen || character is not { IsDead: false, Removed: false })
         {
@@ -65,10 +66,10 @@ internal static class VehicleSeatInputSender
         if (pressed == 0) return;
 
         byte seat;
-        if ((pressed & 1) != 0) { seat = 0; }
+        if ((pressed & 8) != 0) { seat = Core.VehicleSeats.Exit; }
+        else if ((pressed & 1) != 0) { seat = 0; }
         else if ((pressed & 2) != 0) { seat = 1; }
         else if ((pressed & 4) != 0) { seat = 2; }
-        else if ((pressed & 8) != 0) { seat = Core.VehicleSeats.Exit; }
         else { seat = Core.VehicleSeats.Stations; }
 
         Item vehicle = null;
@@ -82,6 +83,7 @@ internal static class VehicleSeatInputSender
             if (seat == currentRole || seat == Core.VehicleSeats.Max) { return; }
         }
 
+        if (vehicle == null && seat == Core.VehicleSeats.Exit && VehicleSeatChannel.CancelPendingTruck(character)) return;
         if (vehicle == null && (Inventory.IsMouseOnInventory || character.SelectedCharacter != null)) return;
         if (vehicle == null)
         {

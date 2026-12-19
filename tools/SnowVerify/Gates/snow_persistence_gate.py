@@ -2,11 +2,15 @@
 Exit codes: 0 = GREEN (0 failed, 0 invalid), 1 = honest RED (failed > 0, 0 invalid), 2 = invalid fixture.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
 import numpy as np
 from PIL import Image, ImageDraw
+
+from footprint_identity import CHECKPOINTS, evaluate
+from snow_persistence_sim_receipt import validate_sim_receipt
 
 
 def read_json(path):
@@ -264,56 +268,80 @@ def analyze_mp(out_dir, hashes, check):
     series = read_json(mp_dir / "mp_series.json")
     mvid = hashes["mvid"]
     require(start["mvid"] == mvid, "MP start MVID mismatch")
-    require(len(series["samples"]) >= 10, f"MP insufficient samples: {len(series['samples'])}")
+    require(series["stimulus"] == "diagnostic-character-input", "not a boot-only instrumented fixture")
+    observer = read_json(mp_dir / "observer_start.json")
+    require(observer["mvid"] == mvid and observer["pid"] != start["pid"]
+            and not observer["inRound"], "late observer not an independent client")
+    timing = series["timing"]
+    for sec in (2, 5, 10):
+        require(abs(timing[f"t{sec}"] - sec) <= .5, f"missed {sec}s probe")
+    require(timing["observer"] > timing["t10"], "observer sampled before the late-join window")
 
-    frames = {}
-    for k in ("mp_before", "mp_t1s", "mp_t10s"):
+    frames, worlds = {}, {}
+    for key in ("before", "after", *CHECKPOINTS):
+        k = f"mp_{key}"
+        who = observer if key == "observer" else start
         st = read_json(mp_dir / f"{k}_status.json")
-        require(st["mvid"] == mvid and st["pid"] == start["pid"] and st["inRound"] and st["snowReady"], f"MP {k} invalid state")
-        require(not st["authority"] and st["snowHybrid"], f"MP {k} not hybrid client")
-        frames[k] = load_frame(mp_dir / f"{k}.png")
+        require(st["mvid"] == mvid and st["pid"] == who["pid"] and st["inRound"] and st["snowReady"],
+                f"MP {key}: bad process or build")
+        require(not st["authority"] and st["snowHybrid"] and st["fieldSynced"] and not st["diagPaused"],
+                f"MP {key}: not an active Hybrid client")
+        worlds[key] = read_json(mp_dir / f"{k}_world.json")
+        w = worlds[key]["weather"]
+        require(w["Snowfall"] < 1e-4 and abs(w["windX"]) < 1e-4 and abs(w["windY"]) < 1e-4,
+                f"MP {key}: deposition/wind invalidates the calm-weather control")
+        frames[key] = load_frame(mp_dir / f"{k}.png")
+        if key != "observer":
+            require(frames[key].shape == frames["before"].shape, f"MP {key}: viewport changed")
 
-    fix_end = int(series["fixEnd"])
-    fix_delta = int(series["fixDelta"])
-    pump_ex = int(series["pumpExceptions"])
-    synced = bool(series["fieldSynced"])
+    tick10 = worlds["t10"]["snowVerifiedTick"]
+    require(0 < worlds["before"]["snowVerifiedTick"] < tick10 <= worlds["observer"]["snowVerifiedTick"],
+            "MP authoritative replay did not progress to t10 on both clients")
     check(
-        "T3.LiveMP.ZeroReconciliationFixDrift",
-        "T3",
-        fix_end == 0 and fix_delta == 0 and pump_ex == 0 and synced,
-        f"fixStart={series['fixStart']} fixEnd={fix_end} fixDelta={fix_delta} synced={synced} pumpEx={pump_ex} progress={series['progress']}",
+        "T3.LiveMP.ZeroReconciliationFixDrift", "T3",
+        series["fixEnd"] == 0 and series["fixDelta"] == 0 and series["pumpExceptions"] == 0
+        and series["fieldSynced"],
+        f"fixStart={series['fixStart']} fixEnd={series['fixEnd']} synced={series['fieldSynced']} "
+        f"pumpEx={series['pumpExceptions']} progress={series['progress']}",
     )
 
-    # Check MP depth retention between mp_t1s and mp_t10s
-    w_before = read_json(mp_dir / "mp_before_world.json")
-    w_t1 = read_json(mp_dir / "mp_t1s_world.json")
-    w_t10 = read_json(mp_dir / "mp_t10s_world.json")
-    mb, m1, m10 = index_samples(w_before), index_samples(w_t1), index_samples(w_t10)
-    common = sorted(set(mb) & set(m1) & set(m10))
-    if len(common) >= 10:
-        min_t1 = min(m1[i]["hTread"] for i in common)
-        min_t10 = min(m10[i]["hTread"] for i in common)
-        rebound = min_t10 - min_t1
-        check(
-            "T3.LiveMP.DepthNoRollback10s",
-            "T3",
-            rebound <= 0.005,
-            f"MP minT t1s={min_t1*100:.2f}cm -> t10s={min_t10*100:.2f}cm rebound={rebound*100:.2f}cm",
-        )
+    findings = evaluate(worlds["before"], worlds["after"], {key: worlds[key] for key in CHECKPOINTS},
+                        {tuple(contact) for contact in series["contacts"]}, scene["deck"]["chainId"])
+    check("T3.LiveMP.SameBootNodeNoRollback", "T3", not findings,
+          "; ".join(findings) if findings else "same measured boot nodes at 2s, 5s, 10s and late observer")
 
-    # Save 1:1 MP filmstrip and diff heatmap
-    y0, y1, sy0, sy1 = snow_roi_slice(scene, frames["mp_before"].shape)
-    hm_mp, diff_mp = build_heatmap_rgb(frames["mp_t1s"], frames["mp_t10s"], gain=8.0)
-    Image.fromarray(hm_mp, mode="RGB").save(out_dir / "mp_diff_heatmap_t10s_vs_t1s.png")
+    # Visual accompaniment only: independent timestamps are recorded for the
+    # actual world probes. A pretty filmstrip is not evidence of persistence.
+    y0, y1, sy0, sy1 = snow_roi_slice(scene, frames["before"].shape)
+    hm_mp, diff_mp = build_heatmap_rgb(frames["after"], frames["t10"], gain=8.0)
+    Image.fromarray(hm_mp, mode="RGB").save(out_dir / "mp_diff_heatmap_t10s_vs_after.png")
     save_labeled_strip(
         out_dir / "mp_filmstrip_1to1.png",
-        [
-            (f"MP before | fix={series['fixStart']}", frames["mp_before"][y0:y1, :]),
-            ("MP t+1s (post walk/dig)", frames["mp_t1s"][y0:y1, :]),
-            (f"MP t+10s | fix={fix_end}", frames["mp_t10s"][y0:y1, :]),
-            (f"MP DIFF |t10s - t1s| (gain 8x, snowBand p99={float(np.quantile(diff_mp[sy0:sy1,:], 0.99)):.2f})", hm_mp[y0:y1, :]),
-        ],
+        [("MP before", frames["before"][y0:y1, :]),
+         ("MP first measurable loaded boot depression", frames["after"][y0:y1, :]),
+         *[(f"MP t+{timing[key]:.2f}s", frames[key][y0:y1, :]) for key in CHECKPOINTS if key != "observer"],
+         (f"MP DIFF |t10s - after| (gain 8x, p99={float(np.quantile(diff_mp[sy0:sy1,:], 0.99)):.2f})",
+          hm_mp[y0:y1, :])],
     )
+
+
+def require_external_receipt(out_dir, hashes):
+    require(hashes["Barotrauma.version"] == hashes["GamePath.Barotrauma.version"] == "1.15.40.0",
+            "wrong fixture game version")
+    require(hashes["buildProvenance"] == "EXTERNAL_BYTES_MATCH_RECEIPT_SOURCE_NOT_VERIFIED" and
+            hashes["candidateLiveProvenanceVerified"] is False,
+            "external provenance state missing or unsupported")
+    path = out_dir / "external-build-receipt.json"
+    payload = path.read_bytes()
+    require(hashlib.sha256(payload).hexdigest().upper() == hashes["externalBuildReceiptSha256"].upper(),
+            "external build receipt changed")
+    receipt = json.loads(payload.decode("utf-8-sig"))
+    require(receipt["schema"] == "vostok.external-diagnostic-build/1" and receipt["sourceClean"] is True
+            and receipt["vostokDiag"] is True and receipt["gameVersion"] == "1.15.40.0"
+            and receipt["sourceHead"] == hashes["checkoutHead"]
+            and receipt["clientSha256"].upper() == hashes["VostokModClient.dll"].upper()
+            and receipt["serverSha256"].upper() == hashes["VostokModServer.dll"].upper(),
+            "external receipt does not match the pinned diagnostic fixture")
 
 
 def main():
@@ -335,9 +363,8 @@ def main():
     # 1. Compiled simulation checks
     try:
         sim = read_json(out_dir / "sim_results.json")
-        require(sim["sha256"].upper() == hashes["VostokModClient.dll"].upper(), "sim SHA256 mismatch")
-        require(sim["mvid"] == hashes["mvid"], "sim MVID mismatch")
-        for c in sim["checks"]:
+        process = read_json(out_dir / "sim_process.json")
+        for c in validate_sim_receipt(sim, process["processExit"], hashes):
             check(c["Id"], c["Group"], c["Passed"], c["Detail"])
     except Exception as exc:
         errors.append(f"SIM {type(exc).__name__}: {exc}")
@@ -346,7 +373,9 @@ def main():
     # 2. Baseline VostokSnowVerify & MGFX checks
     try:
         ver = read_json(out_dir / "verifier_summary.json")
-        check("T5.Baseline.MgfxV8Parity26", "T5", ver["mgfxCount"] == 26 and ver["mgfxOk"], f"mgfx={ver['mgfxCount']}/26")
+        check("T5.Baseline.MgfxV8Inventory", "T5",
+              ver["mgfxExpected"] > 0 and ver["mgfxCount"] == ver["mgfxExpected"] and ver["mgfxOk"],
+              f"mgfx={ver['mgfxCount']}/{ver['mgfxExpected']} (headers only)")
         check(
             "T5.Baseline.VostokSnowVerifyFull",
             "T5",
@@ -371,6 +400,14 @@ def main():
 
     # 3. Live SP + MP analysis
     if not args.skip_live:
+        try:
+            require_external_receipt(out_dir, hashes)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            errors.append(f"LIVE_PROVENANCE {type(exc).__name__}: {exc}")
+            print("BLOCKER", errors[-1])
+        else:
+            print("PROVENANCE NOT VERIFIED: external artifact fixture observations are not candidate acceptance.")
+    if not args.skip_live and not any(err.startswith("LIVE_PROVENANCE ") for err in errors):
         for name, fn in (("LIVE_SP", analyze_sp), ("LIVE_MP", analyze_mp)):
             try:
                 fn(out_dir, hashes, check)
@@ -385,6 +422,9 @@ def main():
 
     failed = sum(1 for c in checks if not c["passed"])
     summary = dict(
+        liveEvidence="NOT_RUN" if args.skip_live else "INSTRUMENTED_GAME_FIXTURE_ONLY",
+        candidateLiveVerified=False,
+        buildProvenance=hashes.get("buildProvenance", "NOT_VERIFIED"),
         passed=len(checks) - failed,
         failed=failed,
         invalidFixtures=len(errors),

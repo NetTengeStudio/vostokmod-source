@@ -93,7 +93,7 @@ internal static class IntroDirectorServer
         UpdateInterest();
     }
 #endif
-    private static bool heliAcquired;
+    private static bool heliAcquired, hasPublishedPose;
     private static bool peopleReleased;
 
     internal static bool Authority
@@ -120,7 +120,7 @@ internal static class IntroDirectorServer
     internal static bool IsCameraActive => state is > IntroState.Idle and <= IntroState.Handoff;
     internal static bool DoorHeldOpen => doorHeldOpen;
     internal static IntroAnchor Anchor => anchor;
-    internal static ushort HeliItemId => heliItem is { Removed: false } ? heliItem.ID : (ushort)0;
+    internal static ushort HeliItemId => hasPublishedPose && heliItem is { Removed: false } ? heliItem.ID : (ushort)0;
     internal static float LastHeliCond { get; private set; }
     internal static bool LastHeliGrounded { get; private set; }
     internal static bool LastHeliCritical { get; private set; }
@@ -232,7 +232,9 @@ internal static class IntroDirectorServer
 
     internal static void Step(float dt)
     {
-        if (!Authority || state == IntroState.Idle || !(dt > 0) || !float.IsFinite(dt)) return;
+        if (!(dt > 0) || !float.IsFinite(dt)) return;
+        if (IntroPoseTrace.Enabled) IntroPoseTrace.Tick();
+        if (!Authority || state == IntroState.Idle) return;
         StepCount++;
         clock += dt;
         try
@@ -247,7 +249,7 @@ internal static class IntroDirectorServer
             if (clock > IntroTimeline.HardFailSafeDuration) { PerformCleanup("timeout"); return; }
             if (state == IntroState.Preparing && !heliAcquired && !Bind())
             {
-                if (clock > IntroReadiness.BindTimeoutSec)
+                if (state == IntroState.Preparing && clock > IntroReadiness.BindTimeoutSec)
                     Finish($"GracefulSkip: missing airframe or landing site after {clock:F1}s");
                 return;
             }
@@ -257,8 +259,19 @@ internal static class IntroDirectorServer
                 Finish("airframe unavailable");
                 return;
             }
-            LastHeliPos = position = obs.Position * obs.Scale;
-            velocity = obs.Velocity * obs.Scale;
+            Vec2 observedPosition = obs.Position * obs.Scale;
+            Vec2 observedVelocity = obs.Velocity * obs.Scale;
+            if (!IntroPoseGate.IsPosition(observedPosition) ||
+                !float.IsFinite(observedVelocity.X) || !float.IsFinite(observedVelocity.Y))
+            {
+                if (!hasPublishedPose && state == IntroState.Preparing && clock <= IntroReadiness.BindTimeoutSec)
+                    return;
+                hasPublishedPose = false;
+                Finish("invalid airframe pose");
+                return;
+            }
+            LastHeliPos = position = observedPosition;
+            velocity = observedVelocity;
             LastHeliCond = heliItem.Condition;
             LastHeliGrounded = obs.Grounded;
             LastHeliCritical = obs.Critical;
@@ -273,6 +286,23 @@ internal static class IntroDirectorServer
                 Finish("airframe damage");
                 return;
             }
+            if (!hasPublishedPose)
+            {
+                // WarmStart was accepted, but only the live observation can admit
+                // the first frame. Do not send an entity before this point.
+                if (!obs.Ready)
+                {
+                    if (clock > IntroReadiness.BindTimeoutSec) Finish("airframe pose not ready");
+                    return;
+                }
+                // The first flight reference and packet use the same live pose.
+                start = position;
+                hasPublishedPose = true;
+                BroadcastSnapshot(DeliveryMethod.Reliable);
+            }
+            if (IntroPoseTrace.Enabled)
+                IntroPoseTrace.AuthoritySample(heliItem, state, epoch, elapsedSec, position, velocity);
+
             if (state == IntroState.Preparing)
             {
                 if (clock >= retryAt)
@@ -386,8 +416,6 @@ internal static class IntroDirectorServer
         heliAcquired = true;
         Log($"acquire hp={heliItem.Condition}/{heliItem.MaxCondition} critical={obs.Critical} dx={distance:F2} h={start.Y-anchor.PadCenterMetres.Y:F2} duration={duration:F2} scale={scale} pad={site.X:F2},{site.Y:F2}");
         if (!live.WarmStart(OwnerId,Vec2.Zero)) { Finish("warm start refused"); return false; }
-        BoardMissingCrew();
-        BroadcastSnapshot(DeliveryMethod.Reliable);
         return true;
     }
 
@@ -877,7 +905,7 @@ internal static class IntroDirectorServer
 #if SERVER
         if (GameMain.Server == null) return;
         IntroSnapshot snap = BuildSnapshot(0.0);
-        IntroWire.WriteSnapshot(writer, in snap);
+        if (!IntroPoseGate.TryWrite(writer, in snap)) return;
         foreach (Client client in GameMain.Server.ConnectedClients)
         {
             if (client?.Connection == null) continue;
@@ -898,7 +926,7 @@ internal static class IntroDirectorServer
         if (target?.Connection == null) return;
         sequence++;
         IntroSnapshot snap = BuildSnapshot(clientEchoTime);
-        IntroWire.WriteSnapshot(writer, in snap);
+        if (!IntroPoseGate.TryWrite(writer, in snap)) return;
         VostokNet.SendBytes(IntroWire.Channel, target.Connection, writer.Span, delivery, false);
         if (delivery == DeliveryMethod.Reliable && peers.TryGetValue(target, out var peer))
         {
@@ -929,7 +957,7 @@ internal static class IntroDirectorServer
             peer.LastSeenClock = clock;
             if (IsActive && !skipped) observers[sender] = clock + 12.0;
             // Ensure any newly arrived player is seated if still before takeoff.
-            if (state is IntroState.Preparing or IntroState.Opening) BoardMissingCrew();
+            if (hasPublishedPose && (state is IntroState.Preparing or IntroState.Opening)) BoardMissingCrew();
             SendSnapshotTo(sender, helloTime, DeliveryMethod.Reliable);
             return;
         }
@@ -961,6 +989,7 @@ internal static class IntroDirectorServer
         landing = null;
         stable = flightStart = phaseStart = clock = post = sampleAt = retryAt = 0;
         lastDisembarkedAt = -1f;
+        hasPublishedPose = false;
         skipped = doorHeldOpen = LastHeliGrounded = LastHeliCritical = false;
         anchor = default;
         position = velocity = departStart = default;

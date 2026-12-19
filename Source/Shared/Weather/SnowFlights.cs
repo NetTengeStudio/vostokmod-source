@@ -32,7 +32,7 @@ public sealed partial class SnowFlights
         internal float Width, Aspect, Angle, Spin, CrackStress, CrackDamage;
         internal uint Serial;
         internal FragmentStage Fragment;
-        internal bool Resting, AwaitingDeposit;
+        internal bool Resting, AwaitingDeposit, Conservative;
         // Client presentation only. Never journaled, deposited or counted as world mass.
         internal bool Preview;
         internal float PreviewAge;
@@ -48,6 +48,14 @@ public sealed partial class SnowFlights
     private const int MaximumReleasedPortions = 12, SpillLimit = Capacity - MaximumReleasedPortions * 2, DriftLimit = SpillLimit - 8;
 
     private readonly Flight[] flights = new Flight[Capacity];
+    // Owned transfer grains beyond the fixed wire/presentation slots. They use
+    // the same sweep, gravity and deposition, but never block donor release.
+    private readonly List<Flight> transferOverflow = new();
+    internal int TransferCapacity => transferOverflow.Capacity;
+    internal int TransferCount => transferOverflow.Count;
+    internal Func<double> OtherOwnedTransit { get; set; }
+    internal void ReserveTransferCapacity(int supports) =>
+        transferOverflow.EnsureCapacity(checked(supports + Capacity));
     private readonly int[] slots = new int[Capacity], positions = new int[Capacity];
     private readonly Vec2[] posError = new Vec2[Capacity];
     private readonly float[] angError = new float[Capacity];
@@ -86,7 +94,13 @@ public sealed partial class SnowFlights
 
     public double Mass
     {
-        get { double r = 0; foreach (int slot in Active) if (!flights[slot].Preview) r += flights[slot].Payload.Mass; return r; }
+        get
+        {
+            double r = 0;
+            foreach (int slot in Active) if (!flights[slot].Preview) r += flights[slot].Payload.Mass;
+            foreach (var transfer in transferOverflow) r += transfer.Payload.Mass;
+            return r + (OtherOwnedTransit?.Invoke() ?? 0d);
+        }
     }
 
     internal ref readonly Flight At(int id) => ref flights[id];
@@ -289,6 +303,7 @@ public sealed partial class SnowFlights
 
     public void Clear()
     {
+        transferOverflow.Clear();
         while (Count != 0) ReplaceCore(slots[Count - 1], default, false);
         Exported = 0; nextSlot = impactCount = carriedImpacts = clientImpactCount = 0;
         authoritativeStream = false; lastStreamSeq = 0; lastStreamMs = 0; RenderLead = 0f;
@@ -341,6 +356,8 @@ public sealed partial class SnowFlights
         serial = source.serial;
         nextSlot = source.nextSlot;
         Exported = source.Exported;
+        transferOverflow.Clear();
+        transferOverflow.AddRange(source.transferOverflow);
         authoritativeStream = true;
         long now = Environment.TickCount64;
         float lag = smooth ? Math.Clamp(lagSeconds, 0f, .25f) : 0f;
@@ -403,7 +420,7 @@ public sealed partial class SnowFlights
             for (int id = head; id >= 0; id = nextFlight[id])
             {
                 ref readonly Flight cand = ref flights[id];
-                if (positions[id] >= firstPos || cand.Fragment != 0 || cand.Width != width || cand.Payload.Volume + load.Volume > MergeVolume ||
+                if (positions[id] >= firstPos || cand.Conservative || cand.Fragment != 0 || cand.Width != width || cand.Payload.Volume + load.Volume > MergeVolume ||
                     (cand.Position - origin).LengthSquared() > MergeReachSq || (cand.Velocity - velocity).LengthSquared() > MergeSpeedSq) continue;
                 merge = id; firstPos = positions[id];
             }
@@ -466,10 +483,62 @@ public sealed partial class SnowFlights
         return true;
     }
 
+    internal bool LaunchTransfer(Vec2 origin, Vec2 velocity, ref SnowPayload load, float width)
+    {
+        if (!(load.Mass > 0) || !(load.Volume > 0)) return false;
+        if (!double.IsFinite(load.Mass + load.Volume) ||
+            !float.IsFinite(origin.X + origin.Y + velocity.X + velocity.Y + load.Stain) ||
+            !float.IsFinite(width) || !(width > 0))
+            throw new ArgumentException("Nonfinite owned snow transfer.");
+        var flight = new Flight { Conservative = true, Position = origin, Velocity = velocity,
+            Payload = load, Width = width, Aspect = 1f };
+        if (CanAcceptSpill)
+        {
+            if (!Insert(flight)) return false;
+        }
+        else
+        {
+            if (transferOverflow.Count == TransferCapacity) return false;
+            if (++serial == 0) serial++;
+            flight.Serial = serial;
+            transferOverflow.Add(flight);
+        }
+        load = default;
+        return true;
+    }
+
+    // Tyre ejection has its own pending owner. Unlike a lost static support it
+    // can remain loaded on the tyre when the fixed flight pool rejects it.
+    internal bool LaunchTyre(Vec2 origin, Vec2 velocity, float spin, bool clod, ref SnowPayload load, float width)
+    {
+        if (!(load.Mass > 0) || !(load.Volume > 0)) return false;
+        if (!double.IsFinite(load.Mass + load.Volume) ||
+            !float.IsFinite(origin.X + origin.Y + velocity.X + velocity.Y + load.Stain + spin) ||
+            !float.IsFinite(width) || !(width > 0))
+            throw new ArgumentException("Nonfinite tyre snow transfer.");
+        var flight = new Flight { Conservative = true, Position = origin, Velocity = velocity,
+            Payload = load, Width = width, Aspect = clod ? 1.2f : 1f,
+            Angle = clod ? MathF.Atan2(velocity.Y,velocity.X) : 0f, Spin = spin,
+            Fragment = clod ? FragmentStage.Clod : FragmentStage.Grains };
+        if (!Insert(flight)) return false;
+        load = default;
+        return true;
+    }
+
     internal void CopyFrom(SnowFlights previous, Vec2 offset)
     {
         Clear();
-        if (previous == null || previous.Count == 0) return;
+        if (previous == null) return;
+        // Rebase/remesh may have fewer receivers; size the retained transfer
+        // storage before publishing the replacement field.
+        transferOverflow.EnsureCapacity(previous.TransferCount);
+        serial = previous.serial;
+        foreach (var source in previous.transferOverflow)
+        {
+            var pending = source;
+            pending.Position += offset;
+            transferOverflow.Add(pending);
+        }
         for (int i = 0; i < previous.Count; i++)
         {
             int src = previous.slots[i];
@@ -518,17 +587,20 @@ public sealed partial class SnowFlights
         if (!float.IsFinite(dt) || dt <= 0f || dt > 1f) throw new ArgumentOutOfRangeException(nameof(dt));
         if (carriedImpacts == 0) impactCount = 0;
         carriedImpacts = 0;
-        if (Count == 0) return;
+        if (Count == 0 && transferOverflow.Count == 0) return;
         int steps = Math.Max(1, (int)MathF.Ceiling(dt * 60f));
         float f = dt / steps, air = weather.Pressure * 100f / (287.05f * (weather.Temperature + 273.15f));
         for (int step = 0; step < steps; step++)
         {
-            if (Count == 0) continue;
             for (int i = Count - 1; i >= 0; i--)
             {
                 int id = slots[i];
-                Integrate(id, snow, weather, air, f);
+                Integrate(id, snow, weather, air, f, overflow: false);
             }
+            // Descending iteration plus swap-remove is deterministic and does
+            // not re-step a moved element from the already-visited suffix.
+            for (int i = transferOverflow.Count - 1; i >= 0; i--)
+                Integrate(i, snow, weather, air, f, overflow: true);
         }
     }
 
@@ -628,11 +700,29 @@ public sealed partial class SnowFlights
             if (c.Bound && (uint)c.Source < (uint)topology.Nodes.Length && topology.Nodes[(int)c.Source].StationOwned) continue;
             Flight f = flights[id]; f.Position += movement; c.Stamp = 0; Replace(id, f);
         }
+        for (int i = 0; i < transferOverflow.Count; i++)
+        {
+            Flight f = transferOverflow[i]; f.Position += movement; transferOverflow[i] = f;
+        }
     }
 
-    private void Integrate(int id, SnowField snow, in WeatherState weather, float air, float dt)
+    private void StoreIntegrated(int id, in Flight flight, bool overflow)
     {
-        Flight flight = flights[id];
+        if (!overflow) { Replace(id, flight); return; }
+        if (flight.Payload.Mass > 0)
+        {
+            transferOverflow[id] = flight;
+            return;
+        }
+        int last = transferOverflow.Count - 1;
+        transferOverflow[id] = transferOverflow[last];
+        transferOverflow.RemoveAt(last);
+    }
+
+    private void Integrate(int id, SnowField snow, in WeatherState weather, float air, float dt, bool overflow)
+    {
+        Flight flight = overflow ? transferOverflow[id] : flights[id];
+        Flight original = flight;
         if (flight.Resting) { RecheckContact(id, snow, ref flight); return; }
         float radius = MathF.Cbrt((float)(flight.Payload.Volume * flight.Width * SphereRadiusFactor));
         int airCell = snow.Grid.Index(flight.Position.X, flight.Position.Y);
@@ -705,7 +795,7 @@ public sealed partial class SnowFlights
                     {
                         flight.Position = new(eaveOut.X, eaveOut.Y + lower);
                         flight.Velocity = new(eaveDir * MathF.Max(0.85f, MathF.Abs(velocity.X)), MathF.Min(-0.35f, velocity.Y));
-                        Replace(id, flight);
+                        StoreIntegrated(id, flight, overflow);
                         return;
                     }
                     // Slide smoothly downhill along the roof tangent under reduced basal friction
@@ -718,7 +808,7 @@ public sealed partial class SnowFlights
                     flight.Velocity = slideVel;
                     flight.Angle = MathF.Atan2(downSlope.Y, downSlope.X);
                     flight.Spin = MathF.CopySign(MathF.Min(3.5f, slideSpd * 0.4f), -downSlope.X);
-                    Replace(id, flight);
+                    StoreIntegrated(id, flight, overflow);
                     return;
                 }
                 if (flight.Fragment is FragmentStage.Slab or FragmentStage.BrokenSlab or FragmentStage.Clod && normal.Y > .22f)
@@ -738,27 +828,27 @@ public sealed partial class SnowFlights
                 if (deposited > 0) Landings++;
                 if (flight.Fragment == 0 && deposited > .045 && impactSpeed > .6f && density < 480f && normal.Y > .22f)
                     Spray(impact, normal, deposited, impactSpeed, density, flight.Serial);
-                if (flight.Payload.Mass <= 0) { Replace(id, default); return; }
+                if (flight.Payload.Mass <= 0) { StoreIntegrated(id, default, overflow); return; }
                 if (snow.TryLeaveLip(support, impact, normal, velocity.X, out Vec2 outlet, out float dir))
                 {
                     flight.Position = new(outlet.X, outlet.Y + lower);
                     flight.Velocity = new(dir * MathF.Max(.28f, MathF.Abs(velocity.X)), MathF.Min(0f, velocity.Y));
-                    Replace(id, flight); return;
+                    StoreIntegrated(id, flight, overflow); return;
                 }
-                if (flight.Fragment == FragmentStage.Grains && flight.Payload.Volume < .008)
-                { Exported += flight.Payload.Mass; Replace(id, default); return; }
-                if (MathF.Abs(sliding) <= .28f && MathF.Abs(normal.X) <= normal.Y * SnowMaterial.ReposeTangent)
+                if (!flight.Conservative && flight.Fragment == FragmentStage.Grains && flight.Payload.Volume < .008)
+                { Exported += flight.Payload.Mass; StoreIntegrated(id, default, overflow); return; }
+                if (!overflow && MathF.Abs(sliding) <= .28f && MathF.Abs(normal.X) <= normal.Y * SnowMaterial.ReposeTangent)
                 { Rest(id, snow, support, impact, normal, ref flight); return; }
             }
             end = impact + normal * .004f;
             velocity = (velocity - normal * MathF.Min(0f, Vec2.Dot(velocity, normal))) * MathF.Exp(-dt * 5f);
         }
         end = new(end.X, end.Y + lower);
-        if (!snow.Grid.Bounds.Contains(end.X, end.Y)) { Exported += flight.Payload.Mass; Replace(id, default); return; }
-        if (flight.Position == end && flight.Velocity == velocity && flight.Payload.Mass == flights[id].Payload.Mass && flight.Payload.Volume == flights[id].Payload.Volume) return;
+        if (!snow.Grid.Bounds.Contains(end.X, end.Y)) { Exported += flight.Payload.Mass; StoreIntegrated(id, default, overflow); return; }
+        if (flight.Position == end && flight.Velocity == velocity && flight.Payload.Mass == original.Payload.Mass && flight.Payload.Volume == original.Payload.Volume) return;
         flight.Position = end; flight.Velocity = velocity;
         if (flight.Fragment is FragmentStage.Slab or FragmentStage.BrokenSlab) FractureInAir(ref flight, geometry, dt, air, wind);
-        Replace(id, flight);
+        StoreIntegrated(id, flight, overflow);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -796,7 +886,8 @@ public sealed partial class SnowFlights
             Fragment = gen,
             Angle = flight.Angle,
             Spin = flight.Spin + spin,
-            Aspect = SplitAspect(flight.Aspect, share, horiz)
+            Aspect = SplitAspect(flight.Aspect, share, horiz),
+            Conservative = flight.Conservative
         })) return;
 
         flight.Position = first; flight.Velocity -= separating * share; flight.Payload = remaining;
@@ -831,7 +922,8 @@ public sealed partial class SnowFlights
             Payload = chips,
             Aspect = 1.15f,
             Angle = MathF.Atan2(tangent.Y, tangent.X),
-            Spin = scatter * 4f
+            Spin = scatter * 4f,
+            Conservative = flight.Conservative
         })) { flight.Payload = remaining; flight.Fragment = FragmentStage.Crushed; }
     }
 
@@ -842,6 +934,7 @@ public sealed partial class SnowFlights
         {
             Flight settled = flights[other];
             settled.Width = MathF.Max(settled.Width, flight.Width);
+            settled.Conservative |= flight.Conservative;
             settled.Payload.Add(flight.Payload);
             Replace(other, settled); Replace(id, default);
             return;

@@ -44,11 +44,12 @@ namespace Vostok.Weather {
         }
         internal static void Dirty() { if (WeatherService.Active) IsDirty = true; }
         private static readonly List<Gap> gates = new List<Gap>();
+        private static readonly Dictionary<VoronoiCell, ulong> terrainSnowIds = new();
         private static readonly List<byte> gateStates = new List<byte>();
         private static readonly List<float> gateOpenFractions = new List<float>();
         private static readonly List<bool> gateHorizontals = new List<bool>();
         private static readonly List<int> pendingGates = new List<int>();
-        internal static void Reset() { IsDirty = true; Revision = 0; Fingerprint = 0; Frame = anchor = default; translationClearance = 0; gates.Clear(); gateStates.Clear(); gateOpenFractions.Clear(); gateHorizontals.Clear(); pendingGates.Clear(); }
+        internal static void Reset() { IsDirty = true; Revision = 0; Fingerprint = 0; Frame = anchor = default; translationClearance = 0; gates.Clear(); gateStates.Clear(); gateOpenFractions.Clear(); gateHorizontals.Clear(); pendingGates.Clear(); terrainSnowIds.Clear(); }
         private static bool GateOpen(Gap gap) => gap.Open > .1f;
         private static bool GateFlipped(Gap gap) => gap.ConnectedDoor.IsHorizontal ? gap.ConnectedDoor.Item.FlippedX : gap.ConnectedDoor.Item.FlippedY;
         private static float GateOpenFraction(Gap gap) => gap.ConnectedDoor.IsBroken ? 1f :
@@ -94,7 +95,7 @@ namespace Vostok.Weather {
                             bool opaqueWall = wall.StairDirection == Direction.None && !wall.IsPlatform &&
                                 (body.CollisionCategories & Physics.CollisionWall) != 0 && !isTransparent;
                             grid.PaintConvex(outline.AsSpan(0, count), wall.CastShadow || opaqueWall, true,
-                                (ulong)wall.ID << 32 | (ulong)(uint)b << 16 | (uint)f | 1UL << 63, true, station ? -wall.ID : wall.ID);
+                                WallSnowId(wall, b, f), true, station ? -wall.ID : wall.ID);
                             grid.Geometry.MarkSnowFoundation(shape, kind);
                             if (wall.IsPlatform || (body.CollisionCategories & Physics.CollisionPlatform) != 0 ||
                                 kind.Contains("catwalk", StringComparison.OrdinalIgnoreCase) ||
@@ -107,10 +108,37 @@ namespace Vostok.Weather {
                 }
             }
         }
+        private static ulong WallSnowId(Structure wall, int body, int fixture) =>
+            (ulong)wall.ID << 32 | (ulong)(uint)body << 16 | (uint)fixture | 1UL << 63;
+
+        private static ulong GateSnowId(Gap gap) => ((ulong)gap.ID << 32) | (1UL << 62);
+
+        // These are the same source IDs painted into WeatherGeometry, not
+        // spatial guesses. Native terrain may share a body; the fixture's cell
+        // identifies the actual polygon, not the last cell attached to the body.
+        internal static bool SnowBedId(Fixture fixture, out ulong id) {
+            id = 0;
+            if (fixture?.Body is not { } body) return false;
+            if (fixture.UserData is VoronoiCell cell) return terrainSnowIds.TryGetValue(cell, out id);
+            object owner = body.UserData is PhysicsBody physics ? physics.UserData : body.UserData;
+            if (owner is Structure wall && wall.Bodies is { } bodies) {
+                int b = bodies.IndexOf(body);
+                if (b < 0) return false;
+                for (int f = 0; f < body.FixtureList.Count; ++f)
+                    if (ReferenceEquals(body.FixtureList[f], fixture)) { id = WallSnowId(wall, b, f); return true; }
+            }
+            else if (owner is Item item) {
+                foreach (Gap gap in gates)
+                    if (ReferenceEquals(gap.ConnectedDoor?.Item, item)) { id = GateSnowId(gap); return true; }
+            }
+            return false;
+        }
+
         private static float Separation(in WeatherRect a, in WeatherRect b) =>
             MathF.Max(0, MathF.Max(MathF.Max(a.Left - b.Right, b.Left - a.Right), MathF.Max(a.Bottom - b.Top, b.Bottom - a.Top)));
 
         private static void PaintTerrain(WeatherGrid grid, Vector2 frame, ref float clearance, in WeatherRect stationBounds, float structureTop) {
+            terrainSnowIds.Clear();
             if (Level.Loaded == null) return;
             WeatherRect zone = grid.Bounds;
             // Barotrauma's procedural underwater levels wrap custom surface maps in cavernous ceiling rock walls
@@ -135,6 +163,7 @@ namespace Vostok.Weather {
                 float gap = Separation(bounds, zone);
                 clearance = MathF.Min(clearance, gap);
                 if (gap > 0) continue;
+                terrainSnowIds[cell] = (uint)owner;
                 grid.PaintConvex(new ReadOnlySpan<Vec2>(outline, 0, n), snowSurfaceId: (uint)owner, snowOwner: owner);
             }
         }
@@ -168,7 +197,7 @@ namespace Vostok.Weather {
             foreach (Gap gap in Gap.GapList) {
                 if (gap.Removed || gap.Submarine != Submarine.MainSub || gap.ConnectedDoor == null) continue;
                 WeatherRect bounds = Rect(gap.Rect, Vector2.Zero);
-                grid.AddGate(bounds, ((ulong)gap.ID << 32) | (1UL << 62), -(65536 + gap.ID));
+                grid.AddGate(bounds, GateSnowId(gap), -(65536 + gap.ID));
                 byte state = GateState(gap);
                 float openFrac = GateOpenFraction(gap);
                 bool isHorizontal = gap.ConnectedDoor.IsHorizontal;

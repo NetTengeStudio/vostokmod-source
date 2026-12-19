@@ -43,9 +43,7 @@ public sealed partial class SnowField
     public const float OpenDeckEquilibrium = 0.38f;
     public const float WallDriftEquilibrium = 1.38f;
     public const float ResidualTreadFloor = 0.042f;
-    public const float MaxSnowSlope = 0.64f;
 
-    private const float MaxSlumpTransferFraction = 0.18f;
     private const int WeatherSliceMinNodes = 512;
     private const int MaxDepressionEvents = 128;
     private const ulong FnvOffset = 14695981039346656037UL;
@@ -64,13 +62,48 @@ public sealed partial class SnowField
         return powderSlope + (2.14f - powderSlope) * bond;
     }
 
-    public readonly SnowTopology Topology;
+    public SnowTopology Topology { get; private set; }
     public readonly WeatherConfig Config;
     private WeatherGrid dynamicGrid;
-    public WeatherGrid Grid => replayGrid ?? dynamicGrid ?? Topology.Grid;
-    internal void UpdateDynamicGrid(WeatherGrid grid) => dynamicGrid = grid;
+    internal WeatherGrid LiveGrid => dynamicGrid ?? Topology.Grid;
+    public WeatherGrid Grid => replayGrid ?? LiveGrid;
+
+    // Shape IDs, gate indices and the live geometry belong to one topology.
+    // Called on the game thread only, retaining the field's same material layout.
+    internal void UpdateDynamicGrid(WeatherGrid grid, SnowTopology replacement = null)
+    {
+        if (grid == null) throw new ArgumentNullException(nameof(grid));
+        if (replacement == null)
+        {
+            if (!ReferenceEquals(grid, dynamicGrid ?? Topology.Grid))
+                throw new InvalidOperationException("Replacing a snow grid requires the matching topology.");
+            return;
+        }
+        if (!ReferenceEquals(replacement.Grid, grid) || !Topology.CanRebind(replacement))
+            throw new InvalidOperationException("Cannot replace snow topology without an identical support layout and constraints.");
+        // Preserve reference identity for exact rebinds; a changed native shape
+        // index requires the matching topology, not just an atmosphere swap.
+        if (!Topology.SameShapeBindings(replacement)) Topology = replacement;
+        dynamicGrid = grid;
+    }
+
+    internal void InheritLiveGrid(SnowField source)
+    {
+        if (source == null) throw new ArgumentNullException(nameof(source));
+        if (!ReferenceEquals(Topology, source.Topology) || TopologyEpoch != source.TopologyEpoch)
+            throw new InvalidOperationException("A staged field must match the source topology and epoch.");
+
+        // Grid can resolve to the historical replay copy; a new staging field
+        // starts from the source's live binding instead.
+        dynamicGrid = source.dynamicGrid;
+    }
+
     public float MaximumDepth => MathF.Min(MaxWireDepth, MathF.Max(0.5f, Config?.MaximumDepth ?? 3.0f));
 
+    private readonly SnowFieldState state;
+
+    // Compatibility aliases to the one SoA. Exact checkpoint/adopt still use these
+    // columns directly; retire mutable access when they convert to versioned lane parcels.
     public readonly float[] HBack;
     public readonly float[] HTread;
     public readonly float[] Density;
@@ -105,7 +138,6 @@ public sealed partial class SnowField
     private int[] gateChains = Array.Empty<int>();
 
     internal const float DefaultPredictionHold = 0.42f;
-    internal const uint MaxPredictionHoldTicks = 48;
     internal const float MaxDisconnectedPredictionSeconds = 10.0f;
 
     public uint TopologyEpoch { get; set; }
@@ -155,7 +187,9 @@ public sealed partial class SnowField
     private uint lastConfirmedTick;
 
     public readonly double[] PowderMass, CompactedMass;
-    public readonly float[] MeltFilm, HFront;
+    public readonly float[] MeltFilm;
+    // Exact checkpoint compatibility only. All live queries derive their front edge.
+    public readonly float[] HFront;
     private readonly ulong[] activeBlockBits;
     private readonly float[] predictionHold;
     private readonly bool[] pressedTread;
@@ -196,12 +230,14 @@ public sealed partial class SnowField
         activePredNodes.EnsureCapacity(n);
         slumpQueue.EnsureCapacity(n);
         nextSlumpQueue.EnsureCapacity(n);
-        HBack = new float[n];
-        HTread = new float[n];
-        Density = new float[n];
-        ActiveCompaction = new float[n];
-        Crust = new float[n];
-        Stain = new float[n];
+        state = new SnowFieldState(n);
+        Flights.ReserveTransferCapacity(n);
+        HBack = state.ShoulderNormal;
+        HTread = state.TreadNormal;
+        Density = state.BulkDensity;
+        ActiveCompaction = state.ActiveCompaction;
+        Crust = state.Bond;
+        Stain = state.Stain;
         FrontMask = new float[n];
         Airborne = new float[n];
         PredDeltaBack = new float[n];
@@ -220,8 +256,8 @@ public sealed partial class SnowField
         pendingSnowfall = new float[n];
         pendingRefill = new float[n];
 
-        PowderMass = new double[n];
-        CompactedMass = new double[n];
+        PowderMass = state.LooseKg;
+        CompactedMass = state.PackedKg;
         HFront = new float[n];
         int totalBlocks = (n + 31) >> 5;
         activeBlockBits = new ulong[(totalBlocks + 63) >> 6];
@@ -234,7 +270,7 @@ public sealed partial class SnowField
         deltaVol = new float[n];
         deltaMass = new double[n];
         outgoingMass = new double[n];
-        MeltFilm = new float[n];
+        MeltFilm = state.MeltFilm;
         deltaStainMass = new double[n];
         slumpTouched = new int[n];
         transferTouched = new bool[n];
@@ -245,10 +281,10 @@ public sealed partial class SnowField
         blockStamps = new ulong[(n + ProfileBlockSize - 1) / ProfileBlockSize];
         chainMaxHeight = new float[chainCount];
 
-        Array.Fill(Density, SnowMaterial.FreshDensity);
         Array.Fill(FrontMask, 1f);
         Array.Fill(baseFrontMask, 1f);
         PrecomputeStructuralLimits();
+        InitializeTransport();
     }
 
     private void PrecomputeStructuralLimits()
@@ -423,50 +459,38 @@ public sealed partial class SnowField
     public ulong ChainStamp(int chainId) => (uint)chainId < (uint)chainStamps.Length ? chainStamps[chainId] : 0UL;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public double Mass(int i) => PowderMass[i] + CompactedMass[i];
+    public double Mass(int i) => state.Mass(i);
 
     private double Volume(int i, float back, float tread) =>
-        .5 * Topology.Nodes[i].ArcWidth * ((double)back + tread);
+        SnowUnits.SectionVolume(Topology.Nodes[i].ArcWidth, back, tread);
 
-    private double MassShare(int i, double volume) =>
-        NodeVolume(i) > 0 ? Mass(i) * Math.Clamp(volume / NodeVolume(i), 0, 1) : 0;
+    internal SnowLaneSection ReadLane(int i, bool treadLane) =>
+        state.ReadLane(i, Topology.Nodes[i].ArcWidth, treadLane);
 
-    private double PackedShare(int i, double mass) =>
-        Mass(i) > 0 ? CompactedMass[i] * Math.Clamp(mass / Mass(i), 0, 1) : 0;
+    private double MassShare(int i, double volume)
+    {
+        double currentVolume = NodeVolume(i);
+        return currentVolume > 0 ? Mass(i) * Math.Clamp(volume / currentVolume, 0, 1) : 0;
+    }
 
-    // Geometry is a request. At the packing limit the remaining grains support
-    // the load. Never destroy mass by clamping the resulting bulk density.
+    private double PackedShare(int i, double mass)
+    {
+        double currentMass = Mass(i);
+        return currentMass > 0 ? CompactedMass[i] * Math.Clamp(mass / currentMass, 0, 1) : 0;
+    }
+
     private void Store(int i, float back, float tread, double mass, double packed, bool press = false)
     {
-        if (mass <= 0)
-        {
-            pressedTread[i] = false;
-            PowderMass[i] = CompactedMass[i] = 0;
-            HBack[i] = HTread[i] = HFront[i] = MeltFilm[i] = 0;
-            Density[i] = SnowMaterial.FreshDensity;
-            return;
-        }
-        back = MathF.Max(0, back);
-        tread = Math.Clamp(tread, 0, back);
-        double v = Volume(i, back, tread);
-        double supported = Math.Clamp(v, mass / SnowMaterial.MaxDensity, mass / SnowMaterial.MinDensity);
-        if (v != supported)
-        {
-            float mean = (float)(supported / Topology.Nodes[i].ArcWidth);
-            float bevel = Math.Clamp(.5f * (back - tread), 0, MathF.Max(0, MathF.Min(mean, nodeHardCap[i] - mean)));
-            back = mean + bevel;
-            tread = mean - bevel;
-        }
-        float rho = (float)(mass / supported);
-        if (press) packed = Math.Max(packed, mass * SnowMaterial.CompactionMetric(rho));
-        CompactedMass[i] = Math.Clamp(packed, 0, mass);
-        PowderMass[i] = mass - CompactedMass[i];
-        HBack[i] = back;
-        HTread[i] = tread;
+        state.Commit(i, Topology.Nodes[i].ArcWidth, nodeHardCap[i], back, tread, mass, packed, press);
+        back = HBack[i];
+        tread = HTread[i];
         if (back - tread < .0005f) pressedTread[i] = false;
-        HFront[i] = tread + (back - tread) * SnowTuning.FrontLipRatio;
-        Density[i] = rho;
+        HFront[i] = FrontNormalMetres(back, tread);
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float FrontNormalMetres(float back, float tread) =>
+        tread + (back - tread) * SnowTuning.FrontLipRatio;
 
     internal void SeedColumn(int i, float back, float tread, float density)
     {
@@ -513,7 +537,8 @@ public sealed partial class SnowField
     public float EffectivePerpDepth(int idx) => 0.5f * (HBack[idx] + HTread[idx]);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float NodeVolume(int idx) => Topology.Nodes[idx].ArcWidth * EffectivePerpDepth(idx);
+    public float NodeVolume(int idx) =>
+        Topology.Nodes[idx].ArcWidth * SnowUnits.SectionWidthMetres * EffectivePerpDepth(idx);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public float NodeMass(int idx) => (float)Mass(idx);
@@ -534,20 +559,21 @@ public sealed partial class SnowField
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float Depth(int idx) => (uint)idx < (uint)Count ? HBack[idx] * Topology.Nodes[idx].InvNormalY : 0f;
+    public float Depth(int idx) => (uint)idx < (uint)Count
+        ? SnowUnits.NormalToVertical(HBack[idx], Topology.Nodes[idx].InvNormalY) : 0f;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public float TreadDepth(int idx) => (uint)idx < (uint)Count ? HTread[idx] * Topology.Nodes[idx].InvNormalY : 0f;
+    public float TreadDepth(int idx) => (uint)idx < (uint)Count
+        ? SnowUnits.NormalToVertical(HTread[idx], Topology.Nodes[idx].InvNormalY) : 0f;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public float FrontDepth(int idx, bool includePrediction = true)
     {
         if ((uint)idx >= (uint)Count) return 0f;
         float invNy = Topology.Nodes[idx].InvNormalY;
-        if (!includePrediction) return HFront[idx] * invNy;
-        float b = (includePrediction ? VisualBack(idx) : HBack[idx]) * invNy;
-        float t = (includePrediction ? VisualTread(idx) : HTread[idx]) * invNy;
-        return t + (b - t) * SnowTuning.FrontLipRatio;
+        float b = includePrediction ? VisualBack(idx) : HBack[idx];
+        float t = includePrediction ? VisualTread(idx) : HTread[idx];
+        return SnowUnits.NormalToVertical(FrontNormalMetres(b, t), invNy);
     }
 
     internal float FrontHeightAtX(int support, float x, bool includePrediction = true)
@@ -950,20 +976,32 @@ public sealed partial class SnowField
             : Math.Clamp(0.42f + (nominalDepth - 0.40f) * 0.45f, 0.40f, 0.62f);
         float wallScale = Math.Clamp(nominalDepth / OpenDeckEquilibrium, 0.35f, 2.6f);
         float baseDensity = Math.Clamp(nominalDensity, SnowMaterial.MinDensity, SnowMaterial.PackedDensity);
+        int longestChain = 0;
+        foreach (ref readonly SnowChain chain in Topology.Chains.AsSpan())
+            longestChain = Math.Max(longestChain, chain.NodeCount);
+        // Initial profile construction is out of the physics tick: no sentinel
+        // or unbudgeted height is ever visible in the committed columns.
+        var depthScratch = new float[longestChain];
+        var densityScratch = new float[longestChain];
+        var bondScratch = new float[longestChain];
 
         for (int c = 0; c < Topology.Chains.Length; c++)
         {
             ref readonly SnowChain ch = ref Topology.Chains[c];
             int start = ch.NodeStart, count = ch.NodeCount;
             uint chainSeed = (uint)(ch.Id * 73856093 ^ 0x517CC1B7);
+            Span<float> seedDepth = depthScratch.AsSpan(0, count);
+            Span<float> seedDensity = densityScratch.AsSpan(0, count);
+            Span<float> seedBond = bondScratch.AsSpan(0, count);
+            seedDepth.Clear();
+            seedDensity.Fill(baseDensity);
+            seedBond.Clear();
 
             for (int k = 0; k < count; k++)
             {
                 int idx = start + k;
                 ref readonly SnowTopologyNode nd = ref Topology.Nodes[idx];
-                ResetNode(idx, 0f, baseDensity, 0f);
-
-                if (nd.IsBridge) { HBack[idx] = HTread[idx] = -1f; Crust[idx] = 0.18f; continue; }
+                if (nd.IsBridge) { seedDepth[k] = -1f; seedBond[k] = 0.18f; continue; }
                 if (nd.IsIndoorReceiver || !Supported(idx)) continue;
 
                 float exposure = MathF.Max(Math.Clamp(nd.SkyExposure, 0f, 1f), Math.Clamp(nd.WindExposure, 0f, 1f) * 0.72f);
@@ -993,20 +1031,21 @@ public sealed partial class SnowField
                     : 0f;
                 float d = Math.Clamp(rawDepth * nd.NormalY, minAllowed, maxAllowed);
 
-                HBack[idx] = HTread[idx] = d;
+                seedDepth[k] = d;
                 float shelter = nodeShelter[idx];
                 float windPack = Math.Clamp(nd.WindExposure * (1f - shelter * 0.6f), 0f, 1f);
-                Density[idx] = Math.Clamp(baseDensity + 34f * windPack - 20f * shelter + 16f * crestFactor, 102f, 255f);
-                Crust[idx] = Math.Clamp(0.12f + 0.34f * windPack + 0.10f * crestFactor - 0.14f * shelter, 0.04f, 0.56f);
+                seedDensity[k] = Math.Clamp(baseDensity + 34f * windPack - 20f * shelter + 16f * crestFactor, 102f, 255f);
+                seedBond[k] = Math.Clamp(0.12f + 0.34f * windPack + 0.10f * crestFactor - 0.14f * shelter, 0.04f, 0.56f);
             }
 
-            InterpolateNegativeRun(HBack, start, count, baseDeck * 0.72f);
-            for (int k = 0; k < count; k++) HTread[start + k] = HBack[start + k];
-
-            if (count >= 3) SmoothEquilibriumChain(in ch, start, count);
-            for (int i = start; i < start + count; ++i)
+            InterpolateNegativeRun(depthScratch, 0, count, baseDeck * 0.72f);
+            if (count >= 3) SmoothEquilibriumChain(start, seedDepth);
+            for (int k = 0; k < count; ++k)
+            {
+                int i = start + k;
                 if (Topology.Nodes[i].SkyBlocked) ResetNode(i, 0, baseDensity, 0);
-                else SeedColumn(i, HBack[i], HTread[i], Density[i]);
+                else ResetNode(i, seedDepth[k], seedDensity[k], seedBond[k]);
+            }
 
             SeedEnvelope(start,count);
             float maxH = 0.55f;
@@ -1069,26 +1108,27 @@ public sealed partial class SnowField
         return scour + echoDune;
     }
 
-    private void SmoothEquilibriumChain(in SnowChain ch, int start, int count)
+    private void SmoothEquilibriumChain(int start, Span<float> depth)
     {
-        EnforceChainSlopeLimit(in ch, 0, count - 1, 0.56f);
+        int count = depth.Length;
+        EnforceSeedSlopeLimit(start, depth, 0.56f);
         for (int pass = 0; pass < 6; pass++)
         {
             ref readonly SnowTopologyNode n0 = ref Topology.Nodes[start];
-            float prevY = n0.GroundY + HBack[start] * n0.InvNormalY;
+            float prevY = n0.GroundY + depth[0] * n0.InvNormalY;
             for (int k = 1; k < count - 1; k++)
             {
                 int idx = start + k;
                 ref readonly SnowTopologyNode nc = ref Topology.Nodes[idx];
                 ref readonly SnowTopologyNode nn = ref Topology.Nodes[idx + 1];
-                float curY = nc.GroundY + HBack[idx] * nc.InvNormalY;
-                float nextY = nn.GroundY + HBack[idx + 1] * nn.InvNormalY;
+                float curY = nc.GroundY + depth[k] * nc.InvNormalY;
+                float nextY = nn.GroundY + depth[k + 1] * nn.InvNormalY;
                 float smY = 0.25f * prevY + 0.50f * curY + 0.25f * nextY;
                 prevY = curY;
-                HBack[idx] = HTread[idx] = Math.Clamp((smY - nc.GroundY) * nc.NormalY, 0f, MathF.Max(0f, nodeHardCap[idx]));
+                depth[k] = Math.Clamp((smY - nc.GroundY) * nc.NormalY, 0f, MathF.Max(0f, nodeHardCap[idx]));
             }
         }
-        EnforceChainSlopeLimit(in ch, 0, count - 1, 0.56f);
+        EnforceSeedSlopeLimit(start, depth, 0.56f);
         for (int pass = 0; pass < 2; pass++)
         {
         for (int spikePass = 0; spikePass < 2; spikePass++)
@@ -1096,34 +1136,34 @@ public sealed partial class SnowField
             for (int k = 1; k < count - 1; k++)
             {
                 int idx = start + k;
-                if (HBack[idx] <= 0.008f) continue;
+                if (depth[k] <= 0.008f) continue;
                 ref readonly SnowTopologyNode nl = ref Topology.Nodes[idx - 1];
                 ref readonly SnowTopologyNode nc = ref Topology.Nodes[idx];
                 ref readonly SnowTopologyNode nr = ref Topology.Nodes[idx + 1];
-                float yL = nl.GroundY + HBack[idx - 1] * nl.InvNormalY;
-                float yC = nc.GroundY + HBack[idx] * nc.InvNormalY;
-                float yR = nr.GroundY + HBack[idx + 1] * nr.InvNormalY;
+                float yL = nl.GroundY + depth[k - 1] * nl.InvNormalY;
+                float yC = nc.GroundY + depth[k] * nc.InvNormalY;
+                float yR = nr.GroundY + depth[k + 1] * nr.InvNormalY;
                 float maxY = 0.5f * (yL + yR) + 0.022f;
                 if (yC > maxY && yC > yL + 0.018f && yC > yR + 0.018f)
-                    HBack[idx] = HTread[idx] = Math.Clamp((maxY - nc.GroundY) * nc.NormalY, 0f, MathF.Max(0f, nodeHardCap[idx]));
+                    depth[k] = Math.Clamp((maxY - nc.GroundY) * nc.NormalY, 0f, MathF.Max(0f, nodeHardCap[idx]));
             }
             for (int k = 2; k < count - 2; k++)
             {
                 int i1 = start + k, i2 = i1 + 1;
-                if (HBack[i1] <= 0.008f || HBack[i2] <= 0.008f) continue;
+                if (depth[k] <= 0.008f || depth[k + 1] <= 0.008f) continue;
                 ref readonly SnowTopologyNode nl = ref Topology.Nodes[i1 - 1];
                 ref readonly SnowTopologyNode n1 = ref Topology.Nodes[i1];
                 ref readonly SnowTopologyNode n2 = ref Topology.Nodes[i2];
                 ref readonly SnowTopologyNode nr = ref Topology.Nodes[i2 + 1];
-                float yL = nl.GroundY + HBack[i1 - 1] * nl.InvNormalY;
-                float y1 = n1.GroundY + HBack[i1] * n1.InvNormalY;
-                float y2 = n2.GroundY + HBack[i2] * n2.InvNormalY;
-                float yR = nr.GroundY + HBack[i2 + 1] * nr.InvNormalY;
+                float yL = nl.GroundY + depth[k - 1] * nl.InvNormalY;
+                float y1 = n1.GroundY + depth[k] * n1.InvNormalY;
+                float y2 = n2.GroundY + depth[k + 1] * n2.InvNormalY;
+                float yR = nr.GroundY + depth[k + 2] * nr.InvNormalY;
                 float maxY = 0.5f * (yL + yR) + 0.028f;
                 if (y1 > maxY && y2 > maxY && MathF.Min(y1, y2) > MathF.Max(yL, yR) + 0.020f)
                 {
-                    HBack[i1] = HTread[i1] = Math.Clamp((maxY - n1.GroundY) * n1.NormalY, 0f, MathF.Max(0f, nodeHardCap[i1]));
-                    HBack[i2] = HTread[i2] = Math.Clamp((maxY - n2.GroundY) * n2.NormalY, 0f, MathF.Max(0f, nodeHardCap[i2]));
+                    depth[k] = Math.Clamp((maxY - n1.GroundY) * n1.NormalY, 0f, MathF.Max(0f, nodeHardCap[i1]));
+                    depth[k + 1] = Math.Clamp((maxY - n2.GroundY) * n2.NormalY, 0f, MathF.Max(0f, nodeHardCap[i2]));
                 }
             }
         }
@@ -1163,6 +1203,7 @@ public sealed partial class SnowField
         lastConfirmedTick = 0;
         gravityClock = 0;
         Flights.Clear();
+        ClearTransport();
         Revision++;
     }
 
@@ -1174,30 +1215,8 @@ public sealed partial class SnowField
 
     public void DropUnsupportedGateSnow(float dt = 1f / 60f)
     {
-        foreach (int c in gateChains)
-        {
-            ref readonly SnowChain ch = ref Topology.Chains[c];
-            for (int k = 0; k < ch.NodeCount; k++)
-            {
-                int idx = ch.NodeStart + k;
-                ref readonly SnowTopologyNode nd = ref Topology.Nodes[idx];
-                if (!nd.IsGate) continue;
-                float open = Grid.Geometry.GateOpenFraction(nd.Shape);
-                if (open <= 0 || HBack[idx] <= 0) continue;
-                float aperture = Grid.Geometry.ExposedWidth(nd.Shape, nd.X, nd.Width, out float outlet);
-                if (aperture <= 0) continue;
-                // A retracting leaf carries a column up to the support edge.
-                // Detachment releases its whole remaining section in this tick.
-                // Only a still-supported lip erodes at a rate measured in m/s.
-                float drain = Supported(idx)
-                    ? aperture * (.65f + 2.8f * open) * dt / (1 + CompactionAt(idx))
-                    : NodeVolume(idx);
-                // Start on the upper face. The sweep must cross the actual gap, including any deck below.
-                Vec2 origin = new(outlet, nd.GroundY + .02f);
-                Vec2 velocity = new(0f, -.42f);
-                ReleaseNodeSnowToFlight(idx, drain, origin, velocity, isEdgeCollapse: false);
-            }
-        }
+        if (dt <= 0f || !float.IsFinite(dt)) return;
+        StepHorizontalGateDetach(dt);
         // Detached columns take priority over eroding the banks. This order
         // prevents one lip exhausting the flight pool in a multi-deck shaft.
         foreach (int c in gateChains)
@@ -1546,7 +1565,8 @@ public sealed partial class SnowField
             float wheelDeadband = moving ? 0.0001f : 0.0015f;
             if (MathF.Max(dzTread, back - newBack) < wheelDeadband) continue;
 
-            if (tracked && SnowTuning.VehicleFrontCutBlend > 0.001f && w > 0.01f)
+            // The legacy replicated mask is committed state, not a local preview.
+            if (!predicted && tracked && SnowTuning.VehicleFrontCutBlend > 0.001f && w > 0.01f)
             {
                 float cut = Math.Clamp(SnowTuning.VehicleFrontCutBlend * w, 0f, 1f);
                 if (cut > vehicleFrontCut[idx]) vehicleFrontCut[idx] = cut;
@@ -1716,10 +1736,6 @@ public sealed partial class SnowField
             if (remBody > 1e-12)
                 ReturnUnplacedMass(in ch, k0, k1, remBody, (float)Math.Clamp(displacedStainMass / displacedMass, 0.0, 1.0));
         }
-        if (maxDrop > 0.004f)
-            RelaxLocalSlope(in ch, Math.Max(0, k0 - 2), Math.Min(ch.NodeCount - 1, k1 + 2), predicted);
-
-        if(!predicted && maxDrop>0f) RelaxBodySection(in ch,k0,k1);
         if (SnowTuning.EnableContactParticles && maxDrop >= 0.012f)
         {
             EmitDepression(new SnowDepressionEvent(
@@ -1763,6 +1779,7 @@ public sealed partial class SnowField
         double massScale = totalDesiredMass > maxMass ? Math.Clamp(maxMass / totalDesiredMass, 0.0, 1.0) : 1.0;
         SnowPayload extracted = default;
         float maxCut = 0f, maxCrust = 0f;
+        int cutFirst = k1 + 1, cutLast = k0 - 1;
 
         for (int k = k0; k <= k1; k++)
         {
@@ -1788,11 +1805,12 @@ public sealed partial class SnowField
             Crust[idx] = 0f;
             if (newBack < MinRenderDepth) { Stain[idx] = 0f; ActiveCompaction[idx] = 0f; }
             if (cutPerp > maxCut) maxCut = cutPerp;
+            cutFirst = Math.Min(cutFirst, k);
+            cutLast = Math.Max(cutLast, k);
             MarkDirty(idx, isContact: true, queueSlump: true);
         }
 
-        if (maxCut >= 0.008f)
-            LevelExcavatedFloor(in ch, Math.Max(0, k0 - 2), Math.Min(ch.NodeCount - 1, k1 + 2));
+        SettleExcavation(in ch, cutFirst, cutLast, maxCut);
 
         if (maxCut >= 0.015f)
         {
@@ -1815,29 +1833,6 @@ public sealed partial class SnowField
         float u = dist / radius;
         float w = u <= 0.42f ? 1f : QuinticFade((u - 0.42f) / 0.58f);
         return MathF.Min(HBack[idx], maxDepth * nd.NormalY * w);
-    }
-
-    private void LevelExcavatedFloor(in SnowChain ch, int l0, int l1)
-    {
-        for (int pass = 0; pass < 3; pass++)
-        {
-            slumpTouchedCount = 0;
-            for (int k = l0 + 1; k < l1; k++)
-            {
-                int idx = ch.NodeStart + k;
-                float cur = HBack[idx];
-                if (cur <= MinRenderDepth || cur > 0.14f) continue;
-                int iL = idx - 1, iR = idx + 1;
-                float avg = 0.5f * (HBack[iL] + HBack[iR]);
-                if (cur <= avg + 0.003f) continue;
-
-                float halfMoveVol = (cur - avg) * 0.275f * Topology.Nodes[idx].ArcWidth;
-                QueueTransfer(idx, iL, halfMoveVol, MathF.Max(0f, nodeHardCap[iL] - EffectivePerpDepth(iL)));
-                QueueTransfer(idx, iR, halfMoveVol, MathF.Max(0f, nodeHardCap[iR] - EffectivePerpDepth(iR)));
-            }
-            if (slumpTouchedCount == 0) break;
-            CommitTransfers(weather: true);
-        }
     }
 
     public void Carve(Vec2 pos, float radius, float amount) =>
@@ -1990,8 +1985,10 @@ public sealed partial class SnowField
     public void ReleaseTireChunk(Vec2 origin, Vec2 velocity, float spin, ref SnowPayload payload)
     {
         if (payload.Mass <= 0) return;
-        if (payload.Volume >= TireFlightMinimumVolume) Flights.LaunchClod(origin, velocity, spin, 1.15f, ref payload, 0.36f);
-        else DepositPayload(origin, 0.36f, ref payload);
+        // Size selects the airborne representation, never whether physical
+        // travel is skipped. A failed launch leaves the mass with the tyre.
+        Flights.LaunchTyre(origin, velocity, spin, payload.Volume >= TireFlightMinimumVolume,
+            ref payload, width: .36f);
     }
 
     public void AddStain(Vec2 pos, float radius, float amount)
@@ -2290,7 +2287,6 @@ public sealed partial class SnowField
     {
         if (slumpQueue.Count == 0) return;
         processingSlump = true;
-        float baseRepose = Math.Clamp(Config?.Repose ?? SnowMaterial.ReposeTangent, 0.42f, 0.62f);
 
         for (int subPass = 0; subPass < 4 && slumpQueue.Count > 0; subPass++)
         {
@@ -2298,11 +2294,7 @@ public sealed partial class SnowField
             nextSlumpQueue.Clear();
             ReadOnlySpan<int> qSpan = CollectionsMarshal.AsSpan(slumpQueue);
             foreach(int i in qSpan) slumpQueued[i]=false;
-            foreach(int i in qSpan)
-            {
-                ref readonly var node=ref Topology.Nodes[i];
-                if(node.LocalIndex+1<Topology.Chains[node.ChainId].NodeCount) YieldSection(i);
-            }
+            ResolveReposeFaces(qSpan, subPass & 1);
 
             for (int q = 0; q < qSpan.Length; q++)
             {
@@ -2390,37 +2382,8 @@ public sealed partial class SnowField
                     continue;
                 }
 
-                // Interior faces already transferred in YieldSection. Only exposed
-                // boundaries and indoor receivers need the separate spill rule.
-                ref readonly SnowTopologyNode donor = ref Topology.Nodes[hi];
-                bool nearGate = ch.HasGates && IsNearGate(in ch, hi);
-                bool nearFreeEave = (ch.LeftEnd == SnowEndKind.FreeEave && hi - ch.NodeStart <= 8)
-                    || (ch.RightEnd == SnowEndKind.FreeEave && ch.NodeStart + ch.NodeCount - 1 - hi <= 8);
-                int behind = hi + (hi - lo);
-                float freeFace = 0f;
-                if (behind >= ch.NodeStart && behind < ch.NodeStart + ch.NodeCount && Supported(behind))
-                {
-                    float crest = MathF.Max(yL, yR);
-                    freeFace = MathF.Min(MathF.Abs(dy), crest - Topology.Nodes[behind].GroundY - Depth(behind));
-                }
-                bool isSharpPeak = freeFace > 0.010f;
-                if (!donor.IsIndoorReceiver && !nearGate && !nearFreeEave) continue;
-                if (!isSharpPeak && (LockedWall(hi) || LockedWall(lo))) continue;
-
-                float step = isSharpPeak ? MathF.Abs(dy) : MathF.Abs(dy) - RimSupport(lo);
-                float comp = CompactionAt(hi), bond = MathF.Max(comp, Crust[hi]);
-                float yield = isSharpPeak
-                    ? dx * MathF.Min(0.42f, baseRepose * 0.72f)
-                    : donor.IsIndoorReceiver
-                        ? dx * MathF.Min(0.42f, baseRepose * 0.80f)
-                        : dx * (baseRepose + bond * .40f);
-                if (step < yield + .0006f) continue;
-                float transferH = MathF.Min(HBack[hi] * .22f, (step - yield) * MaxSlumpTransferFraction * donor.NormalY);
-                float volume = .5f * (transferH + MathF.Max(0f, transferH - HBack[hi] + HTread[hi])) * donor.ArcWidth;
-                if (QueueTransfer(hi, lo, volume, nodeHardCap[lo] - EffectivePerpDepth(lo), allowLockedPeak: isSharpPeak) > 0f) SlumpTransfers++;
             }
 
-            CommitTransfers(weather: false);
             (slumpQueue, nextSlumpQueue) = (nextSlumpQueue, slumpQueue);
             nextSlumpQueue.Clear();
         }
@@ -2439,21 +2402,6 @@ public sealed partial class SnowField
         deltaMass[idx] += dm;
         if (dm < 0) outgoingMass[idx] -= dm;
         deltaStainMass[idx] += dsm;
-    }
-
-    private float QueueTransfer(int from, int to, float requested, float roomDepth, bool allowLockedPeak = false)
-    {
-        if (!allowLockedPeak && LockedWall(from) && HBack[from] - HTread[from] > .0005f) return 0;
-        float available = NodeVolume(from) + MathF.Min(0f, deltaVol[from]);
-        float room = roomDepth * Topology.Nodes[to].ArcWidth - deltaVol[to];
-        float v = MathF.Min(requested, MathF.Min(available, room));
-        if (v <= 1e-9f) return 0f;
-        double m = Math.Min(MobileMass(from), MassShare(from, v)), s = m * Stain[from];
-        if (m <= 0) return 0;
-        v = MathF.Min(v, (float)(NodeVolume(from) * (m / Mass(from))));
-        AccumulateSlump(from, -v, -m, -s);
-        AccumulateSlump(to, v, m, s);
-        return v;
     }
 
     private void CommitTransfers(bool weather)
@@ -2498,7 +2446,10 @@ public sealed partial class SnowField
                 float rawTread = HTread[i] + h;
                 tread = MathF.Max(0f, rawTread);
                 float underflow = tread - rawTread;
-                back = Math.Clamp(HBack[i] + h - underflow, tread, nodeHardCap[i]);
+                // Legacy saves or density-limited columns can already exceed a
+                // reduced ceiling. Withdraw without inverting the clamp or
+                // dropping the remaining mass; remesh owns structural evacuation.
+                back = Math.Clamp(HBack[i] + h - underflow, tread, MathF.Max(tread, nodeHardCap[i]));
             }
             Store(i, back, tread, mass, CompactedMass[i]);
 #if SNOW_RD
@@ -2511,17 +2462,6 @@ public sealed partial class SnowField
             if (!weather && !locked) for (int j = i - 1; j <= i + 1; j++) EnqueueNextSlump(j, n.ChainId);
         }
         slumpTouchedCount = 0;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool IsNearGate(in SnowChain ch, int idx)
-    {
-        if (Topology.Nodes[idx].IsGate) return true;
-        int lo = Math.Max(ch.NodeStart, idx - 6);
-        int hi = Math.Min(ch.NodeStart + ch.NodeCount - 1, idx + 6);
-        for (int k = lo; k <= hi; k++)
-            if (Topology.Nodes[k].IsGate) return true;
-        return false;
     }
 
     public void CheckRoofAvalanches(in WeatherState weather, float dt)
@@ -2719,13 +2659,9 @@ public sealed partial class SnowField
             int c = weatherCursor;
             ref readonly SnowChain ch = ref Topology.Chains[c];
             int first = weatherNodeOffset;
-            // Process chains up to one atlas chunk (81.9m) atomically so rotor-wash / wind saltation flux
-            // is never dumped at an arbitrary mid-chain slice boundary (which creates periodic Nyquist teeth).
-            if (first == 0 && ch.NodeCount <= SnowTopology.MaxNodesPerAtlasChunk && processed > 0 && processed + ch.NodeCount > budget)
-                break;
-            int slice = ch.NodeCount <= SnowTopology.MaxNodesPerAtlasChunk
-                ? ch.NodeCount - first
-                : Math.Min(ch.NodeCount - first, budget - processed);
+            // Scheduling limits where the loop yields, never where transported
+            // material discharges. Preserve the edge carry until the next slice.
+            int slice = Math.Min(ch.NodeCount - first, budget - processed);
             weatherNodeOffset += slice;
             if (weatherNodeOffset == ch.NodeCount)
             {
@@ -2739,44 +2675,38 @@ public sealed partial class SnowField
             int kEnd = windDir > 0 ? first + slice : first - 1;
             slumpTouchedCount = 0;
             bool chainDirty = false;
-            bool needReverseTransport = false;
+            bool needReverseTransport = HasWind(ch.NodeStart, first, slice, -windDir);
             float fluxVol = 0f; double fluxMass = 0f, fluxStain = 0f;
 
-            void FlushFluxAtGapOrEnd(int endIdx, int dir, bool atOpenGap, bool atFreeEave, float windVelX, ref float fVol, ref double fMass, ref double fStain)
+            void FlushFluxAtGapOrEnd(int endIdx, int holdIdx, int dir, bool openEdge, float windVelX,
+                ref float fVol, ref double fMass, ref double fStain)
             {
-                if (fVol <= 0 || fMass <= 0) { if (fMass > 0) Flights.RecordExport(fMass); fVol = 0; fMass = fStain = 0; return; }
-                if (atOpenGap || atFreeEave)
+                if (fMass <= 0) { fVol = 0; fMass = fStain = 0; return; }
+                if (openEdge && (uint)endIdx < (uint)Count && fVol > 0f)
                 {
-                    if (Flights.CanAcceptDrift && endIdx >= 0)
-                    {
-                        ref readonly SnowTopologyNode e = ref Topology.Nodes[endIdx];
-                        var packet = new SnowPayload { Volume = fVol, Mass = fMass, Stain = fMass > 1e-6f ? (float)(fStain / fMass) : 0f };
-                        float vx = MathF.Abs(windVelX) > 0.1f ? windVelX * 0.34f : dir * 3.0f;
-                        Flights.Launch(new(e.X + MathF.CopySign(.06f, vx), e.GroundY + Depth(endIdx) + .02f), new(vx, 0.38f + 0.16f * drifting), ref packet, .16f);
-                        if (packet.Mass > 0) Flights.RecordExport(packet.Mass);
-                    }
-                    else
-                    {
-                        Flights.RecordExport(fMass);
-                    }
+                    ref readonly SnowTopologyNode e = ref Topology.Nodes[endIdx];
+                    var packet = new SnowPayload { Volume = fVol, Mass = fMass, Stain = (float)(fStain / fMass) };
+                    float vx = MathF.Abs(windVelX) > 0.1f ? windVelX * 0.34f : dir * 3.0f;
+                    Flights.LaunchTransfer(new(e.X + MathF.CopySign(.06f, vx), e.GroundY + Depth(endIdx) + .02f),
+                        new(vx, .38f + .16f * drifting), ref packet, .16f);
+                    if (packet.Mass > 0) HoldWind(holdIdx, dir, (float)packet.Volume, packet.Mass, packet.Mass * packet.Stain);
                     fVol = 0; fMass = fStain = 0;
                     return;
                 }
 
-                // Non-eave boundary (wall or mega-chain slice end): spread deposit smoothly over a windward apron
-                // instead of dumping the whole accumulated flux into a single node spike, exporting only true overflow.
-                if (endIdx >= 0 && Supported(endIdx))
+                // At a physical wall the windward apron receives what fits.
+                // The rest remains owned at this edge; a time slice is not a wall.
+                if (!openEdge && endIdx >= 0 && Supported(endIdx) && fVol > 0f)
                 {
                     ref readonly SnowChain chRef = ref Topology.Chains[Topology.Nodes[endIdx].ChainId];
                     int localEnd = Topology.Nodes[endIdx].LocalIndex;
                     const int ApronNodes = 10;
                     int backStep = -dir;
-                    int kMin = first, kMax = first + slice - 1;
                     int apronCount = 0;
                     for (int step = 0; step < ApronNodes; step++)
                     {
                         int kApron = localEnd + backStep * step;
-                        if (kApron < kMin || kApron > kMax || kApron < 0 || kApron >= chRef.NodeCount) break;
+                        if ((uint)kApron >= (uint)chRef.NodeCount) break;
                         if (!Supported(chRef.NodeStart + kApron)) break;
                         apronCount++;
                     }
@@ -2803,11 +2733,10 @@ public sealed partial class SnowField
                         fStain = Math.Max(0, origStain - usedStain);
                     }
                 }
-                if (fMass > 0) Flights.RecordExport(fMass);
+                if (fMass > 0) HoldWind(holdIdx, dir, fVol, fMass, fStain);
                 fVol = 0; fMass = fStain = 0;
             }
 
-            int lastSupportedPrimary = -1;
             for (int k = kStart; k != kEnd; k += windDir)
             {
                 int idx = ch.NodeStart + k;
@@ -2817,15 +2746,16 @@ public sealed partial class SnowField
                 // The hybrid audit tracks it even below the visible fill threshold.
                 if (Journal != null && (k == kStart || (idx & 31) == (windDir > 0 ? 0 : 31)))
                     Journal.MarkWeather(idx);
-                // Whole-chain scheduling can make a visit longer than half a second.
-                // Integrate all of the elapsed weather time, independent of atlas boundaries.
+                // Visit intervals are physical scheduler time, not atlas spans.
                 elapsed = MathF.Min(elapsed > 0f ? elapsed : dt, 3f);
+                TakeWind(idx, windDir, ref fluxVol, ref fluxMass, ref fluxStain);
                 if (!Supported(idx))
                 {
-                    FlushFluxAtGapOrEnd(lastSupportedPrimary, windDir, atOpenGap: true, atFreeEave: false, weather.Wind.X, ref fluxVol, ref fluxMass, ref fluxStain);
+                    int previous = k - windDir;
+                    int lip = (uint)previous < (uint)ch.NodeCount && Supported(ch.NodeStart + previous) ? ch.NodeStart + previous : -1;
+                    FlushFluxAtGapOrEnd(lip, lip >= 0 ? lip : idx, windDir, true, weather.Wind.X, ref fluxVol, ref fluxMass, ref fluxStain);
                     continue;
                 }
-                lastSupportedPrimary = idx;
 
                 ref readonly SnowTopologyNode nd = ref Topology.Nodes[idx];
                 float sky = nd.SkyExposure, windExp = nd.WindExposure, shelter = nodeShelter[idx];
@@ -2876,7 +2806,7 @@ public sealed partial class SnowField
                 else if (excess > 0f && HBack[idx] > (inRotorWake ? .0005f : .04f) && (shelter < .45f || inRotorWake) && localWind.X * windDir > .1f)
                 {
                     int nextK = k + windDir;
-                    bool downstreamFull = nextK >= first && nextK < first + slice
+                    bool downstreamFull = (uint)nextK < (uint)ch.NodeCount
                         && Supported(ch.NodeStart + nextK)
                         && (nodeHardCap[ch.NodeStart + nextK] - EffectivePerpDepth(ch.NodeStart + nextK)) <= 0.002f;
                     if (!downstreamFull)
@@ -2902,15 +2832,11 @@ public sealed partial class SnowField
                                 double m = Math.Max(0, Math.Min(MobileMass(idx), MassShare(idx, v))), s = m * Stain[idx];
                                 v = m > 0 ? (float)(NodeVolume(idx) * (m / Mass(idx))) : 0;
                                 AccumulateSlump(idx, -v, -m, -s);
-                                float suspFrac = !inRotorWake && drifting > 0.35f && excess > 0.75f
-                                    ? Math.Clamp(0.10f * (excess - 0.75f) * (1f - shelter), 0f, 0.16f)
-                                    : 0f;
-                                double suspM = m * suspFrac;
-                                if (suspM > 0.0) Flights.RecordExport(suspM);
-                                float keep = 1f - suspFrac;
-                                fluxVol += v * keep;
-                                fluxMass += m - suspM;
-                                fluxStain += s * keep;
+                                // All detached material belongs to this flux. Airborne is
+                                // presentation, not an unmeasured export from the domain.
+                                fluxVol += v;
+                                fluxMass += m;
+                                fluxStain += s;
                                 TotalErodedMass += m;
                                 if (inRotorWake) RecordRotorLift(in nd, idx, rotorWind, (float)m, critWind, localWindMag, weather.Wind);
                             }
@@ -2972,10 +2898,15 @@ public sealed partial class SnowField
                 }
             }
 
-            bool primaryRight = windDir > 0;
-            bool primaryAtEave = (primaryRight ? weatherNodeOffset == 0 : first == 0) && (primaryRight ? ch.RightEnd : ch.LeftEnd) == SnowEndKind.FreeEave;
-            FlushFluxAtGapOrEnd(primaryAtEave ? ch.NodeStart + (primaryRight ? ch.NodeCount - 1 : 0) : lastSupportedPrimary,
-                windDir, atOpenGap: false, atFreeEave: primaryAtEave, weather.Wind.X, ref fluxVol, ref fluxMass, ref fluxStain);
+            if ((uint)kEnd < (uint)ch.NodeCount)
+                HoldWind(ch.NodeStart + kEnd, windDir, fluxVol, fluxMass, fluxStain);
+            else
+            {
+                bool right = windDir > 0;
+                int edge = ch.NodeStart + (right ? ch.NodeCount - 1 : 0);
+                bool eave = Supported(edge) && (right ? ch.RightEnd : ch.LeftEnd) == SnowEndKind.FreeEave;
+                FlushFluxAtGapOrEnd(edge, edge, windDir, eave, weather.Wind.X, ref fluxVol, ref fluxMass, ref fluxStain);
+            }
 
             if (needReverseTransport)
             {
@@ -2983,17 +2914,18 @@ public sealed partial class SnowField
                 int rkStart = revDir > 0 ? first : first + slice - 1;
                 int rkEnd = revDir > 0 ? first + slice : first - 1;
                 float rVol = 0f; double rMass = 0f, rStain = 0f;
-                int lastSupportedRev = -1;
                 float revElapsed = MathF.Min(dt, 3.0f);
                 for (int k = rkStart; k != rkEnd; k += revDir)
                 {
                     int idx = ch.NodeStart + k;
+                    TakeWind(idx, revDir, ref rVol, ref rMass, ref rStain);
                     if (!Supported(idx))
                     {
-                        FlushFluxAtGapOrEnd(lastSupportedRev, revDir, atOpenGap: true, atFreeEave: false, revDir * 6f, ref rVol, ref rMass, ref rStain);
+                        int previous = k - revDir;
+                        int lip = (uint)previous < (uint)ch.NodeCount && Supported(ch.NodeStart + previous) ? ch.NodeStart + previous : -1;
+                        FlushFluxAtGapOrEnd(lip, lip >= 0 ? lip : idx, revDir, true, revDir * 6f, ref rVol, ref rMass, ref rStain);
                         continue;
                     }
-                    lastSupportedRev = idx;
 
                     ref readonly SnowTopologyNode nd = ref Topology.Nodes[idx];
                     float windExp = nd.WindExposure, shelter = nodeShelter[idx];
@@ -3020,7 +2952,7 @@ public sealed partial class SnowField
                     if (excess > 0f && HBack[idx] > (inRotorWake ? .0005f : .04f) && (shelter < .45f || inRotorWake) && localWind.X * revDir > .1f)
                     {
                         int nextK = k + revDir;
-                        bool downstreamFull = nextK >= first && nextK < first + slice
+                        bool downstreamFull = (uint)nextK < (uint)ch.NodeCount
                             && Supported(ch.NodeStart + nextK)
                             && (nodeHardCap[ch.NodeStart + nextK] - EffectivePerpDepth(ch.NodeStart + nextK)) <= 0.002f;
                         if (!downstreamFull)
@@ -3043,15 +2975,11 @@ public sealed partial class SnowField
                                 if (v > 1e-9f)
                                 {
                                     double m = Math.Max(0, Math.Min(MobileMass(idx), MassShare(idx, v))), s = m * Stain[idx];
-                                v = m > 0 ? (float)(NodeVolume(idx) * (m / Mass(idx))) : 0;
+                                    v = m > 0 ? (float)(NodeVolume(idx) * (m / Mass(idx))) : 0;
                                     AccumulateSlump(idx, -v, -m, -s);
-                                    float suspFrac = !inRotorWake && drifting > 0.35f && excess > 0.75f
-                                        ? Math.Clamp(0.10f * (excess - 0.75f) * (1f - shelter), 0f, 0.16f)
-                                        : 0f;
-                                    double suspM = m * suspFrac;
-                                    if (suspM > 0.0) Flights.RecordExport(suspM);
-                                    float keep = 1f - suspFrac;
-                                    rVol += v * keep; rMass += m - suspM; rStain += s * keep;
+                                    rVol += v;
+                                    rMass += m;
+                                    rStain += s;
                                     TotalErodedMass += m;
                                     if (inRotorWake) RecordRotorLift(in nd, idx, rotorWind, (float)m, critWind, localWindMag, weather.Wind);
                                 }
@@ -3077,10 +3005,15 @@ public sealed partial class SnowField
                     }
                 }
 
-                bool revRight = revDir > 0;
-                bool revAtEave = (revRight ? weatherNodeOffset == 0 : first == 0) && (revRight ? ch.RightEnd : ch.LeftEnd) == SnowEndKind.FreeEave;
-                FlushFluxAtGapOrEnd(revAtEave ? ch.NodeStart + (revRight ? ch.NodeCount - 1 : 0) : lastSupportedRev,
-                    revDir, atOpenGap: false, atFreeEave: revAtEave, revDir * 6f, ref rVol, ref rMass, ref rStain);
+                if ((uint)rkEnd < (uint)ch.NodeCount)
+                    HoldWind(ch.NodeStart + rkEnd, revDir, rVol, rMass, rStain);
+                else
+                {
+                    bool right = revDir > 0;
+                    int edge = ch.NodeStart + (right ? ch.NodeCount - 1 : 0);
+                    bool eave = Supported(edge) && (right ? ch.RightEnd : ch.LeftEnd) == SnowEndKind.FreeEave;
+                    FlushFluxAtGapOrEnd(edge, edge, revDir, eave, revDir * 6f, ref rVol, ref rMass, ref rStain);
+                }
             }
 
             CommitTransfers(weather: true);
@@ -3394,56 +3327,22 @@ public sealed partial class SnowField
     public ReadOnlySpan<SnowDepressionEvent> DrainDepressions() => CollectionsMarshal.AsSpan(depressions);
     public void ClearDepressions() => depressions.Clear();
 
-    private void EnforceChainSlopeLimit(in SnowChain ch, int kStart, int kEnd, float maxSlope)
+    private void EnforceSeedSlopeLimit(int start, Span<float> depth, float maxSlope)
     {
-        if (kEnd <= kStart) return;
-        for (int k = kStart + 1; k <= kEnd; k++) ClampSlopePair(ch.NodeStart + k - 1, ch.NodeStart + k, maxSlope);
-        for (int k = kEnd - 1; k >= kStart; k--) ClampSlopePair(ch.NodeStart + k + 1, ch.NodeStart + k, maxSlope);
+        for (int k = 1; k < depth.Length; k++) ClampSeedSlopePair(start, depth, k - 1, k, maxSlope);
+        for (int k = depth.Length - 2; k >= 0; k--) ClampSeedSlopePair(start, depth, k + 1, k, maxSlope);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ClampSlopePair(int iRef, int iCur, float maxSlope)
+    private void ClampSeedSlopePair(int start, Span<float> depth, int iRef, int iCur, float maxSlope)
     {
-        ref readonly SnowTopologyNode nRef = ref Topology.Nodes[iRef];
-        ref readonly SnowTopologyNode nCur = ref Topology.Nodes[iCur];
+        ref readonly SnowTopologyNode nRef = ref Topology.Nodes[start + iRef];
+        ref readonly SnowTopologyNode nCur = ref Topology.Nodes[start + iCur];
         float dx = MathF.Max(0.02f, MathF.Abs(nCur.X - nRef.X));
-        float yRef = nRef.GroundY + HBack[iRef] * nRef.InvNormalY;
-        float yCur = nCur.GroundY + HBack[iCur] * nCur.InvNormalY;
+        float yRef = nRef.GroundY + depth[iRef] * nRef.InvNormalY;
+        float yCur = nCur.GroundY + depth[iCur] * nCur.InvNormalY;
         if (yCur <= yRef + maxSlope * dx) return;
-        float targetH = MathF.Max(0f, (yRef + maxSlope * dx - nCur.GroundY) * nCur.NormalY);
-        HBack[iCur] = targetH;
-        if (HTread[iCur] > targetH) HTread[iCur] = targetH;
-    }
-
-    private void RelaxLocalSlope(in SnowChain ch, int kStart, int kEnd, bool predicted)
-    {
-        if (predicted || kEnd <= kStart) return;
-        for (int pass = 0; pass < 2; pass++)
-        {
-            slumpTouchedCount = 0;
-            for (int k = kStart; k < kEnd; k++)
-            {
-                int iL = ch.NodeStart + k, iR = iL + 1;
-                if (!Supported(iL) || !Supported(iR)) continue;
-                ref readonly SnowTopologyNode nL = ref Topology.Nodes[iL];
-                ref readonly SnowTopologyNode nR = ref Topology.Nodes[iR];
-                float dx = MathF.Max(0.02f, nR.X - nL.X);
-
-                // Bound bed-slope component so steep terrain slopes never flatten fresh footprints downhill.
-                float grade = Math.Clamp(nL.GroundY - nR.GroundY, -0.20f * dx, 0.20f * dx);
-                float dyB = (HBack[iL] * nL.InvNormalY - HBack[iR] * nR.InvNormalY) + grade;
-                int hi = dyB > 0f ? iL : iR, lo = dyB > 0f ? iR : iL;
-                if (LockedWall(hi) || LockedWall(lo)) continue;
-                float limit = SurfaceYieldSlope(CompactionAt(hi), Crust[hi], 0.68f, snowWetness) * dx;
-                if (MathF.Abs(dyB) <= limit) continue;
-
-                ref readonly SnowTopologyNode nHi = ref Topology.Nodes[hi];
-                float movePerp = MathF.Min(HBack[hi] * 0.18f, (MathF.Abs(dyB) - limit) * 0.34f * nHi.NormalY);
-                float dV = 0.5f * (movePerp + MathF.Max(0f, movePerp - HBack[hi] + HTread[hi])) * nHi.ArcWidth;
-                QueueTransfer(hi, lo, dV, MathF.Max(0f, nodeHardCap[lo] - EffectivePerpDepth(lo)));
-            }
-            if (slumpTouchedCount > 0) CommitTransfers(weather: false);
-        }
+        depth[iCur] = MathF.Max(0f, (yRef + maxSlope * dx - nCur.GroundY) * nCur.NormalY);
     }
 
     private void ClearPredictionNode(int idx)

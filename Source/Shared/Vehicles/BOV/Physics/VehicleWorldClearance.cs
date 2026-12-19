@@ -11,6 +11,8 @@ using HarmonyLib;
 
 namespace Vostok.Vehicles.Physics;
 
+internal readonly record struct StructuralBedHit(Fixture Fixture, Vector2 WorldPoint, Vector2 Normal, float Fraction);
+
 internal sealed class VehicleWorldClearance
 {
     private const Category Obstacles = Barotrauma.Physics.CollisionWall |
@@ -27,12 +29,12 @@ internal sealed class VehicleWorldClearance
     private bool blocked;
     internal object Blocker { get; private set; }
     private readonly Func<Fixture, bool> overlapCallback, startCallback;
-    private readonly Func<Fixture, Vector2, Vector2, float, float> rayCallback, floorCallback;
+    private readonly Func<Fixture, Vector2, Vector2, float, float> rayCallback, floorCallback, bedCallback;
 
     internal VehicleWorldClearance(Character character, Item ignoredVehicle = null, float skin = 0)
     {
         this.skin = skin;
-        overlapCallback = CheckOverlap; startCallback = CheckRayStart; rayCallback = CheckRay; floorCallback = CheckFloor;
+        overlapCallback = CheckOverlap; startCallback = CheckRayStart; rayCallback = CheckRay; floorCallback = CheckFloor; bedCallback = CheckBed;
         this.character = character;
         this.ignoredVehicle = ignoredVehicle;
         if (character == null) return;
@@ -156,8 +158,22 @@ internal sealed class VehicleWorldClearance
 
     private float floorFraction;
     private Vector2 floorUp;
+    private StructuralBedHit bedHit;
 
-    internal bool Floor(Vector2 fromDisplay, Vector2 toDisplay, Vector2 up, out float fraction)
+    internal bool Floor(Vector2 fromDisplay, Vector2 toDisplay, Vector2 up, out float fraction) =>
+        CastFloor(fromDisplay, toDisplay, up, floorCallback, out fraction);
+
+    internal bool StructuralBed(Vector2 fromDisplay, Vector2 toDisplay, Vector2 up, out StructuralBedHit hit)
+    {
+        bedHit = default;
+        bool found = CastFloor(fromDisplay, toDisplay, up, bedCallback, out _);
+        hit = bedHit;
+        bedHit = default;
+        return found;
+    }
+
+    private bool CastFloor(Vector2 fromDisplay, Vector2 toDisplay, Vector2 up,
+        Func<Fixture, Vector2, Vector2, float, float> filter, out float fraction)
     {
         Vector2 from = ConvertUnits.ToSimUnits(fromDisplay), to = ConvertUnits.ToSimUnits(toDisplay);
         floorFraction = 1f; floorUp = up;
@@ -166,10 +182,20 @@ internal sealed class VehicleWorldClearance
             if (i >= 0 && !VehicleFrames.Reaches(i, from, to)) continue;
             frame = i < 0 ? null : Submarine.Loaded[i];
             Vector2 offset = frame?.SimPosition ?? Vector2.Zero;
-            GameMain.World.RayCast(floorCallback, from - offset, to - offset, Obstacles);
+            GameMain.World.RayCast(filter, from - offset, to - offset, Obstacles);
         }
         fraction = floorFraction;
         return floorFraction < 1f;
+    }
+
+    private float CheckBed(Fixture fixture, Vector2 point, Vector2 normal, float fraction)
+    {
+        if (WeatherBridge.IsSnowSupport(fixture.Body.UserData) || fraction >= floorFraction ||
+            !Relevant(fixture) || Vector2.Dot(normal, floorUp) < .3f) return -1f;
+        floorFraction = fraction;
+        Vector2 world = ConvertUnits.ToDisplayUnits(point + (frame?.SimPosition ?? Vector2.Zero));
+        bedHit = new StructuralBedHit(fixture, world, normal, fraction);
+        return fraction;
     }
 
     private float CheckFloor(Fixture fixture, Vector2 point, Vector2 normal, float fraction)

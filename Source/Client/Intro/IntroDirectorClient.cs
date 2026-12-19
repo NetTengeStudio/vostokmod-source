@@ -40,12 +40,13 @@ internal static class IntroDirectorClient
     private static float localElapsed;
     private static float smoothedRtt;
     private static float lastTimeScale = 1f;
-    private static double lastSnapshotAt, nextPingAt, previousFrameTime, waiting, gameScreenEnteredAt;
-    private static bool cameraOwned, hudHidden, drawingIntroCamera, subjectSmoothReady, lastSentLocalReady;
+    private static double lastSnapshotAt, nextPingAt, previousFrameTime, waiting;
+    private static bool cameraOwned, hudHidden, drawingIntroCamera;
     private static byte lastSentFlags;
-    private static Vector2 smoothedSubject, smoothedSubjectVel;
+    private static Item previousSubject;
+    private static Submarine previousSubjectFrame;
+    private static Vec2 previousDrawPosition;
     private static float savedZoom, savedRotation;
-    private static BovCinematicAdapter bov;
     private static Camera savedCamera;
     private static bool savedLos;
     private static LosMode savedMode;
@@ -56,7 +57,7 @@ internal static class IntroDirectorClient
     internal static ClientPhase Phase => phase;
     internal static IntroStride[] Strides => latest.Actors;
     internal static bool IsCameraActive => cameraOwned;
-    internal static bool BlocksInput => cameraOwned || (phase == ClientPhase.WaitingForServer && Screen.Selected is GameScreen);
+    internal static bool BlocksInput => cameraOwned;
     internal static IntroState ActiveState => activeState;
     internal static float LocalElapsed => localElapsed;
     internal static float SmoothedRttMs => smoothedRtt * 1000;
@@ -112,14 +113,17 @@ internal static class IntroDirectorClient
     private static void ReceiveSnapshotInternal(ReadOnlySpan<byte> payload, bool onStation, ulong roundGen)
     {
         if (!IntroWire.ReadSnapshot(payload, out var s)) return;
+        // A delayed terminal/Idle packet must not release a newer presentation.
+        bool sameRound = roundGen == boundRoundGeneration;
+        if (sameRound && boundEpoch != 0 && s.Epoch != 0 && unchecked((int)(s.Epoch - boundEpoch)) < 0)
+            return;
         if (s.State == IntroState.Idle)
         {
+            if (sameRound && hasSnapshot && (s.Epoch == 0 || s.Epoch == boundEpoch &&
+                unchecked((int)(s.Sequence - latest.Sequence)) <= 0)) return;
             if (phase is > ClientPhase.Idle and < ClientPhase.Done) GracefulSkip("server idle");
             return;
         }
-        // Reject regressive/out-of-order epochs within the same round so stale UDP packets can never resurrect a completed intro.
-        if (roundGen == boundRoundGeneration && boundEpoch != 0 && s.Epoch != 0 && unchecked((int)(s.Epoch - boundEpoch)) < 0)
-            return;
         // If this round timed out / gracefully skipped before receiving any snapshot, do not let a late mid-intro packet hijack the camera.
         if (phase == ClientPhase.Done && roundGen == boundRoundGeneration && boundEpoch == 0 && s.State > IntroState.Preparing)
             return;
@@ -131,8 +135,7 @@ internal static class IntroDirectorClient
             boundRoundGeneration = roundGen;
             boundEpoch = s.Epoch;
             hasSnapshot = false;
-            subjectSmoothReady = false;
-            lastSentLocalReady = false;
+            ResetDrawHistory();
             lastSentFlags = 0;
             waiting = 0;
             skipReason = "none";
@@ -187,7 +190,6 @@ internal static class IntroDirectorClient
         if (!IntroDirectorServer.OnStation) { GracefulSkip("left station"); return; }
         double now = Now;
         bool onGameScreen = Screen.Selected is GameScreen && !GameMain.Instance.LoadingScreenOpen;
-        if (onGameScreen && gameScreenEnteredAt <= 0) gameScreenEnteredAt = now;
 
         if (IntroDirectorServer.Authority)
         {
@@ -198,8 +200,8 @@ internal static class IntroDirectorClient
                 return;
             }
             boundEpoch = latest.Epoch;
-            hasSnapshot = true;
-            lastSnapshotAt = now;
+            hasSnapshot = IntroPoseGate.HasBaseline(in latest) || !IsCameraPhase(latest.State);
+            if (hasSnapshot) lastSnapshotAt = now;
             localElapsed = latest.ElapsedSec;
             if (latest.State == IntroState.Preparing) phase = ClientPhase.Preparing;
             else if (IsCameraPhase(latest.State) && !latest.Skipped) phase = ClientPhase.Playing;
@@ -208,13 +210,11 @@ internal static class IntroDirectorClient
         else if (onGameScreen)
         {
             byte flags = ComputeLocalReadinessFlags();
-            bool localReady = (flags & IntroWire.HelloFlagLocalReady) != 0;
             bool flagsChanged = flags != lastSentFlags;
             bool stale = hasSnapshot && (now - lastSnapshotAt > 3.0);
             if (flagsChanged || stale || now >= nextPingAt)
             {
                 lastSentFlags = flags;
-                lastSentLocalReady = localReady;
                 nextPingAt = now + (!hasSnapshot ? .40 : activeState <= IntroState.Opening ? .80 : 1.5);
                 if (!hasSnapshot || activeState == IntroState.Preparing || flagsChanged || stale)
                 {
@@ -235,13 +235,12 @@ internal static class IntroDirectorClient
         if (hasSnapshot && now - lastSnapshotAt > PacketTimeoutSec) { GracefulSkip($"server snapshot timeout after {now - lastSnapshotAt:F1}s"); return; }
         if (hasSnapshot && latest.State == IntroState.Completed) { CompleteIntro("server completed"); return; }
 
-        bool shouldOwnCamera = phase == ClientPhase.WaitingForServer
-            ? (onGameScreen && waiting < IntroReadiness.FirstSnapshotSafetyTimeoutSec)
-            : (hasSnapshot && !latest.Skipped && IsCameraPhase(latest.State));
-        if (!cameraOwned && shouldOwnCamera && onGameScreen && GameMain.GameScreen?.Cam is Camera cam)
+        // A station name / hello is not a renderable scene. Leave ordinary input
+        // live until a measured server baseline and the local body both exist.
+        if (!cameraOwned && hasSnapshot && onGameScreen && TryResolveSubject(out _, requireFirstPose: true) &&
+            GameMain.GameScreen?.Cam is Camera cam)
         {
             CinematicOverlay.PrepareArrival();
-            CinematicOverlay.ArrivalFrame(IntroState.Preparing, 0, 0, false);
             savedCamera = cam;
             savedZoom = Math.Clamp(cam.DefaultZoom * new Vector2(GUI.UIWidth, cam.Resolution.Y).Length() / GUI.ReferenceResolution.Length(), cam.MinZoom, cam.MaxZoom);
             savedRotation = cam.Rotation;
@@ -270,16 +269,31 @@ internal static class IntroDirectorClient
     internal static void PrepareFrame(GameScreen screen)
     {
         if (!cameraOwned || !ReferenceEquals(Screen.Selected, screen) || screen.Cam is not Camera cam) return;
-        if (!hasSnapshot)
+        if (!hasSnapshot || !TryResolveSubject(out Item subject))
         {
-            CinematicOverlay.ArrivalFrame(IntroState.Preparing, 0, 0, false);
+            GracefulSkip("airframe pose unavailable");
             return;
         }
-        if (!IsCameraPhase(activeState)) { ReleaseCamera(); return; }
+
+        // Re-evaluate the exact native draw transform at the same interpolation
+        // alpha as VehicleMeshRenderer. No extrapolation or alternate pose.
+        Submarine subjectFrame = subject.body.Submarine;
+        // DrawMap refreshes this cached offset after the camera prefix. Refresh
+        // this one frame now with the same native interpolation and no physics write.
+        subjectFrame?.UpdateTransform();
+        subject.body.UpdateDrawPosition();
+        Vector2 draw = subject.body.DrawPosition;
+        Vec2 drawPosition = new Vec2(draw.X / UnitsPerMetre, draw.Y / UnitsPerMetre);
+        if (!IntroPoseGate.IsPosition(drawPosition))
+        {
+            GracefulSkip("airframe draw pose unavailable");
+            return;
+        }
         double now = Now;
-        float dt = (float)Math.Clamp(now-previousFrameTime,0,.25);
+        float span = (float)(now - previousFrameTime);
         previousFrameTime = now;
-        if (GameMain.Instance.Paused || GameMain.GameSession?.GameMode?.Paused == true) dt = 0;
+        if (GameMain.Instance.Paused || GameMain.GameSession?.GameMode?.Paused == true) span = 0;
+        float dt = Math.Clamp(span, 0f, .25f);
         if (!IntroDirectorServer.Authority && dt > 0 && activeState > IntroState.Preparing)
         {
             float target = latest.ElapsedSec + (float)Math.Clamp(now-lastSnapshotAt,0,.5) + smoothedRtt*.5f;
@@ -295,41 +309,20 @@ internal static class IntroDirectorClient
         bool distant = activeState == IntroState.Handoff && Character.Controlled is { Removed:false } actor &&
             Vector2.DistanceSquared(actor.WorldPosition / UnitsPerMetre,new Vector2(latest.PadX,latest.PadY)) > 40*40;
         CinematicOverlay.ArrivalFrame(activeState,age,flight,distant);
+        Vec2 drawVelocity = IntroPoseGate.DrawVelocity(previousDrawPosition, drawPosition, span,
+            ReferenceEquals(previousSubject, subject) && ReferenceEquals(previousSubjectFrame, subjectFrame));
+        previousSubject = subject;
+        previousSubjectFrame = subjectFrame;
+        previousDrawPosition = drawPosition;
         if (activeState < IntroState.SlowDrift) return;
-
-        float snapAge = IntroDirectorServer.Authority ? 0f : (float)Math.Clamp(now - lastSnapshotAt + smoothedRtt * 0.5, 0.0, 0.35);
-        Vector2 predictedPos = new(latest.X + latest.Vx * snapAge, latest.Y + latest.Vy * snapAge);
-        Vector2 predictedVel = new(latest.Vx, latest.Vy);
-        Vector2 rawSubject = predictedPos;
-        Vector2 rawVel = predictedVel;
-        if (bov == null) BovCinematicAdapter.TryCreate(out bov,out _);
-        if (Entity.FindEntityByID(latest.HeliItemId) is Item item && bov != null && bov.Read(item,out var obs))
-        {
-            Vector2 livePos = new Vector2(obs.Position.X, obs.Position.Y) * obs.Scale;
-            Vector2 liveVel = new Vector2(obs.Velocity.X, obs.Velocity.Y) * obs.Scale;
-            // On MP clients blend smoothly with RTT-extrapolated server snapshot when far or during network hiccups
-            float liveTrust = IntroDirectorServer.Authority ? 1f : (Vector2.DistanceSquared(livePos, predictedPos) < 12f * 12f ? 0.72f : 0.25f);
-            rawSubject = Vector2.Lerp(predictedPos, livePos, liveTrust);
-            rawVel = Vector2.Lerp(predictedVel, liveVel, liveTrust);
-        }
-        if (!subjectSmoothReady)
-        {
-            subjectSmoothReady = true;
-            smoothedSubject = rawSubject;
-            smoothedSubjectVel = rawVel;
-        }
-        else if (dt > 0f)
-        {
-            float blend = IntroDirectorServer.Authority ? 1f : (1f - MathF.Exp(-dt * 18f));
-            smoothedSubject = Vector2.Lerp(smoothedSubject, rawSubject, blend);
-            smoothedSubjectVel = Vector2.Lerp(smoothedSubjectVel, rawVel, blend);
-        }
 
         Vector2 player = Character.Controlled is { Removed:false } ch ? ch.WorldPosition/UnitsPerMetre : new Vector2(latest.PadX,latest.PadY+1);
         // A late join can spawn on a different submarine. Cross the distance
         // only at full black rather than panning through the entire level.
         float cameraAge = distant ? (age < IntroTimeline.HandoffDuration*.5f ? 0 : IntroTimeline.HandoffDuration) : age;
-        cameraRig.Step(dt,cameraAge,flight,activeState,new Vector2(latest.PadX,latest.PadY),smoothedSubject,smoothedSubjectVel,player,savedZoom,MathF.Min(cam.Resolution.X/1280f,cam.Resolution.Y/720f),
+        cameraRig.Step(dt,cameraAge,flight,activeState,new Vector2(latest.PadX,latest.PadY),
+            new Vector2(drawPosition.X, drawPosition.Y), new Vector2(drawVelocity.X, drawVelocity.Y), player,
+            savedZoom,MathF.Min(cam.Resolution.X/1280f,cam.Resolution.Y/720f),
             latest.Seed, Motion.MotionClient.Runtime.ReducedMotion,out Vector2 frame,out float zoom,out float roll);
 #if VOSTOK_DIAG
         if (Diagnostics.InEngineDiagHost.HasCameraOverride) return;
@@ -343,9 +336,42 @@ internal static class IntroDirectorClient
             cam.UpdateTransform(false,false);
             if (GameMain.SoundManager is { } sound)
                 sound.ListenerPosition = new Vector3(cam.Position, -100f / MathF.Max(.01f, zoom));
-            bov?.Listener?.Invoke(AudioListenerOwner,cameraRig.Velocity,true);
+            Vehicles.CinematicBridge.CameraListener(AudioListenerOwner, cameraRig.Velocity, true);
         }
         finally { drawingIntroCamera = false; }
+    }
+
+    internal static void TraceFrame(GameScreen __instance)
+    {
+        if (!IntroPoseTrace.Enabled || !ReferenceEquals(Screen.Selected, __instance) || !hasSnapshot ||
+            !IntroPoseGate.HasBaseline(in latest) || phase is ClientPhase.Idle or ClientPhase.Done ||
+            __instance.Cam is not Camera cam ||
+            Entity.FindEntityByID(latest.HeliItemId) is not Item { Removed: false, body.Enabled: true } item) return;
+        item.body.UpdateDrawPosition();
+        IntroPoseTrace.RenderSample(item, in latest, cam, item.body.DrawPosition, Now - lastSnapshotAt, cameraOwned);
+    }
+
+    private static bool TryResolveSubject(out Item subject, bool requireFirstPose = false)
+    {
+        subject = null;
+        if (!IntroPoseGate.HasBaseline(in latest) ||
+            Entity.FindEntityByID(latest.HeliItemId) is not Item { Removed: false, body.Enabled: true } item) return false;
+        Vector2 p = item.WorldPosition;
+        // The entity's initial XML pose is not the first live MP pose. After
+        // acquisition this condition is no longer a latch on transport authority:
+        // the one draw transform follows whichever source owns the native body.
+        bool poseApplied = !requireFirstPose || IntroDirectorServer.Authority ||
+            Vehicles.VehicleMotionChannel.HasAppliedPose(item);
+        if (!IntroPoseGate.CanPresent(in latest, new Vec2(p.X / UnitsPerMetre, p.Y / UnitsPerMetre), poseApplied)) return false;
+        subject = item;
+        return true;
+    }
+
+    private static void ResetDrawHistory()
+    {
+        previousSubject = null;
+        previousSubjectFrame = null;
+        previousDrawPosition = default;
     }
 
     internal static bool AllowMoveCamera(Camera cam) => !cameraOwned || !ReferenceEquals(GameMain.GameScreen?.Cam, cam);
@@ -386,6 +412,7 @@ internal static class IntroDirectorClient
     {
         if (!cameraOwned) return;
         cameraOwned = false;
+        ResetDrawHistory();
         if (hudHidden) { GUI.DisableHUD = false; hudHidden = false; }
         if (savedCamera != null)
         {
@@ -399,7 +426,7 @@ internal static class IntroDirectorClient
             lights.ObstructVisionAmount = savedObstruction;
         }
         CinematicOverlay.EndArrival();
-        bov?.Listener?.Invoke(AudioListenerOwner,Vector2.Zero,false);
+        Vehicles.CinematicBridge.CameraListener(AudioListenerOwner, Vector2.Zero, false);
         CharacterControlKernel.ResumeMovement(Character.Controlled,true);
     }
 
@@ -423,19 +450,18 @@ internal static class IntroDirectorClient
     {
         ReleaseCamera();
         phase = ClientPhase.Idle;
-        hasSnapshot = subjectSmoothReady = lastSentLocalReady = false;
+        hasSnapshot = false;
         lastSentFlags = 0;
         boundEpoch = 0;
         boundRoundGeneration = 0;
         skipReason = "none";
-        smoothedSubject = smoothedSubjectVel = default;
+        ResetDrawHistory();
         cameraRig.Reset();
         latest = default;
         activeState = IntroState.Idle;
         lastTimeScale = 1;
         localElapsed = smoothedRtt = 0;
-        waiting = lastSnapshotAt = nextPingAt = previousFrameTime = gameScreenEnteredAt = 0;
+        waiting = lastSnapshotAt = nextPingAt = previousFrameTime = 0;
         savedCamera = null;
-        bov = null;
     }
 }

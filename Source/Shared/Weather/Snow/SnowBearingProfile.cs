@@ -66,7 +66,8 @@ public static class SnowBearingProfile
         Span<bool> outRunOneWay,
         Span<Vec2> outPrevGhosts,
         Span<Vec2> outNextGhosts,
-        out int runCount)
+        out int runCount,
+        Span<int> outRunChains = default)
     {
         runCount = 0;
         if (field == null || field.Topology == null || field.Topology.Chains.Length == 0 ||
@@ -305,6 +306,7 @@ public static class SnowBearingProfile
                 outRunStarts[runCount] = writeStart;
                 outRunCounts[runCount] = totalWritten - writeStart;
                 outRunOneWay[runCount] = anyOneWay;
+                if ((uint)runCount < (uint)outRunChains.Length) outRunChains[runCount] = ch.Id;
                 runCount++;
             }
         }

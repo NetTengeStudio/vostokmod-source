@@ -6,6 +6,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'Build/ReleaseBundle.ps1')
 $base = '1b9953375eb308e77121498c3e469491154f29a4'
 $trusted = 'refs/tags/checkpoint/snow-spec-v2'
 $specPath = 'docs/specs/SNOW_PERSISTENCE_SPEC.md'
@@ -193,59 +194,41 @@ function Invoke-Verified([string]$name,[string]$exe,[string[]]$options) {
 }
 
 function Test-Shaders {
-    # Never compile over the evidence. Use the same compiler, macro extraction and
-    # v9 -> v8 conversion as the shipping build in a private scratch directory.
-    $shadow=Join-Path $run 'inputs'
-    $dirs=@('Shaders','Content/Vehicles/Shaders')
-    $sources=@(Get-ChildItem -LiteralPath $dirs -File -Filter '*.fx' | Sort-Object FullName)
-    $outputs=@(Get-ChildItem -LiteralPath $dirs -File -Filter '*.mgfxo')
-    if ($sources.Count -ne 13 -or $outputs.Count -ne 26) { throw '[MGFX] Need 13 sources and 26 binaries. Run tools/Build-Vostok.ps1 -Shaders.' }
-    $inputs=@('tools/Build-Vostok.ps1','Source/Shared/Motion/MotionExposure.cs','Source/Client/Hud/TypeGlyphMotion.cs')
-    $inputs+=@(Get-ChildItem -LiteralPath $dirs -Recurse -File | Where-Object Extension -ne '.mgfxo' | ForEach-Object { [IO.Path]::GetRelativePath($root,$_.FullName) })
-    foreach ($path in $inputs) {
-        $dest=Join-Path $shadow $path
-        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $dest))
-        Copy-Item -LiteralPath $path -Destination $dest
-    }
-    $expected=@{}
-    foreach ($source in $sources) {
-        foreach ($profile in 'dx11','opengl') {
-            $file=Join-Path $source.DirectoryName "$($source.BaseName)_$profile.mgfxo"
-            if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "[MGFX] Missing $file. Rebuild both profiles." }
-            $b=[IO.File]::ReadAllBytes($file)
-            if ($b.Length -lt 32 -or [Text.Encoding]::ASCII.GetString($b,0,4) -cne 'MGFX' -or
-                $b[4] -ne 8 -or $b[5] -ne [int]($profile -eq 'dx11')) {
-                throw "[MGFX] Invalid v8 header/profile in $file. Rebuild both profiles."
-            }
-            $expected[[IO.Path]::GetRelativePath($root,$file)]=(Get-FileHash -LiteralPath $file).Hash
+    # Verify an exact source/profile set, then compile independently without rewriting tracked output.
+    $inventory = Get-VostokShaderInventory $root
+    Assert-VostokShaderInputs $root $inventory $false
+    Assert-VostokShaderOutputs $root $inventory $false
+    $shaderRun = Join-Path $run 'shaders'
+    $null=Invoke-Verified 'shaders' 'pwsh' @('-NoProfile','-File',(Join-Path $PSScriptRoot 'Build-Vostok.ps1'),'-ShadersOnly','-RunDirectory',$shaderRun)
+    $built = Join-Path $shaderRun 'bundle'
+    Assert-VostokShaderOutputs $built $inventory $false
+    $profiles = @(Get-VostokShaderProfiles $inventory)
+    foreach ($pair in $profiles) {
+        $compiledHash = (Get-FileHash -LiteralPath (Join-Path $built $pair.Path)).Hash
+        $trackedHash = (Get-FileHash -LiteralPath (Join-Path $root $pair.Path)).Hash
+        if ($compiledHash -ne $trackedHash) {
+            throw "[MGFX] Stale or modified $($pair.Path); inspect isolated bundle $built."
         }
     }
-    $log=Invoke-Verified 'shaders' 'pwsh' @('-NoProfile','-File',"$shadow/tools/Build-Vostok.ps1",'-ShadersOnly','-OutputRoot',$run)
-    if (@($log | Where-Object { $_ -match '^\[SHADER\].*MGFX v8 prof=[01]' }).Count -ne 26) { throw '[MGFX] Incomplete build. Inspect shaders.log.' }
-    foreach ($file in $expected.Keys) {
-        if ((Get-FileHash -LiteralPath (Join-Path $shadow $file)).Hash -ne $expected[$file]) {
-            throw "[MGFX] Stale or modified $file. Run tools/Build-Vostok.ps1 -Shaders and review binaries."
-        }
-    }
-    Write-Host '[PASS] 26/26 MGFX v8 DX11 + OpenGL, fresh SHA-256, zero warnings'
+    Write-Host "[PASS] $($profiles.Count)/$($profiles.Count) expected MGFX v8 DX11 + OpenGL, fresh SHA-256, zero warnings"
 }
 
 function Test-BuildAndRuntime {
     $out=Join-Path $run 'build'
     $verify=Join-Path $PSScriptRoot 'Verify-Vostok.ps1'
-    $null=Invoke-Verified 'targets' 'pwsh' @('-NoProfile','-File',$verify,'-Check','Both','-OutputDirectory',$out)
+    $null=Invoke-Verified 'targets' 'pwsh' @('-NoProfile','-File',$verify,'-Check','Both','-RunDirectory',$out)
     $null=Invoke-Verified 'manifest' 'pwsh' @('-NoProfile','-File',$verify,'-Check','Xml')
-    $dir=@(Get-ChildItem -LiteralPath $out -Directory -Filter 'vostok-*')
-    if ($dir.Count -ne 1) { throw '[BUILD] Missing unique build directory.' }
+    $gameVersion = [version](([xml](Get-Content -LiteralPath (Join-Path $root 'filelist.xml') -Raw)).contentpackage.gameversion)
     foreach ($target in 'Client','Server') {
-        $log=Join-Path $dir[0].FullName "$target.log"
+        $log=Join-Path $out "$target.log"
         if (!(Select-String -Quiet -LiteralPath $log -Pattern '^\s*0 Warning\(s\)') -or
             !(Select-String -Quiet -LiteralPath $log -Pattern '^\s*0 Error\(s\)')) {
             throw "[BUILD] Require 0 errors and 0 warnings. Review $log."
         }
+        Assert-VostokDllPdbPair (Join-Path $out "$target/bin/VostokMod$target.dll") (Join-Path $out "$target/bin/VostokMod$target.pdb") $target $gameVersion
     }
-    Write-Host '[PASS] Client + Server 0 errors / 0 warnings, XML OK'
-    $dll=Join-Path $dir[0].FullName 'Client/bin/VostokModClient.dll'
+    Write-Host '[PASS] Client + Server 0 errors / 0 warnings, PE/PDB and XML OK'
+    $dll=Join-Path $out 'Client/bin/VostokModClient.dll'
     $bin=Join-Path $run 'verifier'
     $null=Invoke-Verified 'verifier-build' 'dotnet' @('build','tools/SnowVerify/VostokSnowVerify.csproj','-t:Rebuild','-c','Release',"-p:VostokClientDll=$dll",'-o',$bin)
     $tests=Invoke-Verified 'tests' 'dotnet' @("$bin/VostokSnowVerify.dll")

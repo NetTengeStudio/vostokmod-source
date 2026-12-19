@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Source/Shared/Core/Vec2.cs;
+                      ../../Source/Shared/Net/Wire.cs;
+                      ../../Source/Shared/Intro/IntroTimeline.cs;
+                      ../../Source/Shared/Intro/IntroWire.cs;
+                      ../../Source/Shared/Intro/IntroPoseGate.cs" />
+  </ItemGroup>
+</Project>

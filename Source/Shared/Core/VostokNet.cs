@@ -1379,73 +1379,57 @@ public static partial class VostokNet
     {
         MountedContext ctx = activeContext;
         if (ctx == null || ctx.PluginHash == 0 || inc == null || !VostokNetProtocol.TryMatchPluginHash(inc, ctx.PluginHash)) return true;
-        if (ctx.Join.Closing)
+
+        var join = ctx.Join;
+        bool onMainThread = Thread.CurrentThread == GameMain.MainThread;
+        // Only the observed native callback can attribute a sender-less Steam P2P defragmented packet.
+        var origin = ReferenceEquals(nativeIngress.Message, inc)
+            ? nativeIngress.Origin
+            : join.Capture(GameMain.Client, inc.Sender);
+        if (!join.CanDispatch(origin, RoundScope.Session) || Stopwatch.GetTimestamp() - origin.Stamp >= JoinInbox.Lifetime)
         {
-            ModLog.RateLimited("net.rx.closing", "client packet received while ingress closing");
-            TransportMetrics.RecordSendRejected();
+            TransportMetrics.RecordOffThreadDropped();
             return false;
         }
-        if (Thread.CurrentThread != GameMain.MainThread)
+        if (!onMainThread || Screen.Selected is ModDownloadScreen)
         {
-            ctx.Join.EnqueueOffThread(inc);
+            join.EnqueueDeferred(inc, origin, onlyBehind: false);
             return false;
         }
-        if (ctx.Join.Observe(GameMain.Client) is not { } session)
-        {
-            // Defer instead of silently discarding early reliable frames arriving before ContentPackageOrderReceived.
-            ctx.Join.EnqueueOffThread(inc);
-            return false;
-        }
-        // On Steam P2P, Barotrauma's P2PClientPeer defragments >1100 B server packets into ReadWriteMessage with Sender == null.
-        if (!MatchesSessionSender(inc.Sender, session))
-        {
-            TransportMetrics.RecordMalformed();
-            return false;
-        }
+
+        var session = origin.Session;
         session.SawServerPacket = true;
-        if (Screen.Selected is ModDownloadScreen)
-        {
-            ctx.Join.EnqueueOffThread(inc);
-            return false;
-        }
-        if (ctx.Join.HasOffThreadPending)
-        {
-            // Strict FIFO: enqueue P2 behind pending off-thread P1 so main-thread arrivals never jump ahead.
-            ctx.Join.EnqueueOffThread(inc);
-            ctx.Join.DrainOffThread(session);
-            return false;
-        }
-        Remember(ctx.Join, session);
-        JoinStage stage = ctx.Join.Stage(session);
+        // The very next update drains old held data and then deferred receipts, without overtaking either.
+        if (join.EnqueueDeferred(inc, origin, onlyBehind: true)) return false;
+        Remember(join, session);
+        JoinStage stage = join.Stage(session);
         if (stage is JoinStage.Blocked or JoinStage.MissingRoute or JoinStage.ProtocolMismatch or JoinStage.Closing)
         {
             TransportMetrics.RecordRateLimited();
             ModLog.RateLimited("net.rx.stage." + stage, $"client packet dropped in stage={stage}");
             return false;
         }
-        var hold = stage == JoinStage.Ready && session.Inbox.Count == 0 && !session.Draining ? null : session;
-        DispatchClientPacket(inc, hold, stage == JoinStage.StartingRound || session.Client.RoundStarting, session.Connection);
+        bool hold = stage != JoinStage.Ready || session.Inbox.Count != 0 || session.Draining;
+        DispatchClientPacket(inc, join, origin, hold);
         return false;
     }
 
-    private static void Hold(JoinedPeer session, IReadMessage inc, int start, int payloadBytes, ChannelRouter.RouteSnapshot routes,
-        VostokNetHeader kind, ushort channel, bool requiresRound)
-    {
-        lock (session.Inbox)
-        {
-            if (activeContext?.Join is not { Closing: false } join || !ReferenceEquals(session, join.Current) || !session.Current) return;
-            RoundScope scope = ChannelRegistry.ScopeOf(channel);
-            session.Inbox.Hold(inc, start, payloadBytes, routes, kind, channel, Volatile.Read(ref join.RoundRevision), scope, requiresRound);
-        }
-    }
-
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void DispatchClientPacket(IReadMessage inc, JoinedPeer hold, bool requiresRound, NetworkConnection effectiveSender = null)
+    private static void DispatchClientPacket(IReadMessage inc, ClientJoin join, in ClientJoin.Ingress origin, bool hold)
     {
         try
         {
             int start = inc.BitPosition;
             if (!VostokNetProtocol.TryReadEnvelopeHeader(inc, out int opcode, out ushort channel)) { TransportMetrics.RecordMalformed(); return; }
+            bool registered = ChannelRegistry.TryGetByKey(channel, out var contract);
+            RoundScope scope = registered ? contract.Scope : RoundScope.ActiveRound;
+            bool requiresRound = scope == RoundScope.ActiveRound && (registered || origin.RoundExpected);
+            if (!join.CanDispatch(origin, scope) ||
+                (requiresRound && (!origin.RoundExpected || (!hold && !join.RoundActive))))
+            {
+                TransportMetrics.RecordOffThreadDropped();
+                return;
+            }
             ChannelRouter.RouteSnapshot routes = router.Current;
             switch ((VostokNetHeader)opcode)
             {
@@ -1453,7 +1437,7 @@ public static partial class VostokNet
                 {
                     if (!VostokNetProtocol.TryReadUInt32(inc, out uint word)) { TransportMetrics.RecordMalformed(); return; }
                     if (!routes.TryGetWord(channel, out var entry)) { TransportMetrics.RecordUnregistered(); return; }
-                    if (hold != null) { Hold(hold, inc, start, 0, routes, VostokNetHeader.ModWord, channel, requiresRound); return; }
+                    if (hold) { join.Hold(origin, inc, start, 0, routes, VostokNetHeader.ModWord, channel, scope, requiresRound); return; }
                     TransportMetrics.RecordReceived(entry.Bytes, entry.Id);
                     var measured = NetTrace.Start();
                     try { entry.Handler(word & entry.Mask); }
@@ -1478,7 +1462,7 @@ public static partial class VostokNet
                     }
                     if (!routes.TryGetPayload(channel, out var entry)) { TransportMetrics.RecordUnregistered(); return; }
                     if (len > entry.MaxBytes) { TransportMetrics.RecordOversized(entry.Id); return; }
-                    if (hold != null) { Hold(hold, inc, start, len, routes, VostokNetHeader.ModServerBytes, channel, requiresRound); return; }
+                    if (hold) { join.Hold(origin, inc, start, len, routes, VostokNetHeader.ModServerBytes, channel, scope, requiresRound); return; }
                     if (entry.IsSpan) { DispatchClientSpan(inc, len, in entry); return; }
 
                     byte[] copy = VostokNetProtocol.ReadExactBytes(inc, len);
@@ -1496,11 +1480,11 @@ public static partial class VostokNet
                     int lenBits = (int)rawLenBits, lenBytes = (int)((rawLenBits + 7u) >> 3);
                     if (!VostokNetProtocol.HasBits(inc, (long)lenBytes * 8L)) { TransportMetrics.RecordMalformed(); return; }
                     if (!routes.TryGetFrame(channel, out var frameEntry)) { TransportMetrics.RecordUnregistered(); return; }
-                    if (hold != null) { Hold(hold, inc, start, lenBytes, routes, VostokNetHeader.BitFrame, channel, requiresRound); return; }
+                    if (hold) { join.Hold(origin, inc, start, lenBytes, routes, VostokNetHeader.BitFrame, channel, scope, requiresRound); return; }
 
                     using var lease = ThreadLocalScratchPool.AcquireRead(lenBytes, needReader: true);
                     CopyFramePayload(inc, lenBits, lenBytes, lease.Buffer);
-                    lease.Reader.Reset(lease.Buffer, lenBits, inc.Sender ?? effectiveSender);
+                    lease.Reader.Reset(lease.Buffer, lenBits, origin.Session.Connection);
                     TransportMetrics.RecordReceived(lenBytes, frameEntry.Id);
                     var measured = NetTrace.Start();
                     try { frameEntry.Handler(lease.Reader); }

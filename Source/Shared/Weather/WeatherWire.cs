@@ -5,6 +5,14 @@ namespace Vostok.Weather {
     public static class WeatherWire {
         public const string Channel = "vostok.weather.v19";
         public const int MaximumPacket = 49152;
+        internal const byte ReplaySnowHello = 23, CommittedSnowHello = 24;
+        internal static void WriteCommittedSnowHello(WireWriter writer, uint ticket, ulong layout) {
+            writer.U8(CommittedSnowHello); writer.U32(ticket); writer.U64(layout); writer.U16(SnowPublisherSession.CommitSchema);
+        }
+        internal static bool ReadCommittedSnowHello(ref WireReader reader, out uint ticket, out ulong layout) {
+            ticket = reader.U32(); layout = reader.U64(); ushort schema = reader.U16();
+            return !reader.Failed && reader.End && ticket != 0 && layout != 0 && schema == SnowPublisherSession.CommitSchema;
+        }
         public static void Write(WireWriter w, in WeatherControl c) {
             w.U32(c.Revision); w.U8((byte)c.Kind); Double(w, c.At); w.F32(c.A); w.F32(c.B); w.F32(c.Duration);
             WeatherState s = c.From;

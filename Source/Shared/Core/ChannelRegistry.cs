@@ -153,6 +153,7 @@ internal static class ChannelRegistry
         new("vostok.vehicles.maintenance.v2", ChannelKind.Frame, ChannelDirection.Bidirectional, 2_048, 256, RoundScope.ActiveRound, DeliveryMethod.Reliable),
         new("vostok.vehicles.modules.v5", ChannelKind.Frame, ChannelDirection.ServerToClient, 8_192, 0, RoundScope.ActiveRound, DeliveryMethod.Reliable),
         new("vostok.vehicles.motion.v7", ChannelKind.Frame, ChannelDirection.ServerToClient, 1_040, 0, RoundScope.ActiveRound, DeliveryMethod.Unreliable),
+        new("vostok.vehicles.nativebaseline.v1", ChannelKind.Bytes, ChannelDirection.Bidirectional, 22, 14, RoundScope.ActiveRound, DeliveryMethod.Reliable),
         new("vostok.vehicles.presentation.v18", ChannelKind.Frame, ChannelDirection.ServerToClient, 8_192, 0, RoundScope.ActiveRound, DeliveryMethod.Reliable),
         new("vostok.vehicles.flight.v3", ChannelKind.Frame, ChannelDirection.ServerToClient, 4_096, 0, RoundScope.ActiveRound, DeliveryMethod.Unreliable),
         new("vostok.vehicles.repairselection.v1", ChannelKind.Frame, ChannelDirection.ServerToClient, 2_048, 0, RoundScope.ActiveRound, DeliveryMethod.Reliable),

@@ -1,4 +1,7 @@
 using System;
+#if CLIENT
+using System.Collections.Generic;
+#endif
 using System.Globalization;
 using Barotrauma;
 using Barotrauma.Items.Components;
@@ -207,6 +210,9 @@ internal sealed class Plugin : IVehicleInputSink
         var updateNetPosition = AccessTools.Method(typeof(Item), "UpdateNetPosition", new[] { typeof(float) });
         if (updateNetPosition == null) throw new MissingMethodException("Item.UpdateNetPosition(float)");
         harmony.Patch(updateNetPosition, prefix: new HarmonyMethod(typeof(Plugin), nameof(VehiclePositionPrefix)));
+        var readNetPosition = AccessTools.Method(typeof(Item), "ClientReadPosition", new[] { typeof(Barotrauma.Networking.IReadMessage), typeof(float) });
+        if (readNetPosition == null) throw new MissingMethodException("Item.ClientReadPosition(IReadMessage,float)");
+        harmony.Patch(readNetPosition, postfix: new HarmonyMethod(typeof(Plugin), nameof(VehiclePositionReadPostfix)));
         var impactSound = AccessTools.Method(typeof(Ragdoll), "ImpactProjSpecific", new[] { typeof(float), typeof(Body) });
         if (impactSound == null) throw new MissingMethodException("Ragdoll.ImpactProjSpecific(float,Body)");
         harmony.Patch(impactSound, prefix: new HarmonyMethod(typeof(VehicleContactAudio), nameof(VehicleContactAudio.RagdollImpactPrefix)));
@@ -371,6 +377,15 @@ internal sealed class Plugin : IVehicleInputSink
     }
 
 #if SERVER
+    internal static bool MatchesVehiclePoseHandle(ushort id, uint handle)
+    {
+        var fleet = activeInstance?.fleet;
+        int index = (int)(handle & 0xFFFF) - 1;
+        return fleet != null && (uint)index < (uint)fleet.SlotCount &&
+            fleet.ItemAt(index) is { Removed: false, body: { Enabled: true } } item &&
+            item.ID == id && fleet.HandleAt(index) == handle;
+    }
+
     private static void ItemPositionIntervalPostfix(Item __instance, Client recipient, ref float __result)
     {
         Plugin instance = activeInstance;
@@ -412,8 +427,11 @@ internal sealed class Plugin : IVehicleInputSink
         return true;
     }
 
-    private static bool VehiclePositionPrefix(Item __instance, float __0)
-        => !VehicleMotionChannel.UpdatePosition(__instance, __0);
+    private static bool VehiclePositionPrefix(Item __instance, float __0, List<PosInfo> ___positionBuffer)
+        => !VehicleMotionChannel.UpdatePosition(__instance, __0, ___positionBuffer);
+
+    private static void VehiclePositionReadPostfix(Item __instance, List<PosInfo> ___positionBuffer)
+        => VehicleMotionChannel.ObserveNativePosition(__instance, ___positionBuffer);
 
 #endif
 

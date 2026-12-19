@@ -4,6 +4,7 @@ param(
     [string]$RepoRoot = '',
     [string]$OutDir = '',
     [string]$BuildRoot = '',
+    [string]$BuildReceipt = '',
     [string]$GameDir = 'D:\_AgentArtifacts\runs\baro_isolated',
     [int]$HoldSeconds = 90,
     [switch]$SkipLive
@@ -17,6 +18,10 @@ if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
     $RepoRoot = (Resolve-Path "$PSScriptRoot/../../..").Path
 } else {
     $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
+}
+if (-not $SkipLive -and [string]::IsNullOrWhiteSpace($BuildRoot)) {
+    Write-Host 'BLOCKER: Live capture requires -BuildRoot and -BuildReceipt for a VOSTOK_DIAG-enabled Client and matching Server on the isolated stand.'
+    exit 2
 }
 if ([string]::IsNullOrWhiteSpace($OutDir)) {
     $OutDir = Join-Path 'D:\_AgentArtifacts\runs' ('snow-persistence-' + [guid]::NewGuid().ToString('N').Substring(0, 10))
@@ -37,15 +42,33 @@ try {
         $busy = Get-Process Barotrauma, DedicatedServer -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$GameDir\*" }
         if ($busy) { throw "Stand occupied by PID $($busy.Id -join ',')" }
     }
-    [void][IO.Directory]::CreateDirectory($OutDir)
+    $targetVersion = '1.15.40.0'
+    $sourceHead = & git -C $RepoRoot rev-parse --verify HEAD
+    if ($LASTEXITCODE -ne 0 -or $sourceHead -cnotmatch '^[a-f0-9]{40}$') { throw 'Could not pin full source HEAD' }
+    $sourceStatus = @(& git -C $RepoRoot status --porcelain=v1 --untracked-files=all)
+    if ($LASTEXITCODE -ne 0 -or $sourceStatus.Count -ne 0) { throw 'Source checkout must be clean for an attributable run' }
+    $external = -not [string]::IsNullOrWhiteSpace($BuildRoot)
+    if ($external -ne (-not [string]::IsNullOrWhiteSpace($BuildReceipt))) {
+        throw 'Pass -BuildRoot and -BuildReceipt together; see SNOW_PERSISTENCE_RECEIPT.md'
+    }
+
+    # A run directory is single-use, even if a previous run aborted. New-Item
+    # without -Force also refuses a directory created by another run in a race.
+    if (Test-Path -LiteralPath $OutDir) { throw "Evidence directory already exists; choose a fresh -OutDir: $OutDir" }
+    $OutDir = (New-Item -ItemType Directory -Path $OutDir -ErrorAction Stop).FullName
     Write-Host "[GATE] RepoRoot=$RepoRoot"
     Write-Host "[GATE] OutDir=$OutDir"
 
-    # 1. Verify 26/26 MGFX v8 shader binaries in RepoRoot and engine parity
+    # 1. Verify all inventoried MGFX v8 shader binaries in RepoRoot and engine parity
     $hashes = [ordered]@{}
     $shaderDirs = @((Join-Path $RepoRoot 'Shaders'), (Join-Path $RepoRoot 'Content\Vehicles\Shaders'))
     $fxSources = @(Get-ChildItem -LiteralPath $shaderDirs -File -Filter '*.fx' | Sort-Object FullName)
-    $mgfxOk = ($fxSources.Count -eq 13)
+    $inventory = Get-Content -Raw -LiteralPath (Join-Path $RepoRoot 'tools/Build/ShaderInventory.json') | ConvertFrom-Json
+    $expectedFx = @($inventory.units | ForEach-Object { $_.source } | Sort-Object)
+    if ($expectedFx.Count -eq 0) { throw 'Empty Wave1 shader inventory' }
+    $actualFx = @($fxSources | ForEach-Object { [IO.Path]::GetRelativePath($RepoRoot, $_.FullName).Replace([char]92, [char]47) } | Sort-Object)
+    $mgfxExpected = $expectedFx.Count * 2
+    $mgfxOk = $actualFx.Count -eq $expectedFx.Count -and -not (Compare-Object $actualFx $expectedFx -CaseSensitive)
     $mgfxCount = 0
     foreach ($src in $fxSources) {
         foreach ($prof in 'dx11', 'opengl') {
@@ -62,18 +85,23 @@ try {
             $mgfxCount++
         }
     }
-    if (-not $mgfxOk -or $mgfxCount -ne 26) { throw "MGFX v8 check failed ($mgfxCount/26)" }
-    Write-Host "[PASS] MGFX v8 verified: 26/26 (DX11 + OpenGL)"
+    if (-not $mgfxOk -or $mgfxCount -ne $mgfxExpected) { throw "MGFX v8 check failed ($mgfxCount/$mgfxExpected)" }
+    Write-Host "[PASS] MGFX v8 headers: $mgfxCount/$mgfxExpected (DX11 + OpenGL); not runtime validation"
 
     $gameBaroDll = Join-Path $GameDir 'Barotrauma.dll'
     $steamBaroDll = Join-Path $env:GamePath 'Barotrauma.dll'
-    $gameBaroVer = (Get-Item -LiteralPath $gameBaroDll).VersionInfo.FileVersion
-    $steamBaroVer = (Get-Item -LiteralPath $steamBaroDll).VersionInfo.FileVersion
+    function Read-NumericGameVersion([string]$Path) {
+        $v = (Get-Item -LiteralPath $Path -ErrorAction Stop).VersionInfo
+        return ('{0}.{1}.{2}.{3}' -f $v.FileMajorPart, $v.FileMinorPart, $v.FileBuildPart, $v.FilePrivatePart)
+    }
+    $gameBaroVer = Read-NumericGameVersion $gameBaroDll
+    $steamBaroVer = Read-NumericGameVersion $steamBaroDll
+    if ($gameBaroVer -cne $targetVersion -or $steamBaroVer -cne $targetVersion) {
+        throw "Expected Barotrauma $targetVersion in stand and GamePath; stand=$gameBaroVer GamePath=$steamBaroVer"
+    }
     $hashes['Barotrauma.dll'] = (Get-FileHash -LiteralPath $gameBaroDll).Hash
     $hashes['Barotrauma.version'] = $gameBaroVer
-    if ($gameBaroVer -ne $steamBaroVer) {
-        throw "Engine Barotrauma.dll version mismatch: stand=$gameBaroVer vs GamePath=$steamBaroVer"
-    }
+    $hashes['GamePath.Barotrauma.version'] = $steamBaroVer
 
     # 2. Build clean Release Client + Server DLLs from RepoRoot (or resolve BuildRoot)
     $clientDll = ''
@@ -81,24 +109,34 @@ try {
     if ([string]::IsNullOrWhiteSpace($BuildRoot)) {
         $buildOut = Join-Path $OutDir 'build'
         $verifyScript = Join-Path $RepoRoot 'tools\Verify-Vostok.ps1'
-        & pwsh -NoProfile -File $verifyScript -Check Both -ModRoot $RepoRoot -OutputDirectory $buildOut | Tee-Object (Join-Path $OutDir 'build.log')
+        & pwsh -NoProfile -File $verifyScript -Check Both -ModRoot $RepoRoot -RunDirectory $buildOut | Tee-Object (Join-Path $OutDir 'build.log')
         if ($LASTEXITCODE -ne 0) { throw "Build failed (exit=$LASTEXITCODE)" }
-        $vDir = @(Get-ChildItem -LiteralPath $buildOut -Directory -Filter 'vostok-*' | Sort-Object LastWriteTime -Descending)
-        if ($vDir.Count -lt 1) { throw 'Missing build output directory' }
         foreach ($side in 'Client', 'Server') {
-            $log = Join-Path $vDir[0].FullName "$side.log"
+            $log = Join-Path $buildOut "$side.log"
             if (!(Select-String -Quiet -LiteralPath $log -Pattern '^\s*0 Error\(s\)') -or
                 !(Select-String -Quiet -LiteralPath $log -Pattern '^\s*0 Warning\(s\)')) {
                 throw "Build warnings or errors in $side ($log)"
             }
         }
-        $clientDll = Join-Path $vDir[0].FullName 'Client\bin\VostokModClient.dll'
-        $serverDll = Join-Path $vDir[0].FullName 'Server\bin\VostokModServer.dll'
+        $clientDll = Join-Path $buildOut 'Client\bin\VostokModClient.dll'
+        $serverDll = Join-Path $buildOut 'Server\bin\VostokModServer.dll'
     } else {
         $br = (Resolve-Path -LiteralPath $BuildRoot).Path
-        $clientDll = @(Join-Path $br 'Client\bin\VostokModClient.dll', Join-Path $br 'Client\VostokModClient.dll') | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-        $serverDll = @(Join-Path $br 'Server\bin\VostokModServer.dll', Join-Path $br 'Server\VostokModServer.dll') | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-        if (!$clientDll -or !$serverDll) { throw "Could not find Client/Server DLLs under BuildRoot=$br" }
+        $clientCandidates = @(
+            (Join-Path $br 'Client/bin/VostokModClient.dll')
+            (Join-Path $br 'Client/VostokModClient.dll')
+        )
+        $serverCandidates = @(
+            (Join-Path $br 'Server/bin/VostokModServer.dll')
+            (Join-Path $br 'Server/VostokModServer.dll')
+        )
+        $foundClient = @($clientCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+        $foundServer = @($serverCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+        if ($foundClient.Count -ne 1 -or $foundServer.Count -ne 1) {
+            throw "BuildRoot must contain exactly one Client and one Server DLL in supported paths: $br"
+        }
+        $clientDll = $foundClient[0]
+        $serverDll = $foundServer[0]
     }
 
     $clientSha = (Get-FileHash -LiteralPath $clientDll).Hash
@@ -107,8 +145,30 @@ try {
     $hashes['VostokModClient.dll'] = $clientSha
     $hashes['VostokModServer.dll'] = $serverSha
     $hashes['mvid'] = $clientMvid
-    $hashes['head'] = (& git -C $RepoRoot rev-parse HEAD).Trim()
-    foreach ($g in 'SnowPersistence.ps1', 'snow_persistence_sim.cs.tmpl', 'snow_persistence_capture.py', 'snow_persistence_gate.py') {
+    # 'checkoutHead' identifies only the inspected checkout. An external
+    # receipt can pin artifact bytes and an operator's source claim, not prove it.
+    $hashes['checkoutHead'] = $sourceHead
+    $hashes['candidateLiveProvenanceVerified'] = $false
+    if ($external) {
+        $receiptPath = (Resolve-Path -LiteralPath $BuildReceipt -ErrorAction Stop).Path
+        $receiptCopy = Join-Path $OutDir 'external-build-receipt.json'
+        Copy-Item -LiteralPath $receiptPath -Destination $receiptCopy -ErrorAction Stop
+        $receipt = Get-Content -Raw -LiteralPath $receiptCopy | ConvertFrom-Json -AsHashtable
+        if ($receipt['schema'] -cne 'vostok.external-diagnostic-build/1' -or
+            $receipt['sourceHead'] -cne $sourceHead -or
+            $receipt['sourceClean'] -isnot [bool] -or -not $receipt['sourceClean'] -or
+            $receipt['gameVersion'] -cne $targetVersion -or
+            $receipt['vostokDiag'] -isnot [bool] -or -not $receipt['vostokDiag'] -or
+            $receipt['clientSha256'] -ine $clientSha -or $receipt['serverSha256'] -ine $serverSha) {
+            throw 'External receipt does not identify this checkout, exact engine target, diagnostic flavor, and both selected DLL byte streams'
+        }
+        $hashes['externalBuildReceiptSha256'] = (Get-FileHash -LiteralPath $receiptCopy).Hash
+        $hashes['buildProvenance'] = 'EXTERNAL_BYTES_MATCH_RECEIPT_SOURCE_NOT_VERIFIED'
+        Write-Host 'PROVENANCE NOT VERIFIED: external receipt matches both DLLs; it does not independently prove their source commit. Live results are instrumented fixture observations, not candidate acceptance.'
+    } else {
+        $hashes['buildProvenance'] = 'LOCAL_BUILD_OFFLINE_ONLY'
+    }
+    foreach ($g in 'SnowPersistence.ps1', 'snow_persistence_sim.cs.tmpl', 'snow_persistence_capture.py', 'snow_persistence_gate.py', 'footprint_identity.py', 'test_footprint_identity.py', 'snow_persistence_sim_receipt.py', 'test_snow_persistence_sim_receipt.py') {
         $hashes[$g] = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $g)).Hash
     }
     $hashes | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $OutDir 'hashes.json') -Encoding UTF8
@@ -151,9 +211,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "SnowPersistenceSim build failed (see $OutDir/sim_build.log)" }
 
     $simJson = Join-Path $OutDir 'sim_results.json'
+    if (Test-Path -LiteralPath $simJson) { throw 'Refusing to reuse a simulation receipt' }
     & dotnet (Join-Path $simBin 'VostokSnowVerify.dll') --mod-root $RepoRoot --expected-sha $clientSha --out $simJson | Tee-Object (Join-Path $OutDir 'sim.log')
     $simExit = $LASTEXITCODE
-    if ($simExit -eq 2) { throw "SnowPersistenceSim fixture error (exit=2)" }
+    if ($simExit -notin @(0, 1)) { throw "SnowPersistenceSim fixture error (unexpected exit=$simExit)" }
+    if (!(Test-Path -LiteralPath $simJson -PathType Leaf)) { throw "Missing fresh simulation receipt (exit=$simExit)" }
+    [ordered]@{ processExit = $simExit } |
+        ConvertTo-Json | Set-Content -LiteralPath (Join-Path $OutDir 'sim_process.json') -Encoding UTF8
 
     # 4. Run existing VostokSnowVerify regression suite against exact tested VostokModClient.dll
     $verBin = Join-Path $OutDir 'verifier'
@@ -173,6 +237,7 @@ try {
     & dotnet (Join-Path $verBin 'VostokSnowVerify.dll') --sections-physics *> (Join-Path $OutDir 'snowverify_sections.log')
     $sectionsExit = $LASTEXITCODE
     [ordered]@{
+        mgfxExpected = $mgfxExpected
         mgfxCount    = $mgfxCount
         mgfxOk       = $mgfxOk
         fullExit     = $fullExit

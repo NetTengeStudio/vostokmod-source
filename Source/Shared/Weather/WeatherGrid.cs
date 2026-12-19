@@ -112,6 +112,17 @@ namespace Vostok.Weather
         public int Gates => gateCount;
         public float Penetration => penetration;
 
+        internal bool SameSnowDomain(WeatherGrid other)
+        {
+            if (ReferenceEquals(this, other)) return true;
+            if (Width != other.Width || Height != other.Height || Origin != other.Origin ||
+                Cell != other.Cell || !Geometry.SameSnowSolids(other.Geometry)) return false;
+            for (int i = 0; i < flags.Length; i++)
+                if (((flags[i] ^ other.flags[i]) & (Hull | Gate)) != 0 ||
+                    cellSolid[i].BaseQ != other.cellSolid[i].BaseQ) return false;
+            return true;
+        }
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static float PenetrationLength(float wind) => Math.Clamp(.6f + .2f * MathF.Abs(wind), .6f, 6f);
 

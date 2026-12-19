@@ -12,7 +12,6 @@ public static class WeatherBridge
     public delegate bool SurfaceSampler(Vector2 world, float reach, float travelX, float radius, out Vector4 geometry, out Vector4 strength, out Vector4 state);
     internal delegate void WheelLoader(Vector2 ground, in WheelSnowLoad contact, out SnowPayload pickup);
     internal delegate void WheelReleaser(Vector2 worldPos, Vector2 worldVel, float spin, ref SnowPayload load);
-    internal delegate void BellyLoader(Vector2 bellyCenterWorld, float halfSpanMetres, float velX, float dt, float slope);
     public static bool IsActive => Plugin.CinematicAvailable;
     private static object snowSupport;
     private static object owner;
@@ -24,7 +23,6 @@ public static class WeatherBridge
     private static Action<Vector2, Vector4, Vector4, ushort> surfaceLoad;
     private static WheelLoader wheelLoad;
     private static WheelReleaser wheelRelease;
-    private static BellyLoader bellyLoad;
     private static float precipitation;
     internal static bool HasWheelLoad => wheelLoad != null;
     private static Func<Vector2, ushort, Vector2> windSampler;
@@ -73,11 +71,6 @@ public static class WeatherBridge
         if (release == null || source == null || !ReferenceEquals(owner, source)) throw new InvalidOperationException("Wheel release needs the weather owner");
         wheelRelease = release;
     }
-    internal static void PublishBellyLoad(object source, BellyLoader load)
-    {
-        if (load == null || source == null || !ReferenceEquals(owner, source)) throw new InvalidOperationException("Belly load needs the weather owner");
-        bellyLoad = load;
-    }
     public static void PublishWind(object source, Func<Vector2, ushort, Vector2> sampler)
     {
         if (source == null || sampler == null || !ReferenceEquals(owner, source)) throw new InvalidOperationException("Wind field needs the weather owner");
@@ -91,10 +84,18 @@ public static class WeatherBridge
         return new Core.DeformableSurface(geometry.X / 100, geometry.Y / 100, geometry.Z, geometry.W,
             strength.X, strength.Y, state.X, strength.Z, strength.W, state.Z, state.Y, state.W);
     }
-    internal static int ReadTyre(Vector2 bed, float radius, Span<TyreColumn> strips)
+    internal static int ReadTyre(Vector2 bed, float radius, Span<TyreColumn> strips, out int center)
     {
-        if (wheelLoad == null || SnowRuntime.Field is not { } field) return 0;
-        return field.ReadTyre(WeatherMap.Local(bed), radius, !WeatherService.Authority, strips);
+        center = -1;
+        if (wheelLoad == null || !SnowRuntime.Ready || SnowRuntime.Field is not { } field) return 0;
+        return field.ReadTyre(WeatherMap.Local(bed), radius, false, strips, out center);
+    }
+
+    internal static void LoadSupportedTyre(Vector2 bed, int center, ReadOnlySpan<TyreColumn> strips,
+        float solvedHeight, in WheelSnowLoad load)
+    {
+        if (wheelLoad != null && WeatherService.Authority && SnowRuntime.Field is { } field)
+            field.LoadSupportedTyre(WeatherMap.Local(bed), center, strips, solvedHeight, in load);
     }
 
     internal static void LoadSurface(Vector2 world, Vector4 patch, Vector4 motion, ushort predictor) => surfaceLoad?.Invoke(world, patch, motion, predictor);
@@ -115,18 +116,24 @@ public static class WeatherBridge
         if (payload.Mass <= 0) return;
         wheelRelease?.Invoke(worldPos, worldVel, spin, ref payload);
     }
-    internal static bool ReadBelly(Vector2 point, out BellySample sample)
+    internal static bool ReadBelly(Vector2 point, out BellySample sample, out int center)
     {
         sample = default;
-        return bellyLoad != null && SnowRuntime.Field is { } field &&
-            field.ReadBelly(WeatherMap.Local(point), !WeatherService.Authority, out sample);
+        center = -1;
+        return wheelLoad != null && SnowRuntime.Ready && SnowRuntime.Field is { } field &&
+            field.ReadBelly(WeatherMap.Local(point), false, out sample, out center);
     }
-    internal static void LoadBelly(Vector2 bellyCenterWorld, float halfSpanMetres, float velX, float dt, float slope)
-        => bellyLoad?.Invoke(bellyCenterWorld, halfSpanMetres, velX, dt, slope);
+
+    internal static void LoadBelly(Vector2 point, int center, float half, float width, float slope,
+        float velX, float dt, float normalForce, float plowWork)
+    {
+        if (wheelLoad != null && WeatherService.Authority && SnowRuntime.Field is { } field)
+            field.StampLoadedSkid(WeatherMap.Local(point), center, half, width, slope, velX, dt, normalForce, plowWork);
+    }
     internal static bool IsSnowSupport(object marker) => snowSupport != null && ReferenceEquals(snowSupport, marker);
     internal static Vector2 SnowAt(Vector2 world) => snowSampler == null ? Vector2.Zero : snowSampler(world);
     internal static void DisturbSnow(Vector2 world, float radiusMetres, float depthMetres) => snowDisturb?.Invoke(world, radiusMetres, depthMetres);
-    public static void Release(object source) { if (ReferenceEquals(owner, source)) { owner = null; snowSupport = null; snowSampler = null; snowDisturb = null; surfaceSampler = null; surfaceLoad = null; wheelLoad = null; wheelRelease = null; bellyLoad = null; windSampler = null; updated = double.NegativeInfinity; } }
+    public static void Release(object source) { if (ReferenceEquals(owner, source)) { owner = null; snowSupport = null; snowSampler = null; snowDisturb = null; surfaceSampler = null; surfaceLoad = null; wheelLoad = null; wheelRelease = null; windSampler = null; updated = double.NegativeInfinity; } }
     internal static bool TryRead(out Physics.VehicleMeteoState atmosphere)
     {
         atmosphere = state;

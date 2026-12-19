@@ -57,20 +57,16 @@ internal static class C4310Passage
             vehicle.body.Rotation, door.HalfSweep * (2 * vehicle.Scale));
     }
 
-    // Sample the structural bed first. Footing reports vertical metres of snow,
-    // including the part the boot sinks through. Its top is not the load-bearing plane.
+    // Use the physical fixture hit and only the tread profile rooted in its bed.
+    // The correction travels along this route's fixed local-X ray.
     private static bool Floor(Item truck, VehicleWorldClearance path, float x, out float y)
     {
         float nominal = VehicleClimbPlan.GroundLocal(truck);
         Vector2 centre = VehicleAccessGeometry.World(truck, new(x, nominal));
         Vector2 up = VehicleCrewPoses.Up(truck.body.Rotation);
         y = 0;
-        if (!path.Floor(centre + up * 105, centre - up * 190, up, out float f)) return false;
-        float bed = 105 - 295 * f;
-        Vector2 ground = centre + up * bed;
-        var snow = WeatherService.Footing(ground + Vector2.UnitY * 2f);
-        float depth = MathF.Max(0, snow.Depth - snow.Sinkage);
-        float offset = bed + depth * WeatherService.UnitsPerMetre * up.Y;
+        if (!path.StructuralBed(centre + up * 105, centre - up * 190, up, out StructuralBedHit hit)) return false;
+        float offset = 105 - 295 * hit.Fraction + WeatherService.TreadLiftFromBed(in hit, up);
         y = nominal + offset / truck.Scale;
         return float.IsFinite(y) && offset is >= -115 and <= 125;
     }

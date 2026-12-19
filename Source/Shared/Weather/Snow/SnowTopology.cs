@@ -1659,6 +1659,47 @@ public sealed class SnowTopology
         return true;
     }
 
+    // Same physical address space does not imply the same live collision or
+    // gate binding. In particular a harmless polygon insertion can reindex all
+    // subsequent shapes. The caller adopts the replacement topology wholesale
+    // only when its cached solver limits and the journal's gate order agree.
+    internal bool CanRebind(SnowTopology other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (!SameSupports(other) || Grid.Gates != other.Grid.Gates ||
+            Grid.Bounds.Left != other.Grid.Bounds.Left || Grid.Bounds.Right != other.Grid.Bounds.Right ||
+            Grid.Bounds.Bottom != other.Grid.Bounds.Bottom || Grid.Bounds.Top != other.Grid.Bounds.Top ||
+            !Grid.SameSnowDomain(other.Grid)) return false;
+        for (int gate = 0; gate < Grid.Gates; gate++)
+        {
+            int a = Grid.GateShape(gate), b = other.Grid.GateShape(gate);
+            if (Grid.Geometry.SnowSurfaceId(a) != other.Grid.Geometry.SnowSurfaceId(b) ||
+                Grid.Geometry.SnowOwner(a) != other.Grid.Geometry.SnowOwner(b) ||
+                ((Grid.Geometry.GateFlags(a) ^ other.Grid.Geometry.GateFlags(b)) & 6) != 0) return false;
+        }
+        for (int c = 0; c < Chains.Length; c++)
+        {
+            ref readonly var a = ref Chains[c];
+            ref readonly var b = ref other.Chains[c];
+            if (a.LeftWallHeight != b.LeftWallHeight || a.RightWallHeight != b.RightWallHeight) return false;
+        }
+        for (int i = 0; i < Nodes.Length; i++)
+        {
+            ref readonly var a = ref Nodes[i];
+            ref readonly var b = ref other.Nodes[i];
+            if (a.Clearance != b.Clearance || a.SkyBlocked != b.SkyBlocked ||
+                a.SkyExposure != b.SkyExposure || a.WindExposure != b.WindExposure) return false;
+        }
+        return true;
+    }
+
+    internal bool SameShapeBindings(SnowTopology other)
+    {
+        for (int i = 0; i < Segments.Length; i++)
+            if (Segments[i].Shape != other.Segments[i].Shape) return false;
+        return true;
+    }
+
     public int QueryChainsX(float leftX, float rightX, Span<int> output) =>
         spatial.QueryX(leftX, rightX, Chains, output);
 

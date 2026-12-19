@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Vostok.Weather.Snow;
+using Vostok.Net;
 
 namespace Vostok.Weather;
 
@@ -26,6 +27,7 @@ internal sealed class SnowPublisherSession : IDisposable
         public override int GetHashCode() => HashCode.Combine(Tick, Full);
     }
 
+    internal const ushort CommitSchema = 2;
     internal const int MaxHistoryBytes = 256 * 1024;
     internal const uint MaxHistoryTick = 7200;
 
@@ -44,6 +46,10 @@ internal sealed class SnowPublisherSession : IDisposable
     private readonly Dictionary<SnapshotCacheKey, byte[]> snapshotCache = new(4);
     private uint lastCacheTick;
     private bool disposed;
+    private readonly WireWriter pageScratch = new(2560), deltaScratch = new(4096);
+    private readonly List<int> changedPages = new(64);
+    private byte[][] commitPages;
+    private uint commitTick;
 
     internal bool IsDisposed => disposed;
     internal bool HasInitialHistory => InitialSnapshot != null;
@@ -56,7 +62,8 @@ internal sealed class SnowPublisherSession : IDisposable
         uint weatherSeed,
         uint weatherRevision,
         float initialWindX,
-        float? depthOverride = null)
+        float? depthOverride = null,
+        bool committedTransport = false)
     {
         Field = field ?? throw new ArgumentNullException(nameof(field));
         if (field.Config == null)
@@ -65,11 +72,12 @@ internal sealed class SnowPublisherSession : IDisposable
         TopologyEpoch = topologyEpoch;
         LayoutHash = field.Topology.LayoutHash;
 
-        Journal = new SnowJournal(field);
+        Journal = new SnowJournal(field, runtimeOwnsContactBoundary: committedTransport);
         Journal.InitWeatherRevision(weatherRevision);
-        Audit = new SnowAudit(field);
+        if (!committedTransport) Audit = new SnowAudit(field);
         Blocks = new SnowFieldReplication(field, publish: true);
-        InitialSnapshot = Audit.Initial(weatherSeed, initialWindX, depthOverride);
+        // Seeded mode is kept for historical, local replay fixtures only.
+        if (!committedTransport) InitialSnapshot = Audit.Initial(weatherSeed, initialWindX, depthOverride);
     }
 
     internal bool Matches(SnowField activeField, uint weatherEpoch, uint topologyEpoch) =>
@@ -79,6 +87,38 @@ internal sealed class SnowPublisherSession : IDisposable
         ReferenceEquals(Field, activeField) &&
         LayoutHash == activeField.Topology.LayoutHash &&
         ReferenceEquals(activeField.Journal, Journal);
+
+    // Captures actual material once per closed interval, shared by every subscriber.
+    // Compare exact committed bytes: NodeChanged alone does not cover every retained column.
+    // Reuse scratch and unchanged pages; no full field clone or replay in the client.
+    internal byte[] CaptureCommitted(uint tick, double seconds, bool needDelta)
+    {
+        if (disposed) throw new ObjectDisposedException(nameof(SnowPublisherSession));
+        bool canDelta = commitPages != null && tick == unchecked(commitTick + SnowJournal.Interval);
+        commitPages ??= new byte[Field.Pages][];
+        changedPages.Clear();
+        for (int i = 0; i < commitPages.Length; ++i)
+        {
+            Field.CapturePage(i, pageScratch, committedFormat: true);
+            if (i != 0 && pageScratch.Span.SequenceEqual(commitPages[i])) continue;
+            commitPages[i] = pageScratch.Span.ToArray();
+            changedPages.Add(i);
+        }
+        uint previous = commitTick;
+        commitTick = tick;
+        if (!needDelta || !canDelta) return null;
+        deltaScratch.Clear();
+        deltaScratch.U16(CommitSchema);
+        deltaScratch.U32(previous);
+        WeatherWire.Double(deltaScratch, seconds);
+        deltaScratch.Var((uint)changedPages.Count);
+        foreach (int i in changedPages)
+        {
+            deltaScratch.Var((uint)i);
+            deltaScratch.Bytes(commitPages[i]);
+        }
+        return SnowCheckpoint.Pack(deltaScratch.Span);
+    }
 
     internal void AppendHistory(uint tick, byte[] payload)
     {
@@ -109,8 +149,10 @@ internal sealed class SnowPublisherSession : IDisposable
         var key = new SnapshotCacheKey(tick, forceFull);
         if (snapshotCache.TryGetValue(key, out byte[] cached))
             return cached;
-        byte[] built = forceFull
-            ? SnowAudit.Snapshot(Field, weatherSeed)
+        byte[] built = forceFull || Audit == null
+            ? SnowAudit.Snapshot(Field, weatherSeed, pages: Audit == null
+                ? (tick == commitTick ? commitPages : null) ?? SnowCheckpoint.Capture(Field, committedFormat: true)
+                : null)
             : Audit.SnapshotLatest(weatherSeed, tick);
         snapshotCache[key] = built;
         return built;
@@ -124,8 +166,9 @@ internal sealed class SnowPublisherSession : IDisposable
         History.Clear();
         HistoryBytes = 0;
         InitialSnapshot = null;
+        commitPages = null;
         Blocks.Dispose();
-        Audit.Dispose();
+        Audit?.Dispose();
         Journal.Dispose();
     }
 }

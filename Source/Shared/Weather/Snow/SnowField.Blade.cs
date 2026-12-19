@@ -22,9 +22,17 @@ public sealed partial class SnowField
         float dx = end.X - start.X;
         SnowPayload removed = default;
         float maxCutDepth = 0f;
+        int cutFirst = right + 1, cutLast = left - 1;
+        Span<Vec2> before = Journal != null && right - left < 128 ? stackalloc Vec2[right - left + 1] : [];
+        for (int k = 0; k < before.Length; k++)
+        {
+            int i = ch.NodeStart + left + k;
+            before[k] = new Vec2(HBack[i], HTread[i]);
+        }
         for (int step = 0; step <= right - left; step++)
         {
-            int idx = ch.NodeStart + (dx >= 0 ? left + step : right - step);
+            int k = dx >= 0 ? left + step : right - step;
+            int idx = ch.NodeStart + k;
             if (!Supported(idx) || HBack[idx] < MinRenderDepth) continue;
             ref readonly var n = ref Topology.Nodes[idx];
             float along = MathF.Abs(dx) < 1e-5f ? 1f : Math.Clamp((n.X - start.X) / dx, 0, 1);
@@ -70,6 +78,8 @@ public sealed partial class SnowField
             Withdraw(idx, back, tread, dm);
             float actualCut = MathF.Max(oldB - HBack[idx], oldT - HTread[idx]);
             if (actualCut > maxCutDepth) maxCutDepth = actualCut;
+            cutFirst = Math.Min(cutFirst, k);
+            cutLast = Math.Max(cutLast, k);
 #if SNOW_RD
             SnowMutationTrace.Record(idx, SnowMutationSource.Shovel, oldB, HBack[idx], oldT, HTread[idx], -dm);
 #endif
@@ -77,7 +87,18 @@ public sealed partial class SnowField
             if (back < MinRenderDepth) Stain[idx] = ActiveCompaction[idx] = 0;
             MarkDirty(idx, isContact: true, queueSlump: true);
         }
-        if (maxCutDepth > 0f) Journal?.SetActualDepth(maxCutDepth);
+        SettleExcavation(in ch, cutFirst, cutLast, maxCutDepth);
+        if (!before.IsEmpty && cutLast >= cutFirst)
+        {
+            float settledDepth = 0;
+            for (int k = cutFirst; k <= cutLast; k++)
+            {
+                int i = ch.NodeStart + k;
+                Vec2 old = before[k - left];
+                settledDepth = MathF.Max(settledDepth, MathF.Max(old.X - HBack[i], old.Y - HTread[i]));
+            }
+            if (settledDepth > 0) Journal?.SetActualDepth(settledDepth);
+        }
         return removed;
     }
 }

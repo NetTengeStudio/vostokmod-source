@@ -7,7 +7,7 @@ using Vostok.Net;
 
 namespace Vostok.Weather.Snow;
 
-internal enum SnowMessage : byte { Hot=1, Log, Snapshot, Fix, Ack, Nack, Leaves, Hello, Ready, Reset, OpPing }
+internal enum SnowMessage : byte { Hot=1, Log, Snapshot, Fix, Ack, Nack, Leaves, Hello, Ready, Reset, OpPing, CommittedSnapshot, CommittedDelta }
 
 // Shared by all peers. Retain the checked version rather than serializing
 // whatever happens to be in the field when the NACK eventually arrives.
@@ -236,7 +236,7 @@ internal sealed class SnowReplica
     private Vec2 SampleReplayWake(Vec2 point) =>
         replayWakes.Count>0 ? SnowJournal.SampleWakeSources(replayWakes,Confirmed.Grid.Geometry,point) : default;
 
-    internal void Load(uint tick,uint seed,byte[] snapshot)
+    internal void Load(uint tick,uint seed,byte[] snapshot,bool committedFormat = false)
     {
         var r=new WireReader(SnowCheckpoint.Unpack(snapshot));
         if(r.U64()!=Confirmed.Topology.LayoutHash || r.U64()!=Confirmed.Config.Fingerprint || r.U32()!=seed)
@@ -245,6 +245,7 @@ internal sealed class SnowReplica
         if(r.U32()!=Confirmed.Pages) throw new InvalidDataException();
         byte mode=r.U8();
         bool seeded=mode==1 || mode==2;
+        if (committedFormat && mode != 0) throw new InvalidDataException("Committed snow requires a full baseline");
         if(mode==1 || mode==2)
         {
             float depth=r.F32(), wind=r.F32(), density=r.F32();
@@ -270,20 +271,20 @@ internal sealed class SnowReplica
         }
         else if(mode==0)
         {
-            Confirmed.RestorePage(0,r.Bytes(SnowCheckpoint.Limit));
+            Confirmed.RestorePage(0,r.Bytes(SnowCheckpoint.Limit),committedFormat);
             byte[] zeroPage=null;
             for(int i=1;i<Confirmed.Pages;i++)
             {
                 byte kind=r.U8();
                 if(kind==0)
                 {
-                    int len=Confirmed.CapturePage(i).Length;
+                    int len=Confirmed.CapturePage(i,committedFormat).Length;
                     if(zeroPage==null || zeroPage.Length!=len) zeroPage=new byte[len];
-                    Confirmed.RestorePage(i,zeroPage);
+                    Confirmed.RestorePage(i,zeroPage,committedFormat);
                 }
                 else if(kind==1)
                 {
-                    Confirmed.RestorePage(i,SnowAudit.Untranspose4(r.Bytes(SnowCheckpoint.Limit)));
+                    Confirmed.RestorePage(i,SnowAudit.Untranspose4(r.Bytes(SnowCheckpoint.Limit)),committedFormat);
                 }
                 else throw new InvalidDataException();
             }
@@ -293,11 +294,40 @@ internal sealed class SnowReplica
         Tick=tick; Loaded=true; bad.Clear(); checks.Clear(); root=leaves=null;
         replayDirector=null; replayWakes.Clear(); replayWakeBounds.Clear();
         cursor=default; activeLog=null;
-        if(!expected.SequenceEqual(SnowCheckpoint.Root(SnowCheckpoint.Capture(Confirmed))))
+        if(!expected.SequenceEqual(SnowCheckpoint.Root(SnowCheckpoint.Capture(Confirmed, committedFormat))))
         {
             if(!seeded) throw new InvalidDataException("Snow snapshot checksum");
             root=expected.ToArray();
         }
+    }
+
+    // Applied only to private staging, never directly to the published field. A rejected
+    // transaction discards the stage; all pages enter the read view in one adopt.
+    internal void ApplyCommitted(uint tick, byte[] payload)
+    {
+        if (!Loaded || Waiting || Replaying || tick != unchecked(Tick + SnowJournal.Interval))
+            throw new InvalidDataException("Snow commit discontinuity");
+        var r = new WireReader(SnowCheckpoint.Unpack(payload));
+        if (r.U16() != SnowPublisherSession.CommitSchema || r.U32() != Tick)
+            throw new InvalidDataException("Snow commit schema or base differs");
+        double seconds = WeatherWire.Double(ref r);
+        int count = r.Count(Confirmed.Pages);
+        if (r.Failed || !double.IsFinite(seconds) || seconds < 0 || seconds > WeatherDirector.MaximumSeconds || count < 1)
+            throw new InvalidDataException("Snow commit header");
+        int previous = -1;
+        for (int i = 0; i < count; ++i)
+        {
+            int page = r.Count(Confirmed.Pages - 1);
+            if (r.Failed || page <= previous || (i == 0 && page != 0))
+                throw new InvalidDataException("Snow commit page order");
+            ReadOnlySpan<byte> bytes = r.Bytes(SnowCheckpoint.Limit);
+            if (r.Failed || bytes.IsEmpty) throw new InvalidDataException("Snow commit page");
+            Confirmed.RestorePage(page, bytes, committedFormat: true);
+            previous = page;
+        }
+        if (!r.End) throw new InvalidDataException("Snow commit length");
+        Tick = tick;
+        Seconds = seconds;
     }
 
     private void EnsureReplayDirector(WeatherDirector source,ReadOnlySpan<byte> inputs)

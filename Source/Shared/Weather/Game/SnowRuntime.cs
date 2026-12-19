@@ -87,12 +87,20 @@ internal static class SnowRuntime
             grid.SetPenetration(savedPen > 3f ? 0.6f : 6.0f);
             grid.SetPenetration(savedPen);
         }
-        bool sameLayout = prevTopo != null && prevField != null && nextTopology.SameSupports(prevTopo);
-        if (sameLayout && fixedMovement.LengthSquared() == 0f)
+        bool stagedCanRebind = ReplicaTarget == null || ReplicaTarget == prevField ||
+            ReplicaTarget.Topology.CanRebind(nextTopology);
+        bool sameLayout = prevTopo != null && prevField != null && prevTopo.CanRebind(nextTopology) &&
+            stagedCanRebind && fixedMovement.LengthSquared() == 0f;
+        if (sameLayout)
         {
-            // Rebuild invariance: identical LayoutHash + supports + origin keeps TopologyEpoch,
-            // SnowField, ReplicaTarget, SnowJournal, SnowAudit and clientFieldSynced intact.
-            prevField.UpdateDynamicGrid(grid);
+            // Same solver address space: retain deposits and generations, but
+            // replace the binding if the new geometry reindexed any support.
+            // A staged replica which cannot adopt the new binding goes through
+            // the normal new-epoch path below, never a partial baseline swap.
+            prevField.UpdateDynamicGrid(grid, nextTopology);
+            if (ReplicaTarget != null && ReplicaTarget != prevField)
+                ReplicaTarget.UpdateDynamicGrid(grid, nextTopology);
+            Topology = prevField.Topology;
             prevField.RefreshGateFrontMasks();
             return true;
         }
@@ -139,16 +147,23 @@ internal static class SnowRuntime
     internal static SnowField BeginReplica()
     {
         if (Topology == null || Field == null) return null;
-        return ReplicaTarget = new SnowField(Topology, Field.Config)
+        var candidate = new SnowField(Topology, Field.Config)
         {
             ExternalWind = journalWakeSampler,
             TopologyEpoch = TopologyEpoch
         };
+        // Same-index geometry rebuilds may retain the topology object while
+        // replacing its current gate/collision grid. The new view must inherit
+        // that live binding, not any private grid used for legacy log replay.
+        candidate.InheritLiveGrid(Field);
+        return ReplicaTarget = candidate;
     }
 
     internal static bool CommitReplica(SnowField candidate)
     {
-        if (candidate == null || candidate != ReplicaTarget || candidate.Topology != Topology) return false;
+        if (candidate == null || candidate != ReplicaTarget || candidate.Topology != Topology ||
+            candidate.TopologyEpoch != TopologyEpoch || Field == null ||
+            !ReferenceEquals(candidate.LiveGrid, Field.LiveGrid)) return false;
         candidate.RefreshGateFrontMasks();
         Field = candidate;
         hasPublishedCover = true;

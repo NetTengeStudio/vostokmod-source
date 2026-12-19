@@ -99,13 +99,56 @@ internal static partial class SnowContacts
     private const float NominalBootLength = 0.25f;
 
     private readonly record struct ChunkKey(Submarine Frame, int Bucket);
-    private readonly record struct NativeImpulse(float Normal, Vector2 Tangent);
+    private readonly record struct NativeImpulse(float Normal, Vector2 Tangent, int Chain, double BoundTotal, bool Incomplete)
+    {
+        internal float ChainImpulse => (float)BoundTotal;
+    }
+
+    // One bounded, reusable ledger for confirmed native support reactions.
+    // Contacts from the same chain may arrive in disjoint callbacks: comparing
+    // individual hits against an incumbent would make the chosen layer depend
+    // on Farseer's callback ordering.
+    internal sealed class NativeChainTotals<TKey> where TKey : class
+    {
+        private readonly int limit;
+        private readonly Dictionary<(TKey Body, int Chain), double> entries;
+        internal NativeChainTotals(int limit)
+        {
+            this.limit = limit;
+            entries = new(limit);
+        }
+
+        internal void Clear() => entries.Clear();
+
+        internal bool Add(TKey body, int chain, float impulse, ref int chosen, ref double chosenTotal)
+        {
+            var key = (body, chain);
+            ref double total = ref CollectionsMarshal.GetValueRefOrNullRef(entries, key);
+            double sum;
+            if (Unsafe.IsNullRef(ref total))
+            {
+                if (entries.Count >= limit) return false;
+                entries.Add(key, sum = impulse);
+            }
+            else sum = total += impulse;
+
+            if (chosen < 0 || sum > chosenTotal || (sum == chosenTotal && chain < chosen))
+            {
+                chosen = chain;
+                chosenTotal = sum;
+            }
+            return true;
+        }
+    }
 
     private sealed class SupportFixtureMeta
     {
         internal readonly Submarine Frame;
         internal readonly bool OneWay;
-        internal SupportFixtureMeta(Submarine frame, bool oneWay) { Frame = frame; OneWay = oneWay; }
+        internal readonly int Chain;
+        internal readonly uint TopologyEpoch;
+        internal SupportFixtureMeta(Submarine frame, bool oneWay, int chain, uint topologyEpoch)
+        { Frame = frame; OneWay = oneWay; Chain = chain; TopologyEpoch = topologyEpoch; }
     }
 
     private sealed class BearingChunk
@@ -123,6 +166,7 @@ internal static partial class SnowContacts
     private static readonly Dictionary<ChunkKey, BearingChunk> chunks = new(32);
     private static readonly List<ChunkKey> expiredChunks = new(16);
     private static readonly Dictionary<Body, NativeImpulse> contactForces = new(1024);
+    private static readonly NativeChainTotals<Body> nativeChainForces = new(4096);
     private static readonly Dictionary<Character, CharacterState> characters = new(256);
     private static readonly List<Character> staleCharacters = new(256);
 
@@ -161,9 +205,18 @@ internal static partial class SnowContacts
         }
         chunks.Clear();
         contactForces.Clear();
+        nativeChainForces.Clear();
     }
 
-    internal static void BeginNativeStep() => contactForces.Clear();
+    // Advance on every attempted native step, even if a Harmony patch skips
+    // the original. A producer may only sweep adjacent, observed native ticks.
+    private static uint nativeContactStep;
+    internal static void BeginNativeStep()
+    {
+        nativeContactStep = unchecked(nativeContactStep + 1);
+        contactForces.Clear();
+        nativeChainForces.Clear();
+    }
 
     internal static void ClearCharacters()
     {
@@ -309,8 +362,21 @@ internal static partial class SnowContacts
         }
         if (!(normal > 0f) || !float.IsFinite(normal + tangent)) return;
         Vector2 shear = new Vector2(impulse.normal.Y, -impulse.normal.X) * (tangent * sign);
-        ref NativeImpulse slot = ref CollectionsMarshal.GetValueRefOrAddDefault(contactForces, body, out _);
-        slot = new NativeImpulse(slot.Normal + normal, slot.Tangent + shear);
+        ref NativeImpulse slot = ref CollectionsMarshal.GetValueRefOrAddDefault(contactForces, body, out bool exists);
+        int chain = exists ? slot.Chain : -1;
+        double boundImpulse = exists ? slot.BoundTotal : 0d;
+        bool incomplete = exists && slot.Incomplete;
+        if (!incomplete && support.UserData is SupportFixtureMeta meta && meta.Chain >= 0 &&
+            meta.TopologyEpoch == SnowRuntime.Field.TopologyEpoch &&
+            !nativeChainForces.Add(body, meta.Chain, normal, ref chain, ref boundImpulse))
+        {
+            // At the guard bound keep the body's real total reaction, but do
+            // not claim an exact chain if one of its impulses is unbooked.
+            incomplete = true;
+            chain = -1;
+            boundImpulse = 0d;
+        }
+        slot = new NativeImpulse(slot.Normal + normal, slot.Tangent + shear, chain, boundImpulse, incomplete);
     }
 
     internal static void UpdateSupport(float dt)
@@ -451,13 +517,14 @@ internal static partial class SnowContacts
         Span<int> runStarts = stackalloc int[32];
         Span<int> runCounts = stackalloc int[32];
         Span<bool> runOneWay = stackalloc bool[32];
+        Span<int> runChains = stackalloc int[32];
         Span<Vec2> prevGhosts = stackalloc Vec2[32];
         Span<Vec2> nextGhosts = stackalloc Vec2[32];
 
         int pointCount = SnowBearingProfile.ExtractRuns(
             field, leftX, rightX,
             runPoints, Span<float>.Empty, runStarts, runCounts, runOneWay,
-            prevGhosts, nextGhosts, out int runCount);
+            prevGhosts, nextGhosts, out int runCount, runChains);
 
         chunk.LastSectionStamp = stamp;
         chunk.Settling = false;
@@ -480,14 +547,14 @@ internal static partial class SnowContacts
         else
         {
             if (UpdateBearingFixtures(chunk.Body, chunk.Fixtures, runPoints, runStarts, runCounts, runOneWay, prevGhosts, nextGhosts, runCount, upm,
-                ConvertUnits.ToSimUnits(-frameOffset), offsetChanged, out chunk.Settling)) return false;
+                ConvertUnits.ToSimUnits(-frameOffset), offsetChanged, out chunk.Settling, runChains, field.TopologyEpoch)) return false;
             if (offsetChanged) chunk.Body.Position = ConvertUnits.ToSimUnits(-frameOffset);
             ClearChunkFixtures(chunk);
         }
 
         int fixturesAdded = BuildBearingFixtures(
             chunk.Body, runPoints, runStarts, runCounts, runOneWay, prevGhosts, nextGhosts,
-            runCount, frame, upm, chunk.Fixtures);
+            runCount, frame, upm, chunk.Fixtures, runChains, field.TopologyEpoch);
 
         if (fixturesAdded == 0)
         {
@@ -501,7 +568,8 @@ internal static partial class SnowContacts
 
     internal static bool UpdateBearingFixtures(Body body, List<Fixture> fixtures, ReadOnlySpan<Vec2> points,
         ReadOnlySpan<int> starts, ReadOnlySpan<int> counts, ReadOnlySpan<bool> oneWay, ReadOnlySpan<Vec2> prev, ReadOnlySpan<Vec2> next,
-        int runs, float upm, Vector2 position, bool moved, out bool settling)
+        int runs, float upm, Vector2 position, bool moved, out bool settling,
+        ReadOnlySpan<int> runChains = default, uint topologyEpoch = 0)
     {
         settling = false;
         if (body?.World == null || body.World.IsLocked || fixtures.Count != runs) return false;
@@ -515,7 +583,8 @@ internal static partial class SnowContacts
         for (int r = 0; r < runs; r++)
         {
             if (fixtures[r].Shape is not ChainShape s || s.Vertices.Count != counts[r] ||
-                fixtures[r].UserData is not SupportFixtureMeta m || m.OneWay != oneWay[r]) return false;
+                fixtures[r].UserData is not SupportFixtureMeta m || m.OneWay != oneWay[r] ||
+                (r < runChains.Length && (m.Chain != runChains[r] || m.TopologyEpoch != topologyEpoch))) return false;
             int start = starts[r], count = counts[r];
             Vertices verts = s.Vertices;
             for (int k = 0; k < count; k++)
@@ -584,7 +653,8 @@ internal static partial class SnowContacts
     internal static int BuildBearingFixtures(
         Body body, ReadOnlySpan<Vec2> runPoints, ReadOnlySpan<int> runStarts, ReadOnlySpan<int> runCounts,
         ReadOnlySpan<bool> runOneWay, ReadOnlySpan<Vec2> prevGhosts, ReadOnlySpan<Vec2> nextGhosts,
-        int runCount, Submarine frame, float upm, List<Fixture> outFixtures)
+        int runCount, Submarine frame, float upm, List<Fixture> outFixtures,
+        ReadOnlySpan<int> runChains = default, uint topologyEpoch = 0)
     {
         int fixturesAdded = 0;
         bool hasGhosts = prevGhosts.Length >= runCount && nextGhosts.Length >= runCount;
@@ -614,7 +684,8 @@ internal static partial class SnowContacts
             };
 
             Fixture fix = body.CreateFixture(shape, Physics.CollisionWall, PassengerCategories);
-            fix.UserData = new SupportFixtureMeta(frame, runOneWay[r]);
+            fix.UserData = new SupportFixtureMeta(frame, runOneWay[r],
+                r < runChains.Length ? runChains[r] : -1, topologyEpoch);
             fix.Friction = 0.46f;
             fix.Restitution = 0f;
             outFixtures?.Add(fix);
@@ -666,6 +737,16 @@ internal static partial class SnowContacts
         footing = track.Footing;
         return true;
     }
+
+#if CLIENT && VOSTOK_DIAG
+    internal static int ObservedLoadedBootNode(Character character, LimbType limbType, SnowField field)
+    {
+        if (field == null || !TryGetFootTrack(character, limbType, out FootTrack track) ||
+            !track.Valid || !track.OnGround || track.NormalForce <= 0 ||
+            (uint)track.DiagnosticNode >= (uint)field.Count) return -1;
+        return field.Topology.Nodes[track.DiagnosticNode].ChainId == track.Chain ? track.DiagnosticNode : -1;
+    }
+#endif
 
     internal static bool TryFootStage1Telemetry(Character character, LimbType limbType, out FootStage1Telemetry telemetry)
     {

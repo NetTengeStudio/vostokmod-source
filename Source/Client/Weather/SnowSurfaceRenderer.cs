@@ -89,12 +89,66 @@ internal sealed class SnowSurfaceRenderer : IDisposable
     private Vector3 lastSkyTint = new(0.75f, 0.84f, 0.94f);
     private RenderTarget2D filteredBloom;
     private SpriteBatch copyScene;
+    private SnowField preparedField;
+    private ulong coverSequence, preparedCover;
+    private uint preparedEpoch, preparedRevision;
+    private Vector3 preparedFrontSkirt;
+    private WeatherRect preparedCoverView;
 
     internal long UploadedBytes { get; private set; }
     internal long SectionsBuilt => chainMesh?.QuadCount ?? 0;
     internal long SlicesBuilt => profileAtlas?.UploadedRows ?? 0;
     internal SnowParticles Particles { get; set; }
     internal bool HasCoverMaterial => chainCoverTech != null && profileParam != null && atlasInfoParam != null;
+
+    internal void InvalidateCoverFrame()
+    {
+        preparedCover = 0;
+        preparedField = null;
+    }
+
+    internal void PrepareCoverFrame(SnowField snow, in WeatherRect view)
+    {
+        InvalidateCoverFrame();
+        if (snow == null || !HasCoverMaterial || snow.Topology is not { } topo || topo.Chains.Length == 0) return;
+        uint epoch = snow.TopologyEpoch, revision = snow.Revision;
+        // Uploads change no render target or vertex binding. Keep the
+        // existing pipeline/sampler state scoped before native light staging.
+        using var pass = GraphicsPass.CaptureInPlace(device, 4);
+        if (profileAtlas.Texture is { } previousTexture)
+            for (int slot = 0; slot < 4; slot++)
+                if (ReferenceEquals(device.Textures[slot], previousTexture)) device.Textures[slot] = null;
+        profileAtlas.Bind(topo);
+        chainMesh.Build(topo, profileAtlas, snow);
+        long prevAtlasBytes = profileAtlas.UploadedBytes;
+        profileAtlas.SyncFromField(snow, view, chainMesh);
+        UploadedBytes += profileAtlas.UploadedBytes - prevAtlasBytes;
+        if (chainMesh.QuadCount == 0 || !ResourcesReady() || snow.TopologyEpoch != epoch || snow.Revision != revision) return;
+
+        preparedFrontSkirt = new Vector3(SnowTuning.FrontLipRatio, SnowTuning.FrontSkirtOpaque, SnowTuning.FrontSkirtFadeEnd);
+        preparedField = snow;
+        preparedEpoch = epoch;
+        preparedRevision = revision;
+        preparedCoverView = view;
+        if (++coverSequence == 0) coverSequence = 1;
+        preparedCover = coverSequence;
+    }
+
+    private bool ResourcesReady() => profileAtlas.Texture is { IsDisposed: false } &&
+        chainMesh.VertexBuffer is { IsDisposed: false } && chainMesh.IndexBuffer is { IsDisposed: false };
+
+    internal bool CoverFrameReady(SnowField snow) => preparedCover != 0 && ReferenceEquals(preparedField, snow) &&
+        snow.TopologyEpoch == preparedEpoch && snow.Revision == preparedRevision && ResourcesReady();
+
+    internal bool TryReadPackedCover(SnowField snow, int support, float x, out PackedSnowCover sample)
+    {
+        sample = default;
+        if (!CoverFrameReady(snow) || !snow.Supported(support) || x < preparedCoverView.Left || x > preparedCoverView.Right)
+            return false;
+        int chain = snow.Topology.Nodes[support].ChainId;
+        return chainMesh.DrawSpanOverlaps(chain, preparedCoverView) &&
+            chainMesh.TrySamplePackedProfile(profileAtlas, snow, chain, x, preparedFrontSkirt.X, out sample);
+    }
 
     internal SnowSurfaceRenderer(GraphicsDevice device, byte[] shaderBytes)
     {
@@ -207,6 +261,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
             lightMapParamsParam = nLmParams;
             emitterTexParam = nLmTex;
             albedo = stagedAlbedo;
+            InvalidateCoverFrame();
 
             stagedEffect = null;
             stagedAlbedo = null;
@@ -355,6 +410,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
 
     private void OnReset(object sender, EventArgs e)
     {
+        InvalidateCoverFrame();
         profileAtlas?.ResetGpu();
         chainMesh?.ResetGpu();
         rotorBuffer?.Dispose(); rotorBuffer = null;
@@ -369,23 +425,12 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         Vector3 skyTint, Matrix transform, float units, float pixelsPerMetre, bool mask = false, float passLayer = 0f,
         bool debugPass1Highlight = false)
     {
-        if (snow == null || !HasCoverMaterial) return;
-        SnowTopology topo = snow.Topology;
-        if (topo == null || topo.Chains.Length == 0) return;
+        if (!CoverFrameReady(snow) || view.Left != preparedCoverView.Left || view.Right != preparedCoverView.Right ||
+            view.Bottom != preparedCoverView.Bottom || view.Top != preparedCoverView.Top) return;
 
 #if SNOW_RD
         using var sectionCost = Diagnostics.FrameCosts.SnowDraw.Measure();
 #endif
-        profileAtlas.Bind(topo);
-        if (passLayer <= 0.5f && (!mask || profileAtlas.UploadedRows == 0))
-        {
-            long prevAtlasBytes = profileAtlas.UploadedBytes;
-            profileAtlas.SyncFromField(snow, view);
-            UploadedBytes += profileAtlas.UploadedBytes - prevAtlasBytes;
-        }
-        chainMesh.Build(topo, profileAtlas, snow);
-        if (chainMesh.QuadCount == 0 || profileAtlas.Texture == null || profileAtlas.Texture.IsDisposed) return;
-
         LoadAlbedo();
 
         using var pass = GraphicsPass.CaptureInPlace(device, 4);
@@ -404,11 +449,7 @@ internal sealed class SnowSurfaceRenderer : IDisposable
         maskParam.SetValue(mask ? 1f : 0f);
         passLayerParam?.SetValue(passLayer);
         snowQualityParam?.SetValue(VisualSettings.SnowShaderDetailMode);
-        frontSkirtParam?.SetValue(new Vector4(
-            SnowTuning.FrontLipRatio,
-            SnowTuning.FrontSkirtOpaque,
-            SnowTuning.FrontSkirtFadeEnd,
-            debugPass1Highlight ? 1f : 0f));
+        frontSkirtParam?.SetValue(new Vector4(preparedFrontSkirt, debugPass1Highlight ? 1f : 0f));
         atlasInfoParam.SetValue(new Vector4(
             1f / SnowProfileAtlas.AtlasWidth,
             1f / Math.Max(1, profileAtlas.Height),

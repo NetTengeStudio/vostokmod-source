@@ -76,8 +76,8 @@ internal static partial class SnowContacts
         foot.Patch = default;
         if (!foot.Valid || !foot.OnGround || foot.Chain < 0 || foot.HBack <= SnowContactModel.DustingDepth) return;
         bool predicted = !WeatherService.Authority;
-        int id = field.ContactColumn(foot.Sole, .22f, predicted);
-        if (id < 0 || field.Topology.Nodes[id].ChainId != foot.Chain) return;
+        int id = field.ContactColumn(foot.Sole, .22f, predicted, foot.Chain);
+        if (id < 0) return;
         ref readonly var n = ref field.Topology.Nodes[id];
         ref readonly var chain = ref field.Topology.Chains[foot.Chain];
         float length = foot.Toe.X - foot.Heel.X;

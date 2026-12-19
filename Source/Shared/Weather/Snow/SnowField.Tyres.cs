@@ -6,10 +6,13 @@ namespace Vostok.Weather.Snow;
 
 public sealed partial class SnowField
 {
-    internal bool ReadBelly(Vec2 point, bool predicted, out BellySample sample)
+    internal bool ReadBelly(Vec2 point, bool predicted, out BellySample sample) =>
+        ReadBelly(point, predicted, out sample, out _);
+
+    internal bool ReadBelly(Vec2 point, bool predicted, out BellySample sample, out int center)
     {
         sample = default;
-        int center = FlightCover(point, predicted);
+        center = FlightCover(point, predicted);
         if (center < 0) return false;
         ref readonly SnowTopologyNode node = ref Topology.Nodes[center];
         float depth = predicted ? VisualBack(center) : HBack[center];
@@ -31,12 +34,69 @@ public sealed partial class SnowField
         return true;
     }
 
+    // Boarding starts at a ray hit on structure. Select the chain by source
+    // ID, physical bed plane and exact column footprint before reading snow.
+    internal float TreadLiftFromBed(Vec2 bed, Vec2 normal, Vec2 ray, ulong surface, bool predicted)
+    {
+        const float edgeEpsilon = .0005f, bedSkin = .01f;
+        float perpendicular = Vec2.Dot(normal, ray);
+        if (surface == 0 || !float.IsFinite(bed.X + bed.Y + perpendicular) || !(perpendicular >= .3f)) return 0;
+        Span<int> hits = stackalloc int[64];
+        int count = Topology.QueryChainsX(bed.X - edgeEpsilon, bed.X + edgeEpsilon, hits);
+        int selected = -1;
+        float best = float.PositiveInfinity;
+        for (int h = 0; h < count; ++h)
+        {
+            ref readonly SnowChain chain = ref Topology.Chains[hits[h]];
+            int local = Topology.BinarySearchChainX(in chain, bed.X);
+            for (int k = Math.Max(0, local - 1); k <= Math.Min(chain.NodeCount - 1, local + 1); ++k)
+            {
+                int i = chain.NodeStart + k;
+                ref readonly SnowTopologyNode node = ref Topology.Nodes[i];
+                if (!OnBed(i, in node) || bed.X < node.LeftX - edgeEpsilon || bed.X > node.RightX + edgeEpsilon) continue;
+                float score = MathF.Abs(node.X - bed.X);
+                if (score < best) { best = score; selected = i; }
+            }
+        }
+        if (selected < 0) return 0;
+
+        ref readonly SnowChain chosen = ref Topology.Chains[Topology.Nodes[selected].ChainId];
+        int last = chosen.NodeStart + chosen.NodeCount;
+        int direction = ray.X < 0 ? -1 : 1;
+        // Walk only the same solid face and chain as the ray rises. This also
+        // avoids extending a thick adjacent column over the end of the slab.
+        for (int i = selected; i >= chosen.NodeStart && i < last; i += direction)
+        {
+            ref readonly SnowTopologyNode node = ref Topology.Nodes[i];
+            if (!OnBed(i, in node)) break;
+            float tread = predicted ? VisualTread(i) : HTread[i];
+            if (!(tread >= SnowContactModel.DustingDepth) || !float.IsFinite(tread)) break;
+            float rise = tread / perpendicular;
+            float x = bed.X + ray.X * rise;
+            if (x >= node.LeftX - edgeEpsilon && x <= node.RightX + edgeEpsilon) return rise;
+            if (direction > 0 ? x < node.LeftX : x > node.RightX) break;
+        }
+        return 0;
+
+        bool OnBed(int i, in SnowTopologyNode node)
+        {
+            if (!Supported(i) || node.IsBridge || (uint)node.Shape >= (uint)Grid.Geometry.Count ||
+                Grid.Geometry.SnowSurfaceId(node.Shape) != surface) return false;
+            Vec2 n = Vec2.Normalize(new Vec2(-node.Slope, 1f));
+            return MathF.Abs(bed.Y - node.GroundAt(bed.X)) * n.Y <= bedSkin && Vec2.Dot(n, normal) >= .995f;
+        }
+    }
+
     // Use the fixture bed, not FindCover's nearest visual crest: on a slope
     // or a stacked deck this must be the same chain for reading and writing.
-    internal int ReadTyre(Vec2 bed, float radius, bool predicted, Span<TyreColumn> output)
+    internal int ReadTyre(Vec2 bed, float radius, bool predicted, Span<TyreColumn> output) =>
+        ReadTyre(bed, radius, predicted, output, out _);
+
+    internal int ReadTyre(Vec2 bed, float radius, bool predicted, Span<TyreColumn> output, out int center)
     {
+        center = -1;
         if (!(radius > 0f) || !float.IsFinite(bed.X + bed.Y + radius)) return 0;
-        int center = FindGround(bed, .14f, .14f);
+        center = FindGround(bed, .14f, .14f);
         return center < 0 ? 0 : ReadTyre(center, bed, radius, predicted, output);
     }
 
@@ -85,10 +145,19 @@ public sealed partial class SnowField
         Span<TyreColumn> storage = stackalloc TyreColumn[TyreColumn.Capacity];
         int count = ReadTyre(center, bed, radius, predicted, storage);
         ReadOnlySpan<TyreColumn> strips = storage.Slice(0, count);
+        return AccumulateTyreStrips(center, strips, half, width, force, travel, slip, dt, predicted, plow, shear,
+            sinkage, float.NaN, out pickup, collection, axle);
+    }
+
+    private float AccumulateTyreStrips(int center, ReadOnlySpan<TyreColumn> strips, float half, float width, float force,
+        float travel, float slip, float dt, bool predicted, float plow, float shear, float sinkage, float solvedHeight,
+        out SnowPayload pickup, SnowPayload[] collection, int axle)
+    {
+        pickup = default;
         float envelope = SnowTyreMaterial.Envelope(strips);
         if (!(envelope > 0)) return 0;
-        float height = MathF.Max(0, envelope - sinkage);
-        if (SnowTyreMaterial.Reaction(strips, width, height) > force + 1f)
+        float height = float.IsFinite(solvedHeight) ? Math.Clamp(solvedHeight, 0f, envelope) : MathF.Max(0, envelope - sinkage);
+        if (!float.IsFinite(solvedHeight) && SnowTyreMaterial.Reaction(strips, width, height) > force + 1f)
         {
             float low = height, high = envelope;
             for (int k = 0; k < 18; ++k)
@@ -134,5 +203,90 @@ public sealed partial class SnowField
                 slipDistance, slip, 0, dt, section.Back - nextBack, drop, expelled, take, forward, collection, axle));
         }
         return FinishLoad(start, predicted, out pickup);
+    }
+    // The native suspension has already solved these columns. It passes the
+    // same pre-commit support window; do not raycast or solve it a second time.
+    internal void LoadSupportedTyre(Vec2 bed, int center, ReadOnlySpan<TyreColumn> columns, float solvedHeight,
+        in WheelSnowLoad load)
+    {
+        if (!collecting || predicting || columns.IsEmpty || !(load.Force > 0 && load.Seconds > 0 &&
+            load.Sinkage > 0 && load.HalfLength > 0 && load.Width > 0 && load.TyreRadius > 0) ||
+            !float.IsFinite(bed.X + bed.Y + solvedHeight + load.HalfLength + load.Width + load.Force +
+                load.Travel + load.Slip + load.TangentX + load.Seconds + load.PlowWork + load.ShearWork + load.Sinkage) ||
+            (uint)center >= (uint)Count || !Supported(center)) return;
+        int chain = Topology.Nodes[center].ChainId;
+        foreach (ref readonly var col in columns)
+            if ((uint)col.Node >= (uint)Count || Topology.Nodes[col.Node].ChainId != chain || !Supported(col.Node)) return;
+        float velX = load.Travel * load.TangentX / load.Seconds;
+        float slip = load.TangentX < 0f ? -load.Slip : load.Slip;
+        using var entry = Journal?.Capture(SnowOp.WheelSupported, bed, load.HalfLength + .08f, 0,
+            [center, load.TyreRadius, solvedHeight, load.HalfLength, load.Width, load.Force, velX,
+                slip, load.Seconds, load.PlowWork, load.ShearWork, load.Sinkage]);
+        AccumulateTyreStrips(center, columns, load.HalfLength, load.Width, load.Force, velX, slip,
+            load.Seconds, false, load.PlowWork, load.ShearWork, load.Sinkage, solvedHeight, out _, load.Collection, load.Axle);
+    }
+
+    internal void ReplaySupportedTyre(Vec2 bed, int center, float radius, float solvedHeight, float halfLength,
+        float width, float force, float velX, float slip, float dt, float plowWork, float shearWork, float sinkage)
+    {
+        if ((uint)center >= (uint)Count || !Supported(center) || !(radius > 0 && halfLength > 0 && width > 0 && force > 0 && dt > 0) ||
+            !float.IsFinite(bed.X + bed.Y + radius + solvedHeight + halfLength + width + force + velX + slip +
+                dt + plowWork + shearWork + sinkage)) return;
+        Span<TyreColumn> storage = stackalloc TyreColumn[TyreColumn.Capacity];
+        int n = ReadTyre(center, bed, radius, false, storage);
+        AccumulateTyreStrips(center, storage[..n], halfLength, width, force, velX, slip, dt, false,
+            plowWork, shearWork, sinkage, solvedHeight, out _, null, 0);
+    }
+
+    // Same support as ReadBelly, with physically delivered normal load and plow
+    // work. A grazing strip can shear without bearing weight; an unloaded strip
+    // with no mechanical work cannot cut a rut because its geometry intersects.
+    internal float StampLoadedSkid(Vec2 point, int center, float half, float width, float slope, float velX,
+        float dt, float normalForce, float plowWork)
+    {
+        if (!collecting || predicting || !(half > 0 && width > 0 && dt > 0) ||
+            !(normalForce > 0 || plowWork > 0) ||
+            !float.IsFinite(point.X + point.Y + half + width + slope + velX + dt + normalForce + plowWork) ||
+            (uint)center >= (uint)Count || !Supported(center)) return 0f;
+        ref readonly var src = ref Topology.Nodes[center];
+        ref readonly var chain = ref Topology.Chains[src.ChainId];
+        float radius = MathF.Min(half, 3.60f);
+        int start = strips.Count, first = center, last = center;
+        while (first > chain.NodeStart && Topology.Nodes[first - 1].RightX >= point.X - radius && Supported(first - 1)) first--;
+        while (last + 1 < chain.NodeStart + chain.NodeCount && Topology.Nodes[last + 1].LeftX <= point.X + radius && Supported(last + 1)) last++;
+        using var entry = Journal?.Capture(SnowOp.BellyLoaded, point, radius, 0,
+            [center, half, width, slope, velX, dt, normalForce, plowWork]);
+
+        float area = width * 2f * radius * src.InvNormalY;
+        float pressure = MathF.Max(0f, normalForce) / MathF.Max(.001f, area);
+        float energyPerArea = MathF.Max(0f, plowWork) / MathF.Max(.001f, area);
+        float travel = MathF.Min(2f * radius, MathF.Abs(velX) * dt);
+        for (int i = first; i <= last; i++)
+        {
+            ref readonly var node = ref Topology.Nodes[i];
+            float dx = node.X - point.X;
+            float shared = MathF.Min(node.RightX, point.X + radius) - MathF.Max(node.LeftX, point.X - radius);
+            if (!(shared > 0f)) continue;
+            float coverage = Math.Clamp(shared / node.Width, 0f, 1f);
+            var q = Section(i, false);
+            float clearance = (point.Y + slope * dx - node.GroundY) * node.NormalY;
+            if (clearance < 0f || clearance >= q.Back || q.Mass <= 0) continue;
+            var snow = Strata(i);
+            float overlap = q.Back - clearance;
+            float maxCut = SnowTyreMaterial.PermanentStroke(q.Back, overlap);
+            if (!(maxCut > 0f)) continue;
+
+            var indent = new SnowIndentation(in snow, q.Back, width, pressure, travel, dt, overlap);
+            float squeeze = MathF.Min(maxCut, indent.Plastic);
+            float skim = MathF.Min(maxCut - squeeze, energyPerArea /
+                MathF.Max(1f, SnowMaterial.YieldPressure(snow.Density, snow.Bond) + SnowMaterial.Cohesion(snow.Density, snow.Bond)));
+            float backCut = (squeeze + skim) * coverage;
+            float treadCut = MathF.Max(0f, q.Tread - (q.Back - backCut));
+            if (backCut <= .000001f) continue;
+            double push = SnowUnits.LaneArea(node.ArcWidth) * skim * coverage * snow.Density;
+            strips.Add(new ContactStrip(i, SnowOp.Belly, first, last, pressure * coverage, width, travel, velX, 0f, dt,
+                backCut, treadCut, push, 0, .5f + .5f * MathF.Sign(velX)));
+        }
+        return FinishLoad(start, false, out _);
     }
 }

@@ -36,6 +36,7 @@ internal static class ModuleCatalog
 #endif
 
     internal static ModuleSpec[] Build() => Sort([
+        new(-1, "entity.diagnostics", new EntityStartupDiagnostics()),
         new(0, "map", new Maps.MapModule()),
         new(1, "vanilla.hud", new VanillaHudModule()),
 #if CLIENT

@@ -90,7 +90,7 @@ internal struct VehicleSlotRefs
 [StructLayout(LayoutKind.Sequential)]
 internal struct ColdVehicleBindingState
 {
-    internal float CollisionDirection, CollisionScale;
+    internal float CollisionDirection, CollisionScale, CollisionLongitudinal;
     internal Body GunBody;
     internal Fixture[] HullFixtures;
     internal ProjectedHull RotorHull;

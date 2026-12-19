@@ -12,6 +12,6 @@
   </ItemGroup>
   <Target Name="RequireGameCecil" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(GamePath)/Mono.Cecil.dll')"
-           Text="Mono.Cecil.dll was not found under '$(GamePath)'. Set GamePath to a Barotrauma installation with LuaCs." />
+           Text="Mono.Cecil.dll was not found under '$(GamePath)'. Set GamePath to the matching Barotrauma build references including Mono.Cecil.dll (required by the build-time reference preparer)." />
   </Target>
 </Project>

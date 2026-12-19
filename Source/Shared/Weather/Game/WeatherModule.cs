@@ -40,6 +40,7 @@ namespace Vostok.Weather {
                 "Door.SetState", prefix: ModuleHost.Bind(typeof(WeatherGameplay), nameof(WeatherGameplay.DoorOpening)));
             ModCommands.Register("weather", "set|wind|temp|time|season|timescale|snowdepth|freeze|forecast|dump|replica|quality|dig|hulls|cold", WeatherCommands.Request);
             ModCommands.Register("vostok_snow_record", "trace [seconds]|start [seconds]|stop|status", SnowSessionRecording.Command);
+            ModuleHost.AttachOptional(harmony, "launchtrace", LaunchTrace.Attach);
             WeatherNetwork.Attach(harmony);
 #if CLIENT
             WeatherClient.Attach(harmony);
@@ -82,7 +83,7 @@ namespace Vostok.Weather {
             SnowLiveTrace.Write("hook", $"target={target.DeclaringType?.FullName}.{target.Name} token={target.MetadataToken:X8} owners={(installed == null ? "" : string.Join(",", installed.Owners))}");
         }
         public void RoundStart() => WeatherService.StartRound();
-        public void RoundEnd() => WeatherService.Stop();
+        public void RoundEnd() { LaunchTrace.ResetTick(); WeatherService.Stop(); }
         public void Release() { RoundEnd(); WeatherNetwork.Release(); }
     }
 }

@@ -193,6 +193,7 @@ internal sealed class VehicleBodySystem
         cold.WalkableTops = walkableTops;
         cold.CollisionDirection = direction;
         cold.CollisionScale = item.Scale;
+        cold.CollisionLongitudinal = 1f; // Native fixtures were built in the side plane.
         cold.WreckCollision = false;
         cold.TurretDetached = false;
 
@@ -308,6 +309,7 @@ internal sealed class VehicleBodySystem
         binding.WalkableTops = walkableTops;
         binding.CollisionDirection = direction;
         binding.CollisionScale = vehicle.Scale;
+        binding.CollisionLongitudinal = 1f;
 
         RestoreMassProperties(in hot, body);
         body.LinearVelocity = velocity;
@@ -385,7 +387,11 @@ internal sealed class VehicleBodySystem
 
         float direction = vehicle.body.Dir < 0f ? -1f : 1f;
         bool scaleChanged = MathF.Abs(scale - binding.CollisionScale) >= 1e-6f;
-        if (binding.HullFixtures == null || (direction == binding.CollisionDirection && !scaleChanged)) return;
+        bool truck = hot.Spec.Geometry.Name == "c4310";
+        float longitudinal = truck ? vehicle.GetComponent<VostokVehicleComponent>()?.Steering.Projection ?? 1f : 1f;
+        bool shapeChanged = direction != binding.CollisionDirection || scaleChanged;
+        if (binding.HullFixtures == null || !shapeChanged && longitudinal == binding.CollisionLongitudinal) return;
+        var projection = new TruckGroundProjection(longitudinal);
         if (!TryGetDefinition(vehicle, out VehicleBodyDefinition definition)) return;
 
         float simScale = ConvertUnits.ToSimUnits(scale);
@@ -401,7 +407,22 @@ internal sealed class VehicleBodySystem
         {
             if (binding.HullFixtures[i]?.Shape is not PolygonShape polygon) continue;
             ref readonly VehicleBodyFixtureSpec shape = ref shapes[i];
-            UpdateShapeVertices(polygon, in shape, simScale, direction, out float top);
+            float stretch = 1f, offset = 0f;
+            if (truck)
+            {
+                float width = hot.Spec.Geometry.WidthMetres;
+                if (shape.Role is VehicleFixtureRole.Track && hot.Spec.Wheeled is { } wheeled)
+                    width = MathF.Min(width, hot.Spec.Geometry.TrackGaugeMetres + wheeled.ContactWidthMetres);
+                float left = shape.XDisplay - shape.WidthDisplay * .5f, right = shape.XDisplay + shape.WidthDisplay * .5f;
+                if (shape.VerticesDisplay is { Length: > 0 } outline)
+                {
+                    left = float.PositiveInfinity; right = float.NegativeInfinity;
+                    foreach (Vector2 point in outline) { left = MathF.Min(left, point.X); right = MathF.Max(right, point.X); }
+                }
+                float breadth = ConvertUnits.ToDisplayUnits(width) / hot.Spec.Geometry.NominalScale;
+                projection.Outline((left + right) * .5f, right - left, breadth, out stretch, out offset);
+            }
+            UpdateShapeVertices(polygon, in shape, simScale, direction, out float top, stretch, offset, projected: truck);
             bool walkable = !binding.WreckCollision &&
                 shape.Role is VehicleFixtureRole.Roof or VehicleFixtureRole.Turret or VehicleFixtureRole.Track;
             walkableTops[i] = walkable ? top : float.NaN;
@@ -410,7 +431,7 @@ internal sealed class VehicleBodySystem
         if (!binding.WreckCollision && hot.Spec.Geometry.SuspensionStop && shapes.Length < binding.HullFixtures.Length &&
             binding.HullFixtures[shapes.Length]?.Shape is PolygonShape stopPolygon)
         {
-            UpdateSuspensionStopVertices(stopPolygon, definition, in hot, simScale);
+            UpdateSuspensionStopVertices(stopPolygon, definition, in hot, simScale, in projection, truck);
             walkableTops[shapes.Length] = float.NaN;
         }
 
@@ -427,11 +448,11 @@ internal sealed class VehicleBodySystem
             gun.SetTransformIgnoreContacts(ref gunPos, gun.Rotation);
         }
 
-        if (binding.GroundPayload != null)
+        if (shapeChanged && binding.GroundPayload != null)
         {
             binding.GroundPayload.Update(vehicle, ref hot);
         }
-        else if (VehicleMassProperties.Calculate(
+        else if (shapeChanged && VehicleMassProperties.Calculate(
             definition.Fixtures, hot.OriginalMass, simScale, direction,
             out Vector2 center, out float inertia, binding.TurretDetached))
         {
@@ -441,7 +462,8 @@ internal sealed class VehicleBodySystem
 
         binding.CollisionDirection = direction;
         binding.CollisionScale = scale;
-        RestoreMassProperties(in hot, body);
+        binding.CollisionLongitudinal = longitudinal;
+        if (shapeChanged) RestoreMassProperties(in hot, body);
         UpdateGunCollision(vehicle, in hot, ref binding);
     }
 
@@ -569,15 +591,15 @@ internal sealed class VehicleBodySystem
         return created;
     }
 
-    private static void UpdateShapeVertices(PolygonShape polygon, in VehicleBodyFixtureSpec shape, float scale, float direction, out float top)
+    private static void UpdateShapeVertices(PolygonShape polygon, in VehicleBodyFixtureSpec shape, float scale, float direction,
+        out float top, float stretch, float offset, bool projected)
     {
         Vertices existing = polygon.Vertices;
         if (shape.VerticesDisplay is { Length: >= 3 } poly)
         {
             if (existing == null || existing.Count != poly.Length)
             {
-                polygon.Vertices = BuildShapeVertices(in shape, scale, direction, out top);
-                return;
+                existing = BuildShapeVertices(in shape, scale, direction, out top);
             }
 
             bool mirrored = direction < 0f;
@@ -586,39 +608,38 @@ internal sealed class VehicleBodySystem
             for (int v = 0; v < poly.Length; v++)
             {
                 Vector2 src = poly[mirrored ? poly.Length - 1 - v : v];
-                Vector2 point = new(src.X * xScale, src.Y * scale);
+                Vector2 point = new((src.X * stretch + offset) * xScale, src.Y * scale);
                 existing[v] = point;
                 if (point.Y > top) top = point.Y;
             }
-            polygon.Vertices = existing;
+            if (projected) RefreshPlanarPolygon(polygon, existing); else polygon.Vertices = existing;
             return;
         }
 
         if (existing == null || existing.Count != 4)
         {
-            polygon.Vertices = BuildShapeVertices(in shape, scale, direction, out top);
-            return;
+            existing = BuildShapeVertices(in shape, scale, direction, out top);
         }
 
-        float halfWidth = shape.WidthDisplay * scale * 0.5f;
+        float halfWidth = shape.WidthDisplay * stretch * scale * 0.5f;
         float halfHeight = shape.HeightDisplay * scale * 0.5f;
-        float x = shape.XDisplay * scale * direction;
+        float x = (shape.XDisplay * stretch + offset) * scale * direction;
         float y = shape.YDisplay * scale;
         top = y + halfHeight;
         existing[0] = new Vector2(x - halfWidth, y - halfHeight);
         existing[1] = new Vector2(x + halfWidth, y - halfHeight);
         existing[2] = new Vector2(x + halfWidth, top);
         existing[3] = new Vector2(x - halfWidth, top);
-        polygon.Vertices = existing;
+        if (projected) RefreshPlanarPolygon(polygon, existing); else polygon.Vertices = existing;
     }
 
-    private static void UpdateSuspensionStopVertices(PolygonShape polygon, VehicleBodyDefinition definition, in HotVehicleStepState hot, float scale)
+    private static void UpdateSuspensionStopVertices(PolygonShape polygon, VehicleBodyDefinition definition,
+        in HotVehicleStepState hot, float scale, in TruckGroundProjection projection, bool truck)
     {
         Vertices existing = polygon.Vertices;
         if (existing == null || existing.Count != 4)
         {
-            polygon.Vertices = BuildSuspensionStopVertices(definition, in hot, scale);
-            return;
+            existing = BuildSuspensionStopVertices(definition, in hot, scale);
         }
 
         float lengthScale = scale / ConvertUnits.ToSimUnits(MathF.Max(.01f, hot.Spec.Geometry.NominalScale));
@@ -628,11 +649,29 @@ internal sealed class VehicleBodySystem
         float stopTop = contactHeight;
         float stopHalfWidth = definition.Source.GetAttributeFloat("widthDisplay", 872f) * scale * 0.4f;
         float skidRampHalfWidth = stopHalfWidth * 0.60f;
+        if (truck)
+        {
+            float ratio = lengthScale;
+            float underbody = TruckBellyFootprint.Width(hot.Spec.Geometry.WidthMetres,
+                hot.Spec.Wheeled.ContactWidthMetres) * ratio;
+            stopHalfWidth = projection.Span(2 * stopHalfWidth, underbody) * .5f;
+            skidRampHalfWidth = projection.Span(2 * skidRampHalfWidth, underbody) * .5f;
+        }
         existing[0] = new Vector2(-skidRampHalfWidth, stopBottom);
         existing[1] = new Vector2(skidRampHalfWidth, stopBottom);
         existing[2] = new Vector2(stopHalfWidth, stopTop);
         existing[3] = new Vector2(-stopHalfWidth, stopTop);
-        polygon.Vertices = existing;
+        if (truck) RefreshPlanarPolygon(polygon, existing); else polygon.Vertices = existing;
+    }
+
+    private static void RefreshPlanarPolygon(PolygonShape polygon, Vertices vertices)
+    {
+        // The Farseer Vertices setter rebuilds lists/convex hull. With a
+        // positive affine yaw transform the authored convex topology is
+        // already valid; reuse the current vertex and normal buffers.
+        Span<Vector2> points = stackalloc Vector2[vertices.Count];
+        for (int i = 0; i < vertices.Count; i++) points[i] = vertices[i];
+        ProjectedHull.SetPolygon(polygon, points);
     }
 
     private static void UpdateBoxVertices(PolygonShape polygon, float halfWidth, float halfHeight)

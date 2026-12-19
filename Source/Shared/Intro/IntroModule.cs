@@ -20,8 +20,22 @@ public sealed class IntroModule : IModule, IRoundEnd
         IntroPerformance.Attach(harmony);
 #if CLIENT
         IntroDirectorClient.Attach();
+        harmony.Patch(AccessTools.Method(typeof(GameScreen), nameof(GameScreen.Draw),
+            new[] { typeof(double), typeof(GraphicsDevice), typeof(SpriteBatch) }),
+            postfix: ModuleHost.Bind(typeof(IntroDirectorClient), nameof(IntroDirectorClient.TraceFrame)));
 #endif
 
+        ModCommands.Register("vostok_intro_trace", "on|off: record arrival pose, frame and camera on this process", args =>
+        {
+            if (args.Length != 1 || !string.Equals(args[0], "on", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(args[0], "off", StringComparison.OrdinalIgnoreCase))
+            {
+                ModLog.Message("Usage: vostok_intro_trace on|off");
+                return;
+            }
+            IntroPoseTrace.SetEnabled(string.Equals(args[0], "on", StringComparison.OrdinalIgnoreCase));
+            ModLog.Message(IntroPoseTrace.Enabled ? "Intro pose tracing enabled locally." : "Intro pose tracing disabled locally.");
+        });
         ModCommands.Register("vostok_intro_status", "reports server/client Mi-8 intro state, clock sync, and RTT", _ =>
         {
             ModLog.Message($"[VostokIntro] Server: state={IntroDirectorServer.State} t={IntroDirectorServer.ElapsedSec:F2}s epoch={IntroDirectorServer.Epoch} seed={IntroDirectorServer.Seed:X8} mask=0x{IntroDirectorServer.DisembarkedMask:X}");
@@ -61,6 +75,7 @@ public sealed class IntroModule : IModule, IRoundEnd
 
     public void Release()
     {
+        IntroPoseTrace.SetEnabled(false);
         IntroDirectorServer.Release();
 #if CLIENT
         IntroDirectorClient.Reset();

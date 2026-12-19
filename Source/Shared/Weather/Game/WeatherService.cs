@@ -253,6 +253,12 @@ namespace Vostok.Weather {
             return !Active || Grid == null || !Grid.Bounds.Contains(point.X, point.Y) ? 1 : Grid.ExposureAt(point.X, point.Y);
         }
         public static SnowFooting Footing(Vector2 footWorld, float below = SnowContactModel.FootBelow) => !Active || !SnowRuntime.Ready ? SnowFooting.Bare : SnowRuntime.Footing(WeatherMap.Local(footWorld), below);
+        internal static float TreadLiftFromBed(in Vostok.Vehicles.Physics.StructuralBedHit hit, Vector2 up) {
+            if (!Active || SnowRuntime.Field is not { } field || !WeatherMap.SnowBedId(hit.Fixture, out ulong surface)) return 0f;
+            Vec2 normal = new(hit.Normal.X, hit.Normal.Y);
+            Vec2 ray = new(up.X, up.Y);
+            return field.TreadLiftFromBed(WeatherMap.Local(hit.WorldPoint), normal, ray, surface, predicted: !Authority) * UnitsPerMetre;
+        }
         public static SnowFooting Footing(Character character) => character == null || !Active || !SnowRuntime.Ready
             ? SnowFooting.Bare
             : SnowRuntime.Footing(WeatherMap.Local(FootPoint(character)), SnowContactModel.FootBelow, character);

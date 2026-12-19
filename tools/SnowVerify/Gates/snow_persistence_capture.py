@@ -8,6 +8,8 @@ import subprocess
 import sys
 import time
 
+from footprint_identity import boot_imprints, loaded_nodes, require
+
 
 def save(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -78,6 +80,8 @@ class LiveStand:
         if st is None or st.get("screen") != "MainMenuScreen":
             raise RuntimeError(f"{tag}: MainMenuScreen timeout (screen={st.get('screen') if st else None})")
         save(self.out / f"{tag}_start.json", st)
+        if st["gameVersion"] != "1.15.40.0":
+            raise RuntimeError(f"{tag}: running game version {st['gameVersion']} != 1.15.40.0")
         if st["pid"] != self.proc.pid or not st["muted"] or st["mvid"] != expected_mvid:
             raise RuntimeError(
                 f"{tag}: runtime mismatch pid={st['pid']} muted={st['muted']} mvid={st['mvid']} expected={expected_mvid}"
@@ -329,10 +333,49 @@ def run_sp(out_dir, game_dir, expected_mvid, hold_seconds):
         stand.close()
 
 
+def live_hybrid(st):
+    return (st["inRound"] and st["snowReady"] and st["fieldSynced"] and st["snowHybrid"]
+            and not st["authority"] and not st["diagPaused"] and st["screen"] == "GameScreen"
+            and st["snowCommit"] > 0)
+
+
+def read_mp_probe(stand, roi):
+    sent = time.monotonic()
+    world = stand.call("/inspect/world", **roi)["world"]
+    now = time.monotonic()
+    require(now - sent < .5, "world probe exceeded the capture window")
+    require(world["snowCount"] == len(world["snowSamples"]) < 400, "ambiguous/truncated snow probe")
+    return world, (sent + now) / 2
+
+
+def record_mp_checkpoint(stand, directory, name, world, point):
+    st = stand.call("/status")
+    require(live_hybrid(st), f"{name}: verified Hybrid round not ready")
+    save(directory / f"mp_{name}_world.json", world)
+    save(directory / f"mp_{name}_status.json", st)
+    # Frames are visual context only; the timestamps refer to the read-only world
+    # probe, not to this separate rendered frame request.
+    capture = stand.call("/capture/frame", tag=f"mp_{name}", outDir=str(directory),
+                         finalOnly=True, fullStages=False)
+    require(Path(capture["backbufferPng"]).is_file(), f"{name}: missing native-frame PNG")
+    return point, st
+
+
+def wait_hybrid(stand, after_tick=0, timeout=100):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        st = stand.call("/status")
+        if live_hybrid(st) and st["snowCommit"] >= after_tick:
+            return st
+        time.sleep(.25)
+    raise TimeoutError(f"Hybrid did not start or did not reach tick {after_tick}")
+
+
 def run_mp(out_dir, game_dir, expected_mvid):
     mp_dir = out_dir / "mp"
     mp_dir.mkdir(parents=True, exist_ok=True)
     stand = LiveStand(mp_dir, game_dir, 47965)
+    observer = LiveStand(mp_dir, game_dir, 47966)
     srv_port, srv_query, owner_key = 27051, 27052, 133751
     try:
         stand.start("mp", expected_mvid, start_on_deck=True)
@@ -412,86 +455,69 @@ def run_mp(out_dir, game_dir, expected_mvid):
         geo = stand.call("/inspect/snow_geometry")
         frame = geo["frame"]
         deck = stand.call("/inspect/stage1_sites")["sites"]["flatDeck"]
+        require(deck["found"] and deck["length"] >= 14, "MP flat deck fixture is missing")
         cx, cy = deck["midX"], deck["groundY"]
         wx, wy = frame["X"] + 100.0 * cx, frame["Y"] + 100.0 * cy
-
+        roi = dict(left=cx - 4.0, right=cx + 4.0, bottom=cy - .25, top=cy + .25)
+        cam_x, cam_y = wx, wy + 115.0
+        save(mp_dir / "scene.json", dict(cx=cx, cy=cy, wx=wx, wy=wy, camX=cam_x, camY=cam_y,
+                                         deck=deck, roi=roi))
+        # Start an independent observer process, but do not connect it until t10.
+        observer.start("observer", expected_mvid, start_on_deck=False)
         stand.act("teleport_mp", x=wx - 220.0, y=wy + 135.0)
-        time.sleep(1.5)
-        st_post_tp = stand.call("/status")
-        ctrl = st_post_tp.get("controlled")
-        # If teleport_mp landed elsewhere, center on controlled character's real local X if on deck
-        if ctrl and abs(ctrl["worldX"] - (wx - 220.0)) > 600.0:
-            wx, wy = ctrl["worldX"] + 160.0, ctrl["worldY"] - 100.0
-            cx = (wx - frame["X"]) / 100.0
-            cy = (wy - frame["Y"]) / 100.0
-        roi_l, roi_r = cx - 4.0, cx + 6.0
-        roi_b, roi_t = cy - 1.0, cy + 2.5
-        cam_x, cam_y = wx + 80.0, wy + 115.0
         stand.call("/camera", mode="free", x=cam_x, y=cam_y, zoom=1.0)
-        time.sleep(0.5)
-        save(mp_dir / "scene.json", dict(cx=cx, cy=cy, wx=wx, wy=wy, camX=cam_x, camY=cam_y, roi=dict(left=roi_l, right=roi_r, bottom=roi_b, top=roi_t)))
+        time.sleep(1.5)
+        ctrl = wait_hybrid(stand)["controlled"]
+        require(ctrl and abs(ctrl["worldX"] - (wx - 220.0)) < 45, "MP fixture did not place the walking actor")
 
-        _, st0 = stand.capture_keyframe(mp_dir, "mp_before", roi_l, roi_r, roi_b, roi_t)
-        fix_start = int(st0["snowFix"])
+        before, pre_at = read_mp_probe(stand, roi)
+        before_actor = next((char for char in before["characters"] if char["id"] == ctrl["id"]
+                             and char["controlled"]), None)
+        require(before_actor is not None, "no controlled actor in the pre-step readback")
+        _, st0 = record_mp_checkpoint(stand, mp_dir, "before", before, pre_at)
+        # Controlled game fixture: drive the real character via an existing diagnostic
+        # input action. No weather dig, reset, artificial imprint, or state mutation
+        # may stand in for the native boot/ground contact under test.
+        print("[MP] Instrumented character input: track real loaded boot nodes (not hardware-input acceptance).")
+        stand.act("character_move", right=True, run=False, seconds=.85)
+        contacts = set()
+        deadline = time.monotonic() + 1.6
+        while time.monotonic() < deadline:
+            candidate, at = read_mp_probe(stand, roi)
+            moved = any(char["id"] == ctrl["id"] and char["controlled"] and char["x"] - before_actor["x"] > .20
+                        for char in candidate["characters"])
+            if moved:
+                contacts |= loaded_nodes(candidate, ctrl["id"], deck["chainId"])
+                if boot_imprints(before, candidate, contacts):
+                    break
+            time.sleep(.06)
+        # With no proven contact the analyzer must report FAIL, not a passed subset.
+        timing = {}
+        first, _ = record_mp_checkpoint(stand, mp_dir, "after", candidate, at)
+        for seconds in (2, 5, 10):
+            name = f"t{seconds}"
+            while (remaining := first + seconds - time.monotonic()) > 0:
+                time.sleep(min(.05, remaining))
+            world, at = read_mp_probe(stand, roi)
+            timing[name] = at - first
+            require(abs(timing[name] - seconds) <= .5, f"{name}: missed probe (elapsed={timing[name]:.3f}s)")
+            _, st_end = record_mp_checkpoint(stand, mp_dir, name, world, at)
 
-        print("[MP] Walking + server dig + sampling reconciliation over 10s...")
-        stand.act("character_move", right=True, run=False, seconds=2.2)
-        series = []
-        t_start = time.monotonic()
-        # Trigger a real dig at t~1.2s as well so MP deformation is unmistakable
-        dug = False
-        while time.monotonic() - t_start < 10.5:
-            elapsed = time.monotonic() - t_start
-            if elapsed >= 1.2 and not dug:
-                dug = True
-                try:
-                    stand.act("console", args="weather dig", server=True)
-                except Exception:
-                    pass
-            w, st = stand.sample_band(roi_l, roi_r, roi_b, roi_t)
-            samples = w["snowSamples"]
-            min_t = min((s["hTread"] for s in samples), default=0.0)
-            min_f = min((s["hFront"] for s in samples), default=0.0)
-            avg_b = sum(s["hBack"] for s in samples) / max(1, len(samples))
-            series.append(
-                dict(
-                    t=round(elapsed, 3),
-                    n=len(samples),
-                    avgB=round(avg_b, 4),
-                    minT=round(min_t, 4),
-                    minF=round(min_f, 4),
-                    fix=st["snowFix"],
-                    hot=st["snowHot"],
-                    commit=st["snowCommit"],
-                    rev=st["snowRevision"],
-                    rx=st["snowReceived"],
-                    synced=st["fieldSynced"],
-                    pumpEx=st["pumpNetworkExceptions"],
-                )
-            )
-            if abs(elapsed - 2.6) < 0.35 and not (mp_dir / "mp_t1s.png").is_file():
-                stand.capture_keyframe(mp_dir, "mp_t1s", roi_l, roi_r, roi_b, roi_t)
-            time.sleep(0.32)
-
-        stand.capture_keyframe(mp_dir, "mp_t10s", roi_l, roi_r, roi_b, roi_t)
-        st_end = stand.call("/status")
-        save(
-            mp_dir / "mp_series.json",
-            dict(
-                fixStart=fix_start,
-                fixEnd=int(st_end["snowFix"]),
-                fixDelta=int(st_end["snowFix"]) - fix_start,
-                progress=st_end["snowProgress"],
-                pumpExceptions=int(st_end["pumpNetworkExceptions"]),
-                fieldSynced=bool(st_end["fieldSynced"]),
-                samples=series,
-            ),
-        )
-        print(
-            f"[MP] DONE fixStart={fix_start} fixEnd={st_end['snowFix']} "
-            f"hot={st_end['snowHot']} progress={st_end['snowProgress']}"
-        )
+        observer.act("connect_local_mp", port=srv_port, name="footprint_observer")
+        wait_hybrid(observer, after_tick=world["snowVerifiedTick"])
+        observer.call("/camera", mode="free", x=cam_x, y=cam_y, zoom=1.0)
+        late, at = read_mp_probe(observer, roi)
+        timing["observer"] = at - first
+        record_mp_checkpoint(observer, mp_dir, "observer", late, at)
+        save(mp_dir / "mp_series.json", dict(
+            stimulus="diagnostic-character-input", actor=ctrl["id"],
+            contacts=sorted(contacts), timing=timing,
+            fixStart=int(st0["snowFix"]), fixEnd=int(st_end["snowFix"]),
+            fixDelta=int(st_end["snowFix"]) - int(st0["snowFix"]), progress=st_end["snowProgress"],
+            pumpExceptions=int(st_end["pumpNetworkExceptions"]), fieldSynced=bool(st_end["fieldSynced"]),
+        ))
     finally:
+        observer.close()
         stand.close()
         # Ensure isolated DedicatedServer.exe is terminated cleanly
         subprocess.run(

@@ -23,7 +23,7 @@ internal readonly struct SnowSectionFlux
         float toArc, float toInvNormal, float fromBack, float fromTread, float toBack, float toTread,
         float cap, double donorMass, double mobileMass)
     {
-        if (!(excessHead > .0006f && donorMass > 0 && mobileMass > 0 && fromBack > 0 &&
+        if (!(excessHead > SnowConservativeFlux.ReposeDeadband && donorMass > 0 && mobileMass > 0 && fromBack > 0 &&
               cap > toBack && fromArc > 0 && toArc > 0)) return default;
 
         // dV removes dV/arc of bed-normal thickness. Limit the step by

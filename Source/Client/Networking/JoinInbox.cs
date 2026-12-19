@@ -71,7 +71,7 @@ internal sealed class JoinInbox
     internal long Dropped { get; private set; }
 
     internal void Hold(IReadMessage message, int start, int payloadBytes, ChannelRouter.RouteSnapshot routes,
-        VostokNetHeader kind, ushort channel, int round, RoundScope scope, bool requiresRound = false)
+        VostokNetHeader kind, ushort channel, int round, RoundScope scope, bool requiresRound = false, long? receivedAt = null)
     {
         long end = message.BitPosition + 8L * payloadBytes;
         if (count == PacketLimit || start < 0 || end <= start || end > VostokNetProtocol.GetEffectiveBitLimit(message) ||
@@ -107,7 +107,7 @@ internal sealed class JoinInbox
         copy[0] &= (byte)(0xFF << (start & 7));
         if ((bits & 7) != 0) copy[length - 1] &= (byte)((1 << (bits & 7)) - 1);
         slots[(head + count) % PacketLimit] = new Packet(routes, kind, channel, copy, start & 7, bits,
-            Stopwatch.GetTimestamp(), round, scope, requiresRound);
+            receivedAt ?? Stopwatch.GetTimestamp(), round, scope, requiresRound);
         bytes += copy.Length;
         count++;
         message.BitPosition = (int)end;
@@ -141,6 +141,24 @@ internal sealed class JoinInbox
             Dropped++;
             ModLog.RateLimited(expired ? "joininbox.expire.ttl" : "joininbox.expire.round",
                 expired ? $"JoinInbox expired packet past TTL (dropped={Dropped})" : $"JoinInbox dropped stale-round packet (dropped={Dropped})");
+        }
+    }
+
+    internal void DropOldRound(int round)
+    {
+        int initialCount = count;
+        for (int i = 0; i < initialCount; i++)
+        {
+            var packet = Take();
+            if (packet.Scope == RoundScope.ActiveRound && packet.Round != round)
+            {
+                packet.Dispose();
+                Dropped++;
+                continue;
+            }
+            slots[(head + count) % PacketLimit] = packet;
+            bytes += packet.Capacity;
+            count++;
         }
     }
 

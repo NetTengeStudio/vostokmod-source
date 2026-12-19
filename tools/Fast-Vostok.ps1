@@ -1,13 +1,13 @@
 #requires -Version 7.2
 <#
 .SYNOPSIS
-Fast incremental dev build, parallel/cached MGFX v8 shader compiler, lock-safe dual deploy, and sub-second static guards for VostokMod.
-Does not modify Build-Vostok.ps1 / Verify-Vostok.ps1 / Check-VostokIntegrity.ps1 (use those for final clean release verification).
+Fast incremental dev build, parallel/cached MGFX v8 shader preview, and static guards for VostokMod.
+-Deploy builds an isolated, complete artifact overlay through Build-Vostok.ps1; it never installs to LocalMods.
 
 .EXAMPLE
-pwsh -File tools/Fast-Vostok.ps1 -Target Client -Deploy
-pwsh -File tools/Fast-Vostok.ps1 -ShadersOnly -ShaderFilter snow -Deploy -ReloadShaders
-pwsh -File tools/Fast-Vostok.ps1 -Shaders -Deploy -UpdateIndex
+pwsh -File tools/Fast-Vostok.ps1 -Target Client
+pwsh -File tools/Fast-Vostok.ps1 -ShadersOnly -ShaderFilter snow
+pwsh -File tools/Fast-Vostok.ps1 -Shaders -Deploy
 #>
 [CmdletBinding()]
 param(
@@ -34,10 +34,26 @@ $PSNativeCommandUseErrorActionPreference = $false
 
 $totalSw = [System.Diagnostics.Stopwatch]::StartNew()
 $modRoot = Split-Path -Parent $PSScriptRoot
-$localModRoot = Join-Path $GamePath 'LocalMods\VostokMod'
 $msbuildArtifacts = Join-Path $CacheRoot 'msbuild'
 $shaderCacheFile = Join-Path $CacheRoot 'shader_cache.json'
 $shaderBatchDir = Join-Path $CacheRoot 'mgfx_tmp'
+$shaderPreviewRoot = Join-Path $CacheRoot 'shader_preview'
+
+. (Join-Path $PSScriptRoot 'Build/ReleaseBundle.ps1')
+Assert-VostokOutsideGame ([IO.Path]::GetFullPath($CacheRoot)) $GamePath
+if ($ReloadShaders) { throw 'Fast build does not reload the installed game. The dev shader preview is written to the cache.' }
+if ($Deploy) {
+    if ((!$ShadersOnly -and $Target -ne 'Both') -or $ShaderFilter -or $ShaderProfile -ne 'Both') {
+        throw 'Artifact publication requires both targets and the complete shader reference set; use no -Deploy for a partial dev build.'
+    }
+    $arguments = @('-OutputRoot', (Join-Path $CacheRoot 'releases'), '-SkipVerify')
+    if ($Shaders) { $arguments += '-Shaders' }
+    if ($ShadersOnly) { $arguments += '-ShadersOnly' }
+    $env:GamePath = $GamePath
+    & (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot 'Build-Vostok.ps1') @arguments
+    if ($LASTEXITCODE -ne 0) { throw "Verified overlay build failed ($LASTEXITCODE)." }
+    return
+}
 
 New-Item -ItemType Directory -Force -Path $CacheRoot, $msbuildArtifacts, $shaderBatchDir | Out-Null
 $env:GamePath = $GamePath
@@ -79,53 +95,6 @@ function Test-MgfxV8Header {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
     $b = [IO.File]::ReadAllBytes($Path)
     return ($b.Length -ge 32 -and $b[0] -eq 77 -and $b[1] -eq 71 -and $b[2] -eq 70 -and $b[3] -eq 88 -and $b[4] -eq 8 -and $b[5] -eq $ExpectedProfByte)
-}
-
-function Test-DllPdbPair {
-    param([string]$DllPath, [string]$PdbPath, [string]$Label)
-    if (-not (Test-Path -LiteralPath $DllPath -PathType Leaf)) { throw "Missing DLL for ${Label}: $DllPath" }
-    if (-not (Test-Path -LiteralPath $PdbPath -PathType Leaf)) { throw "Missing PDB for ${Label}: $PdbPath" }
-    $dfs = [IO.File]::OpenRead($DllPath)
-    $pfs = [IO.File]::OpenRead($PdbPath)
-    try {
-        $pe = [System.Reflection.PortableExecutable.PEReader]::new($dfs)
-        $pdbProvider = [System.Reflection.Metadata.MetadataReaderProvider]::FromPortablePdbStream($pfs)
-        try {
-            $cvEntries = @($pe.ReadDebugDirectory() | Where-Object { $_.Type -eq [System.Reflection.PortableExecutable.DebugDirectoryEntryType]::CodeView })
-            if ($cvEntries.Count -eq 0) { throw "No CodeView debug directory in $DllPath" }
-            $cv = $pe.ReadCodeViewDebugDirectoryData($cvEntries[0])
-            $pdbReader = $pdbProvider.GetMetadataReader()
-            $idArr = $pdbReader.DebugMetadataHeader.Id
-            $pdbGuidBytes = New-Object byte[] 16
-            for ($i = 0; $i -lt 16; $i++) { $pdbGuidBytes[$i] = $idArr[$i] }
-            $pdbGuid = [Guid]::new($pdbGuidBytes)
-            if ($cv.Guid -ne $pdbGuid) {
-                throw "DLL/PDB GUID mismatch for ${Label}: DLL=$($cv.Guid) PDB=$pdbGuid"
-            }
-            Write-Host "[PAIR-OK] $Label GUID=$($cv.Guid) Age=$($cv.Age)"
-        } finally {
-            $pdbProvider.Dispose()
-            $pe.Dispose()
-        }
-    } finally {
-        $pfs.Dispose()
-        $dfs.Dispose()
-    }
-}
-
-function Copy-LockSafe {
-    param([string]$Src, [string]$Dst, [string]$Label)
-    if (-not (Test-Path -LiteralPath $Src -PathType Leaf)) { return $false }
-    $dstDir = Split-Path -Parent $Dst
-    if (-not (Test-Path -LiteralPath $dstDir)) { New-Item -ItemType Directory -Force -Path $dstDir | Out-Null }
-    try {
-        Copy-Item -LiteralPath $Src -Destination $Dst -Force -ErrorAction Stop
-        Write-Host "[DEPLOY] $Label -> $Dst"
-        return $true
-    } catch {
-        Write-Warning "[DEPLOY-LOCKED] $Label locked at $Dst (process running?). Built artifact: $Src"
-        return $false
-    }
 }
 
 Push-Location $modRoot
@@ -183,7 +152,7 @@ try {
 
             foreach ($pair in $profiles) {
                 $relOut = "$shaderDir\${shaderName}_$($pair.Suffix).mgfxo"
-                $absOut = Join-Path $modRoot $relOut
+                $absOut = Join-Path $shaderPreviewRoot $relOut
                 $inHash = Get-ShaderInputHash -FxPath $source.FullName -Defines $defines -ProfileName $pair.Profile -MgfxcVer $mgfxcVer
                 $cacheKey = "$relOut"
 
@@ -255,27 +224,18 @@ try {
             }
 
             foreach ($r in $results) {
+                [void][IO.Directory]::CreateDirectory((Split-Path -Parent $r.AbsOut))
                 Copy-Item -LiteralPath $r.TmpOut -Destination $r.AbsOut -Force
                 Remove-Item -LiteralPath $r.TmpOut -Force -ErrorAction SilentlyContinue
                 $cache[$r.CacheKey] = $r.InHash
                 $compiledShaders.Add($r.RelOut)
                 Write-Host "[SHADER] $($r.RelOut) | $($r.Length) B | MGFX v8 prof=$($r.ByteProf)"
-                if ($Deploy -and (Test-Path -LiteralPath $localModRoot -PathType Container)) {
-                    $null = Copy-LockSafe -Src $r.AbsOut -Dst (Join-Path $localModRoot $r.RelOut) -Label $r.RelOut
-                }
             }
             $cache | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $shaderCacheFile -Encoding UTF8
         }
 
         Write-Host ("[SHADERS] compiled=$($compiledShaders.Count) cached=$skipped elapsed=$([math]::Round($shSw.Elapsed.TotalSeconds, 2))s")
 
-        if ($ReloadShaders) {
-            $diagScript = Join-Path $modRoot 'tools\VostokDiag\vostok-diag.ps1'
-            if (Test-Path -LiteralPath $diagScript) {
-                Write-Host "[RELOAD] Calling vostok-diag.ps1 reload..."
-                & $diagScript reload
-            }
-        }
         if ($ShadersOnly) {
             Write-Host ("[DONE] Total elapsed: $([math]::Round($totalSw.Elapsed.TotalSeconds, 2))s")
             return
@@ -359,25 +319,15 @@ try {
         }
         if ($xmlErrors -gt 0) { throw "XML guard failed with $xmlErrors error(s)." }
 
-        # 3b. PE isolation check for Server DLL (must not reference client/GPU assemblies)
+        # 3b. Use the same portable PDB identity and side-specific engine/PE check as release publication.
         $peChecked = 0
-        if ($srvDll -and (Test-Path -LiteralPath $srvDll)) {
+        $gameVersion = [version](([xml](Get-Content -LiteralPath (Join-Path $modRoot 'filelist.xml') -Raw)).contentpackage.gameversion)
+        if ($cliDll) {
+            Assert-VostokDllPdbPair $cliDll ([IO.Path]::ChangeExtension($cliDll, '.pdb')) Client $gameVersion
+        }
+        if ($srvDll) {
+            Assert-VostokDllPdbPair $srvDll ([IO.Path]::ChangeExtension($srvDll, '.pdb')) Server $gameVersion
             $peChecked++
-            $fs = [IO.File]::OpenRead($srvDll)
-            try {
-                $pe = [System.Reflection.PortableExecutable.PEReader]::new($fs)
-                try {
-                    $md = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
-                    $forbidden = @('MonoGame.Framework', 'MonoGame.Framework.Windows.NetStandard', 'SharpDX', 'SharpDX.Direct3D11', 'SharpDX.DXGI', 'Barotrauma')
-                    foreach ($h in $md.AssemblyReferences) {
-                        $ar = $md.GetAssemblyReference($h)
-                        $name = $md.GetString($ar.Name)
-                        if ($name -in $forbidden) {
-                            throw "[PE-ISOLATION-FAIL] VostokModServer.dll references client/GPU assembly '$name'!"
-                        }
-                    }
-                } finally { $pe.Dispose() }
-            } finally { $fs.Dispose() }
         }
 
         # 3c. Math.Clamp / MathF.Clamp inverted constant bounds check on changed Source/*.cs lines
@@ -405,48 +355,7 @@ try {
     }
 
     # =========================================================================
-    # 4. LOCK-SAFE DUAL DEPLOY (Repo Windows/ + LocalMods/VostokMod/Windows/)
-    # =========================================================================
-    if ($Deploy) {
-        if ($cliDll) {
-            $cliPdb = [IO.Path]::ChangeExtension($cliDll, '.pdb')
-            Test-DllPdbPair -DllPath $cliDll -PdbPath $cliPdb -Label 'Built Client'
-            $null = Copy-LockSafe -Src $cliDll -Dst (Join-Path $modRoot 'Windows\Client\VostokModClient.dll') -Label 'Repo Client DLL'
-            $null = Copy-LockSafe -Src $cliPdb -Dst (Join-Path $modRoot 'Windows\Client\VostokModClient.pdb') -Label 'Repo Client PDB'
-            if (Test-Path -LiteralPath $localModRoot -PathType Container) {
-                $null = Copy-LockSafe -Src $cliDll -Dst (Join-Path $localModRoot 'Windows\Client\VostokModClient.dll') -Label 'LocalMods Client DLL'
-                $null = Copy-LockSafe -Src $cliPdb -Dst (Join-Path $localModRoot 'Windows\Client\VostokModClient.pdb') -Label 'LocalMods Client PDB'
-            }
-        }
-        if ($srvDll) {
-            $srvPdb = [IO.Path]::ChangeExtension($srvDll, '.pdb')
-            Test-DllPdbPair -DllPath $srvDll -PdbPath $srvPdb -Label 'Built Server'
-            $null = Copy-LockSafe -Src $srvDll -Dst (Join-Path $modRoot 'Windows\Server\VostokModServer.dll') -Label 'Repo Server DLL'
-            $null = Copy-LockSafe -Src $srvPdb -Dst (Join-Path $modRoot 'Windows\Server\VostokModServer.pdb') -Label 'Repo Server PDB'
-            if (Test-Path -LiteralPath $localModRoot -PathType Container) {
-                $null = Copy-LockSafe -Src $srvDll -Dst (Join-Path $localModRoot 'Windows\Server\VostokModServer.dll') -Label 'LocalMods Server DLL'
-                $null = Copy-LockSafe -Src $srvPdb -Dst (Join-Path $localModRoot 'Windows\Server\VostokModServer.pdb') -Label 'LocalMods Server PDB'
-            }
-        }
-
-        # Check ApprovedAssemblies MD5 status
-        $ap = Join-Path $GamePath 'Data\approvedassemblies.xml'
-        if (Test-Path -LiteralPath $ap -PathType Leaf) {
-            foreach ($pair in @(
-                @{ Name = 'Client'; Path = (Join-Path $localModRoot 'Windows\Client\VostokModClient.dll') },
-                @{ Name = 'Server'; Path = (Join-Path $localModRoot 'Windows\Server\VostokModServer.dll') }
-            )) {
-                if (Test-Path -LiteralPath $pair.Path -PathType Leaf) {
-                    $md5 = (Get-FileHash -LiteralPath $pair.Path -Algorithm MD5).Hash
-                    $ok = Select-String -Path $ap -Pattern $md5 -Quiet
-                    Write-Host "[APPROVAL] $($pair.Name) MD5=$md5 Approved=$ok"
-                }
-            }
-        }
-    }
-
-    # =========================================================================
-    # 5. AUTO INDEX REFRESH (~0.9s; disable with -SkipIndex)
+    # 4. AUTO INDEX REFRESH (~0.9s; disable with -SkipIndex)
     # =========================================================================
     if (-not $SkipIndex) {
         $idxScript = Join-Path $PSScriptRoot 'vostok-index.ps1'

@@ -39,7 +39,6 @@ internal static class WeatherBov
         WeatherBridge.PublishSurface(owner, SampleSurface, LoadSurface);
         WeatherBridge.PublishWheelLoad(owner, LoadWheel);
         WeatherBridge.PublishWheelRelease(owner, ReleaseWheel);
-        WeatherBridge.PublishBellyLoad(owner, LoadBelly);
         WeatherBridge.PublishWind(owner, LocalWind);
     }
 
@@ -80,33 +79,21 @@ internal static class WeatherBov
 
     private static void LoadSurface(Vector2 world, Vector4 patch, Vector4 motion, ushort predictor)
     {
-        if (SnowRuntime.Field is not { } snow) return;
-        if (WeatherService.Authority)
-            SnowContacts.LoadVehicleSurface(snow, WeatherMap.Local(world), patch.X, patch.Y, patch.Z, patch.W, motion.X, motion.Y);
-#if CLIENT
-        else
-            SnowContacts.PredictClientVehicle(snow, WeatherMap.Local(world), patch.X, patch.Y, motion.Y, motion.X, patch.Z, patch.W);
-#endif
+        if (!WeatherService.Authority || SnowRuntime.Field is not { } snow) return;
+        SnowContacts.LoadVehicleSurface(snow, WeatherMap.Local(world), patch.X, patch.Y, patch.Z, patch.W, motion.X, motion.Y);
     }
 
     private static void LoadWheel(Vector2 ground, in WheelSnowLoad load, out SnowPayload pickup)
     {
         pickup = default;
-        if (SnowRuntime.Field is not { } snow) return;
-        SnowContacts.RollVehicleWheel(snow, WeatherMap.Local(ground), in load, !WeatherService.Authority, out pickup);
+        if (!WeatherService.Authority || SnowRuntime.Field is not { } snow) return;
+        SnowContacts.RollVehicleWheel(snow, WeatherMap.Local(ground), in load, false, out pickup);
     }
 
     private static void ReleaseWheel(Vector2 worldPos, Vector2 worldVel, float spin, ref SnowPayload payload)
     {
         if (!WeatherService.Authority || SnowRuntime.Field is not { } snow) return;
         SnowContacts.ReleaseTireChunk(snow, WeatherMap.Local(worldPos), new Vec2(worldVel.X, worldVel.Y), spin, ref payload);
-    }
-
-    private static void LoadBelly(Vector2 bellyCenterWorld, float halfSpanMetres, float velX, float dt, float slope)
-    {
-        if (SnowRuntime.Field is not { } snow) return;
-        Vec2 local = WeatherMap.Local(bellyCenterWorld);
-        snow.StampSkid(local, halfSpanMetres, local.Y + halfSpanMetres * slope, velX, dt, !WeatherService.Authority);
     }
 
     internal static void RebindSnow()

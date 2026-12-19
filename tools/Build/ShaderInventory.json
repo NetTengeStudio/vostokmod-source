@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "baseline": "a457e8a5b26fe987b30ea74052f7219ccef0cb9e",
+  "units": [
+    {
+      "source": "Content/Vehicles/Shaders/dashboard4310.fx",
+      "sourceSha256": "293bfefd58921cd677904f2ac213f5f453d0757fe9e0ceca442a060d01a9d09f",
+      "includes": [],
+      "profiles": {
+        "dx11": "ce7b91552ebbc96fbca6bfb62f8aace132049401fb0da7b52655c1daafb89cce",
+        "opengl": "8a656fae7ea3998149bddebed8ad51a2c1ba7818f7a679b1f598ee63578b48ba"
+      }
+    },
+    {
+      "source": "Content/Vehicles/Shaders/vehicle_fx.fx",
+      "sourceSha256": "2ea55a4e490fb384d950a3a58dea968edca4b7f7b44ce721ffa5a57c21ad6358",
+      "includes": [],
+      "profiles": {
+        "dx11": "84562c0f929ef3299351988da514d28cb144324e3fe13b5bdc228d9968fc18e8",
+        "opengl": "64318318073c228487ca6fa22fe54ea7f41b7d7d54990670cebd4fb7603d2db1"
+      }
+    },
+    {
+      "source": "Content/Vehicles/Shaders/vehicle_optic.fx",
+      "sourceSha256": "224df21a7b079a07a342981c4295f01164904bae60e6ead684e611be0ef58344",
+      "includes": [],
+      "profiles": {
+        "dx11": "bfe30decfd34b3d056216981888de22a931286bc3282591a646f1dbe4882b319",
+        "opengl": "abc2c5ec6f780136575313df7a27732ed637355590843382c71bfa61d8f1a5ed"
+      }
+    },
+    {
+      "source": "Content/Vehicles/Shaders/vehicle_picture_alpha.fx",
+      "sourceSha256": "46f8e3d3ff312c2e3dca092f9242a113dbcdab264109dc74306e3ed9fa9b9813",
+      "includes": [],
+      "profiles": {
+        "dx11": "aeed500c379f8898a2342756c5f9b45eefd93bfd77c4e568d4f97c3110e7ca36",
+        "opengl": "ad1ced84072b5a7e2c8694ec2ac9cfbb9a2105c058735f66c5e07a126bbe05b1"
+      }
+    },
+    {
+      "source": "Content/Vehicles/Shaders/vehicle_surface.fx",
+      "sourceSha256": "b70847a4087d5fbcbf4e8e98556cb6392ceba313f3ca036335c715028314c94c",
+      "includes": [],
+      "profiles": {
+        "dx11": "46dc7d0e5b172bf0b6af2305e0365eb0ac2f1b726b2e86049c324927fa0eee2f",
+        "opengl": "a3777f0650581eaeca4a3aeb416f8bb938ed56df38d66e3d09af99c44afe8b40"
+      }
+    },
+    {
+      "source": "Shaders/fire.fx",
+      "sourceSha256": "89b9340e01d13c376a5a4bee20c3b428d7a56b2061478ee2be57e7c6a5ef6d62",
+      "includes": [],
+      "profiles": {
+        "dx11": "a70e44d28783ab0379207a4e1693d177dc4a6ee8e3c6aa76f30b123d134fbeb3",
+        "opengl": "463ae5fee1e00ab5d05db3a53e9b50e67d0fc2f95e0fa9c6313a9d5dbbb89d91"
+      }
+    },
+    {
+      "source": "Shaders/motionblur.fx",
+      "sourceSha256": "8fc835b4992e3dd70486d137953ea46d5cbebb0cfa4b68f422da9d49961a9ad7",
+      "includes": [],
+      "profiles": {
+        "dx11": "841640b26d262299133c57b29609b5d2ff8bc9864b08629158b8e20e1781107c",
+        "opengl": "df16826a6716b28a906326195fa2b5c3bbf6786d70089c22bee8e1ad5936c728"
+      },
+      "define": {
+        "file": "Source/Shared/Motion/MotionExposure.cs",
+        "constant": "MaxSamples",
+        "macro": "MOTION_SAMPLES",
+        "sha256": "4e5b5a852ac98b7c6b3b525f2be6468c4024ff952bea167a7afae415c10fee65"
+      }
+    },
+    {
+      "source": "Shaders/sky.fx",
+      "sourceSha256": "19f2fa6b22a6fc9a3cc29108769a9bc7064815fcae7dc33c8e86d2a5a04569b5",
+      "includes": [],
+      "profiles": {
+        "dx11": "507ec5bf579695a6ac236c04113c45d6300d2c3cd31bd5fc652cbe029683c1a2",
+        "opengl": "1e101c57471a1194d192a7a98714f4c876c4c50288a4b47d7cba64a66a9acc36"
+      }
+    },
+    {
+      "source": "Shaders/skylight.fx",
+      "sourceSha256": "a59eed79a1c6b276f74af436cfca26a91bc9fc5f6fccaf4971312afe00290b3f",
+      "includes": [],
+      "profiles": {
+        "dx11": "ed0e61b863787f930eb7f27d70e4463a7662042b4fa87142b08237c3228b5451",
+        "opengl": "f7e75d5ab48f8e1d4632e63cb6601371a2e02d5cfee5d348bf450bfa23d31604"
+      }
+    },
+    {
+      "source": "Shaders/snow.fx",
+      "sourceSha256": "8a6d5e5417082a157d547a635808801f2c382b479908ffb16b97501c013e6ea6",
+      "includes": [],
+      "profiles": {
+        "dx11": "03d08b85ac66461122f5d385c82508d9db9de56f758ff6def6a93d0bdc6fe337",
+        "opengl": "29384e7f137267b8c9cfe8820beb11222a2c69decf65c4e20ab9d63afd73febd"
+      }
+    },
+    {
+      "source": "Shaders/typeglyph.fx",
+      "sourceSha256": "7905f0cc2222e660636b592244a12de5415670e1274fc105d7d4e242cb878ce6",
+      "includes": [],
+      "profiles": {
+        "dx11": "d0ccb18563e943b8572e8bcc7a99f6974245fe81c51628e80e9d57231117f6a1",
+        "opengl": "e6ab8203f5c6a98fd55704278dc06cd1dc85bc5fa4bad20fa5f26d861ef382e7"
+      },
+      "define": {
+        "file": "Source/Client/Hud/TypeGlyphMotion.cs",
+        "constant": "Samples",
+        "macro": "TYPE_SAMPLES",
+        "sha256": "c34a7dc8cff784fe4edc6de84b16b1a534f5c6cc586a259435ff0449093ee4b9"
+      }
+    },
+    {
+      "source": "Shaders/vostok_post.fx",
+      "sourceSha256": "9e55c1a31709624e0c257e3f0b66224511eed8d8dd8806a763c6057c7fcd5f2b",
+      "includes": [],
+      "profiles": {
+        "dx11": "310b4cf30c82b4c9d36436f5e716faa6e923ad5d5fad43c57562105a3a0067c4",
+        "opengl": "b37fa89e9990150eb40115555a80248eabf9dd17ed537ee012fda1b46baa41dc"
+      }
+    },
+    {
+      "source": "Shaders/weather.fx",
+      "sourceSha256": "d209e48701da72aff6e71790003b5edf0b846e0ca338c187acfe7b4a78ca7bcd",
+      "includes": [],
+      "profiles": {
+        "dx11": "ede0022220c1f7c44f611ebf7c05eda4ead6728c3890b60613895b07b382fc1e",
+        "opengl": "92b7648b36e0d27393603f9b1ca378f1989f2fe0713e8ecdca9fe4e909b4a717"
+      }
+    },
+    {
+      "source": "Shaders/windowfade.fx",
+      "sourceSha256": "1e67cf136fcf2e1ef6bc71a9a54ef6b663cf746239761dd94dc5891e8e685c81",
+      "includes": [],
+      "profiles": {
+        "dx11": "cc7d1a48f0a1312a39699a74ec2dac843056ad52490bf21c218faf4163e192a0",
+        "opengl": "455324fd4eb1297c1f9257e2caf2c549c4748f5617042aa2f3960e285e8f36f0"
+      }
+    }
+  ]
+}

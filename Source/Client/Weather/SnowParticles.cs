@@ -699,11 +699,14 @@ internal sealed class SnowParticles
     internal bool TryTyreCover(SnowField field, ushort id, int axle, out float cover)
     {
         cover = 0;
-        if (field == null || !arches.TryGetValue(((uint)id << 2) | (uint)axle, out var a) || Timing.TotalTime - a.SeenAt > .2 || !float.IsFinite(a.HubX + a.SnowLine)) return false;
+        // RegisterArch is called with the same three-bit near/far axle key as
+        // the truck's particle emitters. This is a packed-cover diagnostic,
+        // not an update-time tyre bearing or an alternate physical profile.
+        if (field == null || !arches.TryGetValue(((uint)id << 3) | (uint)axle, out var a) || Timing.TotalTime - a.SeenAt > .2 || !float.IsFinite(a.HubX + a.SnowLine)) return false;
         float bottom = a.SnowLine - SnowTuning.TyreCoverMetres;
         int i = field.FindCover(new(a.HubX,bottom),.45f);
-        if (i < 0 || field.FrontMask[i] < .5f) return false;
-        cover = field.FrontHeightAtX(i, a.HubX) - bottom;
+        if (i < 0 || !WeatherClient.TryReadLastPreparedSnowCoverDiagnostic(field, i, a.HubX, out var profile) || profile.FrontMask < .5f) return false;
+        cover = profile.FrontY - bottom;
         return true;
     }
 

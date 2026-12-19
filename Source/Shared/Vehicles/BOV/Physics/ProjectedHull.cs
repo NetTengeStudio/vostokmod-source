@@ -124,7 +124,7 @@ internal sealed class ProjectedHull
         return changed;
     }
 
-    private static void SetPolygon(PolygonShape polygon, ReadOnlySpan<Vector2> vertices)
+    internal static void SetPolygon(PolygonShape polygon, ReadOnlySpan<Vector2> vertices)
     {
         polygon.Vertices.Clear(); polygon.Normals.Clear();
         Vector2 origin = vertices[0];

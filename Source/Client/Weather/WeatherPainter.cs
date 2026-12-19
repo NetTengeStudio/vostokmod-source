@@ -154,6 +154,7 @@ namespace Vostok.Weather {
         private static Vector4 Colour(Radiance c) => new Vector4(c.R, c.G, c.B, 1);
         public void Prepare(Vostok.Weather.Snow.SnowField snow, in WeatherRect zoneBounds, in WeatherRect cameraView, in WeatherRect bounds, Vec2 observer, in WeatherState state, in SolarState sun, double seconds, double day, float dayOfYear, LightColor sceneLight, WeatherAirflow air, float skyline) {
             fallbackField.Prepare(snow, bounds, baseMaskWidth, state, air);
+            PrepareSnowCover(snow, bounds);
             Prepare(fallbackField, zoneBounds, cameraView, bounds, observer, state, sun, seconds, day, dayOfYear, sceneLight, skyline);
         }
         internal void Prepare(WeatherViewField field, in WeatherRect zoneBounds, in WeatherRect cameraView, in WeatherRect bounds, Vec2 observer, in WeatherState state, in SolarState sun, double seconds, double day, float dayOfYear, LightColor sceneLight, float skyline, bool hasMask = true, WeatherParticles pool = null) {
@@ -412,7 +413,11 @@ namespace Vostok.Weather {
             if (snow == null) return;
             cover.Draw(snow, view, state, sunDirection, skyTint, world, units, pixelsPerMetre, mask: false, passLayer: 1f, debugPass1Highlight: true);
         }
-        internal bool HasSnowMaterial => cover.HasCoverMaterial;
+        internal void PrepareSnowCover(Snow.SnowField snow, in WeatherRect bounds) => cover.PrepareCoverFrame(snow, bounds);
+        internal void InvalidateSnowCover() => cover.InvalidateCoverFrame();
+        internal bool SnowCoverReady(Snow.SnowField snow) => cover.CoverFrameReady(snow);
+        internal bool TryReadPackedCover(Snow.SnowField snow, int support, float x, out PackedSnowCover sample) =>
+            cover.TryReadPackedCover(snow, support, x, out sample);
         internal bool TryReloadSnowMaterial(byte[] shaderBytes, out string error)
         {
             if (cover == null) { error = "SnowSurfaceRenderer not initialized"; return false; }

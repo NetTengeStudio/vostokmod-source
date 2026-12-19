@@ -56,7 +56,8 @@ internal static class WheeledDynamics
     private struct ProbeResult
     {
         internal bool Hit;
-        internal float Length;
+        internal float Length, SnowHeight;
+        internal int SnowCenter, SnowColumns;
         internal Vector2 Point, Normal, SurfaceVelocity, SurfacePoint;
     }
 
@@ -93,9 +94,12 @@ internal static class WheeledDynamics
         float emptyMass = state.WheeledEmptyMass > 0 ? state.WheeledEmptyMass : body.Mass;
         Vector2 emptyCenter = state.WheeledEmptyMass > 0 ? state.WheeledEmptyCenter : body.LocalCenter;
         float wheelRadius = spec.Geometry.WheelRadius * scale;
-        float depthProjection = MathF.Sqrt(MathF.Max(0, 1 - projection * projection));
+        var planar = new TruckGroundProjection(projection);
+        projection = planar.Along;
+        float depthProjection = planar.Across;
         float halfTrack = .5f * spec.Geometry.TrackGaugeMetres * itemScale / spec.Geometry.NominalScale * depthProjection;
         float contactWidth = spec.Wheeled.ContactWidthMetres * itemScale / spec.Geometry.NominalScale;
+        Span<TyreColumn> columns = probe.TyreColumns;
         byte mask = 0;
         float totalLoad = 0, weightedSpeed = 0;
         float staticCompression = TruckAxleFrame.StaticSag(gravity.Length(), spec.Suspension.FrequencyHz);
@@ -112,7 +116,6 @@ internal static class WheeledDynamics
         }
         float stiffnessScale = Math.Clamp(damage.SuspensionStiffness, .1f, 1);
         Item vehicle = VehicleCollisionPolicy.Owner(body.UserData) as Item;
-        ushort surfacePredictor = VostokVehicleRiderComponent.Occupant(vehicle, 0)?.ID ?? 0;
         bool activeTyres = vehicle == null || !VehicleCollisionPolicy.IsWreck(vehicle);
         Vector2 frameOffset = vehicle?.Submarine?.SimPosition ?? Vector2.Zero;
         if (activeTyres && up.Y > .2f)
@@ -123,7 +126,6 @@ internal static class WheeledDynamics
             Span<WheelSpring> springs = stackalloc WheelSpring[count];
             Span<WheelSupport> loads = stackalloc WheelSupport[count];
             Span<float> response = stackalloc float[count * count];
-            Span<TyreColumn> columns = probe.TyreColumns;
             springs.Clear(); response.Clear();
 
             // 1. Take a read-only snapshot of ALL hard contacts and snow
@@ -164,8 +166,8 @@ internal static class WheeledDynamics
                     - rocker * state.BogieRate * spring.Support;
                 spring.TravelX = relative.X * normal.Y - relative.Y * normal.X;
                 if (probe.SurfaceBody.BodyType != BodyType.Dynamic && normal.Y > .2f)
-                    spring.ColumnCount = WeatherBridge.ReadTyre(ConvertUnits.ToDisplayUnits(point + frameOffset),
-                        radius, columns.Slice(spring.ColumnStart, TyreColumn.Capacity));
+                    probed[i].SnowColumns = spring.ColumnCount = WeatherBridge.ReadTyre(ConvertUnits.ToDisplayUnits(point + frameOffset),
+                        radius, columns.Slice(spring.ColumnStart, TyreColumn.Capacity), out probed[i].SnowCenter);
             }
             for (int i = 0; i < count; ++i)
             {
@@ -197,6 +199,7 @@ internal static class WheeledDynamics
                 if (!probed[i].Hit || !(springs[i].Support > .2f)) continue;
                 ref readonly ProbeResult hit = ref probed[i];
                 ref readonly WheelSpring spring = ref springs[i];
+                probed[i].SnowHeight = soil.Height;
                 float lift = soil.Height / spring.Support;
                 // Unilateral contact: during rebound the damper can remove
                 // the entire reaction while the tyre still touches the bed.
@@ -298,7 +301,10 @@ internal static class WheeledDynamics
                     contact.SlipSpeed, contact.ShearWork, contact.Travel, contact.PlowWork,
                     new Vec2(contact.Normal.X, contact.Normal.Y), contact.Tangent.X, ResolvedTyre: true, TyreRadius: wheelRadius * contact.RadiusRatio,
                     Collection: tread?.Incoming, Axle: i);
-                WeatherBridge.LoadWheel(display, in patch, surfacePredictor, out tirePickups[i]);
+                ref readonly var support = ref probed[i];
+                if (support.SnowColumns > 0)
+                    WeatherBridge.LoadSupportedTyre(display, support.SnowCenter,
+                        columns.Slice(i * TyreColumn.Capacity, support.SnowColumns), support.SnowHeight, in patch);
                 if (Vostok.Diagnostics.SnowLiveTrace.SampleStep)
                     Vostok.Diagnostics.SnowLiveTrace.Write("wheel.snow.contact",
                         $"vehicle={vehicle?.ID} axle={i} loadN={patch.Force:F1} slip={patch.Slip:F3} travel={patch.Travel:F4} shearJ={patch.ShearWork:F4} plowJ={patch.PlowWork:F4} sink={patch.Sinkage:F4} dt={dt:F4}");
@@ -308,10 +314,10 @@ internal static class WheeledDynamics
         {
             // Real 6x6 undercarriage contact is frame rails, differential housings and
             // front skid plate — not a sealed full-width barge hull between the tyres.
-            float innerSpan = spec.Geometry.WidthMetres * itemScale / spec.Geometry.NominalScale - contactWidth;
-            float effectiveBellyWidth = MathF.Min(innerSpan * 0.44f, 0.92f * itemScale / spec.Geometry.NominalScale);
+            float effectiveBellyWidth = TruckBellyFootprint.Width(spec.Geometry.WidthMetres, spec.Wheeled.ContactWidthMetres) *
+                itemScale / spec.Geometry.NominalScale;
             Belly(body, frameOffset, axles[0] * direction, axles[count - 1] * direction,
-                effectiveBellyWidth, projection, gravity, inertia, dt, contacts);
+                effectiveBellyWidth, projection, gravity, inertia, dt, contacts, spec.Geometry.Name == "c4310");
         }
 
         if (tread is { } ts)
@@ -409,14 +415,14 @@ internal static class WheeledDynamics
     }
 
     private static void Belly(Body body, Vector2 frame, float firstX, float lastX, float width,
-        float projection, Vector2 gravity, float inertia, float dt, ReadOnlySpan<WheelContact> wheels)
+        float projection, Vector2 gravity, float inertia, float dt, ReadOnlySpan<WheelContact> wheels, bool projectedHull)
     {
         if (!(width > 0) || !WeatherBridge.HasWheelLoad) return;
         // Resolve the underbody in narrow strips. Read them all before
         // stamping: a berm from one strip cannot lift a neighbour this tick.
         const int strips = 16;
-        Span<Vector2> stamps = stackalloc Vector2[strips];
-        Span<float> speeds = stackalloc float[strips];
+        Span<(Vector2 point, int node, float width, float speed, float support, float work)> stamps =
+            stackalloc (Vector2, int, float, float, float, float)[strips];
         int stampCount = 0;
         var footprint = new TruckBellyFootprint(firstX, lastX, width, projection);
         float pitch = footprint.Span / strips;
@@ -443,11 +449,14 @@ internal static class WheeledDynamics
         {
             int i = positive ? strips - j - 1 : j;
             float x = footprint.Start + (i + .5f) * pitch;
-            footprint.SourceRange(x, out float low, out float high);
+            // The truck hull fixture is already in the projected frame;
+            // inverse projection belongs only to legacy side-plane shapes.
+            float low = x, high = x;
+            if (!projectedHull) footprint.SourceRange(x, out low, out high);
             if (!BellyBottom(body, low, high, out float y)) { previousDepth = 0; continue; }
             Vector2 point = body.GetWorldPoint(new Vector2(x, y));
             Vector2 world = ConvertUnits.ToDisplayUnits(point + frame);
-            if (!WeatherBridge.ReadBelly(world, out BellySample sample)) { previousDepth = 0; continue; }
+            if (!WeatherBridge.ReadBelly(world, out BellySample sample, out int node)) { previousDepth = 0; continue; }
 
             Vector2 normal = new(sample.NormalX, sample.NormalY);
             Vector2 tangent = new(normal.Y, -normal.X);
@@ -472,12 +481,18 @@ internal static class WheeledDynamics
             body.ApplyForce(force, point);
             velocity += force * (dt / body.Mass);
             spin += WheeledDrive.Cross(arm, force) * dt / inertia;
-            stamps[stampCount] = world;
-            speeds[stampCount++] = speed * tangent.X;
+            float deliveredPlow = plow > 0f ? loss * plow / MathF.Max(.000001f, sample.Friction * support + plow) : 0f;
+            float work = deliveredPlow * MathF.Abs(speed) * dt;
+            if (support > 0f || work > 0f)
+                stamps[stampCount++] = (world, node, stripWidth, speed * tangent.X, support, work);
         }
         float rake = MathF.Tan(body.Rotation);
         for (int i = 0; i < stampCount; ++i)
-            WeatherBridge.LoadBelly(stamps[i], half, speeds[i], dt, rake);
+        {
+            ref readonly var stamp = ref stamps[i];
+            WeatherBridge.LoadBelly(stamp.point, stamp.node, half, stamp.width, rake,
+                stamp.speed, dt, stamp.support, stamp.work);
+        }
     }
 
     private static int Quantize(float value, float maximum) => (int)Math.Clamp(MathF.Round(value / maximum * 255), 0, 255);

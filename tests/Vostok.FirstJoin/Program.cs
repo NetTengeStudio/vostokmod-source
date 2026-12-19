@@ -182,6 +182,42 @@ public static partial class VostokNet
         Console.WriteLine("PASS registration → content → hot-apply → ordered delivery, owned bytes and sender identity");
     }
 
+    private static void DeferredFifo(GameClient client, ClientJoin join)
+    {
+        int before = received;
+        long prefix = checksum;
+
+        // Start with a known native-bound packet in JoinInbox (assets pending).
+        SetPhase(AssetPhase.Pending);
+        Feed(Word, 6);
+        Require(join.Current.Inbox.Count == 1, "first receipt held before assets complete");
+        var deferred = Fixture(Word, 7);
+        Exception receiveError = null;
+        var thread = new Thread(() =>
+        {
+            try { Deliver(deferred); }
+            catch (Exception error) { receiveError = error; }
+        });
+        thread.Start();
+        thread.Join();
+        if (receiveError != null) throw new InvalidOperationException("deferred test callback failed", receiveError);
+        Require(join.HasOffThreadPending && received == before, "valid off-main receipt waits for the main thread");
+
+        SetPhase(AssetPhase.Ready);
+        Feed(Word, 8);
+        var unbound = Fixture(Word, 9);
+        unbound.Reset(unbound.Buffer, unbound.LengthBits, null);
+        Deliver(unbound);
+        Require(received == before, "ready main-thread receipt cannot pass either older queue");
+        TickJoin(client);
+        Require(received == before + 3 && checksum == unchecked(prefix * 1000 + 678) &&
+            join.Current.Inbox.Count == 0 && !join.HasOffThreadPending,
+            "known sender: held → off-main → ready-main is FIFO; unknown null sender is never delivered");
+        TickJoin(client);
+        Require(received == before + 3, "deferred receipts delivered exactly once");
+        Console.WriteLine("PASS native PluginData dispatch: held/off-main/ready-main FIFO on bound connection");
+    }
+
     private static void Boundaries(GameClient client, ClientJoin join)
     {
         var session = join.Current;
@@ -389,6 +425,7 @@ public static partial class VostokNet
             Console.WriteLine($"First observed peer: {cost} B");
             Routes();
             Startup(client, join);
+            DeferredFifo(client, join);
             Boundaries(client, join);
             Reconnect(client, join);
             Book(client);

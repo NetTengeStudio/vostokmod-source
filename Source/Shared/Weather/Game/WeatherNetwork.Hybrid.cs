@@ -13,9 +13,32 @@ namespace Vostok.Weather;
 internal static partial class WeatherNetwork
 {
     private static readonly bool hybridEnabled = Environment.GetEnvironmentVariable("VOSTOK_SNOW_NET16")!="0";
-    private const byte HybridHello=23;
+    private const byte SnowFallbackOffer = 25, SnowFallbackAck = 26, SnowFallbackPublished = 27, SnowFallbackFailure = 28;
+    internal enum SnowFallbackReason : byte { Oversize = 1, Backlog = 2, NoProgress = 3, Restart = 4 }
+    internal enum SnowFallbackPhase : byte { None, Offered, Streaming, Published, Failed }
+
+    // One replacement of a recoverable V2 generation per round. An exact payload
+    // above the fixed transport cap cannot become sendable by retrying it.
+    internal static bool SnowFallbackRequired(SnowFallbackReason reason, ref byte retries)
+    {
+        if (reason == SnowFallbackReason.Oversize || retries >= 1) return true;
+        retries++;
+        return false;
+    }
+    internal static SnowFallbackPhase ConfirmSnowFallback(SnowFallbackPhase phase, bool published,
+        uint generation, uint sentGeneration, bool sentComplete)
+    {
+        if (!published && generation==0 && phase==SnowFallbackPhase.Offered)
+            return SnowFallbackPhase.Streaming;
+        if (published && generation!=0 && generation==sentGeneration && sentComplete && phase==SnowFallbackPhase.Streaming)
+            return SnowFallbackPhase.Published;
+        return phase;
+    }
+
+    internal static bool SnowFallbackJoinReady(SnowFallbackPhase phase, bool sentComplete) =>
+        sentComplete && phase is SnowFallbackPhase.None or SnowFallbackPhase.Published;
 #if SERVER
-    private static uint generation;
+    private static uint generation, nextFallbackOffer;
     private static int firstPeer;
     private static readonly List<(Client Client,Peer Peer)> subscribers=new();
     private readonly struct ImmediateHot
@@ -23,9 +46,8 @@ internal static partial class WeatherNetwork
         internal readonly Client Client;
         internal readonly SnowLink Link;
         internal readonly WireWriter Writer;
-        internal readonly int Copies;
-        internal ImmediateHot(Client client,SnowLink link,WireWriter writer,int copies)
-        { Client=client; Link=link; Writer=writer; Copies=copies; }
+        internal ImmediateHot(Client client,SnowLink link,WireWriter writer)
+        { Client=client; Link=link; Writer=writer; }
     }
     private static readonly List<ImmediateHot> immediate=new();
     private static readonly List<WireWriter> hotWriterPool=new();
@@ -61,6 +83,52 @@ internal static partial class WeatherNetwork
         immediate.Clear();
     }
 
+    private static void FailCommittedSnow(Client client, Peer peer, SnowFallbackReason reason, double now)
+    {
+        peer.ResetField();
+        if (!SnowFallbackRequired(reason, ref peer.CommittedRetries))
+        {
+            peer.NextSnapshot=now+3.0;
+            return;
+        }
+
+        if (++nextFallbackOffer == 0) ++nextFallbackOffer;
+        peer.FallbackOfferId=nextFallbackOffer;
+        peer.Fallback=SnowFallbackPhase.Offered;
+        peer.FallbackReason=reason;
+        peer.FallbackDeadline=now+20.0;
+        peer.NextFallbackOffer=now;
+        peer.FallbackSends=0;
+        ModLog.RateLimited("snow.commit.downgrade",
+            $"Committed snow unavailable for {client.Name} ({reason}); offering legacy snow for this round");
+    }
+
+    private static void ProgressSnowFallback(Client client, Peer peer, double now)
+    {
+        if (peer.Fallback is not (SnowFallbackPhase.Offered or SnowFallbackPhase.Streaming)) return;
+        if (now >= peer.FallbackDeadline)
+        {
+            peer.Fallback=SnowFallbackPhase.Failed;
+            peer.FieldSynced=false;
+            Header(SnowFallbackFailure);
+            writer.U32(peer.RoundTicket);
+            writer.U32(peer.FallbackOfferId);
+            writer.U8((byte)peer.FallbackReason);
+            VostokNet.SendBytes(WeatherWire.Channel,client.Connection,writer.Span,DeliveryMethod.Reliable,false);
+            ModLog.RateLimited("snow.commit.fallback-blocked",
+                $"Snow synchronization blocked for {client.Name}: legacy mode not confirmed before timeout ({peer.FallbackReason})");
+            return;
+        }
+        if (peer.Fallback != SnowFallbackPhase.Offered || now < peer.NextFallbackOffer || peer.FallbackSends >= 3) return;
+        peer.FallbackSends++;
+        peer.NextFallbackOffer=now+5.0;
+        Header(SnowFallbackOffer);
+        writer.U32(peer.RoundTicket);
+        writer.U32(peer.FallbackOfferId);
+        writer.U8((byte)peer.FallbackReason);
+        VostokNet.SendBytes(WeatherWire.Channel,client.Connection,writer.Span,DeliveryMethod.Reliable,false);
+    }
+
     private static void ReceiveSnow(Client sender,uint nonce,uint sequenceNumber,ReadOnlySpan<byte> payload)
     {
         SnowPublisherSession pub = publisher;
@@ -73,55 +141,33 @@ internal static partial class WeatherNetwork
         uint tick=r.U32(), seq=r.U32();
         if(r.Failed) return;
         double now=Timing.TotalTime;
-        if(type==SnowMessage.Ack && r.End) { link.Ack(seq,now,sender.Ping); return; }
-        if(type==SnowMessage.OpPing && r.End)
+        if(type==SnowMessage.Ack && r.End)
         {
-            if(unchecked((int)(seq-peer.ReceivedOpSeq))>0) peer.ReceivedOpSeq=seq;
+            int backlog=link.Backlog;
+            link.Ack(seq,now,sender.Ping);
+            if(link.Backlog<backlog) peer.CommittedProgressAt=now;
             return;
         }
         if(type==SnowMessage.Ready && r.End && tick>=peer.JoinTick && tick<=pub.Journal.Tick)
-        { peer.FieldSynced=true; link.FrameWait=Math.Min(seq,50000u)/1000d; return; }
-        if(type==SnowMessage.Reset && r.End && now>=peer.NextResync)
-        { peer.NextResync=now+3; peer.ForceFull=seq==1; peer.ResetField(); return; }
-        if(type!=SnowMessage.Nack || now<peer.NextNack ||
-           seq==0 || unchecked((int)(seq-peer.LastNack))<=0) return;
-        int n=r.U8();
-        if(n>128 || r.Failed || (n==0 ? r.Remaining is <8 or >960 || r.Remaining%8!=0 : r.Remaining!=4*n)) return;
-        if(!pub.Audit.Versions.TryGetValue(tick,out var version))
         {
-            if(tick<=pub.Journal.Tick && now>=peer.NextResync) { peer.NextResync=now+3; peer.ForceFull=true; peer.ResetField(); }
+            if(!peer.FieldSynced) peer.CommittedProgressAt=now;
+            peer.FieldSynced=true;
+            link.FrameWait=Math.Min(seq,50000u)/1000d;
             return;
         }
-        Span<int> pages=stackalloc int[n];
-        for(int i=0;i<n;i++)
-        {
-            int id=(int)r.U32();
-            if((uint)id>=(uint)pub.Field.Pages || (i>0 && pages[..i].Contains(id)) ||
-                (version.Strong==null && !version.Checks.ContainsKey(id))) return;
-            pages[i]=id;
-        }
-        if(n==0 && version.Strong==null) return;
-        if(n==0)
-        {
-            var groups=SnowCheckpoint.MissingGroups(SnowCheckpoint.Leaves(version.Strong),r.Raw(r.Remaining));
-            if(groups==null) return;
-            link.Enqueue(SnowMessage.Leaves,tick,groups);
-        }
-        else link.Enqueue(SnowMessage.Fix,tick,version.Correction(pages));
-        peer.NextNack=now+.10; peer.LastNack=seq;
+        if(type==SnowMessage.Reset && r.End && now>=peer.NextResync)
+        { peer.NextResync=now+3; FailCommittedSnow(sender,peer,SnowFallbackReason.Restart,now); return; }
+        // Committed clients recover with a fresh actual baseline. V1 replay controls are
+        // still supported by the client when it connects to an older publisher.
     }
 
-    private static void SendHot(Client client,SnowLink link,ReadOnlySpan<byte> payload,ref int budget,bool primary)
+    private static void SendHot(Client client,SnowLink link,ReadOnlySpan<byte> payload,ref int budget)
     {
         int bytes=47+payload.Length;
-        if(!primary && (link.Tokens<bytes || budget<bytes)) return;
-        if(primary)
-        {
-            const float LogReserve=1400f;
-            if(link.Tokens>LogReserve) link.Tokens=MathF.Max(LogReserve,link.Tokens-bytes);
-        }
-        else link.Tokens=MathF.Max(0f,link.Tokens-bytes);
-        budget=Math.Max(0,budget-bytes);
+        const int StateReserve=1400;
+        if(link.Tokens < bytes + StateReserve || budget < bytes) return;
+        link.Tokens-=bytes;
+        budget-=bytes;
         VostokNet.SendBytes(ChannelRegistry.SnowHotChannel, client.Connection, payload, DeliveryMethod.Unreliable, false);
     }
 
@@ -139,7 +185,11 @@ internal static partial class WeatherNetwork
         foreach(var pair in peers)
             if(pair.Key.Connection!=null && pair.Value.Hybrid && pair.Value.ClientAckedEpoch &&
                 pair.Value.Epoch==WeatherService.Epoch) subscribers.Add((pair.Key,pair.Value));
-        if(subscribers.Count==0 && (pub==null || !pub.HasInitialHistory)) { if(pub!=null) StopPublisher(); return; }
+        if(subscribers.Count==0)
+        {
+            pub?.Journal.FinishView();
+            return;
+        }
         if(pub==null)
         {
             TransitionPublisherEpoch(activeField, SnowRuntime.TopologyEpoch);
@@ -158,7 +208,7 @@ internal static partial class WeatherNetwork
             if(pub.Journal.Hot.Count==0) continue;
             var observer=client.Character?.WorldPosition ?? client.SpectatePos;
             float x=observer.HasValue ? WeatherMap.Local(observer.Value).X : 0;
-            WireWriter w=null; bool edge=false;
+            WireWriter w=null;
             Vec2 tile=default;
             foreach(var cmd in pub.Journal.Hot)
             {
@@ -173,60 +223,52 @@ internal static partial class WeatherNetwork
                     w.U32(pub.Journal.Tick); w.U32(unchecked((uint)(ushort)tx|((uint)(ushort)ty<<16)));
                 }
                 cmd.WriteNear(w,tile);
-                edge|=cmd.Op is SnowOp.Gate or SnowOp.Scatter or SnowOp.Dig;
                 if(w.Length+SnowImpulse.Bytes>SnowLink.Mtu) break;
             }
-            if(w!=null) immediate.Add(new ImmediateHot(client,link,w,edge ? -1 : 0));
+            if(w!=null) immediate.Add(new ImmediateHot(client,link,w));
         }
-        int activeHotPeers=immediate.Count;
-        // 1. Primary cosmetic HOT bypasses Token Bucket unconditionally (0 ms queue delay, 0 B GC)
-        for(int i=0;i<activeHotPeers;i++)
+        if (!pub.Journal.FinishView().IsEmpty)
         {
-            var item=immediate[i];
-            SendHot(item.Client,item.Link,item.Writer.Span,ref budget,primary:true);
-        }
-
-        var completed=pub.Journal.FinishView();
-        if(!completed.IsEmpty)
-        {
-            var version=pub.Audit.Publish(pub.Journal.Tick,completed);
-            pub.AppendHistory(pub.Journal.Tick,version.Payload);
-            uint weatherSeed=WeatherService.Director.Seed;
             uint tick=pub.Journal.Tick;
-            foreach(var (_,peer) in subscribers)
+            double now=Timing.TotalTime;
+            bool needDelta=false, needSnapshot=false;
+            foreach(var (client,peer) in subscribers)
             {
-                if(peer.Link?.Overloaded==true) peer.ResetField();
-                if(peer.Link==null)
+                if(peer.Link?.Overloaded==true)
+                    FailCommittedSnow(client,peer,SnowFallbackReason.Backlog,now);
+                else if(peer.Link is { } active && (!peer.FieldSynced || active.Backlog>0) && now-peer.CommittedProgressAt>=20.0)
+                    FailCommittedSnow(client,peer,SnowFallbackReason.NoProgress,now);
+                if(!peer.Hybrid) continue;
+                if(peer.Link!=null) needDelta=true;
+                else if(now>=peer.NextSnapshot) needSnapshot=true;
+            }
+            if (needDelta || needSnapshot)
+            {
+                byte[] delta = pub.CaptureCommitted(tick, pub.Journal.TickTime, needDelta);
+                foreach(var (client,peer) in subscribers)
                 {
+                    if(!peer.Hybrid) continue;
+                    if(peer.Link!=null && delta!=null)
+                    {
+                        if(!SnowLink.FitsEmptyOutbox(delta.Length) || !peer.Link.Enqueue(SnowMessage.CommittedDelta,tick,delta))
+                            FailCommittedSnow(client,peer,SnowFallbackReason.Backlog,now);
+                        continue;
+                    }
+                    if(now<peer.NextSnapshot) continue;
+                    byte[] snapshot = pub.GetOrBuildSnapshot(tick, WeatherService.Director.Seed, forceFull: true);
+                    if(!SnowLink.FitsEmptyOutbox(snapshot.Length))
+                    {
+                        FailCommittedSnow(client,peer,SnowFallbackReason.Oversize,now);
+                        continue;
+                    }
+                    // A new generation can only start from actual material at this boundary.
                     if(++generation==0) generation++;
                     peer.Link=new SnowLink(WeatherService.Epoch,generation);
                     peer.JoinTick=tick;
-                    if(pub.HasInitialHistory && !peer.ForceFull && pub.History.Count<=15)
-                    {
-                        bool enqueued=peer.Link.Enqueue(SnowMessage.Snapshot,tick,pub.InitialSnapshot);
-                        uint end=0;
-                        foreach(var page in pub.History)
-                        {
-                            if(!enqueued) break;
-                            enqueued=peer.Link.Enqueue(SnowMessage.Log,end+=SnowJournal.Interval,page);
-                        }
-                        if(!enqueued) peer.ResetField();
-                    }
-                    else
-                    {
-                        // Cache keyed strictly by (tick, forceFull) so full and delta joiners never share a buffer.
-                        byte[] snapshot=pub.GetOrBuildSnapshot(tick,weatherSeed,peer.ForceFull);
-                        if(!peer.Link.Enqueue(SnowMessage.Snapshot,tick,snapshot)) peer.ResetField();
-                    }
-                }
-                else
-                {
-                    peer.Link.Enqueue(SnowMessage.Log,tick,version.Payload);
-                    if(peer.ReceivedOpSeq!=peer.SentAckedOpSeq && peer.PendingAckOpSeq==0)
-                    {
-                        peer.PendingAckOpSeq=peer.ReceivedOpSeq;
-                        peer.PendingAckOpTick=SnowLink.ConfirmationTick(tick);
-                    }
+                    peer.FieldSynced=false;
+                    peer.CommittedProgressAt=now;
+                    if(!peer.Link.Enqueue(SnowMessage.CommittedSnapshot,tick,snapshot))
+                        FailCommittedSnow(client,peer,SnowFallbackReason.Backlog,now);
                 }
             }
         }
@@ -242,27 +284,61 @@ internal static partial class WeatherNetwork
                 budget-=packet.Length+47;
                 VostokNet.SendBytes(SnowLink.Channel,client.Connection,packet,DeliveryMethod.Reliable,false);
             }
-            if(peer.PendingAckOpSeq!=0 && peer.FieldSynced && peer.Link!=null &&
-               unchecked((int)(pub.Journal.Tick-peer.PendingAckOpTick))>=0)
-            {
-                var ackPkt=peer.Link.Header(SnowMessage.OpPing,peer.PendingAckOpTick,peer.PendingAckOpSeq);
-                VostokNet.SendBytes(SnowLink.Channel,client.Connection,ackPkt.Span,DeliveryMethod.Reliable,false);
-                peer.SentAckedOpSeq=peer.PendingAckOpSeq;
-                peer.PendingAckOpSeq=0;
-            }
+
         }
+        // Cosmetic contacts never outspend the authoritative lane or queue a retry.
+        foreach (var item in immediate)
+            SendHot(item.Client,item.Link,item.Writer.Span,ref budget);
     }
 #else
-    internal enum SnowSyncState : byte { Detached = 0, SyncingSnapshot = 1, CatchingUp = 2, Live = 3, Resyncing = 4 }
+    internal enum SnowSyncState : byte { Detached = 0, SyncingSnapshot = 1, CatchingUp = 2, Live = 3, Resyncing = 4, LegacySyncing = 5, Legacy = 6, LegacyBlocked = 7 }
     internal static SnowSyncState SyncState { get; private set; } = SnowSyncState.Detached;
 
     private static SnowLink snowLink;
     private static SnowReplica replica;
-    private static uint latestGeneration,latestGenerationEpoch,requestId,joinTarget;
+    private static uint latestGeneration,latestGenerationEpoch,requestId,joinTarget,committedModeEpoch;
+    internal static bool UsesCommittedSnow => WeatherService.Epoch != 0 && committedModeEpoch == WeatherService.Epoch;
+    private static uint fallbackModeEpoch, fallbackModeOffer, legacyPublishedGeneration;
+    private static bool legacyFallbackBlocked;
+    private static bool UsesLegacyFallback => fallbackModeEpoch != 0 && fallbackModeEpoch == WeatherService.Epoch;
+
+    private static void ReceiveSnowFallback(ref WireReader reader, uint epoch, bool failed)
+    {
+        uint ticket=reader.U32(), offer=reader.U32();
+        var reason=(SnowFallbackReason)reader.U8();
+        if(reader.Failed || !reader.End || ticket!=roundTicket || offer==0 ||
+           reason is <SnowFallbackReason.Oversize or >SnowFallbackReason.Restart) return;
+        if(UsesLegacyFallback && offer!=fallbackModeOffer) return;
+        if(!UsesLegacyFallback)
+        {
+            fallbackModeEpoch=epoch; fallbackModeOffer=offer; committedModeEpoch=0;
+            legacyPublishedGeneration=0;
+            ClearReplica(); // The already published SnowRuntime.Field remains visible.
+            SyncState=SnowSyncState.LegacySyncing;
+            recovery=$"Legacy snow fallback ({reason})";
+            ModLog.RateLimited("snow.commit.fallback-client", recovery);
+        }
+        if (failed)
+        {
+            legacyFallbackBlocked=true;
+            clientFieldSynced=false;
+            SyncState=SnowSyncState.LegacyBlocked;
+            recovery=$"Legacy snow synchronization blocked ({reason})";
+            ModLog.RateLimited("snow.commit.fallback-client-blocked", recovery);
+        }
+        else if(!legacyFallbackBlocked) SendFallbackReceipt(SnowFallbackAck, 0);
+    }
+
+    private static void SendFallbackReceipt(byte type, uint fieldGeneration)
+    {
+        writer.Clear(); writer.U8(type); writer.U32(roundTicket); writer.U32(fallbackModeEpoch);
+        writer.U32(fallbackModeOffer); writer.U32(fieldGeneration);
+        VostokNet.SendBytes(WeatherWire.Channel,writer.Span,DeliveryMethod.Reliable,false);
+    }
     private static bool requestFull;
-    private static double nextNack,nextReady,lastPacket,lastAckSentAt,nextOpPingAt;
-    private static uint pendingAckSeq,pendingAckTick,lastSentOpSeq,pendingAckedOpSeq,pendingAckedOpTick;
-    private static int pendingAckCount;
+    private static double nextNack,nextReady,lastPacket,lastAckSentAt;
+    private static uint pendingAckSeq,pendingAckTick;
+    private static int pendingAckCount, completedBytes, pendingLogBytes;
     private static readonly Dictionary<uint,byte[]> logPages=new();
     private static readonly Queue<(SnowMessage Kind,uint Tick,byte[] Data)> completedPages=new();
     private static double lastDrawTime;
@@ -305,13 +381,14 @@ internal static partial class WeatherNetwork
     }
     private static void ClearHybrid()
     {
-        clientReplicaField?.ClearPresentation();
-        completedPages.Clear(); adoptPending=false; lastDrawTime=0;
+        // The last published field stays visible until a complete replacement is adopted.
+        if (clientReplicaField != SnowRuntime.Field) clientReplicaField?.ClearPresentation();
+        completedPages.Clear(); completedBytes=pendingLogBytes=0; adoptPending=false; lastDrawTime=0;
         firstStamp=drawHead=0;
         FastStamps=Repairs=0;
         snowLink=null; replica=null; logPages.Clear(); presented.Clear(); presentationOrder.Clear();
-        nextReady=nextNack=lastPacket=lastAckSentAt=nextOpPingAt=0; requestId=0;
-        pendingAckSeq=pendingAckTick=lastSentOpSeq=pendingAckedOpSeq=pendingAckedOpTick=0; pendingAckCount=0;
+        nextReady=nextNack=lastPacket=lastAckSentAt=0; requestId=0;
+        pendingAckSeq=pendingAckTick=0; pendingAckCount=0;
         SyncState = SnowSyncState.Detached;
     }
     private static void SendControl(WireWriter packet) =>
@@ -328,14 +405,13 @@ internal static partial class WeatherNetwork
     private static void ReceiveSnowHot(ReadOnlySpan<byte> payload)
     {
         // Strict channel boundary: unreliable HOT channel may NEVER create snowLink/replica or advance generations.
-        if (!hybridEnabled || !Ready || !WeatherService.Active || payload.Length < SnowLink.HeaderSize) return;
+        if (!hybridEnabled || UsesLegacyFallback || !Ready || !WeatherService.Active || payload.Length < SnowLink.HeaderSize) return;
         var r = new WireReader(payload);
         var kind = (SnowMessage)r.U8();
         uint epoch = r.U32(), gen = r.U32(), tick = r.U32(), id = r.U32();
         if (r.Failed || kind != SnowMessage.Hot || epoch != WeatherService.Epoch || gen == 0) return;
         if (snowLink == null || snowLink.Generation != gen || replica == null) return;
         if (SnowRuntime.ReplicaTarget is not { } field || !ReferenceEquals(clientReplicaField, field)) return;
-        lastPacket = Timing.TotalTime;
         ReceivedBytes += payload.Length + 47;
         if (r.Remaining % 8 != 0 || (replica.Loaded && tick < replica.Tick)) return;
         var tile = new Vec2(unchecked((short)id) * 256, unchecked((short)(id >> 16)) * 256);
@@ -347,21 +423,32 @@ internal static partial class WeatherNetwork
             presentationOrder.Enqueue((tick, cmd.Index));
             if (presentationOrder.Count > 8192) presented.Remove(presentationOrder.Dequeue());
             if (firstStamp == 0) firstStamp = System.Diagnostics.Stopwatch.GetTimestamp();
-            if (clientFieldSynced) { field.Present(cmd, tick); FastStamps++; }
-            else if (SnowRuntime.RenderReady) { SnowRuntime.Field.Present(cmd, tick); FastStamps++; }
+            if (!clientFieldSynced) continue;
+            if (UsesCommittedSnow)
+            {
+                int node = field.FindGround(cmd.Point, 1.5f, 1.5f);
+                if (node >= 0) field.EmitRemoteDepression(node, cmd.Depth);
+            }
+            else field.Present(cmd, tick);
+            FastStamps++;
+            // Do not write a new generation's effects onto the old published field while catching up.
         }
     }
 
     private static void ReceiveSnow(ReadOnlySpan<byte> payload)
     {
-        if(!hybridEnabled || !Ready || !WeatherService.Active || SnowRuntime.ReplicaTarget is not { } field) return;
+        if(!hybridEnabled || UsesLegacyFallback || !Ready || !WeatherService.Active || SnowRuntime.ReplicaTarget is not { } field) return;
         var r=new WireReader(payload);
         var kind=(SnowMessage)r.U8(); uint epoch=r.U32(),gen=r.U32(),tick=r.U32(),id=r.U32();
         // Authoritative state channel strictly rejects cosmetic HOT packets.
+        bool committedPacket = kind is SnowMessage.CommittedSnapshot or SnowMessage.CommittedDelta;
         if(r.Failed || epoch!=WeatherService.Epoch || gen==0 || kind is not
-           (SnowMessage.Log or SnowMessage.Snapshot or SnowMessage.Fix or SnowMessage.Leaves or SnowMessage.OpPing)) return;
+           (SnowMessage.Log or SnowMessage.Snapshot or SnowMessage.Fix or SnowMessage.Leaves or
+            SnowMessage.CommittedSnapshot or SnowMessage.CommittedDelta) ||
+           (UsesCommittedSnow && !committedPacket)) return;
         if(snowLink==null || snowLink.Generation!=gen || clientReplicaField!=field)
         {
+            if (kind == SnowMessage.CommittedDelta) return;
             if(latestGenerationEpoch!=epoch) { latestGenerationEpoch=epoch; latestGeneration=0; }
             if(latestGeneration!=0 && unchecked((int)(gen-latestGeneration))<=0) return;
             // Acquire replica target BEFORE mutating latestGeneration so a transient null never deadlocks this generation.
@@ -369,6 +456,7 @@ internal static partial class WeatherNetwork
             if(nextField==null) return;
             ClearReplica();
             latestGeneration=gen; requestFull=false;
+            if(committedPacket) committedModeEpoch=epoch;
             snapshotParts=snapshotTotal=0;
             snowLink=new SnowLink(epoch,gen,reliableTransport:true);
             clientReplicaField=field=nextField;
@@ -379,18 +467,9 @@ internal static partial class WeatherNetwork
         double now = Timing.TotalTime;
         lastPacket=now;
         ReceivedBytes+=payload.Length+47;
-        if(kind==SnowMessage.OpPing)
-        {
-            if(r.End && unchecked((int)(id-pendingAckedOpSeq))>0)
-            {
-                pendingAckedOpSeq=id;
-                pendingAckedOpTick=tick;
-            }
-            return;
-        }
         try
         {
-            if(kind==SnowMessage.Snapshot)
+            if(kind is SnowMessage.Snapshot or SnowMessage.CommittedSnapshot)
             {
                 var probe=r;
                 uint first=probe.U32();
@@ -413,8 +492,10 @@ internal static partial class WeatherNetwork
             pendingAckCount++;
             if (data != null || pendingAckCount >= 4) FlushPendingAck(now);
             if(data==null) return;
-            if(completedPages.Count>=1024) throw new InvalidDataException("Snow receive backlog");
+            if(completedPages.Count>=1024 || data.Length > SnowLink.MaxInboxBytes-completedBytes-pendingLogBytes)
+                throw new InvalidDataException("Snow receive backlog");
             completedPages.Enqueue((kind,tick,data));
+            completedBytes+=data.Length;
         }
         catch(Exception e) when(e is InvalidDataException or ArgumentException or IOException or InvalidOperationException)
         {
@@ -439,16 +520,24 @@ internal static partial class WeatherNetwork
             {
                 drained++;
                 var (kind,tick,data)=page;
+                completedBytes-=data.Length;
                 switch(kind)
                 {
                     case SnowMessage.Snapshot:
-                        replica.Load(tick,WeatherService.Director.Seed,data);
+                    case SnowMessage.CommittedSnapshot:
+                        replica.Load(tick,WeatherService.Director.Seed,data,kind == SnowMessage.CommittedSnapshot);
                         joinTarget=tick; adoptPending=true;
                         SyncState = SnowSyncState.CatchingUp;
+                        if (kind == SnowMessage.CommittedSnapshot && replica.Waiting)
+                            throw new InvalidDataException("Committed snow baseline is not exact");
+                        break;
+                    case SnowMessage.CommittedDelta:
+                        replica.ApplyCommitted(tick,data);
+                        adoptPending=true;
                         break;
                     case SnowMessage.Log:
                         if(logPages.Count>=1024) throw new InvalidDataException("Snow journal backlog");
-                        if(!replica.Loaded || tick>replica.Tick) logPages.TryAdd(tick,data);
+                        if((!replica.Loaded || tick>replica.Tick) && logPages.TryAdd(tick,data)) pendingLogBytes+=data.Length;
                         break;
                     case SnowMessage.Leaves:
                         if(replica.NeedLeaves && tick==replica.Tick) { replica.Localize(tick,data); nextNack=0; }
@@ -463,6 +552,7 @@ internal static partial class WeatherNetwork
             if(replica.Loaded && !replica.Waiting && (replica.Replaying ||
                 logPages.Remove(replica.Tick+SnowJournal.Interval,out log)))
             {
+                if (log != null) pendingLogBytes-=log.Length;
                 int budget=!clientFieldSynced || logPages.Count>=3 ? SnowJournal.Interval :
                     logPages.Count>0 ? 6 : 4;
                 if(replica.Advance(replica.Tick+SnowJournal.Interval,log,WeatherService.Director,null,budget))
@@ -506,16 +596,6 @@ internal static partial class WeatherNetwork
         }
         // Advance replica strictly on fixed update cadence, independent of rendering FPS.
         ProcessBackground();
-        if(clientFieldSynced && clientReplicaField!=null && snowLink!=null && now>=nextOpPingAt)
-        {
-            uint latestOp=clientReplicaField.LatestClientOpSeq;
-            if(latestOp!=lastSentOpSeq)
-            {
-                lastSentOpSeq=latestOp;
-                nextOpPingAt=now+0.10;
-                SendControl(snowLink.Header(SnowMessage.OpPing,replica?.Tick ?? 0,latestOp));
-            }
-        }
         if(replica==null || !replica.Loaded || clientReplicaField!=SnowRuntime.ReplicaTarget) return;
         if(adoptPending && !replica.Replaying && !replica.Waiting && replica.Tick>=joinTarget)
         {
@@ -528,8 +608,9 @@ internal static partial class WeatherNetwork
                 return;
             }
             float lagSeconds = (float)Math.Clamp(WeatherService.Clock.Seconds - replica.Seconds, 0.0, .25);
-            uint? causalAckOp = pendingAckedOpSeq!=0 && replica.Tick>=pendingAckedOpTick ? pendingAckedOpSeq : null;
-            clientReplicaField.Adopt(replica.Confirmed,clientFieldSynced,replica.Tick,lagSeconds,causalAckOp);
+            // A transport acknowledgement is not proof of an applied foot or wheel contact.
+            clientReplicaField.Adopt(replica.Confirmed,!UsesCommittedSnow && clientFieldSynced,replica.Tick,lagSeconds,
+                smoothFlights: UsesCommittedSnow && clientFieldSynced);
             adoptPending=false;
             clientFieldSynced=clientFieldSynced || SnowRuntime.CommitReplica(clientReplicaField);
             if(clientFieldSynced) SyncState = SnowSyncState.Live;

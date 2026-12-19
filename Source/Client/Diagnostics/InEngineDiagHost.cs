@@ -1791,6 +1791,26 @@ internal static partial class InEngineDiagHost
         };
     }
 
+    private static object InspectSnowSupport(SnowTopology topology, in SnowTopologyNode node)
+    {
+        if ((uint)node.Shape >= (uint)topology.Grid.Geometry.Count) return null;
+        object match = null;
+        foreach (ref readonly var segment in topology.ChainSegments(node.ChainId))
+        {
+            if (segment.Shape != node.Shape || segment.Flags != node.Flags ||
+                node.X <= segment.A.X || node.X >= segment.B.X) continue;
+            if (match != null) return null; // Ambiguous fixtures cannot identify a contact.
+            match = new
+            {
+                owner = topology.Grid.Geometry.SnowOwner(segment.Shape),
+                surface = topology.Grid.Geometry.SnowSurfaceId(segment.Shape).ToString("X16"),
+                flags = (int)segment.Flags,
+                segment = new[] { segment.A.X, segment.A.Y, segment.B.X, segment.B.Y }
+            };
+        }
+        return match;
+    }
+
     private static object BuildWorldInspect(WeatherRect? roi)
     {
         Camera cam = GameMain.GameScreen?.Cam;
@@ -1815,6 +1835,8 @@ internal static partial class InEngineDiagHost
                 {
                     id = i,
                     chain = c.ChainId,
+                    displayTread = MathF.Round(snow.DisplayHeight(i, true), 4),
+                    support = InspectSnowSupport(topo, in c),
                     x = MathF.Round(c.X, 3),
                     y = MathF.Round(c.GroundY, 3),
                     hBack = MathF.Round(snow.HBack[i], 4),
@@ -1844,6 +1866,7 @@ internal static partial class InEngineDiagHost
                     feet.Add(new
                     {
                         limb = l.type.ToString(),
+                        loadedBootNode = SnowContacts.ObservedLoadedBootNode(c, l.type, snow),
                         x = MathF.Round(fl.X, 3),
                         y = MathF.Round(fl.Y, 3),
                         soleY = MathF.Round(ft.Sole.Y, 4),
@@ -1940,6 +1963,10 @@ internal static partial class InEngineDiagHost
         {
             roi = new { rect.Left, rect.Bottom, rect.Right, rect.Top },
             weather = new { ws.Temperature, windX = ws.Wind.X, windY = ws.Wind.Y, ws.Snowfall, ws.Drifting, ws.Cloud, clockSec = WeatherService.Clock.Seconds },
+            weatherEpoch = WeatherService.Epoch,
+            topologyEpoch = SnowRuntime.TopologyEpoch,
+            snowLayout = snow?.Topology.LayoutHash.ToString("X16"),
+            snowVerifiedTick = WeatherNetwork.VerifiedTick,
             snowCount = snowSamples.Count,
             snowSamples,
             characters = chars,

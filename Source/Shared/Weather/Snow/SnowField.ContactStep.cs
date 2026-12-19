@@ -29,7 +29,8 @@ public sealed partial class SnowField
             if (order == 0) order = Pickup.CompareTo(other.Pickup);
             if (order == 0) order = Forward.CompareTo(other.Forward);
             if (order == 0) order = Penetration.CompareTo(other.Penetration);
-            return order == 0 ? Edge.CompareTo(other.Edge) : order;
+            if (order == 0) order = Edge.CompareTo(other.Edge);
+            return order == 0 ? Axle.CompareTo(other.Axle) : order;
         }
     }
 
@@ -162,12 +163,14 @@ public sealed partial class SnowField
         int left = first.First, right = first.Last;
         double grains = 0, rightGrains = 0, pickupRequest = 0;
         SnowOp kind = first.Kind;
+        bool hasBoot = false;
         foreach (ref readonly var row in loads)
         {
             left = Math.Min(left, row.First);
             right = Math.Max(right, row.Last);
             if (row.Kind is SnowOp.Foot or SnowOp.Prone)
             {
+                hasBoot |= row.Kind == SnowOp.Foot;
                 limit = MathF.Max(limit, row.Penetration);
                 edge = MathF.Max(edge, row.Edge);
                 pressure += row.Pressure;
@@ -195,14 +198,14 @@ public sealed partial class SnowField
             // Calm footsteps resting on the smoothed SnowBearingProfile collider have limit ~= 0,
             // yet apply real human boot pressure above snow yield strength; pass unconstrained
             // penetration for grounded SnowOp.Foot (airborne boots are already rejected in Indent).
-            float pen = kind == SnowOp.Foot ? float.PositiveInfinity : limit;
+            float pen = hasBoot ? float.PositiveInfinity : limit;
             var strain = new SnowIndentation(in layers, q.Tread, width, pressure, distance / pressure, duration, pen);
             CompressElastic(i, strain.Elastic);
             bond = strain.NextBond;
             float shear = strain.Shear / pressure;
             float gouge = MathF.Min(layers.Powder, q.Tread) * layers.Mobility * shear * travel / (width + travel);
             float envelope = MathF.Max(0, edge - (q.Back - q.Tread) / .68f);
-            float plasticCap = kind == SnowOp.Foot ? strain.Plastic + gouge : limit + strain.Elastic;
+            float plasticCap = hasBoot ? strain.Plastic + gouge : limit + strain.Elastic;
             float drop = MathF.Min(envelope, MathF.Min(q.Tread - .003f, MathF.Min(plasticCap, strain.Plastic + gouge)));
             drop = MathF.Min(drop, (float)((Volume(i, q.Back, q.Tread) - q.Mass / SnowMaterial.MaxDensity) / (.66 * arc)));
             if (drop >= .00002f)
@@ -224,7 +227,13 @@ public sealed partial class SnowField
         double mobilized = Math.Min(q.Mass, Math.Max(loss * layers.Density, q.Mass - Volume(i, back, tread) * SnowMaterial.MaxDensity));
         if (kind == SnowOp.Wheel)
             mobilized = Math.Max(mobilized, q.Mass - (double)tread * arc * SnowMaterial.MaxDensity);
-        double export = Math.Min(mobilized, grains);
+        // This is a loose parcel transfer. A wheel can compact packed snow,
+        // but an unmodelled fracture cannot silently turn it into tyre cargo
+        // or a new powder bank. Reject any export that would make the
+        // requested remaining volume less dense than the material supports.
+        double loose = Math.Max(0, q.Mass - q.Packed);
+        double densityBudget = Math.Max(0, q.Mass - Volume(i, back, tread) * SnowMaterial.MinDensity);
+        double export = Math.Min(Math.Min(mobilized, grains), Math.Min(loose, densityBudget));
         double carried = Math.Min(export, pickupRequest);
         if (carried > 0 && !predicting)
         {
@@ -260,17 +269,17 @@ public sealed partial class SnowField
         float back = q.Back, tread = q.Tread;
         var original = Section(i, predicting);
         q.Mass = Math.Max(0, q.Mass - source.Sent);
-        float minSum = (float)(2 * q.Mass / (SnowMaterial.MaxDensity * arc));
-        if (back + tread < minSum)
+        double targetVolume = Volume(i, back, tread);
+        double minVolume = q.Mass / SnowMaterial.MaxDensity;
+        if (targetVolume < minVolume)
         {
-            back = MathF.Min(original.Back, minSum - tread);
-            tread = MathF.Max(tread, minSum - back);
-        }
-        float maxSum = (float)(2 * q.Mass / (SnowMaterial.MinDensity * arc));
-        if (back + tread > maxSum)
-        {
-            tread = MathF.Min(tread, maxSum * .5f);
-            back = MathF.Max(tread, maxSum - tread);
+            // If rejected export still occupies this column, reduce the
+            // requested strain towards the old geometry. Neither face may
+            // rise above its pre-step height merely because a load repeats.
+            double available = Volume(i, original.Back, original.Tread) - targetVolume;
+            float retained = available > 0 ? (float)Math.Clamp((minVolume - targetVolume) / available, 0, 1) : 1f;
+            back += retained * (original.Back - back);
+            tread += retained * (original.Tread - tread);
         }
         float cut = MathF.Max(original.Back - back, original.Tread - tread);
         if (source.Kind is SnowOp.Wheel or SnowOp.Belly)
@@ -293,30 +302,35 @@ public sealed partial class SnowField
         ref readonly var origin = ref Topology.Nodes[source.Node];
         ref readonly var chain = ref Topology.Chains[origin.ChainId];
         bool boot = source.Kind is SnowOp.Foot or SnowOp.Prone;
-        int range = boot ? 4 : Math.Clamp((int)MathF.Ceiling(.72f / origin.ArcWidth), 6, 28);
-        double normalizer = MathF.Tan(MathF.PI / (2f * (range + 1)));
-        for (int d = 1; d <= range; d++)
+        // Width is in metres along the physical support, independent of atlas
+        // pages and of the donor's own tessellation. Existing footprint tuning
+        // remains a ceiling on growth, not a second height field.
+        float span = boot ? .16f : .72f;
+        float repose = Math.Clamp(Config?.Repose ?? SnowMaterial.ReposeTangent, .42f, .62f);
+        double traversed = 0;
+        for (int d = 1; traversed < span; d++)
         {
             int j = edge + d * side;
             if ((uint)(j - chain.NodeStart) >= (uint)chain.NodeCount || !Supported(j)) break;
-            if (activeLoads.ContainsKey(j)) continue;
-            var rim = Section(j, predicting);
-            // Protect both footprints and carved tyre ruts from being backfilled by trailing axles or edge transfer.
-            if (rim.Pressed) continue;
             ref readonly var n = ref Topology.Nodes[j];
-            float height = boot ? SnowTuning.FootRimMaxHeight : MathF.Min(0.18f, (range + 1 - d) * origin.ArcWidth * SnowMaterial.ReposeTangent);
-            float cap = MathF.Min(nodeHardCap[j], source.Shoulder + height);
-            if (!boot)
-            {
-                cap = MathF.Min(cap, BankLimit(j, j - 1, in chain));
-                cap = MathF.Min(cap, BankLimit(j, j + 1, in chain));
-            }
-            double room = (cap - .5 * (rim.Back + rim.Tread)) * n.ArcWidth;
-            if (room <= 0) continue;
-            // Zero at the contact edge and the toe of the bank. Avoid putting the
-            // largest fraction on the first free cell next to the depressed sole.
-            double weight = MathF.Sin(MathF.PI * d / (range + 1)) * normalizer;
-            double part = mass * weight;
+            double next = traversed + n.ArcWidth;
+            if (!(next > traversed)) break;
+            double part = mass * SnowConservativeFlux.MoundShare(traversed, next, span);
+            traversed = next;
+            if (!(part > 0) || activeLoads.ContainsKey(j)) continue;
+            var rim = Section(j, predicting);
+            // Contact export cannot be deposited underneath an occupied patch
+            // or on already compressed tread. Weather/gravity/real landings
+            // still go through their own physical operators.
+            if (rim.Pressed) continue;
+            float maxRise = boot ? SnowTuning.FootRimMaxHeight : MathF.Min(.18f, (float)Math.Max(0, span - traversed + n.ArcWidth) * repose);
+            float cap = MathF.Min(nodeHardCap[j], source.Shoulder + maxRise);
+            cap = MathF.Min(cap, BankLimit(j, j - 1, in chain, repose));
+            cap = MathF.Min(cap, BankLimit(j, j + 1, in chain, repose));
+            // The crest, not the cross-sectional mean, must fit beneath the
+            // cap. Otherwise a pre-existing groove falsely grants capacity.
+            double room = (cap - rim.Back) * n.ArcWidth;
+            if (!(room > 0)) continue;
             ref var receiver = ref CollectionsMarshal.GetValueRefOrAddDefault(receivers, j, out bool exists);
             receiver.Capacity = exists ? Math.Min(receiver.Capacity, room) : room;
             receiver.Gain.Add(new SnowPayload { Mass = part, Volume = part / source.Density, Stain = Stain[source.Node] });
@@ -324,15 +338,17 @@ public sealed partial class SnowField
         }
     }
 
-    private float BankLimit(int i, int j, in SnowChain chain)
+    private float BankLimit(int i, int j, in SnowChain chain, float repose)
     {
         if ((uint)(j - chain.NodeStart) >= (uint)chain.NodeCount || !Supported(j)) return nodeHardCap[i];
         ref readonly var n = ref Topology.Nodes[i];
-        ref readonly var near = ref Topology.Nodes[j];
+        ref readonly var neighbour = ref Topology.Nodes[j];
+        // An active neighbour may settle further during contact; use the
+        // requested lower bound, never promise capacity on old free height.
         float back = activeLoads.TryGetValue(j, out int index) ? compression[index].Section.Back :
             predicting ? VisualBack(j) : HBack[j];
-        float rise = MathF.Abs(near.X - n.X) * SnowMaterial.ReposeTangent;
-        return (near.GroundY - n.GroundY + back * near.InvNormalY + rise) * n.NormalY;
+        return SnowConservativeFlux.ShoulderCap(n.GroundY, n.NormalY, neighbour.GroundY + back * neighbour.InvNormalY,
+            MathF.Abs(neighbour.X - n.X), repose);
     }
 
     private void ApplyTransfer(int i, in Receiver target)
@@ -341,7 +357,7 @@ public sealed partial class SnowField
         double fraction = Accepted(in target);
         double mass = target.Gain.Mass * fraction;
         float rise = (float)(target.Gain.Volume * fraction / Topology.Nodes[i].ArcWidth);
-        float fill = q.Pressed ? 0f : MathF.Min(.35f * (q.Back - q.Tread), rise * .5f);
+        float fill = MathF.Min(.35f * (q.Back - q.Tread), rise * .5f);
         if (!predicting)
         {
             Stain[i] = (float)((q.Mass * Stain[i] + mass * target.Gain.Stain) / (q.Mass + mass));
@@ -349,7 +365,7 @@ public sealed partial class SnowField
         }
         q.Mass += mass;
         q.Back += rise - fill;
-        q.Tread += q.Pressed ? 0f : rise + fill;
+        q.Tread += rise + fill;
         q.Active *= MathF.Exp(-rise / .075f);
         q.Bond *= MathF.Exp(-rise / .024f);
         WriteContact(i, in q, predicting, false, SnowOp.Deposit);

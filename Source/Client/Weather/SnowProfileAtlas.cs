@@ -9,8 +9,8 @@ namespace Vostok.Weather;
 /// <summary>
 /// Row-pair slice descriptor inside the 2048 x (2 * Chunks) HalfVector4 1D snow profile atlas.
 /// Each chunk occupies TWO consecutive rows:
-///   - Row (2 * RowIndex)     : (hBack, hTread, compaction, stain)  [4-tap Cubic B-Spline]
-///   - Row (2 * RowIndex + 1) : (crust, frontMask, skyExposure, 0)  [2-tap linear lookup on GPU]
+///   - Row (2 * RowIndex)     : (hBack, hTread, compaction, stain) [4-tap limited Hermite for heights]
+///   - Row (2 * RowIndex + 1) : (crust, frontMask, skyExposure, meltFilm) [2-tap linear lookup]
 /// Both rows have 3 padding texels on each end (clamped at chain ends, neighbor-copied across >81.9m chunk seams).
 /// </summary>
 public readonly struct SnowAtlasChunk
@@ -70,6 +70,23 @@ public sealed class SnowProfileAtlas : IDisposable
 
     public int ChainChunkStart(int chainId) => chainChunkStart[chainId];
     public int ChainChunkCount(int chainId) => chainChunkCount[chainId];
+
+    // Both rows are the CPU mirror of the exact point-sampled GPU texture.
+    // An off-screen dirty chunk may still contain older display-height bytes.
+    internal bool TryReadPackedRows(SnowField field, int chain, int primaryRow,
+        out ReadOnlySpan<HalfVector4> heights, out ReadOnlySpan<HalfVector4> state)
+    {
+        heights = default;
+        state = default;
+        int chunk = primaryRow / RowsPerChunk;
+        if (field == null || fullDirty || !ReferenceEquals(boundField, field) || primaryRow < 0 || primaryRow % RowsPerChunk != 0 ||
+            (uint)chunk >= (uint)chunks.Length || chunks[chunk].ChainId != chain ||
+            chunkStamp[chunk] != field.ChainStamp(chain)) return false;
+        int offset = primaryRow * AtlasWidth;
+        heights = cpuAtlas.AsSpan(offset, AtlasWidth);
+        state = cpuAtlas.AsSpan(offset + AtlasWidth, AtlasWidth);
+        return true;
+    }
 
     public void Bind(SnowTopology newTopology)
     {
@@ -152,7 +169,9 @@ public sealed class SnowProfileAtlas : IDisposable
     /// <summary>
     /// Direct 1:1 O(dirty chains) sync from SnowField into the paired 2048 x (2 * Chunks) HalfVector4 atlas.
     /// </summary>
-    public void SyncFromField(SnowField field, WeatherRect? view = null)
+    public void SyncFromField(SnowField field, WeatherRect? view = null) => SyncFromField(field, view, null);
+
+    internal void SyncFromField(SnowField field, WeatherRect? view, SnowChainMesh drawMesh)
     {
         if (topology == null || topology.Chains.Length == 0 || field == null || !ReferenceEquals(field.Topology, topology))
             return;
@@ -173,8 +192,14 @@ public sealed class SnowProfileAtlas : IDisposable
             ref readonly var ch = ref topology.Chains[c];
             if (ch.NodeCount <= 0 || chunk.NodeCount <= 0) { chunkStamp[ci] = stamp; continue; }
             int first = ch.NodeStart + chunk.NodeOffset, end = Math.Min(ch.NodeStart + ch.NodeCount - 1, first + chunk.NodeCount - 1);
-            if (!fullDirty && view is { } v && (topology.Nodes[end].RightX < v.Left - 1f || topology.Nodes[first].LeftX > v.Right + 1f ||
-                ch.Bounds.Bottom > v.Top + 1f || ch.Bounds.Top + field.ChainMaxEnvelopeHeight(c) < v.Bottom - 1f)) continue;
+            if (!fullDirty && view is { } v)
+            {
+                if (topology.Nodes[end].RightX < v.Left - 1f || topology.Nodes[first].LeftX > v.Right + 1f) continue;
+                // Use the very envelope that will submit the color and mask
+                // quads. A bare-height vertical cull is not their coverage.
+                if (drawMesh != null ? !drawMesh.DrawSpanOverlaps(c, in v) :
+                    ch.Bounds.Bottom > v.Top + 1f || ch.Bounds.Top + field.ChainMaxEnvelopeHeight(c) < v.Bottom - 1f) continue;
+            }
             int startNode = ch.NodeStart, endNode = startNode + ch.NodeCount - 1;
             int baseNode = first - PadTexels, cols = chunk.NodeCount + 2 * PadTexels;
             int row = ci * RowsPerChunk, pBase = row * AtlasWidth, sBase = pBase + AtlasWidth;
