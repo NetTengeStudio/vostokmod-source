@@ -246,7 +246,7 @@ internal static class LivingCrewMotion
             // Smooth 3D rim grip driven by filtered steering angle (no raw snap), plus horn / gear-shift reach!
             float yaw = tracked.Steering.Heading;
             float wheelRad = C4310SteeringWheel.Rotation(steer);
-            float sweep = 0.78f * MathF.Sin(wheelRad);
+            float sweep = 0.82f * MathF.Sin(wheelRad);
             float ratio = C4310CabMotion.Units * scale / 100f;
             Matrix localToSim = Matrix.CreateScale(ratio * vehicle.body.Dir, ratio, 1f) * Matrix.CreateRotationZ(vehicle.body.Rotation);
             Vector2 originSim = ConvertUnits.ToSimUnits(vehicle.WorldPosition);
@@ -254,8 +254,8 @@ internal static class LivingCrewMotion
             Vector2 ModelToSim(Vector2 modelPt) => originSim + Vector2.TransformNormal(modelPt, localToSim);
 
             // Subtle steering hand push-pull offset along the rim + tiny engine vibration.
-            Vector2 leftRim = C4310SteeringWheel.Grip(0.68f - sweep, yaw);
-            Vector2 rightRim = C4310SteeringWheel.Grip(MathF.PI - 0.10f - sweep, yaw);
+            Vector2 leftRim = C4310SteeringWheel.Grip(0.69f - sweep, yaw);
+            Vector2 rightRim = C4310SteeringWheel.Grip(MathF.PI - 0.08f - sweep, yaw);
 
             // Shift both rim grips slightly with suspension jolt so wrists don't hyperextend on bumps.
             Vector2 rimBounce = cabUp * (jolt.Y * 0.25f + engineBuzz * 0.45f * scale);

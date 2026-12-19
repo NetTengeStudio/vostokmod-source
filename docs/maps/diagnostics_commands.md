@@ -6,7 +6,7 @@
 
 | Type | Lines | Location |
 | --- | ---: | --- |
-| `GpuPipelineProbe` (class) | 986 | `Source/Client/Diagnostics/GpuPipelineProbe.cs:30-1015` |
+| `GpuPipelineProbe` (class) | 994 | `Source/Client/Diagnostics/GpuPipelineProbe.cs:30-1023` |
 | `EngineDiagnostics` (class) | 535 | `Source/Shared/Diagnostics/EngineDiagnostics.cs:16-550` |
 | `SnowProfiler` (class) | 463 | `Source/Client/Diagnostics/SnowProfiler.cs:31-493` |
 | `GpuPipelineProbe` (class) | 335 | `Source/Client/Diagnostics/LightXray.cs:60-394` |

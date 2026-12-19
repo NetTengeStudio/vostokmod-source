@@ -147,21 +147,6 @@ internal static partial class VehicleMeshRenderer
         return true;
     }
 
-    internal static bool TryProjectTruckDir3D(Item item, Vector3 localDir, bool draw, out Vector2 worldDir, out float dirZ)
-    {
-        worldDir = default;
-        dirZ = 0f;
-        if (item?.body is not { Enabled: true }) return false;
-        float heading = TruckHeading(item, draw);
-        Vector3 rotated = Vector3.Transform(localDir, Matrix.CreateRotationY(heading));
-        (float sin, float cos) = MathF.SinCos(draw ? item.body.DrawRotation : item.body.Rotation);
-        worldDir = new Vector2(rotated.X * cos - rotated.Y * sin, rotated.X * sin + rotated.Y * cos);
-        dirZ = rotated.Z;
-        return true;
-    }
-
-    // Ray-AABB test in C-4310 local model units (200 units = 1 m) from a lamp socket toward the camera.
-    // Prevents far-side headlights/taillights from shining through the cab, kung body, or middle wheels on 3/4 turns.
     internal static bool IsC4310PointOccluded(Item item, Vector3 localModelUnits, bool draw)
     {
         if (item?.body == null) return false;

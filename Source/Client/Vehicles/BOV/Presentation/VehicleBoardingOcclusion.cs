@@ -23,7 +23,8 @@ internal static class VehicleBoardingOcclusion
 
     private static bool reentry;
     private static bool drawingCabinPass;
-    private static Context current;
+    private static Context current, cabinContext;
+    private static Character cabinActor;
     private static readonly HashSet<Character> DrawnInCabinPass = new();
     private static readonly VertexPositionColorTexture[] Output = new VertexPositionColorTexture[12];
 
@@ -64,11 +65,13 @@ internal static class VehicleBoardingOcclusion
                 if (c is not { IsVisible: true, Removed: false } || DrawnInCabinPass.Contains(c)) continue;
                 Context ctx = ForCharacter(c);
                 if (!ctx.Cabin) continue;
+                cabinActor = c;
+                cabinContext = ctx;
                 c.Draw(spriteBatch, cam);
                 DrawnInCabinPass.Add(c);
             }
         }
-        finally { drawingCabinPass = false; }
+        finally { drawingCabinPass = false; cabinActor = null; cabinContext = default; }
     }
 
     private static bool SkipDrawnCharacter(Character __instance)
@@ -92,48 +95,68 @@ internal static class VehicleBoardingOcclusion
         current = owner is Character holder ? ForCharacter(holder) : default;
     }
 
-    private static float CabInteriorShade(Item vehicle, bool seatedCab)
+    private static float Interior(Character actor)
+        => VehicleBoardingService.TruckPath(actor, out float seconds, out bool exit)
+            ? C4310Transit.Interior(seconds, exit) : 1f;
+
+    // Slice in the same model space as the articulated door. The shell itself,
+    // including the rotated leaf, glass and posts, masks the moving actor.
+    internal static Vector3 TruckPlane(Item item, Character actor, int seat, Vector3 seated)
     {
-        if (!seatedCab) return 1f;
+        float inside = Interior(actor);
+        if (inside >= 1f) return seated;
+        int leaf = Core.C4310Leaf.Side(seat, item.body.Dir < 0);
+        var door = Core.C4310Leaf.At(leaf);
+        float side = MathF.Sign(door.Shape.Pivot.Z);
+        float opening = C4310Hatches.For(item)?.Opening(leaf) ?? 0;
+        float swing = Core.MeshArticulation.HatchSwing(opening);
+        Vector3 outside = new(door.Centre.X, door.Centre.Y, door.Shape.Pivot.Z + side * (.48f - .29f * swing));
+        return Vector3.Lerp(outside, seated, inside);
+    }
+
+    private static Context TruckContext(Item vehicle, Character actor, int seat)
+    {
+        int band = VehicleMeshRenderer.CabinBand(vehicle, seat);
+        if (band < 0) return default;
+        float inside = Interior(actor);
+        var body = vehicle.body;
+        // Already in draw space. Never transform this plane from the simulation frame again.
+        body.UpdateDrawPosition();
+        Matrix orientation = VehicleMeshRenderer.Orientation(vehicle, vehicle.GetComponent<VostokVehicleComponent>(), null);
+        int leaf = Core.C4310Leaf.Side(seat, orientation.M33 < 0);
+        var door = Core.C4310Leaf.At(leaf);
+        var doors = C4310Hatches.For(vehicle);
+        float opening = doors?.Opening(leaf) ?? 0;
+        Matrix rotation = Core.MeshArticulation.Hatch(in door.Shape, opening, Core.HatchHinge.Leaf);
+        Vector3 arm = Vector3.UnitX * (door.Shape.Max.X - door.Shape.Min.X);
+        Vector3 shut = Vector3.TransformNormal(arm, orientation);
+        Vector3 open = Vector3.TransformNormal(arm, rotation * orientation);
+        float aperture = Math.Clamp(MathF.Abs(open.X - shut.X) / MathF.Max(.15f, arm.X), 0f, 1f);
         float night = TruckDashboardCalibration.Night(WeatherService.Active, WeatherService.Sun.Altitude);
-        float doorOpen = 0f;
-        if (C4310Hatches.For(vehicle) is { } doors)
+        float shade = MathHelper.Lerp(.78f, .29f, night) + aperture * (.10f + .12f * night);
+        float sill = MathHelper.Lerp(1.519f, C4310CabMotion.Sill.Y, aperture);
+        float height = MathHelper.Lerp(-2f, sill, ProceduralCurves.MinimumJerk(inside));
+        Vector2 up = VehicleCrewPoses.Up(body.DrawRotation);
+        Vector2 edge = body.DrawPosition + up * (height * C4310CabMotion.Units * vehicle.Scale);
+        return new Context
         {
-            int nearLeaf = Core.C4310Leaf.Side(0, vehicle.body.Dir < 0);
-            int farLeaf = 1 - nearLeaf;
-            doorOpen = Math.Clamp(doors.Opening(nearLeaf) + doors.Opening(farLeaf) * 0.25f, 0f, 1f);
-        }
-        float enclosure = 1f - Math.Clamp(doorOpen * 0.72f, 0f, 0.72f);
-        // Match vehicle_surface.fx dark interior albedo at night so seated crew never glow like 2D stickers.
-        return MathHelper.Lerp(0.76f, 0.27f, Math.Clamp(night * 0.92f + 0.14f, 0f, 1f) * enclosure);
+            Active = seat < 2 && inside > 0f, Behind = seat >= 2 || inside <= 0f,
+            Origin = new Vector2(edge.X, -edge.Y), Normal = new Vector2(up.X, -up.Y),
+            Cabin = true, Band = band, VehicleDepth = VehicleMeshRenderer.CabinSpriteDepth(vehicle),
+            CabShade = MathHelper.Lerp(1f, shade, inside),
+            CabWarmth = seat < 2 ? inside * (doors?.Cabin?.DashboardLight ?? 0f) : 0f
+        };
     }
 
     private static Context ForCharacter(Character character)
     {
         if (character == null) return default;
+        if (character == cabinActor) return cabinContext;
         bool seated = VostokVehicleRiderComponent.TryGetSeat(character, out Item vehicle, out int seat);
         if ((seated || VehicleBoardingService.TryGetVehicle(character, out vehicle)) && C4310Passage.IsTruck(vehicle))
         {
-            if (!seated && (!HumanoidPoseDriver.DrawsBehindVehicle(character) ||
-                !VehicleBoardingService.TryGetSeat(character, out seat))) return default;
-            int band = VehicleMeshRenderer.CabinBand(vehicle, seat);
-            float warmth = seated && seat < 2 ? vehicle.GetComponent<VostokVehicleComponent>()?.Interaction.Cabin?.DashboardLight ?? 0 : 0;
-            float shade = CabInteriorShade(vehicle, seated && seat < 2);
-            if (seat < 2 && band >= 0 && HumanoidPoseDriver.TryGetClipPlane(character, out Vector2 cabWorld, out Vector2 cabNormal))
-            {
-                return new Context
-                {
-                    Active = true,
-                    Origin = new Vector2(cabWorld.X, -cabWorld.Y),
-                    Normal = new Vector2(cabNormal.X, -cabNormal.Y),
-                    Cabin = true,
-                    Band = band,
-                    VehicleDepth = vehicle.GetDrawDepth(),
-                    CabShade = shade,
-                    CabWarmth = warmth
-                };
-            }
-            return new Context { Behind = true, Cabin = band >= 0, Band = band, VehicleDepth = vehicle.GetDrawDepth(), CabShade = shade, CabWarmth = warmth };
+            if (!seated && !VehicleBoardingService.TryGetSeat(character, out seat)) return default;
+            return TruckContext(vehicle, character, seat);
         }
         bool exitingCabin = VehicleBoardingService.IsEmerging(character)
             && VehicleBoardingService.TryGetVehicle(character, out vehicle)
@@ -170,7 +193,7 @@ internal static class VehicleBoardingOcclusion
         if (warmth > 0.01f)
         {
             float night = TruckDashboardCalibration.Night(WeatherService.Active, WeatherService.Sun.Altitude);
-            float glow = warmth * (0.38f + 0.62f * night);
+            float glow = warmth * (0.38f + 0.62f * night) * (color.A / 255f);
             r += 54f * glow;
             g += 33f * glow;
             b += 14f * glow;

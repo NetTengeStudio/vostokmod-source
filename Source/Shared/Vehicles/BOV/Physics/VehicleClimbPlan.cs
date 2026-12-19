@@ -263,22 +263,6 @@ internal readonly struct VehicleClimbPlan
             Transit.Pose(skeleton, s, exiting, Relative(vehicle), Heading, opening,
                 vehicle.body.Dir, vehicle.body.Rotation, ConvertUnits.ToSimUnits(vehicle.WorldPosition), headRadius, ref pose, held == 1,
                 vehicle.GetComponent<VostokVehicleComponent>().Steering.SteerAngle / VehicleSteeringState.MaxSteerAngle);
-            if (Transit.Index < 2 && pose.BehindVehicle)
-            {
-#if CLIENT
-                vehicle.body.UpdateDrawPosition();
-                float clipRot = vehicle.body.DrawRotation;
-                Vector2 clipAnchor = vehicle.body.DrawPosition;
-#else
-                float clipRot = vehicle.body.Rotation;
-                Vector2 clipAnchor = vehicle.WorldPosition;
-#endif
-                Vector2 cabUp = VehicleCrewPoses.Up(clipRot);
-                pose.Clipped = true;
-                pose.ClipNormal = cabUp;
-                float clipMetres = MathHelper.Lerp(1.48f, C4310CabMotion.Sill.Y, Math.Clamp(opening * 1.4f, 0f, 1f));
-                pose.ClipOrigin = clipAnchor + cabUp * (clipMetres * C4310CabMotion.Units * vehicle.Scale);
-            }
             pose.Velocity = Vector2.Lerp(VehicleCrewPoses.PointVelocity(vehicle, ConvertUnits.ToDisplayUnits(pose.Collider), worker),
                 -(worker.Submarine?.Velocity ?? Vector2.Zero), support);
             pose.AngularVelocity = vehicle.body.AngularVelocity * (1f - support);

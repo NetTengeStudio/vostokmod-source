@@ -13,6 +13,8 @@ using Vostok.Core;
 using Vostok.Docs;
 using Vostok.Intro;
 using Vostok.Net;
+using Vostok.Vehicles;
+using Vostok.Vehicles.Input;
 using Vostok.Weather;
 using Vostok.Weather.Snow;
 #if CLIENT
@@ -83,6 +85,9 @@ internal static class Program
 #if SERVER
         TestServerHandshakeEnforcementAndLegacyGrace();
         TestDocNetPerConnectionCapAndPeerDisconnect();
+        TestDocNetStorageScopeColdDedicatedStart();
+        TestVehicleMotionAndRotorFairness();
+        TestVehicleConfigChannelServerRebind();
 #else
         TestJoinInboxRoundScope();
         TestOffThreadInboxFifoOrdering();
@@ -92,6 +97,7 @@ internal static class Program
         TestIntroDirectorClientFsmTransitions();
         TestIntroLateJoinAndReorderResilience();
         TestPeopleClientOfflineTerminalFail();
+        TestVehicleConfigChannelClientResync();
 #endif
 
         ModLog.Release();
@@ -1531,6 +1537,154 @@ internal static class Program
             "Only connB chunks may remain after connA disconnect");
         DocNet.ClearOutgoingForTest();
         Console.WriteLine($"PASS TestDocNetPerConnectionCapAndPeerDisconnect (connA capped, connB isolated, connB drained={drained.Count})");
+    }
+
+    private static void TestDocNetStorageScopeColdDedicatedStart()
+    {
+        string tempRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vostok_docscope_" + Guid.NewGuid().ToString("N"));
+        string mpDir = System.IO.Path.Combine(tempRoot, "Multiplayer");
+        string spDir = System.IO.Path.Combine(tempRoot, "Singleplayer");
+        try
+        {
+            System.IO.Directory.CreateDirectory(mpDir);
+            System.IO.Directory.CreateDirectory(spDir);
+            string Resolve(SaveUtil.SaveType t) => t == SaveUtil.SaveType.Multiplayer ? mpDir : spDir;
+
+            // Cold dedicated server: even before NetworkMember is assigned, scope MUST be Multiplayer.
+            var resolved = DocNet.ResolveStorageScope(Resolve, "docs.bin", isDedicatedServerHost: true);
+            Require(resolved.SaveType == SaveUtil.SaveType.Multiplayer && string.Equals(resolved.SaveFolder, mpDir, StringComparison.OrdinalIgnoreCase),
+                $"Cold dedicated server resolved wrong scope: {resolved.SaveType}:{resolved.SaveFolder}");
+
+            DocNet.BindStorageScopeForTest(in resolved);
+            byte[] payload = new byte[] { 1, 2, 3, 4 };
+            Require(DocNet.WriteToScopeForTest(in resolved, payload, out string okErr) && okErr == null,
+                $"Write to bound Multiplayer scope failed: {okErr}");
+            Require(System.IO.File.Exists(System.IO.Path.Combine(mpDir, ModStorage.ModFolder, "docs.bin")),
+                "docs.bin was not written to Multiplayer scope folder");
+
+            // Attempting to write to Singleplayer scope MUST be rejected with zero cross-mode writes.
+            var wrongScope = new DocNet.StorageScope(SaveUtil.SaveType.Singleplayer, spDir, "docs.bin");
+            Require(!DocNet.WriteToScopeForTest(in wrongScope, payload, out string mismatchErr) &&
+                    mismatchErr != null && mismatchErr.Contains("mismatch"),
+                "Cross-mode SP write MUST be rejected when bound to MP");
+            Require(!System.IO.File.Exists(System.IO.Path.Combine(spDir, ModStorage.ModFolder, "docs.bin")),
+                "Cross-mode SP file MUST NOT be created");
+
+            // Uninitialized scope MUST refuse writes.
+            DocNet.ResetStorageScopeForTest();
+            Require(!DocNet.WriteToScopeForTest(in resolved, payload, out string uninitErr) && uninitErr != null,
+                "Uninitialized StorageScope MUST refuse writes");
+            Console.WriteLine("PASS TestDocNetStorageScopeColdDedicatedStart (immutable MP scope, 0 SP/MP cross-writes)");
+        }
+        finally
+        {
+            DocNet.ResetStorageScopeForTest();
+            try { if (System.IO.Directory.Exists(tempRoot)) System.IO.Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static void TestVehicleMotionAndRotorFairness()
+    {
+        int[] peerCounts = { 1, 2, 3, 5, 8, 16 };
+        int[] externalPeriods = { 1, 2, 3, 4, 5 };
+        uint[] motionIntervals = { VehicleMotionChannel.FarEverySends, VehicleMotionChannel.DistantEverySends, VehicleMotionChannel.RestingEverySends };
+        uint[] rotorIntervals = { VehicleRotorChannel.FarEverySends, VehicleRotorChannel.DistantEverySends };
+
+        void CheckChannel(string name, uint[] intervals, Func<uint, int, uint, bool> predicate)
+        {
+            foreach (uint every in intervals)
+            {
+                foreach (int period in externalPeriods)
+                {
+                    foreach (int n in peerCounts)
+                    {
+                        var counts = new int[n];
+                        uint sendSlot = 0;
+                        int totalSends = (int)every * 6;
+                        for (int tick = 0; tick < totalSends * period; tick++)
+                        {
+                            if (tick % period != 0) continue;
+                            uint slot = sendSlot++;
+                            for (int c = 0; c < n; c++)
+                                if (predicate(slot, c, every)) counts[c]++;
+                        }
+                        for (int c = 0; c < n; c++)
+                            Require(counts[c] == 6,
+                                $"{name} fairness failed (every={every}, period={period}, N={n}, peer={c}: got {counts[c]}/6)");
+                    }
+                }
+            }
+        }
+
+        CheckChannel("VehicleMotionChannel", motionIntervals, VehicleMotionChannel.ShouldSendForPeer);
+        CheckChannel("VehicleRotorChannel", rotorIntervals, VehicleRotorChannel.ShouldSendForPeer);
+        Console.WriteLine("PASS TestVehicleMotionAndRotorFairness (N=1..16 x K=1..5 x all tiers, 0 starved peers, exact uniform 6/6)");
+    }
+
+    private static void TestVehicleConfigChannelServerRebind()
+    {
+        var ensureSlot = typeof(VehicleConfigChannel).GetMethod("EnsureSlot", BindingFlags.Static | BindingFlags.NonPublic);
+        var verifiedField = typeof(VehicleConfigChannel).GetField("Verified", BindingFlags.Static | BindingFlags.NonPublic);
+        var nextSendField = typeof(VehicleConfigChannel).GetField("NextSend", BindingFlags.Static | BindingFlags.NonPublic);
+        var activeField = typeof(VehicleConfigChannel).GetField("active", BindingFlags.Static | BindingFlags.NonPublic);
+        Require(ensureSlot != null && verifiedField != null && nextSendField != null && activeField != null,
+            "VehicleConfigChannel server internals missing");
+
+        VehicleConfigChannel.ResetConnection();
+        activeField.SetValue(null, true);
+        var client = (Client)RuntimeHelpers.GetUninitializedObject(typeof(Client));
+        var connField = typeof(Client).GetProperty("Connection")?.GetSetMethod(true)
+            ?? typeof(Client).GetField("<Connection>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic) as MemberInfo;
+        Require(connField != null, "Client.Connection backing member not found");
+        void SetConn(Client cl, NetworkConnection conn)
+        {
+            if (connField is MethodInfo mi) mi.Invoke(cl, new object[] { conn });
+            else if (connField is FieldInfo fi) fi.SetValue(cl, conn);
+        }
+
+        var conn1 = (NetworkConnection)RuntimeHelpers.GetUninitializedObject(typeof(LidgrenConnection));
+        var conn2 = (NetworkConnection)RuntimeHelpers.GetUninitializedObject(typeof(LidgrenConnection));
+        SetConn(client, conn1);
+
+        int slot1 = (int)ensureSlot.Invoke(null, new object[] { client, 1.0 });
+        Require(slot1 >= 0 && !VehicleConfigChannel.IsVerified(client), "Fresh client must not be verified");
+        var verified = (bool[])verifiedField.GetValue(null);
+        var nextSend = (double[])nextSendField.GetValue(null);
+        verified[slot1] = true;
+        nextSend[slot1] = 10.0;
+        Require(VehicleConfigChannel.IsVerified(client), "Verified client with matching conn1 must report IsVerified=true");
+
+        // Same Client object, NEW Connection (reconnect/mid-round rebind): MUST clear Verified and NextSend!
+        SetConn(client, conn2);
+        Require(!VehicleConfigChannel.IsVerified(client),
+            "New Connection on same Client slot MUST invalidate prior Verified state immediately");
+        int slot2 = (int)ensureSlot.Invoke(null, new object[] { client, 2.0 });
+        Require(slot2 == slot1 && !verified[slot2] && nextSend[slot2] == 0.0,
+            "EnsureSlot on replaced Connection must reuse slot, clear Verified, and clear NextSend");
+
+        VehicleConfigChannel.ResetConnection();
+        activeField.SetValue(null, false);
+        Console.WriteLine("PASS TestVehicleConfigChannelServerRebind (same slot new Connection resets Verified & NextSend)");
+    }
+#endif
+
+#if CLIENT
+    private static void TestVehicleConfigChannelClientResync()
+    {
+        var activeField = typeof(VehicleConfigChannel).GetField("active", BindingFlags.Static | BindingFlags.NonPublic);
+        var reqField = typeof(VehicleConfigChannel).GetField("requestNeeded", BindingFlags.Static | BindingFlags.NonPublic);
+        Require(activeField != null && reqField != null, "VehicleConfigChannel client internals missing");
+
+        activeField.SetValue(null, true);
+        VehicleConfigChannel.ResetConnection();
+        Require(!VehicleConfigChannel.IsReady && (bool)reqField.GetValue(null),
+            "ResetConnection while active MUST set IsReady=false and requestNeeded=true");
+
+        activeField.SetValue(null, false);
+        VehicleConfigChannel.ResetConnection();
+        Require(!(bool)reqField.GetValue(null),
+            "ResetConnection while inactive MUST clear requestNeeded");
+        Console.WriteLine("PASS TestVehicleConfigChannelClientResync (ResetConnection arms single-shot resync request)");
     }
 #endif
 }

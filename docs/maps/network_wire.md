@@ -6,19 +6,19 @@
 
 | Type | Lines | Location |
 | --- | ---: | --- |
-| `WeatherNetwork` (class) | 943 | `Source/Shared/Weather/Game/WeatherNetwork.cs:14-956` |
-| `VostokNet` (class) | 850 | `Source/Shared/Core/VostokNet.cs:926-1775` |
-| `WeatherNetwork` (class) | 528 | `Source/Shared/Weather/Game/WeatherNetwork.Hybrid.cs:13-540` |
-| `DocNet` (class) | 448 | `Source/Shared/Docs/Game/DocNet.cs:10-457` |
+| `WeatherNetwork` (class) | 955 | `Source/Shared/Weather/Game/WeatherNetwork.cs:14-968` |
+| `VostokNet` (class) | 852 | `Source/Shared/Core/VostokNet.cs:926-1777` |
+| `WeatherNetwork` (class) | 541 | `Source/Shared/Weather/Game/WeatherNetwork.Hybrid.cs:13-553` |
+| `DocNet` (class) | 494 | `Source/Shared/Docs/Game/DocNet.cs:10-503` |
 | `RotorcraftWire` (class) | 416 | `Source/Shared/Vehicles/BOV/Rotorcraft/RotorcraftWire.cs:8-423` |
-| `VostokNet` (class) | 394 | `Source/Client/Networking/ClientJoin.cs:13-406` |
+| `VostokNet` (class) | 398 | `Source/Client/Networking/ClientJoin.cs:13-410` |
 | `SnowJournal` (class) | 375 | `Source/Shared/Weather/Snow/SnowJournal.cs:54-428` |
 | `SnowFieldReplication` (class) | 302 | `Source/Shared/Weather/Snow/SnowFieldReplication.cs:15-316` |
 | `VostokNetProtocol` (class) | 228 | `Source/Shared/Core/VostokNet.cs:29-256` |
 | `DurakWire` (class) | 227 | `Source/Shared/Durak/DurakWire.cs:59-285` |
 | `ChannelRouter` (class) | 224 | `Source/Shared/Core/VostokNet.cs:258-481` |
+| `ClientJoin` (class) | 222 | `Source/Client/Networking/ClientJoin.cs:49-270` |
 | `PeopleServer` (class) | 219 | `Source/Shared/People/PeopleWire.cs:68-286` |
-| `ClientJoin` (class) | 218 | `Source/Client/Networking/ClientJoin.cs:49-266` |
 | `SnowAudit` (class) | 197 | `Source/Shared/Weather/Snow/SnowReconciliation.cs:14-210` |
 | `SnowReplica` (class) | 186 | `Source/Shared/Weather/Snow/SnowReconciliation.cs:212-397` |
 | `SensorWire` (class) | 176 | `Source/Shared/Vehicles/BOV/Combat/SensorWire.cs:7-182` |
@@ -56,7 +56,7 @@
 
 | Engine Target | Kind | Patch Location |
 | --- | --- | --- |
-| `(manual).(AccessTools.Method(client, "OnClientPeerDisconnect", new[] { typeof(PeerDisconnectPacket) }), prefi` | `Prefix` | `Source/Client/Networking/ClientJoin.cs:403` |
-| `(manual).(AccessTools.Method(client, "OnConnectionInitializationComplete", Type.EmptyTypes), postfix: ModuleH` | `Postfix` | `Source/Client/Networking/ClientJoin.cs:401` |
-| `(manual).(AccessTools.Method(client, nameof(GameClient.Update), new[] { typeof(float) }), prefix: ModuleHost.` | `Prefix` | `Source/Client/Networking/ClientJoin.cs:399` |
+| `(manual).(AccessTools.Method(client, "OnClientPeerDisconnect", new[] { typeof(PeerDisconnectPacket) }), prefi` | `Prefix` | `Source/Client/Networking/ClientJoin.cs:407` |
+| `(manual).(AccessTools.Method(client, "OnConnectionInitializationComplete", Type.EmptyTypes), postfix: ModuleH` | `Postfix` | `Source/Client/Networking/ClientJoin.cs:405` |
+| `(manual).(AccessTools.Method(client, nameof(GameClient.Update), new[] { typeof(float) }), prefix: ModuleHost.` | `Prefix` | `Source/Client/Networking/ClientJoin.cs:403` |
 | `(manual).(readMethod, prefix: new HarmonyMethod(typeof(VostokNet), prefixName) { priority = Priority.First })` | `Prefix` | `Source/Shared/Core/VostokNet.cs:1154` |

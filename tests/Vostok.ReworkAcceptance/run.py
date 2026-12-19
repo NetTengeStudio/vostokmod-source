@@ -105,7 +105,7 @@ def main():
     if git('rev-parse',BASE+'^{tree}').decode().strip()!=TREE:raise ValueError('wrong baseline tree')
     if sha((ROOT/FROZEN).read_bytes())!=FROZEN_SHA256:raise ValueError('changed frozen baseline receipt')
     manifest=ET.parse(ROOT/'filelist.xml').getroot()
-    if manifest.get('gameversion')!='1.15.33.2':raise ValueError('do not silently retarget shipping manifest')
+    if manifest.get('gameversion')!='1.15.40.0':raise ValueError('do not silently retarget shipping manifest')
     env=dict(os.environ,PYTHONDONTWRITEBYTECODE='1',DOTNET_CLI_TELEMETRY_OPTOUT='1',DOTNET_NOLOGO='1')
     env.setdefault('LIBGL_ALWAYS_SOFTWARE','1')
     # Optional certified local feed; ordinary NuGet restore is the default.

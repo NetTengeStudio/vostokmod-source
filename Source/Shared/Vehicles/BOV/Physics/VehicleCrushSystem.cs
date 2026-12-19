@@ -90,15 +90,15 @@ internal sealed class VehicleCrushSystem
 
     internal bool IsEntrained(Item vehicle, VostokVehicleComponent component, Fixture own, Fixture other, Character target)
     {
-        if (!Valid(target) || target.GodMode || component == null || component.Spec.Geometry.IsRotorcraft || target.Mass > component.SimulationMassKg * .25f ||
+        if (!(target.IsDead || target.Stun > .1f) || !Valid(target) || target.GodMode || component == null || component.Spec.Geometry.IsRotorcraft || target.Mass > component.SimulationMassKg * .25f ||
             own.UserData is VehicleFixtureRole.Gun or VehicleFixtureRole.Turret ||
             target.DisableImpactDamageTimer > .1f || !float.IsFinite(vehicle.body.LinearVelocity.X)) return false;
         Body chassis = vehicle.body.FarseerBody;
         float speed = MathF.Abs(chassis.GetLocalVector(chassis.LinearVelocity).X);
         if (Plugin.TryGetVehicleTelemetry(vehicle.ID, out VehicleTelemetry motion)) speed = MathF.Max(speed, MathF.Abs(motion.BeltSpeed));
         if (!float.IsFinite(speed) || speed < .35f) return false;
-        if (!HasOpposingSupport(target, chassis, -chassis.GetWorldVector(Vector2.UnitY)) || !IsInBelt(vehicle, component, other.Body.WorldCenter)) return false;
-        return target.IsDead || target.Stun > .1f;
+        return IsInBelt(vehicle, component, other.Body.WorldCenter) &&
+            HasOpposingSupport(target, chassis, -chassis.GetWorldVector(Vector2.UnitY));
     }
 
     private static bool IsInBelt(Item vehicle, VostokVehicleComponent component, Vector2 position)
@@ -177,11 +177,16 @@ internal sealed class VehicleCrushSystem
 
         float speed = MathF.Max(MathF.Abs(chassis.GetLocalVector(chassis.LinearVelocity).X), MathF.Abs(telemetry.BeltSpeed));
         if (!float.IsFinite(speed) || speed < .35f) return;
+        // A slow rolling truck cannot crush a pedestrian whom its 2.5D hull lets through.
+        // Keep the loaded-wheel test for prone victims and actual strikes.
+        bool passing = component.Interaction.Cabin != null && chassis.LinearVelocity.LengthSquared() < 1.60f * 1.60f &&
+            MathF.Abs(chassis.AngularVelocity) < .55f;
         float reach = Reach * vehicle.Scale;
         Gather(vehicle.WorldPosition - new Vector2(reach), vehicle.WorldPosition + new Vector2(reach));
         for (int c = 0; c < nearbyCount; c++)
         {
             Character target = nearby[c];
+            if (passing && target.IsHuman && !target.IsDead && target.Stun <= .1f && !target.IsRagdolled) continue;
             if (!Valid(target) || target.GodMode || target.Mass > chassis.Mass * .25f ||
                 Vector2.DistanceSquared(vehicle.WorldPosition, target.WorldPosition) > Reach * Reach * vehicle.Scale * vehicle.Scale) continue;
             Limb[] limbs = target.AnimController.Limbs;

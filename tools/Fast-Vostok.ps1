@@ -81,6 +81,38 @@ function Test-MgfxV8Header {
     return ($b.Length -ge 32 -and $b[0] -eq 77 -and $b[1] -eq 71 -and $b[2] -eq 70 -and $b[3] -eq 88 -and $b[4] -eq 8 -and $b[5] -eq $ExpectedProfByte)
 }
 
+function Test-DllPdbPair {
+    param([string]$DllPath, [string]$PdbPath, [string]$Label)
+    if (-not (Test-Path -LiteralPath $DllPath -PathType Leaf)) { throw "Missing DLL for ${Label}: $DllPath" }
+    if (-not (Test-Path -LiteralPath $PdbPath -PathType Leaf)) { throw "Missing PDB for ${Label}: $PdbPath" }
+    $dfs = [IO.File]::OpenRead($DllPath)
+    $pfs = [IO.File]::OpenRead($PdbPath)
+    try {
+        $pe = [System.Reflection.PortableExecutable.PEReader]::new($dfs)
+        $pdbProvider = [System.Reflection.Metadata.MetadataReaderProvider]::FromPortablePdbStream($pfs)
+        try {
+            $cvEntries = @($pe.ReadDebugDirectory() | Where-Object { $_.Type -eq [System.Reflection.PortableExecutable.DebugDirectoryEntryType]::CodeView })
+            if ($cvEntries.Count -eq 0) { throw "No CodeView debug directory in $DllPath" }
+            $cv = $pe.ReadCodeViewDebugDirectoryData($cvEntries[0])
+            $pdbReader = $pdbProvider.GetMetadataReader()
+            $idArr = $pdbReader.DebugMetadataHeader.Id
+            $pdbGuidBytes = New-Object byte[] 16
+            for ($i = 0; $i -lt 16; $i++) { $pdbGuidBytes[$i] = $idArr[$i] }
+            $pdbGuid = [Guid]::new($pdbGuidBytes)
+            if ($cv.Guid -ne $pdbGuid) {
+                throw "DLL/PDB GUID mismatch for ${Label}: DLL=$($cv.Guid) PDB=$pdbGuid"
+            }
+            Write-Host "[PAIR-OK] $Label GUID=$($cv.Guid) Age=$($cv.Age)"
+        } finally {
+            $pdbProvider.Dispose()
+            $pe.Dispose()
+        }
+    } finally {
+        $pfs.Dispose()
+        $dfs.Dispose()
+    }
+}
+
 function Copy-LockSafe {
     param([string]$Src, [string]$Dst, [string]$Label)
     if (-not (Test-Path -LiteralPath $Src -PathType Leaf)) { return $false }
@@ -378,6 +410,7 @@ try {
     if ($Deploy) {
         if ($cliDll) {
             $cliPdb = [IO.Path]::ChangeExtension($cliDll, '.pdb')
+            Test-DllPdbPair -DllPath $cliDll -PdbPath $cliPdb -Label 'Built Client'
             $null = Copy-LockSafe -Src $cliDll -Dst (Join-Path $modRoot 'Windows\Client\VostokModClient.dll') -Label 'Repo Client DLL'
             $null = Copy-LockSafe -Src $cliPdb -Dst (Join-Path $modRoot 'Windows\Client\VostokModClient.pdb') -Label 'Repo Client PDB'
             if (Test-Path -LiteralPath $localModRoot -PathType Container) {
@@ -387,6 +420,7 @@ try {
         }
         if ($srvDll) {
             $srvPdb = [IO.Path]::ChangeExtension($srvDll, '.pdb')
+            Test-DllPdbPair -DllPath $srvDll -PdbPath $srvPdb -Label 'Built Server'
             $null = Copy-LockSafe -Src $srvDll -Dst (Join-Path $modRoot 'Windows\Server\VostokModServer.dll') -Label 'Repo Server DLL'
             $null = Copy-LockSafe -Src $srvPdb -Dst (Join-Path $modRoot 'Windows\Server\VostokModServer.pdb') -Label 'Repo Server PDB'
             if (Test-Path -LiteralPath $localModRoot -PathType Container) {

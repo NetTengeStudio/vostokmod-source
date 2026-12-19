@@ -26,6 +26,19 @@ internal sealed class VehicleGmCommands
         if (VostokServices.Console == null) return;
         Register("deletetank", true);
         Register("repairtank", false);
+        ModCommands.Register("vostok_anim_debug", "К-4310 — активные переходы, фаза и счётчики поз.", _ => VehicleBoardingService.Diagnostics());
+        ModCommands.Register("vostok_anim_speed", "К-4310 — темп следующих переходов [0.65..1.35]. В сети задаётся сервером.", args =>
+        {
+            if (args.Length != 0 && GameMain.NetworkMember?.IsClient == true)
+            {
+                ModLog.Message("Темп задаётся в консоли сервера.");
+                return;
+            }
+            if (args.Length == 1 && float.TryParse(args[0].Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float value) && float.IsFinite(value))
+                VehicleBoardingService.Tempo = Math.Clamp(value, .65f, 1.35f);
+            ModLog.Message($"K4310 speed={VehicleBoardingService.Tempo:F2}");
+        });
 #if CLIENT
         ModCommands.Register(TeleportCommand, TeleportCommand + " [id]: перенести технику в точку курсора вместе с экипажем.", CommandFlags.IsCheat,
             args => Teleport(args, LocalCursor(), text => ModLog.Message(text, Color.Yellow)));

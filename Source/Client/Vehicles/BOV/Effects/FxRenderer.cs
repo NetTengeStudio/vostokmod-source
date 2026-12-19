@@ -198,8 +198,8 @@ internal static class FxRenderer
         EnsureResources(graphics, Math.Max(64, (VehicleFx.Particles?.Maximum ?? 512) + TruckPlumes.Budget));
 
         float night = TruckDashboardCalibration.Night(WeatherService.Active, WeatherService.Sun.Altitude);
-        float weatherScatter = Math.Clamp(weather.Snowfall * 1.4f + weather.Drifting * 0.9f + weather.Extinction * 18f, 0f, 1.4f);
-        float beamVisibility = Math.Clamp(0.24f + 0.76f * night + 0.28f * weatherScatter, 0.24f, 1.25f);
+        float weatherScatter = Math.Clamp(weather.Extinction * 12f + weather.Snowfall * .72f + weather.Drifting * .34f, 0, 1);
+        float beamVisibility = (.28f + .72f * night) * (.58f + .68f * weatherScatter);
         int beamQuads = 0, lensQuads = 0;
         const int maxBeamQuads = 32;
         int lensBase = maxBeamQuads * 4;
@@ -210,45 +210,32 @@ internal static class FxRenderer
             if (tracked?.Interaction.Cabin is not { Lit: true } cab || truck.Condition <= 0 || truck.InWater ||
                 truck.body is not { Enabled: true }) continue;
             if (WeatherLightHalos.NativeOwns(truck, out _)) continue;
-            if (!VehicleMeshRenderer.TryProjectTruckDir3D(truck, new Vector3(-1f, -0.085f, 0f), true, out Vector2 aim2D, out float aimZ))
-                continue;
-            float inPlane = aim2D.Length();
-            Vector2 fwd = inPlane > 0.20f ? aim2D / inPlane : Vector2.Normalize(new Vector2(aim2D.X, MathF.Min(aim2D.Y, -0.18f)));
-            Vector2 drawFwd = new(fwd.X, -fwd.Y);
-            Vector2 drawRight = new(-drawFwd.Y, drawFwd.X);
-            float forwardVis = Math.Clamp(inPlane, 0.25f, 1f);
-            float reachScale = (0.48f + 0.52f * forwardVis) * (truck.Scale / 0.5f);
-            float frontFacing = Math.Clamp(MathF.Abs(aimZ) * 0.55f + 0.45f * forwardVis, 0.28f, 1f);
+            var (sin, cos) = MathF.SinCos(truck.body.DrawRotation);
+            Vector2 drawFwd = new(cos, -sin), drawRight = new(sin, cos);
+            float frontFacing = MathF.Abs(MathF.Sin(VehicleMeshRenderer.TruckHeading(truck, true)));
             bool braking = cab.Parking || (Plugin.TryGetVehicleTelemetry(truck.ID, out VehicleTelemetry tel) && tel.Brake > 0.2f);
             float tailBoost = braking ? 1.55f : 1.0f;
 
             for (int side = -1; side <= 1; side += 2)
             {
-                Vector3 headSocket = new(-784f, 70f, 172f * side);
-                if (!VehicleMeshRenderer.IsC4310PointOccluded(truck, headSocket, true) &&
-                    VehicleMeshRenderer.TryProjectTruck3D(truck, headSocket, true, out Vector2 headWorld, out _))
+                if (VehicleMeshRenderer.TryHeadlight(truck, side, in weather, out var head))
                 {
-                    Vector2 headDraw = new(headWorld.X, -headWorld.Y);
-                    if (inPlane > 0.24f && beamQuads + 2 <= maxBeamQuads)
+                    Vector2 lens = new(head.Origin.X, -head.Origin.Y);
+                    float projection = head.Axis.Length();
+                    if (projection > .12f && beamQuads < maxBeamQuads)
                     {
-                        // Layer 1: wide atmospheric halogen flood fan (illuminates snow & frosty air broadly, no laser rod)
-                        AddBeamQuad(ref beamQuads, headDraw + drawFwd * 4f, drawFwd, drawRight,
-                            length: 1180f * reachScale, nearHalf: 44f * truck.Scale * 2f, farHalf: 580f * reachScale,
-                            color: new Color(1.0f, 0.84f, 0.58f, Math.Clamp(0.085f * beamVisibility * forwardVis, 0f, 1f)),
-                            scatter: Math.Clamp(0.40f + 0.60f * weatherScatter, 0f, 1f));
-                        // Layer 2: long soft dipped-beam reach skimming over snowdrifts
-                        AddBeamQuad(ref beamQuads, headDraw + drawFwd * 8f, drawFwd, drawRight,
-                            length: 1920f * reachScale, nearHalf: 32f * truck.Scale * 2f, farHalf: 740f * reachScale,
-                            color: new Color(1.0f, 0.90f, 0.72f, Math.Clamp(0.075f * beamVisibility * forwardVis, 0f, 1f)),
-                            scatter: Math.Clamp(0.50f + 0.50f * weatherScatter, 0f, 1f));
+                        Vector2 axis = new Vector2(head.Axis.X, -head.Axis.Y) / projection;
+                        // Positive local y points towards the road on both sides.
+                        Vector2 down = new Vector2(-axis.Y, axis.X) * MathF.Sign(Vector2.Dot(axis, drawFwd));
+                        AddBeamQuad(ref beamQuads, lens, axis, down, in head,
+                            beamVisibility * head.Intensity * Math.Clamp((projection - .12f) / .42f, 0f, 1f));
                     }
-                    if (lensQuads < 32)
+                    if (head.Lens > .002f && lensQuads < 32)
                     {
-                        float r = 42f * (truck.Scale / 0.5f) * (0.75f + 0.25f * night);
-                        AddLensQuad(lensBase, ref lensQuads, headDraw, drawFwd, drawRight,
-                            rx: r * (0.48f + 0.52f * frontFacing), ry: r,
-                            color: new Color(1.0f, 0.94f, 0.80f, Math.Clamp((0.72f + 0.28f * night), 0f, 1f)),
-                            kind: 0f);
+                        float radius = .43f * head.Pixels;
+                        AddLensQuad(lensBase, ref lensQuads, lens, drawFwd, drawRight,
+                            radius * (.60f + .40f * frontFacing), radius,
+                            new Color(1f, .81f, .52f, head.Lens * (.64f + .28f * night)), 0f);
                     }
                 }
 
@@ -282,7 +269,7 @@ internal static class FxRenderer
             Viewport vp = graphics.Viewport;
             transform.SetValue(cam.Transform * Matrix.CreateOrthographicOffCenter(0, vp.Width, vp.Height, 0, 0, 1));
             time.SetValue((float)(Timing.TotalTime % 1000));
-            light.SetValue(new Vector2(weather.Wind.X * 0.05f, Math.Clamp(weatherScatter, 0.15f, 1.5f)));
+            light.SetValue(new Vector2(weather.Wind.X * .05f, weatherScatter));
 
             if (beamQuads > 0)
             {
@@ -305,18 +292,52 @@ internal static class FxRenderer
         }
     }
 
-    private static void AddBeamQuad(ref int quadCount, Vector2 origin, Vector2 fwd, Vector2 right,
-        float length, float nearHalf, float farHalf, Color color, float scatter)
+    private static void AddBeamQuad(ref int count, Vector2 origin, Vector2 axis, Vector2 down,
+        in VehicleMeshRenderer.Headlight head, float gain)
     {
-        int v = quadCount++ * 4;
-        Vector2 p0 = origin - right * nearHalf;
-        Vector2 p1 = origin + right * nearHalf;
-        Vector2 p2 = origin + fwd * length + right * farHalf;
-        Vector2 p3 = origin + fwd * length - right * farHalf;
-        LightVertices[v]     = new(new Vector3(p0, scatter), color, new Vector2(0f, 0f));
-        LightVertices[v + 1] = new(new Vector3(p1, scatter), color, new Vector2(0f, 1f));
-        LightVertices[v + 2] = new(new Vector3(p2, scatter), color, new Vector2(1f, 1f));
-        LightVertices[v + 3] = new(new Vector3(p3, scatter), color, new Vector2(1f, 0f));
+        int i = count++ * 4;
+        float range = head.Range, width = .30f + .36f * range;
+        Vector2 span = down * (width * head.Pixels);
+        Vector2 end = origin + axis * (range * head.Pixels * head.Axis.Length());
+        Color warm = new(1f, .82f, .56f, Math.Clamp(gain, 0, 1));
+        // Rectangular metric domain avoids a diagonal UV seam across a trapezoid.
+        // ParticleVS multiplies z by four.
+        float z = range * .25f;
+        LightVertices[i] = new(new Vector3(origin - span, z), warm, new Vector2(0, -width));
+        LightVertices[i+1] = new(new Vector3(origin + span, z), warm, new Vector2(0, width));
+        LightVertices[i+2] = new(new Vector3(end + span, z), warm, new Vector2(range, width));
+        LightVertices[i+3] = new(new Vector3(end - span, z), warm, new Vector2(range, -width));
+    }
+
+    // RenderLightMap calls ParticleManager.Draw with this batch already in
+    // world space. Deposit irradiance before compositing snow and atmosphere.
+    private static void DrawTruckIrradiance(SpriteBatch batch)
+    {
+        var tex = Barotrauma.Lights.LightSource.LightTexture;
+        if (tex == null) return;
+        WeatherState weather = WeatherService.Current;
+        Vector2 pivot = new(tex.Width * .5f, tex.Height * .5f);
+        foreach (var truck in WeatherLightHalos.Trucks)
+        {
+            if (truck.Removed || WeatherLightHalos.NativeOwns(truck, out _)) continue;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                if (!VehicleMeshRenderer.TryHeadlight(truck, side, in weather, out var head)) continue;
+                float proj = head.Axis.Length();
+                float angle = MathF.Atan2(-head.Axis.Y, head.Axis.X);
+                for (int i = 0; i < 4; i++)
+                {
+                    float d = i switch { 0 => .55f, 1 => 2.45f, 2 => 5.25f, _ => 9f };
+                    if (d >= head.Range) break;
+                    float energy = head.Intensity * (i == 0 ? .14f : .28f) * MathF.Exp(-d * (.05f + .10f * head.Scatter))
+                        / (1f + .023f * d * d);
+                    Vector2 p = head.Origin + head.Axis * (d * head.Pixels);
+                    Vector2 scale = new Vector2((1.1f + d * .8f) * proj + .45f, .75f + d * .21f) * head.Pixels / pivot;
+                    batch.Draw(tex, new Vector2(p.X, -p.Y), null, new Color(1f, .79f, .51f, energy),
+                        angle, pivot, scale, SpriteEffects.None, 0f);
+                }
+            }
+        }
     }
 
     private static void AddLensQuad(int baseVertex, ref int quadCount, Vector2 center, Vector2 axisX, Vector2 axisY,
@@ -335,6 +356,7 @@ internal static class FxRenderer
         if (inSub.HasValue || background == true) return;
         bool lightMap = inWater && blendState == ParticleBlendState.Additive;
         if (inWater && !lightMap) return;
+        if (lightMap && !WeatherLightHalos.Trucks.IsEmpty) DrawTruckIrradiance(spriteBatch);
         RenderTarget2D target = blendState == ParticleBlendState.Additive ? (additiveReady ? additiveTarget : null) : (alphaReady ? alphaResolved : null);
         if (target == null) return;
         Matrix inverse = Matrix.Invert(camera);

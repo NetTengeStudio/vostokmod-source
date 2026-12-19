@@ -21,6 +21,15 @@ internal sealed class VehicleBodySystem
     private const int CharacterCacheSets = 64;
     private const int CharacterCacheSetMask = CharacterCacheSets - 1;
     private const int CharacterCacheEntries = CharacterCacheSets * 2;
+    private struct TruckPassage
+    {
+        internal uint Tick, Handle;
+        internal ushort Actor;
+        internal bool Bypass, Moving, CanLand;
+        internal float Feet, CapsuleBottom;
+    }
+    private readonly TruckPassage[] passage = new TruckPassage[1024];
+
     private const int DefinitionCacheSize = 16;
     private const int DefinitionCacheMask = DefinitionCacheSize - 1;
 
@@ -722,6 +731,58 @@ internal sealed class VehicleBodySystem
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static object UnwrapUserData(object data) => data is PhysicsBody pb ? pb.UserData : data;
 
+    internal bool PassesTruck(Fixture a, Fixture b)
+    {
+        if (a.IsSensor || b.IsSensor) return false;
+        if (a.UserData is not VehicleFixtureRole) (a, b) = (b, a);
+        object owner = UnwrapUserData(b.Body.UserData) ?? b.UserData;
+        Character human = owner as Character ?? (owner as Limb)?.character;
+        if (human == null || !human.IsHuman || UnwrapUserData(a.Body.UserData) is not Item item ||
+            !store.Vehicles.TryGetHandle(item.ID, out uint handle)) return false;
+        int slot = VehicleFleetStore.SlotFromHandle(handle);
+        if (store.Refs[slot].Tracked?.Interaction.Cabin == null || store.Cold[slot].WreckCollision ||
+            !ReferenceEquals(item.body?.FarseerBody, a.Body)) return false;
+        ref readonly var pair = ref Passage(handle, item, human, a.Body);
+        return pair.Bypass || !pair.Moving && (!pair.CanLand || a.UserData is not VehicleFixtureRole.Roof ||
+            owner is Limb && pair.Feet < .38f * item.Scale);
+    }
+
+    private ref TruckPassage Passage(uint handle, Item vehicle, Character human, Body chassis)
+    {
+        int mask = passage.Length - 1;
+        int i = ((vehicle.ID * 397) ^ human.ID) & mask;
+        for (int probe = 0; probe < passage.Length; probe++, i = (i + 1) & mask)
+        {
+            ref TruckPassage hit = ref passage[i];
+            if (hit.Tick != store.Tick || hit.Handle == 0) break;
+            if (hit.Handle == handle && hit.Actor == human.ID) return ref hit;
+        }
+        // Saturation evicts one entry, never reuse another character's verdict.
+        i &= mask;
+        ref TruckPassage entry = ref passage[i];
+        entry = new TruckPassage { Tick = store.Tick, Handle = handle, Actor = human.ID };
+        entry.Bypass = (VostokVehicleRiderComponent.TryGetSeat(human, out Item ride, out _) && ride == vehicle) ||
+            (VehicleBoardingService.TryGetVehicle(human, out Item boarding) && boarding == vehicle);
+        if (entry.Bypass) return ref entry;
+        // Upper bound on closing speed anywhere on the chassis, including pitch.
+        float spin = MathF.Abs(chassis.AngularVelocity);
+        entry.Moving = spin >= .55f || chassis.LinearVelocity.Length() + spin * (10f * vehicle.Scale) >= 1.60f;
+        if (human.AnimController is HumanoidAnimController anim && anim.Collider?.FarseerBody != null)
+        {
+            // Ragdoll.GetColliderBottom subtracts an extra standing clearance for
+            // live characters. The capsule can contact a roof before the feet do.
+            Vector2 feet = anim.GetColliderBottom();
+            float clearance = !human.IsDead && human.Stun <= 0f && !human.IsIncapacitated
+                ? anim.ColliderHeightFromFloor : 0f;
+            entry.Feet = chassis.GetLocalPoint(feet).Y;
+            entry.CapsuleBottom = chassis.GetLocalPoint(feet + Vector2.UnitY * clearance).Y;
+            entry.CanLand = MathF.Max(entry.Feet, entry.CapsuleBottom) >= (.72f - .34f) * vehicle.Scale &&
+                !anim.IgnorePlatforms && anim.TargetMovement.Y >= -.1f;
+        }
+        else entry.Moving = true;
+        return ref entry;
+    }
+
     private bool VehicleCollision(Fixture sender, Fixture other, Contact contact)
     {
         if (other == null || sender == null || sender.IsSensor || other.IsSensor) return true;
@@ -770,6 +831,33 @@ internal sealed class VehicleBodySystem
         if (target != null)
         {
             if (ReferenceEquals(target, store.Refs[slot].Driver?.User)) return false;
+            if (tracked.Interaction.Cabin != null && target.IsHuman && contact != null && other.Body != null)
+            {
+                ref readonly var pair = ref Passage(handle, vehicle, target, sender.Body);
+                if (pair.Bypass || !pair.Moving && (!pair.CanLand || role != VehicleFixtureRole.Roof)) return false;
+                contact.GetWorldManifold(out Vector2 axis, out FixedArray2<Vector2> hit);
+                if (!ReferenceEquals(contact.FixtureA, sender)) axis = -axis;
+                Vector2 v = sender.Body.GetLinearVelocityFromWorldPoint(hit[0]);
+                float y = sender.Body.GetLocalPoint(hit[0]).Y;
+                float bottom = ReferenceEquals(other.Body, target.AnimController?.Collider?.FarseerBody)
+                    ? pair.CapsuleBottom : pair.Feet;
+                if (role == VehicleFixtureRole.Roof && pair.CanLand && y >= .72f * vehicle.Scale &&
+                    bottom >= y - .34f * vehicle.Scale && other.Body.LinearVelocity.Y <= v.Y + .65f &&
+                    (axis.Y > .5f || sender.Body.GetLocalVector(axis).Y > .5f))
+                {
+                    // The standing capsule has almost no friction. The cab front
+                    // slopes down to the bumper, unlike the level rear deck.
+                    // Give a resting contact enough grip to oppose that slope.
+                    if (MathF.Abs(axis.X) > .15f && axis.Y > .5f)
+                        contact.Friction = MathF.Max(contact.Friction, MathF.Abs(axis.X) / axis.Y + .12f);
+                    return true;
+                }
+                if (!pair.Moving || sender.Body.LinearVelocity.LengthSquared() < 2.15f * 2.15f &&
+                    Vector2.Dot(v, axis) < 1.60f && MathF.Abs(sender.Body.AngularVelocity) < .55f) return false;
+                if (crush.IsEntrained(vehicle, tracked, sender, other, target)) return false;
+                if (authoritative) crush.Impact(vehicle, sender, other, contact, target, in tracked.ContactDamage);
+                return true;
+            }
 
             uint tick = store.Tick;
             int setBase = (((vehicle.ID * 397) ^ target.ID) & CharacterCacheSetMask) << 1;
@@ -809,83 +897,42 @@ internal sealed class VehicleBodySystem
                 Vector2 localNormal = sender.Body.GetLocalVector(normal);
                 float centerHeight = sender.Body.GetLocalPoint(other.Body.WorldCenter).Y;
                 float pointHeight = sender.Body.GetLocalPoint(points[0]).Y;
+                bool isWalkableRole = role is VehicleFixtureRole.Roof or VehicleFixtureRole.Turret
+                    or VehicleFixtureRole.Gun or VehicleFixtureRole.Hull or VehicleFixtureRole.Track;
+                bool standingOn = (localNormal.Y > 0.25f || normal.Y > 0.25f) && centerHeight >= pointHeight - 0.30f;
 
-                // Smart 2.5D pedestrian <-> C-4310 truck collision:
-                // - Monsters, projectiles, items, walls, ground and other vehicles remain 100% solid steel.
-                // - Roof/kung/hood top surface acts as a one-way platform from above (walkable & carryable).
-                // - Stationary/slow truck side lets standing or crouching humans pass freely in 2.5D depth;
-                //   at meaningful speed, real impact/run-over physics engage.
-                if (C4310Passage.IsTruck(vehicle) && target.IsHuman)
+                if (isWalkableRole && VehicleDeckPassage.Allows(target, vehicle, standingOn))
                 {
-                    bool droppingDown = target.AnimController is HumanoidAnimController hum &&
-                        (hum.IgnorePlatforms || target.IsKeyDown(InputType.Down));
-                    // Verify the pedestrian's actual FEET / collider bottom are at or above the top deck,
-                    // NOT merely their Head or Torso brushing the hood/windshield while walking past on snow.
-                    Vector2 feetWorld = target.AnimController?.Collider?.FarseerBody != null
-                        ? target.AnimController.GetColliderBottom()
-                        : other.Body.WorldCenter;
-                    float feetLocalY = sender.Body.GetLocalPoint(feetWorld).Y;
-                    float surfaceVelY = sender.Body.GetLinearVelocityFromWorldPoint(points[0]).Y;
-                    bool ascendingThrough = other.Body.LinearVelocity.Y > surfaceVelY + 0.65f;
-                    bool onTopSurface = role == VehicleFixtureRole.Roof && !droppingDown && !ascendingThrough &&
-                        (localNormal.Y > 0.50f || normal.Y > 0.50f) &&
-                        pointHeight >= 0.72f * vehicle.Scale &&
-                        feetLocalY >= pointHeight - 0.34f * vehicle.Scale;
-                    if (onTopSurface)
-                    {
-                        walkableContact = true;
-                        way0.State = 3;
-                    }
-                    else
-                    {
-                        float truckSpeed = sender.Body.LinearVelocity.Length();
-                        float closing = Vector2.Dot(sender.Body.GetLinearVelocityFromWorldPoint(points[0]), normal);
-                        bool runOver = truckSpeed >= 2.15f || closing >= 1.60f || MathF.Abs(sender.Body.AngularVelocity) >= 0.55f;
-                        if (!runOver)
-                        {
-                            return false;
-                        }
-                    }
+                    way0.State = 1;
+                    return false;
+                }
+
+                if (isWalkableRole && standingOn)
+                {
+                    walkableContact = true;
+                    if (role != VehicleFixtureRole.Gun) way0.State = 3;
+                }
+                else if (state == 3 && role != VehicleFixtureRole.Gun)
+                {
+                    walkableContact = true;
                 }
                 else
                 {
-                    bool isWalkableRole = role is VehicleFixtureRole.Roof or VehicleFixtureRole.Turret
-                        or VehicleFixtureRole.Gun or VehicleFixtureRole.Hull or VehicleFixtureRole.Track;
-                    bool standingOn = (localNormal.Y > 0.25f || normal.Y > 0.25f) && centerHeight >= pointHeight - 0.30f;
-
-                    if (isWalkableRole && VehicleDeckPassage.Allows(target, vehicle, standingOn))
+                    ref ColdVehicleBindingState binding = ref store.Cold[slot];
+                    if (binding.HullFixtures != null && binding.WalkableTops != null)
                     {
-                        way0.State = 1;
-                        return false;
-                    }
-
-                    if (isWalkableRole && standingOn)
-                    {
-                        walkableContact = true;
-                        if (role != VehicleFixtureRole.Gun) way0.State = 3;
-                    }
-                    else if (state == 3 && role != VehicleFixtureRole.Gun)
-                    {
-                        walkableContact = true;
-                    }
-                    else
-                    {
-                        ref ColdVehicleBindingState binding = ref store.Cold[slot];
-                        if (binding.HullFixtures != null && binding.WalkableTops != null)
+                        int count = Math.Min(binding.HullFixtures.Length, binding.WalkableTops.Length);
+                        for (int i = 0; i < count; i++)
                         {
-                            int count = Math.Min(binding.HullFixtures.Length, binding.WalkableTops.Length);
-                            for (int i = 0; i < count; i++)
+                            if (!ReferenceEquals(binding.HullFixtures[i], sender)) continue;
+                            float top = binding.WalkableTops[i];
+                            if (float.IsFinite(top))
                             {
-                                if (!ReferenceEquals(binding.HullFixtures[i], sender)) continue;
-                                float top = binding.WalkableTops[i];
-                                if (float.IsFinite(top))
-                                {
-                                    walkableContact = localNormal.Y > 0.35f &&
-                                        centerHeight >= top - 0.20f &&
-                                        pointHeight >= top - 0.20f;
-                                }
-                                break;
+                                walkableContact = localNormal.Y > 0.35f &&
+                                    centerHeight >= top - 0.20f &&
+                                    pointHeight >= top - 0.20f;
                             }
+                            break;
                         }
                     }
                 }
@@ -1082,6 +1129,7 @@ internal sealed class VehicleBodySystem
         crush.Clear();
         trackedById.Clear();
         Array.Clear(characterCache);
+        Array.Clear(passage);
         Array.Clear(wallImpactTicks);
     }
 

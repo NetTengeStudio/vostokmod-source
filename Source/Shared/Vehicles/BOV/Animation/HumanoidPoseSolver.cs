@@ -191,6 +191,35 @@ internal static class HumanoidPoseSolver
         Set(bones, end, reached - Rotate(skeleton.AnchorOnChild(end), handAngle), handAngle);
     }
 
+    internal static void TrackTruck(HumanoidSkeleton rig, Span<BoneTransform> bones,
+        ReadOnlySpan<BoneTransform> previous, Span<float> velocities, float dt, in HumanoidPose pose)
+    {
+        float h = Math.Clamp(dt, .001f, .15f);
+        for (int i = (int)HumanoidBone.LeftArm; i < bones.Length; i++)
+        {
+            if (!bones[i].Valid || !previous[i].Valid) continue;
+            HumanoidBone bone = (HumanoidBone)i;
+            float parent = bones[(int)rig.ParentOf(bone)].Angle;
+            // Bound the destination before integrating. Clamping the integrated
+            // angle to a newly mirrored joint range would snap it on the first tick.
+            float goal = BoundUpper(rig, bone, parent, bones[i].Angle, pose.Direction, previous[i].Angle);
+            float error = MathHelper.WrapAngle(goal - previous[i].Angle);
+            const float acceleration = 75f;
+            float braking = MathF.Sqrt(2f * acceleration * MathF.Abs(error));
+            float speed = MathF.Min(9f, braking);
+            float desired = Math.Clamp(error / h, -speed, speed);
+            velocities[i] += Math.Clamp(desired - velocities[i], -acceleration * h, acceleration * h);
+            float angle = previous[i].Angle + velocities[i] * h;
+            Set(bones, bone, JointWorld(rig, bones, bone) - Rotate(rig.AnchorOnChild(bone), angle), angle);
+        }
+        if (pose.LimitHead && bones[(int)HumanoidBone.Head].Valid)
+        {
+            float excess = Vector2.Dot(bones[(int)HumanoidBone.Head].Position, pose.CeilingNormal) - pose.CeilingOffset;
+            if (excess > 0)
+                for (int i = 0; i < bones.Length; i++) bones[i].Position -= pose.CeilingNormal * excess;
+        }
+    }
+
     private static float Approach(HumanoidSkeleton rig, HumanoidBone bone, float parent, float previous, float target, float facing, float step)
     {
         float sign = 1, reference = 0, minimum = -MathF.PI, maximum = MathF.PI;

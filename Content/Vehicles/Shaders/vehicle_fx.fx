@@ -286,51 +286,41 @@ float4 TruckFlowPS(Out v) : COLOR0
 
 float4 TruckLightBeamPS(Out v) : COLOR0
 {
-    float x = saturate(v.UV.x);
-    float y = v.UV.y * 2.0 - 1.0;
-    float absY = abs(y);
-
-    // Real dipped-beam halogen profile: soft top cutoff, broad warm lower spread into snow, zero laser core
-    float topCutoff = 1.0 - smoothstep(.18, .92, -y);
-    float bottomSpread = 1.0 - smoothstep(.42, 1.0, y);
-    float radial = exp2(-1.15 * y * y) * topCutoff * bottomSpread;
-    float nearFade = smoothstep(0.0, .11, x);
-    float axial = pow(1.0 - x, 1.45) / (.78 + 1.35 * x);
-
-    // Frosty air / blowing snow suspension illuminated inside the volumetric cone
-    float2 drift = float2(Time * (.45 + abs(LightDirection.x) * .9), Time * .55);
-    float2 p1 = float2(x * 3.8, y * (1.2 + x * 2.6)) - drift * .45;
-    float2 p2 = float2(x * 8.5, y * (2.4 + x * 4.8)) + float2(-drift.x * 1.15, drift.y * .95);
-    float mist = Fbm(p1);
-    float flakes = Noise(p2) * Noise(p2 * 1.9 + 4.3);
-    float scatter = saturate(v.Intensity);
-    float suspension = (.68 + .32 * mist) * (1.0 + scatter * (.42 * mist + .55 * smoothstep(.28, .75, flakes)));
-
-    // Subtle ground-skimming snow bounce along lower edge of beam
-    float groundBounce = smoothstep(.10, .85, y) * (1.0 - smoothstep(.75, 1.0, absY)) * .22 * (1.0 - x * .55);
-    float energy = (radial * suspension + groundBounce) * nearFade * axial * v.Color.a;
-    clip(energy - .002);
-    return float4(v.Color.rgb * energy, 0.0);
+    // Metres along the optical axis and signed offset towards the road.
+    float d = max(v.UV.x, 0.0);
+    float h = v.UV.y;
+    float density = saturate(LightDirection.y);
+    float width = .135 + .138 * d;
+    float shoulder = .035 + .022 * d;
+    float cutoff = smoothstep(-.068 * d - shoulder, -.068 * d + shoulder, h);
+    float z = (h - .026 * d) / width;
+    float dipped = exp2(-1.48 * z * z) * cutoff;
+    float y = (h - (.11 + .105 * d)) / (.27 + .16 * d);
+    float wash = exp2(-1.6 * y * y) * smoothstep(-.055, .23, h) * exp2(-.18 * d);
+    float2 drift = float2(Time * (.14 + LightDirection.x), Time * .48);
+    float2 cell = float2(d, h);
+    float mist = Noise(cell * float2(.84, 1.64) - drift);
+    float grains = Noise(cell * 9.3 - drift * 5.1);
+    float scatter = .85 + density * ((mist - .42) * .55 + .26 * smoothstep(.62, .92, grains));
+    float path = exp2(-d * (.038 + density * .124)) / (1.0 + d * d * .028);
+    float fade = smoothstep(.012, .29, d) * (1 - smoothstep(.62, 1, d / max(1.0, v.Intensity)));
+    float energy = (.139 * dipped + .115 * wash) * scatter * fade * path * v.Color.a;
+    return float4(v.Color.rgb * energy, 0);
 }
 
 float4 TruckLampLensPS(Out v) : COLOR0
 {
-    float2 p = v.UV * 2.0 - 1.0;
+    float2 p = v.UV * 2 - 1;
     float r2 = dot(p, p);
-    clip(1.0 - r2);
     float r = sqrt(r2);
-    float isTail = step(.5, v.Intensity);
-
-    // Crisp mounted glass lens core + soft physical atmospheric halo (never a blurry airbrush dot)
-    float lens = smoothstep(.22, .06, r);
-    float innerHalo = exp2(-11.5 * r2) * .65;
-    float outerHalo = exp2(-3.6 * r2) * (1.0 - smoothstep(.45, 1.0, r)) * .26;
-    float flare = exp2(-5.5 * abs(p.x) - 24.0 * abs(p.y)) * (1.0 - isTail * .65) * .35;
-    float glow = (lens * 1.15 + innerHalo + outerHalo + flare) * v.Color.a;
-
-    float3 coreColor = lerp(float3(1.0, .98, .92), float3(1.0, .42, .22), isTail);
-    float3 col = lerp(v.Color.rgb, coreColor, saturate(lens * .85));
-    return float4(col * glow, 0.0);
+    float tail = step(.5, v.Intensity);
+    float disc = 1 - smoothstep(.142, .181, r);
+    float rim = exp2(-850 * (r - .162) * (r - .162));
+    float3 halo = exp2(-r2 * float3(6.6, 8.6, 12.5)) * (1 - smoothstep(.69, 1.0, r));
+    float3 centre = lerp(float3(1,.944,.771), float3(1,.165,.074), tail);
+    float3 radiance = centre * (.63 * disc + .10 * rim)
+                    + v.Color.rgb * (.21 * halo + .105 * exp2(-25 * r2));
+    return float4(radiance * v.Color.a, 0);
 }
 
 technique TruckFlow { pass P0 { VertexShader = compile VS_PROFILE ParticleVS(); PixelShader = compile PS_PROFILE TruckFlowPS(); } }

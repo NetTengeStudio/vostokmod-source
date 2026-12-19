@@ -25,7 +25,9 @@ namespace Vostok.Core {
             owner = harmony;
             harmony.Patch(AccessTools.Constructor(typeof(Item), new[] { typeof(Rectangle), typeof(ItemPrefab), typeof(Submarine), typeof(bool), typeof(ushort) }),
                 postfix: ModuleHost.Bind(typeof(Tagged), nameof(ItemPostfix)));
-            harmony.Patch(ModuleHost.ResolveItemLoad(),
+            System.Reflection.MethodInfo itemLoad = ModuleHost.ResolveItemLoad()
+                ?? throw new MissingMethodException("Required Harmony target missing: Item.Load(ContentXElement, Submarine, IdRemap, bool, bool) for Barotrauma 1.15.40.0");
+            harmony.Patch(itemLoad,
                 postfix: ModuleHost.Bind(typeof(Tagged), nameof(LoadPostfix)));
             harmony.Patch(AccessTools.PropertySetter(typeof(Item), nameof(Item.Tags)),
                 postfix: ModuleHost.Bind(typeof(Tagged), nameof(ItemPostfix)));

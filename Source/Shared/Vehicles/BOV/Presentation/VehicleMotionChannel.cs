@@ -55,7 +55,9 @@ internal static class VehicleMotionChannel
     }
     internal static void Reset()
     {
-#if CLIENT
+#if SERVER
+        sendSlot = 0;
+#else
         Array.Clear(Slots); Array.Clear(Map);
 #endif
     }
@@ -70,10 +72,14 @@ internal static class VehicleMotionChannel
 #if SERVER
     private static void Ignore(IReadMessage message, Client client) { }
     private const float NearRelevanceSquared = 6000f * 6000f, DistantRelevanceSquared = 14000f * 14000f;
-    private const uint FarIntervalTicks = 6u, DistantIntervalTicks = 30u;
     internal const uint IntervalTicks = 3u;
+    internal const uint FarEverySends = 2u, DistantEverySends = 10u, RestingEverySends = 20u;
+    private static uint sendSlot;
 
-    private const uint RestingIntervalTicks = 60u;
+    // Schedule in units of SendFleet invocations (sendSlot), never raw world ticks,
+    // so external call cadence (tick % 1/2/3/4/5) can never starve any peer remainder.
+    internal static bool ShouldSendForPeer(uint slot, int peerIndex, uint everySends) =>
+        everySends <= 1u || unchecked(slot + (uint)peerIndex) % everySends == 0u;
     private struct Rest { internal Vector2 Position; internal float Rotation, Heading, SteerAngle; internal byte Flags; internal uint Since; internal bool Valid; }
     private static Rest[] Rests = new Rest[VehicleStore.InitialCapacity];
     private static readonly SlotMask Resting = new();
@@ -153,12 +159,11 @@ internal static class VehicleMotionChannel
         }
 
         double now = Timing.TotalTime;
+        uint slot = sendSlot++;
         for (int c = 0; c < clients.Count; c++)
         {
             Client client = clients[c];
             if (client?.Connection == null || !VehicleConfigChannel.IsVerified(client)) continue;
-            // Phase stagger across 16 clients: (tick + cid) % interval prevents synchronized bursts
-            uint phaseTick = tick + (uint)c;
             for (int first = 0; first < fleet.SlotCount; first += 32)
             {
                 uint mask = 0;
@@ -168,9 +173,9 @@ internal static class VehicleMotionChannel
                     Item item = fleet.ItemAt(j);
                     float distance = VehicleViewChannel.InterestDistanceSquared(client, Encoded[j].WorldPos);
                     bool occupied = client.Character != null && VostokVehicleRiderComponent.TryGetSeat(client.Character, out Item seated, out _) && seated == item;
-                    if (!occupied && Resting.Contains(j) && phaseTick % RestingIntervalTicks != 0) continue;
+                    if (!occupied && Resting.Contains(j) && !ShouldSendForPeer(slot, c, RestingEverySends)) continue;
                     if (!occupied && distance > NearRelevanceSquared &&
-                        phaseTick % (distance > DistantRelevanceSquared ? DistantIntervalTicks : FarIntervalTicks) != 0) continue;
+                        !ShouldSendForPeer(slot, c, distance > DistantRelevanceSquared ? DistantEverySends : FarEverySends)) continue;
                     mask |= 1u << (j - first);
                 }
                 if (mask == 0) continue;

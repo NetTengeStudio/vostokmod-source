@@ -412,6 +412,7 @@ internal static partial class VehicleMeshRenderer
 
     private sealed class PreparedModelData
     {
+        internal TruckLenses Lenses;
         internal readonly List<PreparedPart> Parts = new();
         internal readonly Dictionary<string, VehicleTextureMips.PreparedTexture> DecodedTextures = new(StringComparer.Ordinal);
         internal MeshVertex[] PackedVertices;
@@ -436,6 +437,7 @@ internal static partial class VehicleMeshRenderer
 
     private sealed class Model : IDisposable
     {
+        internal TruckLenses Lenses;
         internal readonly List<Part> Parts = new();
         internal readonly Dictionary<string, Texture2D> Textures = new(StringComparer.Ordinal);
         internal VertexBuffer SharedBuffer;
@@ -463,9 +465,11 @@ internal static partial class VehicleMeshRenderer
         internal RenderTarget2D Target { get => ColorLayers[0]; set => ColorLayers[0] = value; }
         internal RenderTarget2D Heat, Shadow;
         internal readonly float[] CabinPlanes = new float[VehicleSeats.Max];
+        internal float CabinSpriteDepth;
         internal readonly byte[] CabinBands = new byte[VehicleSeats.Max];
         internal int CabinCount;
         internal float EngineTemperature, BarrelTemperature;
+        internal TruckLenses Lenses => boundModel?.Lenses;
         private Model boundModel;
         internal WheelSnowVisuals Snow;
         internal readonly Vector4[] TyrePicture = new Vector4[3];
@@ -703,6 +707,9 @@ internal static partial class VehicleMeshRenderer
         if (!editing && Screen.Selected is GameScreen gs && gs.Cam is { } cam)
             VehicleBoardingOcclusion.DrawCabinCharacters(spriteBatch, cam);
     }
+
+    internal static float CabinSpriteDepth(Item vehicle) =>
+        Frames.TryGet(vehicle, out Frame frame) && frame.CabinCount > 0 ? frame.CabinSpriteDepth : vehicle.GetDrawDepth();
 
     internal static int CabinBand(Item vehicle, int seat) =>
         (uint)seat < VehicleSeats.Max && Frames.TryGet(vehicle, out Frame frame) && frame.HasPicture &&
@@ -1183,6 +1190,7 @@ internal static partial class VehicleMeshRenderer
                         };
                     }
                     ReadOnlySpan<MeshVertex> span = buffer.AsSpan(0, part.Count);
+                if (attachments != null && i == 0) data.Lenses = TruckLenses.Read(span);
                     if (keepSource) { ComputeBounds(part.Pivot, span, out part.Min, out part.Max, out part.WheelRadius); part.Source = buffer; }
                     else if (part.Kind == SectionKind && geometry.Rotorcraft?.Sections is { Length: > 0 } sections) PartitionCpu(data.Parts, part, span, sections);
                     else if (part.Kind == MeshArticulation.RotorBlade && geometry.Rotorcraft is { } rotorcraft) PartitionBladesCpu(data.Parts, part, span, rotorcraft);
@@ -1303,6 +1311,7 @@ internal static partial class VehicleMeshRenderer
                 model.SharedIndices = new IndexBuffer(graphics, IndexElementSize.SixteenBits, data.PackedIndices.Length, BufferUsage.WriteOnly);
                 model.SharedIndices.SetData(data.PackedIndices);
             }
+            model.Lenses = data.Lenses;
             ReadOnlySpan<PreparedPart> srcParts = CollectionsMarshal.AsSpan(data.Parts);
             for (int i = 0; i < srcParts.Length; i++)
             {
@@ -1779,6 +1788,7 @@ internal static partial class VehicleMeshRenderer
         Span<Vector3> seats = stackalloc Vector3[VehicleSeats.Max];
         Span<byte> indices = stackalloc byte[VehicleSeats.Max];
         int occupied = 0;
+        bool movingPlane = false;
         if (geometry.CrewVisibleSeated)
         {
             ulong traversing = tracked?.Interaction.HasTraversal == true ? VehicleBoardingService.ActiveSeatMask(item) : 0UL;
@@ -1788,14 +1798,21 @@ internal static partial class VehicleMeshRenderer
                 {
                     indices[occupied] = (byte)seat;
                     Vector2 local = VostokVehicleRiderComponent.SeatLocal(item, seat);
-                    seats[occupied++] = new Vector3(local.X, local.Y, geometry.Seats[seat].SeatDepth) * scale;
+                    Vector3 point = new Vector3(local.X, local.Y, geometry.Seats[seat].SeatDepth) * scale;
+                    if (tracked?.Interaction.Cabin != null && (traversing & (1UL << seat)) != 0)
+                    {
+                        movingPlane = true;
+                    var actor = VehicleBoardingService.Traversing(item, seat);
+                        point = VehicleBoardingOcclusion.TruckPlane(item, actor, seat, point);
+                    }
+                    seats[occupied++] = point;
                 }
         }
 
         Span<float> planes = stackalloc float[VehicleSeats.Max];
         Span<byte> bands = stackalloc byte[VehicleSeats.Max];
         int count = 0;
-        if (occupied > 0) { Matrix orientation = Orientation(item, tracked, null); count = CabinDepth.Plan(seats[..occupied], in orientation, planes, bands); }
+        if (occupied > 0) { Matrix orientation = Orientation(item, tracked, null); count = CabinDepth.Plan(seats[..occupied], in orientation, planes, bands, movingPlane); }
 
         Span<byte> mapped = stackalloc byte[VehicleSeats.Max];
         mapped.Fill(byte.MaxValue);
@@ -2420,6 +2437,7 @@ internal static partial class VehicleMeshRenderer
             // Render rotorcraft back & front slices together in Batch B (after Pass 0 Snow, sorted with DrawCharacters, before Pass 1 Snow).
             // Seated crew inside cabin get depth ~0.5494 (between slice 0 at 0.55 and front slice at 0.5488);
             // disembarked crew on the pad have depth ~0.10..0.15 and emerge cleanly in front of the door & fuselage!
+            frame.CabinSpriteDepth = drawDepth;
             CabinOverlays.Enqueue(mainTex, drawPos, origin, scale, color, rot, drawDepth);
             if (frame.CabinCount > 0)
             {

@@ -117,6 +117,10 @@ internal sealed class Plugin : IVehicleInputSink
     internal void PreInitPatching(Harmony harmony)
     {
         VehiclePlatformMotion.Install(harmony);
+        harmony.Patch(AccessTools.Method(typeof(FarseerPhysics.Dynamics.Contacts.Contact), "Update",
+                new[] { typeof(ContactManager) }),
+            prefix: new HarmonyMethod(typeof(Plugin), nameof(TruckContactPrefix)),
+            postfix: new HarmonyMethod(typeof(Plugin), nameof(TruckContactPostfix)));
         VehicleProjectileContactPolicy.Install(harmony);
         HumanoidPoseDriver.Install(harmony);
         VehicleCrewInteraction.Install(harmony);
@@ -207,6 +211,27 @@ internal sealed class Plugin : IVehicleInputSink
         if (impactSound == null) throw new MissingMethodException("Ragdoll.ImpactProjSpecific(float,Body)");
         harmony.Patch(impactSound, prefix: new HarmonyMethod(typeof(VehicleContactAudio), nameof(VehicleContactAudio.RagdollImpactPrefix)));
 #endif
+    }
+
+    // A rejected BeginContact sets IsTouching=false. Repeating it on every limb
+    // rebuilds Farseer's multicast invocation lists for the entire overlap.
+    private static bool TruckContactPrefix(FarseerPhysics.Dynamics.Contacts.Contact __instance, out bool __state)
+    {
+        __state = false;
+        Fixture a = __instance.FixtureA, b = __instance.FixtureB;
+        if (a == null || b == null || a.UserData is not VehicleFixtureRole && b.UserData is not VehicleFixtureRole)
+            return true;
+        if (activeInstance?.fleet.Bodies.PassesTruck(a, b) != true) return true;
+        // Let existing contacts run separation callbacks. Suppress the solver until separated.
+        if (__instance.IsTouching) { __state = true; return true; }
+        __instance.Enabled = false;
+        __instance.Manifold.PointCount = 0;
+        return false;
+    }
+
+    private static void TruckContactPostfix(FarseerPhysics.Dynamics.Contacts.Contact __instance, bool __state)
+    {
+        if (__state) __instance.Enabled = false;
     }
 
     private static void WorldStepPrefix(World __instance, float __0)
@@ -673,7 +698,6 @@ internal sealed class Plugin : IVehicleInputSink
         VehicleFireSupportChannel.ResetConnection();
         ResetModules();
         foreach (Item item in Item.ItemList) item.GetComponent<VostokVehicleComponent>()?.Tactical.ResetSnapshot();
-        VehicleConfigChannel.ResetConnection();
         VehicleVfx.ResetRound();
         VehicleImpactAudio.ResetRound(); VehicleBulletAudio.ResetRound();
     }

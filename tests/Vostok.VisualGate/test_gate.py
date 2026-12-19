@@ -106,7 +106,7 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.code(),3)
 
     def test_wrong_game_or_tick_or_origin(self):
-        for k,v in [('gameVersion','1.15.33.2'),('admittedUpdate',77),('frame',1),
+        for k,v in [('gameVersion','1.15.40.0'),('admittedUpdate',77),('frame',1),
                     ('source','offscreen GLSL'),('guiBlocked',True),('clientMvid',str(uuid.uuid4()))]:
             with self.subTest(k=k):
                 self.bundle(self.b,2); self.edit(lambda d:d['capture'].__setitem__(k,v))

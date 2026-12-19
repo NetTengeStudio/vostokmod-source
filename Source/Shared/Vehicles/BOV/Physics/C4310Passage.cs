@@ -132,15 +132,16 @@ internal static class C4310Passage
             Vector2 target = VehicleAccessGeometry.World(truck, start);
             if (!clearance.Fits(target, truck.body.Rotation, 0) || !clearance.Fits(target, 0, 0)) continue;
             var plan = new VehicleClimbPlan(truck, actor, start, seat, true, height, null, profile);
-            int samples = (int)MathF.Ceiling(plan.Duration() * 10);
-            Vector2 from = target;
+            int samples = (int)MathF.Ceiling(plan.Duration(true) * 10);
+            plan.Evaluate(truck, 0f, out Vector2 seated, points, true, held);
+            Vector2 from = VehicleAccessGeometry.World(truck, seated);
             bool clear = true;
             for (int j = 1; j <= samples; j++)
             {
                 float t = j / (float)samples;
-                plan.Evaluate(truck, t, out Vector2 root, points, false, held);
+                plan.Evaluate(truck, t, out Vector2 root, points, true, held);
                 Vector2 to = VehicleAccessGeometry.World(truck, root);
-                if (!path.CanMove(from, to, truck.body.Rotation, plan.ColliderIndex(t))) { clear = false; break; }
+                if (!path.CanMove(from, to, truck.body.Rotation, plan.ColliderIndex(t, true))) { clear = false; break; }
                 from = to;
             }
             if (clear) { exit = target; return true; }

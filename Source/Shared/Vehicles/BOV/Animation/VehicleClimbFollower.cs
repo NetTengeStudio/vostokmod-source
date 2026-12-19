@@ -6,7 +6,7 @@ internal enum VehicleClimbUpdate : byte { Ignored, Started, Continued, Completed
 
 internal struct VehicleClimbFollower
 {
-    internal const float MaximumLead = .6f, CatchUpGain = 1.15f, MaximumCatchUpRate = 1.25f, MinimumRate = 0.85f, SkipBehind = 1.25f;
+    internal const float MaximumLead = .6f, CatchUpGain = 1.15f, MaximumCatchUpRate = 1.25f, MinimumRate = 0.85f;
 
     internal uint Revision { get; private set; }
     internal bool Active { get; private set; }
@@ -18,14 +18,25 @@ internal struct VehicleClimbFollower
     private VehicleClimbClock clock;
 
     internal readonly float Elapsed => clock.Elapsed;
+    private double origin;
+    private float lag;
+    private float speed;
+
+    internal void Turn(float elapsed) => clock.Synchronize(elapsed);
 
     internal static bool IsNewer(uint incoming, uint previous) => unchecked((int)(incoming - previous)) > 0;
 
-    internal VehicleClimbUpdate Receive(uint revision, byte phase, float elapsed, bool paused, int identity, double now, bool known)
+    internal VehicleClimbUpdate Receive(uint revision, byte phase, float elapsed, bool paused, int identity, double now, bool known, float tempo = 1f, double sent = 0)
     {
         if (phase > 2 || !float.IsFinite(elapsed) || elapsed < 0 || !double.IsFinite(now)) return VehicleClimbUpdate.Ignored;
         if (known && !IsNewer(revision, Revision)) return VehicleClimbUpdate.Ignored;
         Revision = revision;
+        speed = tempo;
+        // Only compare clock deltas. Absolute simulation epochs need not agree.
+        double offset = now - sent;
+        if (!Active || identity != Identity) origin = offset;
+        else origin = Math.Min(origin, offset);
+        lag = sent > 0 ? (float)Math.Clamp(offset - origin, 0, .30) : 0f;
         if (phase != 0)
         {
             bool wasActive = Active;
@@ -44,7 +55,7 @@ internal struct VehicleClimbFollower
             clock.Synchronize(elapsed);
             Identity = identity;
         }
-        else if (Elapsed - elapsed > MaximumLead) clock.Synchronize(elapsed + MaximumLead);
+
         Active = true;
         Completing = false;
         Authoritative = elapsed;
@@ -57,14 +68,20 @@ internal struct VehicleClimbFollower
     {
         if (!(Active || Completing) || !float.IsFinite(dt) || dt <= 0 || !float.IsFinite(duration) || duration <= 0) return;
         float limit = MathF.Min(duration, Completing ? Authoritative : Paused ? MathF.Max(Elapsed, Authoritative) : Authoritative + MaximumLead);
-        float expected = Completing || Paused ? Authoritative : Authoritative + (float)Math.Max(0, now - ReceivedAt);
+        float expected = Completing || Paused ? Authoritative : Authoritative + speed * (lag + (float)Math.Max(0, now - ReceivedAt));
         expected = MathF.Min(expected, limit);
         float behind = expected - Elapsed;
-        if (!Completing && behind > SkipBehind) { clock.Synchronize(expected - SkipBehind * .5f); behind = SkipBehind * .5f; }
-        // Smooth bidirectional phase-locked rate so 10 Hz MP packets never rubberband or stall.
-        float rate = Math.Clamp(1f + behind * CatchUpGain, Completing ? 1f : MinimumRate, MaximumCatchUpRate);
+        float rate = speed * Math.Clamp(1f + behind * CatchUpGain, Completing ? 1f : MinimumRate, MaximumCatchUpRate);
         if (limit <= Elapsed) return;
-        clock.Advance(MathF.Min(dt * rate, limit - Elapsed), duration, true);
+        // The authoritative clock limits a single sweep to 100 ms. Consume
+        // a long render frame in pieces instead of dropping the remainder.
+        float remaining = MathF.Min(MathF.Min(dt, .15f) * rate, limit - Elapsed);
+        while (remaining > 0f)
+        {
+            float step = MathF.Min(.1f, remaining);
+            clock.Advance(step, duration, true);
+            remaining -= step;
+        }
     }
 
     internal void Release()

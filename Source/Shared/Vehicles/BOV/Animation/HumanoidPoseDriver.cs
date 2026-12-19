@@ -14,6 +14,9 @@ namespace Vostok.Vehicles.Animation;
 
 internal static class HumanoidPoseDriver
 {
+    private static int conflicts, snaps;
+    internal static string Diagnostics => $"conflicts={conflicts} snaps={snaps}";
+
     private struct BodyState
     {
         internal BodyType Type;
@@ -34,6 +37,9 @@ internal static class HumanoidPoseDriver
         internal HumanoidPose Pose, Target;
         internal bool HasPose;
         internal float BlendAge;
+        internal bool Truck;
+        internal SecondOrderVector2 RootDyn, SupportDyn;
+        internal readonly float[] JointVelocity = new float[(int)HumanoidBone.Count];
         internal SecondOrderVector2 TorsoDyn, LeftHandDyn, RightHandDyn, LeftFootDyn, RightFootDyn;
         internal SecondOrderAngle TorsoAngleDyn, WaistAngleDyn, HeadAngleDyn;
         internal PhysicsBody SimFrame;
@@ -116,6 +122,12 @@ internal static class HumanoidPoseDriver
         int idx = Handovers.Index(character);
         if (idx < 0) return;
         HandoverState state = Handovers.At(idx);
+        if (Find(character) != null)
+        {
+            conflicts++;
+            Handovers.RemoveAt(idx);
+            return;
+        }
         if (!ReferenceEquals(state.Controller, __instance) || character.Removed || character.IsDead || character.IsRagdolled || character.Stun > 0f ||
             !float.IsFinite(__0) || __0 <= 0f
 #if CLIENT
@@ -294,7 +306,7 @@ internal static class HumanoidPoseDriver
                 // Seamless handoff between pose sources (e.g. boarding -> seated): preserve solved IK
                 // continuity and spring states so there is ZERO 1-frame snap or render pop.
                 binding.Source = source;
-                binding.BlendAge = binding.HasPose ? BlendInSeconds * 0.55f : 0f;
+                if (!binding.Truck) binding.BlendAge = binding.HasPose ? BlendInSeconds * 0.55f : 0f;
             }
             return;
         }
@@ -303,6 +315,7 @@ internal static class HumanoidPoseDriver
         // Capture the active rig. Off-screen simple physics disables the limb bodies,
         // and PhysEnabled returns the effective state, not the underlying flag.
         binding = new Binding { Character = character, Controller = anim, Source = source, ColliderIndex = anim.ColliderIndex,
+            Truck = C4310Passage.IsTruck(source.Frame(character)),
             WasSimple = anim.SimplePhysicsEnabled, WasLevitating = anim.levitatingCollider };
         if (binding.WasSimple) anim.SimplePhysicsEnabled = false;
         anim.levitatingCollider = false;
@@ -340,6 +353,7 @@ internal static class HumanoidPoseDriver
         }
         Handovers.Clear();
         LivingCrewMotion.Reset();
+        conflicts = snaps = 0;
 #if CLIENT
         DrivenBodies.Clear();
 #endif
@@ -377,6 +391,13 @@ internal static class HumanoidPoseDriver
         HumanoidPose target = binding.Target;
         if (!binding.Source.Evaluate(character, binding.Rig.Skeleton, deltaTime, ref target))
         { return false; }
+        // Flip mirrors the native arm and leg bodies immediately. Read their
+        // transforms and velocities while they still match the last drawn pose.
+        if (binding.Truck && !binding.HasPose)
+        {
+            binding.Pose = Seed(anim, in target);
+            SeedDynamics(binding, anim, in binding.Pose);
+        }
         if (target.Direction != 0 && MathF.Sign(target.Direction) != MathF.Sign(anim.Dir))
         {
             anim.Flip();
@@ -396,13 +417,14 @@ internal static class HumanoidPoseDriver
         if (!character.Enabled) character.Enabled = true;
         if (anim.SimplePhysicsEnabled) anim.SimplePhysicsEnabled = false;
         binding.Target = target;
-        if (!binding.HasPose)
+        if (!binding.Truck && !binding.HasPose)
         {
             binding.Pose = Seed(anim, in target);
             SeedDynamics(binding, anim, in binding.Pose);
         }
         binding.BlendAge += deltaTime;
-        HumanoidPose pose = commit ? target : Blend(binding, in target, deltaTime);
+        HumanoidPose pose = commit && !binding.Truck ? target : Blend(binding, in target, deltaTime);
+        if (binding.Truck && commit) pose.Collider = target.Collider;
         binding.Pose = pose;
         binding.HasPose = true;
         anim.TargetDir = anim.Direction;
@@ -411,7 +433,22 @@ internal static class HumanoidPoseDriver
         HumanoidPoseSolver.Solve(binding.Rig.Skeleton, in pose, bones,
             binding.HasSolved ? binding.Solved : ReadOnlySpan<BoneTransform>.Empty,
             (pose.FreeLimbAngularSpeed > 0 ? pose.FreeLimbAngularSpeed : FreeLimbAngularSpeed) * deltaTime);
-        if (binding.BlendAge >= BlendInSeconds &&
+        if (binding.Truck)
+        {
+            // The solver can change IK branch at full extension. Constrain rotations
+            // in joint order and reconstruct centres from anchors to preserve bone lengths.
+            // Contact IK solves an offset from the authored torso. When support
+            // changes hands or feet, the unconstrained optimum can move by 24 cm
+            // in one tick. Filter only this offset, leaving vehicle motion intact.
+            Vector2 correction = bones[(int)HumanoidBone.Torso].Position - pose.Torso;
+            Vector2 residual = binding.SupportDyn.Step(correction, deltaTime, in ClimbFootPos, 3f) - correction;
+            for (int j = 0; j < bones.Length; j++) bones[j].Position += residual;
+            HumanoidPoseSolver.TrackTruck(binding.Rig.Skeleton, bones, binding.Solved,
+                binding.JointVelocity, deltaTime, in pose);
+            if (binding.HasSolved && Vector2.DistanceSquared(binding.Solved[0].Position, bones[0].Position) > .25f)
+                snaps++;
+        }
+        if (!binding.Truck && binding.BlendAge >= BlendInSeconds &&
             (pose.ContactTolerance > 0 && HumanoidPoseSolver.ContactError(binding.Rig.Skeleton, in pose, bones) > pose.ContactTolerance ||
              pose.LimitHead && (pose.ContactTolerance > 0 || pose.AuthoredTrajectory) && !HumanoidPoseSolver.CeilingClear(in pose, bones))) return false;
         if (binding.HasSolved) binding.Solved.CopyTo(binding.PreviousSolved, 0);
@@ -546,24 +583,6 @@ internal static class HumanoidPoseDriver
     private static readonly SecondOrderParams LiveHandPos  = new(4.8f, 0.96f, 0.05f);
     private static readonly SecondOrderParams LiveFootPos  = new(5.0f, 0.96f, 0.05f);
 
-    private static void ResetDynamics(Binding binding)
-    {
-        binding.SimFrame = null;
-        if (!binding.HasPose)
-        {
-            binding.TorsoDyn = default;
-            binding.TorsoAngleDyn = default;
-            binding.WaistAngleDyn = default;
-            binding.HeadAngleDyn = default;
-            binding.LeftHandDyn = default;
-            binding.RightHandDyn = default;
-            binding.LeftFootDyn = default;
-            binding.RightFootDyn = default;
-            return;
-        }
-        SeedDynamics(binding, binding.Controller, in binding.Pose);
-    }
-
     private static void SeedDynamics(Binding binding, HumanoidAnimController anim, in HumanoidPose seed)
     {
         Vector2 torsoVel = anim?.GetLimb(LimbType.Torso)?.body?.LinearVelocity ?? Vector2.Zero;
@@ -574,6 +593,18 @@ internal static class HumanoidPoseDriver
         Vector2 lfVel = anim?.GetLimb(LimbType.LeftFoot)?.body?.LinearVelocity ?? torsoVel;
         Vector2 rfVel = anim?.GetLimb(LimbType.RightFoot)?.body?.LinearVelocity ?? torsoVel;
 
+        if (binding.Truck)
+        {
+            binding.RootDyn.Reset(seed.Collider, ClampVel(anim.Collider.LinearVelocity));
+            binding.SupportDyn.Reset(Vector2.Zero);
+            foreach (Limb limb in binding.Limbs)
+            {
+                if (limb?.body is not { } body || !HumanoidRig.TryMap(limb.type, out HumanoidBone bone)) continue;
+                binding.Solved[(int)bone] = new BoneTransform { Valid = true, Angle = body.Rotation,
+                    Position = body.SimPosition + (anim.Character.Submarine?.SimPosition ?? Vector2.Zero) };
+                binding.JointVelocity[(int)bone] = Math.Clamp(body.AngularVelocity, -6f, 6f);
+            }
+        }
         binding.TorsoDyn.Reset(seed.Torso, ClampVel(torsoVel));
         binding.TorsoAngleDyn.Reset(seed.TorsoAngle, Math.Clamp(torsoAngVel, -8f, 8f));
         binding.WaistAngleDyn.Reset(seed.WaistAngle, Math.Clamp(torsoAngVel, -8f, 8f));
@@ -595,7 +626,9 @@ internal static class HumanoidPoseDriver
     {
         HumanoidPose seed = target;
         Vector2 frame = anim.Character.Submarine?.SimPosition ?? Vector2.Zero;
+        seed.Collider = anim.Collider.SimPosition + frame;
         if (anim.GetLimb(LimbType.Torso) is { body: { } torso }) { seed.Torso = torso.SimPosition + frame; seed.TorsoAngle = seed.WaistAngle = torso.Rotation; }
+        if (anim.GetLimb(LimbType.Waist)?.body is { } waist) seed.WaistAngle = waist.Rotation;
         if (anim.GetLimb(LimbType.Head) is { body: { } head }) seed.HeadAngle = head.Rotation;
         Start(ref seed.LeftHand, anim, LimbType.LeftHand, frame);
         Start(ref seed.RightHand, anim, LimbType.RightHand, frame);
@@ -639,6 +672,7 @@ internal static class HumanoidPoseDriver
             {
                 Vector2 dPos = curPos - binding.PrevSimFramePos;
                 float dRot = MathHelper.WrapAngle(curRot - binding.PrevSimFrameRot);
+                if (binding.Truck) CarryPoint(ref binding.RootDyn, binding.PrevSimFramePos, dPos, dRot);
                 CarryPoint(ref binding.TorsoDyn, binding.PrevSimFramePos, dPos, dRot);
                 CarryPoint(ref binding.LeftHandDyn, binding.PrevSimFramePos, dPos, dRot);
                 CarryPoint(ref binding.RightHandDyn, binding.PrevSimFramePos, dPos, dRot);
@@ -672,7 +706,10 @@ internal static class HumanoidPoseDriver
 
         // Guard against teleports / huge discontinuities (> 2.2 m).
         if (Vector2.DistanceSquared(binding.TorsoDyn.Value, target.Torso) > 4.84f)
+        {
+            if (binding.Truck) snaps++;
             binding.TorsoDyn.Reset(target.Torso);
+        }
 
         ref readonly SecondOrderParams torsoP = ref (authored && !blending ? ref ClimbTorsoPos : ref LiveTorsoPos);
         ref readonly SecondOrderParams torsoRotP = ref (authored && !blending ? ref ClimbTorsoRot : ref LiveTorsoRot);
@@ -688,16 +725,26 @@ internal static class HumanoidPoseDriver
 
         // When ContactTolerance is tight (e.g. rotorcraft door traversal), respect exact authored torso closely
         // while keeping head/lean/free-limbs alive. On truck/living poses, let full Second-Order Dynamics breathe.
+        float grip = binding.Truck ? ProceduralCurves.MinimumJerk(binding.BlendAge / BlendInSeconds) : blending ? .65f : 1f;
+        if (binding.Truck)
+        {
+            Vector2 root = binding.RootDyn.Step(Vector2.Lerp(binding.RootDyn.Value, target.Collider, grip), dt, in torsoP, 9f);
+            pose.Collider = Vector2.Lerp(root, target.Collider, grip);
+            pose.LeftHand.Contact *= grip;
+            pose.RightHand.Contact *= grip;
+            pose.LeftFoot.Contact *= grip;
+            pose.RightFoot.Contact *= grip;
+        }
         float torsoBlend = authored && target.ContactTolerance > 0f && !blending ? 0.55f : 0f;
         pose.Torso = torsoBlend > 0f ? Vector2.Lerp(filteredTorso, target.Torso, torsoBlend) : filteredTorso;
         pose.TorsoAngle = filteredTorsoRot;
         pose.WaistAngle = filteredWaistRot;
         pose.HeadAngle = filteredHeadRot;
 
-        pose.LeftHand.Target = StepEffector(ref binding.LeftHandDyn, in previous.LeftHand, in target.LeftHand, dt, in handP, blending);
-        pose.RightHand.Target = StepEffector(ref binding.RightHandDyn, in previous.RightHand, in target.RightHand, dt, in handP, blending);
-        pose.LeftFoot.Target = StepEffector(ref binding.LeftFootDyn, in previous.LeftFoot, in target.LeftFoot, dt, in footP, blending);
-        pose.RightFoot.Target = StepEffector(ref binding.RightFootDyn, in previous.RightFoot, in target.RightFoot, dt, in footP, blending);
+        pose.LeftHand.Target = StepEffector(ref binding.LeftHandDyn, in previous.LeftHand, in target.LeftHand, dt, in handP, grip);
+        pose.RightHand.Target = StepEffector(ref binding.RightHandDyn, in previous.RightHand, in target.RightHand, dt, in handP, grip);
+        pose.LeftFoot.Target = StepEffector(ref binding.LeftFootDyn, in previous.LeftFoot, in target.LeftFoot, dt, in footP, grip);
+        pose.RightFoot.Target = StepEffector(ref binding.RightFootDyn, in previous.RightFoot, in target.RightFoot, dt, in footP, grip);
 
         if (blending)
         {
@@ -712,7 +759,7 @@ internal static class HumanoidPoseDriver
     }
 
     private static Vector2 StepEffector(ref SecondOrderVector2 dyn, in HumanoidEffector previous, in HumanoidEffector target,
-        float dt, in SecondOrderParams p, bool blending)
+        float dt, in SecondOrderParams p, float grip)
     {
         if (!target.Active)
         {
@@ -725,7 +772,7 @@ internal static class HumanoidPoseDriver
             return target.Target;
         }
         Vector2 smoothed = dyn.Step(target.Target, dt, in p, maxTargetSpeed: 18f);
-        float pin = blending ? Math.Clamp(target.Contact, 0f, 1f) * 0.65f : Math.Clamp(target.Contact, 0f, 1f);
+        float pin = Math.Clamp(target.Contact, 0f, 1f) * grip;
         return pin <= 0f ? smoothed : Vector2.Lerp(smoothed, target.Target, pin * pin);
     }
 
@@ -773,7 +820,7 @@ internal static class HumanoidPoseDriver
         float torsoRotation = (anim.GetLimb(LimbType.Torso) ?? anim.MainLimb)?.Rotation ?? 0f;
         bool hasBlendOut = binding.HasSolved && !character.IsDead && !character.IsRagdolled && character.Stun <= 0f;
         float invDt = binding.LastStepDt > 1e-4f ? 1f / MathF.Max(binding.LastStepDt, 0.008f) : 0f;
-        HandoverState handover = hasBlendOut ? new HandoverState { Controller = anim, Duration = HandoverSeconds } : null;
+        HandoverState handover = hasBlendOut && !binding.Truck ? new HandoverState { Controller = anim, Duration = HandoverSeconds } : null;
         for (int i = 0; i < binding.Limbs.Length; i++)
             if (!binding.ReleasedLimbs[i] && binding.Limbs[i] is { Removed: false, body: { } body })
             {
@@ -788,17 +835,20 @@ internal static class HumanoidPoseDriver
                     int b = (int)bone;
                     if (binding.Solved[b].Valid)
                     {
-                        handover.RelativeAngles[b] = MathHelper.WrapAngle(binding.Solved[b].Angle - torsoRotation);
-                        handover.Valid[b] = true;
+                        if (handover != null)
+                        {
+                            handover.RelativeAngles[b] = MathHelper.WrapAngle(binding.Solved[b].Angle - torsoRotation);
+                            handover.Valid[b] = true;
+                        }
                         if (invDt > 0f && binding.PreviousSolved[b].Valid)
                         {
                             Vector2 delta = (binding.Solved[b].Position - binding.PreviousSolved[b].Position) * invDt;
                             float deltaLenSq = delta.LengthSquared();
                             if (float.IsFinite(deltaLenSq) && deltaLenSq < 25f)
-                                limbVel = Vector2.Lerp(velocity, delta, 0.45f);
+                                limbVel = Vector2.Lerp(velocity, delta - (binding.Truck ? character.Submarine?.Velocity ?? Vector2.Zero : Vector2.Zero), binding.Truck ? .9f : .45f);
                             float angDelta = MathHelper.WrapAngle(binding.Solved[b].Angle - binding.PreviousSolved[b].Angle) * invDt;
                             if (float.IsFinite(angDelta))
-                                limbAngVel = Math.Clamp(angDelta * 0.35f, -3.5f, 3.5f);
+                                limbAngVel = Math.Clamp(angDelta * (binding.Truck ? .85f : .35f), -3.5f, 3.5f);
                         }
                     }
                 }
@@ -806,6 +856,8 @@ internal static class HumanoidPoseDriver
                     binding.LimbStates[i].PhysicalEnabled || severed || character.IsDead, limbVel, limbAngVel);
             }
 
+        // Truck limbs leave with measured velocities. From here the native controller
+        // is the only torque source, locally and for observers.
         if (handover != null) Handovers.GetOrAdd(character) = handover;
         LivingCrewMotion.Release(character);
 

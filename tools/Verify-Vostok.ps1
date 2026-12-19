@@ -34,7 +34,7 @@ if ($Check -eq 'Xml') {
 if ($Check -eq 'Arch') {
     $archProj = Join-Path $ModRoot 'tests/Vostok.ArchTests/Vostok.ArchTests.csproj'
     foreach ($side in 'Server', 'Client') {
-        & dotnet run --project $archProj -c Release "-p:BuildTarget=$side" -p:GameVersion=1.15.38.1
+        & dotnet run --project $archProj -c Release "-p:BuildTarget=$side" -p:GameVersion=1.15.40.0
         if ($LASTEXITCODE -ne 0) { throw "Vostok.ArchTests failed for $side (exit=$LASTEXITCODE)" }
     }
     return

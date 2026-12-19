@@ -1,7 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
 using Barotrauma;
-using Barotrauma.Lights;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Vostok.Core;
@@ -36,7 +35,6 @@ internal sealed class StationLights : IDisposable
     private readonly Vector3[] beams = new Vector3[Capacity];
     private readonly uint[] revisions = new uint[Capacity];
     private readonly bool[] changed = new bool[Capacity];
-    private readonly LightSource[] lamps = new LightSource[32];
     private readonly Texture2D depths;
     private int[] hits = Array.Empty<int>();
     private WeatherGrid grid;
@@ -61,14 +59,6 @@ internal sealed class StationLights : IDisposable
             float angle = i * (MathF.Tau / Rays);
             directions[i] = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
         }
-        // Unregistered lights belong to this pass and never consume the
-        // engine's visible light quota or enter its second shadow solver.
-        for (int i = 0; i < lamps.Length; i++) {
-            var lamp = new LightSource(Vector2.Zero, 1650, Color.White, null, addLight: false);
-            lamp.LightSourceParams.Directional = true;
-            lamp.Update(0);
-            lamps[i] = lamp;
-        }
         try {
             depths = new Texture2D(device, Rays, Capacity, false, SurfaceFormat.Single);
             vertexBuffer = new DynamicVertexBuffer(device, LampVertex.Declaration, vertices.Length, BufferUsage.WriteOnly);
@@ -88,7 +78,7 @@ internal sealed class StationLights : IDisposable
         count = 0;
         if (hits.Length < geometry.Count) Reserve(geometry.Count);
         WeatherLightHalos.Collect(this);
-        int n = 0;
+        WeatherState weather = WeatherService.Current;
         foreach (Item truck in WeatherLightHalos.Trucks) {
             var tracked = truck.GetComponent<VostokVehicleComponent>();
             if (tracked?.Interaction.Cabin is not { } cab || truck.Condition <= 0 || truck.InWater ||
@@ -97,41 +87,24 @@ internal sealed class StationLights : IDisposable
             EmitTruckLamp3D(truck, new Vector3(-560f, 265f, 0f), 1.35f,
                 new Vector3(.46f, .21f, .06f) * cab.DashboardLight);
             if (!cab.Lit || WeatherLightHalos.NativeOwns(truck, out _)) continue;
-            // Exact 3D model.bovmesh coordinates (200 model units = 1 m) using VehicleMeshRenderer's
-            // interpolated DrawHeading + 3D body-occlusion check so lamps never detach or shine through wheels on turns.
-            if (!Vehicles.VehicleMeshRenderer.TryProjectTruckDir3D(truck, new Vector3(-1f, -0.095f, 0f), true, out Vector2 aim2D, out float aimZ))
-                continue;
-            float inPlane = aim2D.Length();
-            Vector2 beamDir = inPlane > 0.22f
-                ? aim2D / inPlane
-                : Vector2.Normalize(new Vector2(aim2D.X, MathF.Min(aim2D.Y, -0.18f)));
-            float beamAngle = MathF.Atan2(beamDir.Y, beamDir.X);
-            float forwardVisibility = Math.Clamp(inPlane, 0.28f, 1f);
-            float reachScale = 0.55f + 0.45f * forwardVisibility;
             for (int side = -1; side <= 1; side += 2) {
                 // Rear taillights mounted directly on the kung lower rear bar (Part[15]: X=+3.77m, Y=+0.80m, Z=±1.02m).
                 Vector3 tailSocket = new(754f, 160f, 204f * side);
                 if (!Vehicles.VehicleMeshRenderer.IsC4310PointOccluded(truck, tailSocket, true))
                     EmitTruckLamp3D(truck, tailSocket, .92f, new Vector3(.34f, .024f, .008f));
 
-                // Front bumper headlights (Part[0]: X=-3.92m, Y=+0.35m, Z=±0.86m).
-                Vector3 headSocket = new(-784f, 70f, 172f * side);
-                bool occluded = Vehicles.VehicleMeshRenderer.IsC4310PointOccluded(truck, headSocket, true);
-                if (occluded) continue;
-                if (!Vehicles.VehicleMeshRenderer.TryProjectTruck3D(truck, headSocket, true, out Vector2 worldHead, out _)) continue;
-                // Wide near-field snow spill right in front of bumper so snowdrifts light up smoothly without narrow SVG triangles.
-                Vector2 spillWorld = worldHead + beamDir * (2.6f * WeatherService.UnitsPerMetre * forwardVisibility);
-                Vector2 spillLocal = (spillWorld - WeatherMap.DrawFrame) / WeatherService.UnitsPerMetre;
-                Emit(new Vec2(spillLocal.X, spillLocal.Y), 4.2f * reachScale, new Vector3(.62f, .52f, .38f) * (0.45f + 0.55f * forwardVisibility));
-
-                if (inPlane > 0.26f) {
-                    var lamp = lamps[n++ % lamps.Length];
-                    lamp.Position = worldHead;
-                    lamp.Range = 2200f * reachScale;
-                    lamp.Rotation = beamAngle;
-                    lamp.Color = new Color(1f, .88f, .68f, .62f * forwardVisibility);
-                    CollectSupplemental(lamp);
-                }
+                if (!Vehicles.VehicleMeshRenderer.TryHeadlight(truck, side, in weather, out var head)) continue;
+                float proj = head.Axis.Length();
+                Vector2 centre = (head.Origin - WeatherMap.DrawFrame) / WeatherService.UnitsPerMetre;
+                Vector2 direction = head.Axis / MathF.Max(.001f, proj);
+                float unit = head.Pixels / WeatherService.UnitsPerMetre;
+                Vector3 warm = new Vector3(1f, .78f, .48f) * head.Intensity;
+                // The station rasterizer clips spill and bounce against the terrain.
+                Vector2 pool = centre + head.Axis * (2.65f * unit);
+                Emit(new Vec2(pool.X, pool.Y), unit * (1.45f + 2.4f * proj), warm * .34f);
+                Emit(new Vec2(centre.X, centre.Y), 1.12f * unit, warm * .16f);
+                if (proj > .16f)
+                    Emit(new Vec2(centre.X, centre.Y), head.Range * proj * unit, warm * .46f, direction);
             }
         }
     }
@@ -144,20 +117,6 @@ internal sealed class StationLights : IDisposable
     }
 
     private void Reserve(int size) => hits = new int[size];
-
-    // These are unregistered Vostok emitters only. Vanilla lamp volumes never
-    // enter this solver; they retain native scheduling, direction and occlusion.
-    private void CollectSupplemental(LightSource light)
-    {
-        if (light.Range < 1 || light.Color.A == 0 || count == Capacity) return;
-        Vector2 world = light.Position + (light.ParentSub?.DrawPosition ?? Vector2.Zero);
-        Vector2 p = (world - WeatherMap.DrawFrame) / WeatherService.UnitsPerMetre;
-        float range = MathF.Max(light.TextureRange, light.Range) / WeatherService.UnitsPerMetre;
-        float angle = light.Rotation - light.LightSourceParams.RotationRad;
-        Vector2 beam = new(MathF.Cos(angle), MathF.Sin(angle));
-        float gain = light.CurrentBrightness * (light.Color.A / 255f);
-        Emit(new Vec2(p.X, p.Y), range, light.Color.ToVector3() * gain, beam);
-    }
 
     internal bool CanReplace(float x, float y, float radius)
     {
@@ -306,6 +265,6 @@ internal sealed class StationLights : IDisposable
         depths?.Dispose();
         vertexBuffer?.Dispose();
         indexBuffer?.Dispose();
-        foreach (LightSource lamp in lamps) lamp?.Reset();
+
     }
 }

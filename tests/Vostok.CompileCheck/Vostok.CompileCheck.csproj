@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Compile-only Windows API compatibility check. Not a game install or a substitute for Build-Vostok.ps1. -->
   <PropertyGroup>
-    <GameVersion Condition="'$(GameVersion)' == ''">1.15.33.2</GameVersion>
+    <GameVersion Condition="'$(GameVersion)' == ''">1.15.40.0</GameVersion>
     <BuildTarget Condition="'$(BuildTarget)' == ''">Client</BuildTarget>
     <SourceRootPath Condition="'$(SourceRootPath)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../Source'))</SourceRootPath>
     <TargetFramework>net8.0</TargetFramework>

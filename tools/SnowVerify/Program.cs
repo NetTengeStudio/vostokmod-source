@@ -295,7 +295,7 @@ internal static partial class Program
         Run("AC8.MultiScalePerf600m2000m5000m", TestAC8MultiScalePerformance);
         Run("AC8.LongSoak2400TicksStabilityAndZeroAlloc", TestAC8LongSoak);
 
-        // AC-9: MGFX v8 Byte-Exact Schema (DX11 + OpenGL) & Barotrauma 1.15.33.2 Harmony Targets
+        // AC-9: MGFX v8 Byte-Exact Schema (DX11 + OpenGL) & Barotrauma 1.15.40.0 Harmony Targets
         Run("AC9.MgfxV8ExactSchemaDx11AndOpenGL", () => TestAC9MgfxExactSchema(modRoot));
         Run("AC9.Barotrauma115332HarmonyTargetsMetadata", TestAC9HarmonyTargets);
 
@@ -1295,7 +1295,7 @@ internal static partial class Program
         }
         foreach (var (wantT, wantM) in targets)
             Assert(found.Contains($"{wantT}.{wantM}"), $"Barotrauma.dll missing Harmony target {wantT}.{wantM}");
-        Console.WriteLine($"  [AC9] Verified {found.Count}/{targets.Length} Barotrauma 1.15.33.2 Harmony targets via PE metadata");
+        Console.WriteLine($"  [AC9] Verified {found.Count}/{targets.Length} Barotrauma 1.15.40.0 Harmony targets via PE metadata");
     }
 
     // =========================================================================

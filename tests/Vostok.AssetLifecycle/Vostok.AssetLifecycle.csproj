@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <GameVersion Condition="'$(GameVersion)' == ''">1.15.33.2</GameVersion>
+    <GameVersion Condition="'$(GameVersion)' == ''">1.15.40.0</GameVersion>
     <TargetFramework>net8.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>

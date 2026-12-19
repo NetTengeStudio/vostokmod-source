@@ -15,11 +15,12 @@ internal static class VehicleConfigChannel
     private static string loadedHash;
 #if SERVER
     private static readonly Client[] Clients = new Client[64];
+    private static readonly NetworkConnection[] Connections = new NetworkConnection[64];
     private static readonly bool[] Verified = new bool[64];
     private static readonly double[] NextSend = new double[64];
     private static double nextUpdate;
 #else
-    private static bool pending;
+    private static bool pending, requestNeeded;
     internal static bool IsReady { get; private set; }
     private static readonly byte[] Expected = new byte[32];
 #endif
@@ -37,11 +38,13 @@ internal static class VehicleConfigChannel
         loadedHash = null;
 #if SERVER
         Array.Clear(Clients, 0, Clients.Length);
+        Array.Clear(Connections, 0, Connections.Length);
         Array.Clear(Verified, 0, Verified.Length);
         Array.Clear(NextSend, 0, NextSend.Length);
         nextUpdate = 0;
 #else
         pending = false;
+        requestNeeded = active;
         IsReady = false;
 #endif
     }
@@ -85,6 +88,7 @@ internal static class VehicleConfigChannel
                 if (ReferenceEquals(Clients[i], connected[c])) { present = true; break; }
             if (present) continue;
             Clients[i] = null;
+            Connections[i] = null;
             Verified[i] = false;
             NextSend[i] = 0;
         }
@@ -92,58 +96,103 @@ internal static class VehicleConfigChannel
         {
             Client client = connected[c];
             if (client?.Connection == null) continue;
-            int slot = -1;
-            for (int i = 0; i < Clients.Length; i++)
-                if (ReferenceEquals(Clients[i], client)) { slot = i; break; }
-            if (slot < 0)
-                for (int i = 0; i < Clients.Length; i++)
-                    if (Clients[i] == null) { slot = i; Clients[i] = client; break; }
+            int slot = EnsureSlot(client, Timing.TotalTime);
             if (slot < 0 || Verified[slot] || Timing.TotalTime < NextSend[slot]) continue;
-            NextSend[slot] = Timing.TotalTime + .5;
+            SendChallenge(slot, client.Connection, Timing.TotalTime);
+        }
+#else
+        if (!VostokNet.IsClientConnected) return;
+        if (pending)
+        {
+            pending = false;
+            requestNeeded = false;
             IWriteMessage message = VostokNet.StartFrame();
             message.WriteByte(Version);
             message.WriteBytes(hash, 0, hash.Length);
-            VostokNet.SendFrame(NetworkId, message, client.Connection);
+            VostokNet.SendFrame(NetworkId, message);
+            return;
         }
-#else
-        if (!pending || !VostokNet.IsClientConnected) return;
-        pending = false;
-        IWriteMessage message = VostokNet.StartFrame();
-        message.WriteByte(Version);
-        message.WriteBytes(hash, 0, hash.Length);
-        VostokNet.SendFrame(NetworkId, message);
+        if (requestNeeded)
+        {
+            requestNeeded = false;
+            IWriteMessage request = VostokNet.StartFrame();
+            request.WriteByte(Version);
+            VostokNet.SendFrame(NetworkId, request);
+        }
 #endif
     }
 
 #if SERVER
-    internal static bool IsVerified(Client client)
+    private static int EnsureSlot(Client client, double now)
     {
         for (int i = 0; i < Clients.Length; i++)
-            if (ReferenceEquals(Clients[i], client)) return active && Verified[i];
+        {
+            if (!ReferenceEquals(Clients[i], client)) continue;
+            if (!ReferenceEquals(Connections[i], client.Connection))
+            {
+                Connections[i] = client.Connection;
+                Verified[i] = false;
+                NextSend[i] = 0;
+            }
+            return i;
+        }
+        for (int i = 0; i < Clients.Length; i++)
+        {
+            if (Clients[i] != null) continue;
+            Clients[i] = client;
+            Connections[i] = client.Connection;
+            Verified[i] = false;
+            NextSend[i] = 0;
+            return i;
+        }
+        return -1;
+    }
+
+    private static void SendChallenge(int slot, NetworkConnection conn, double now)
+    {
+        NextSend[slot] = now + .5;
+        IWriteMessage message = VostokNet.StartFrame();
+        message.WriteByte(Version);
+        message.WriteBytes(hash, 0, hash.Length);
+        VostokNet.SendFrame(NetworkId, message, conn);
+    }
+
+    internal static bool IsVerified(Client client)
+    {
+        if (!active || client?.Connection == null) return false;
+        for (int i = 0; i < Clients.Length; i++)
+            if (ReferenceEquals(Clients[i], client) && ReferenceEquals(Connections[i], client.Connection)) return Verified[i];
         return false;
     }
 
     private static void Receive(IReadMessage message, Client client)
     {
-        if (!active || client?.Connection == null || !PrepareHash() ||
-            message.BitPosition < 0 || message.LengthBits - message.BitPosition != 264) return;
-        bool matches = message.ReadByte() == Version;
-        for (int i = 0; i < 32; i++) matches &= message.ReadByte() == hash[i];
-        for (int i = 0; i < Clients.Length; i++)
+        if (!active || client?.Connection == null || !PrepareHash() || message.BitPosition < 0) return;
+        int bits = message.LengthBits - message.BitPosition;
+        double now = Timing.TotalTime;
+        if (bits == 8)
         {
-            if (!ReferenceEquals(Clients[i], client)) continue;
-            Verified[i] = matches;
-            if (matches)
-            {
-                IWriteMessage reply = VostokNet.StartFrame();
-                reply.WriteByte(Version);
-                VostokNet.SendFrame(NetworkId, reply, client.Connection);
-            }
-            else
-                GameMain.Server.KickClient(client,
-                    "Black October Vehicles: incompatible mod protocol or vehicle configuration. Install the same mod version, vehicle packages and configuration as the server.");
+            if (message.ReadByte() != Version) return;
+            int slot = EnsureSlot(client, now);
+            if (slot < 0 || now < NextSend[slot]) return;
+            SendChallenge(slot, client.Connection, now);
             return;
         }
+        if (bits != 264) return;
+        bool matches = message.ReadByte() == Version;
+        for (int i = 0; i < 32; i++) matches &= message.ReadByte() == hash[i];
+        int clientSlot = EnsureSlot(client, now);
+        if (clientSlot < 0) return;
+        Verified[clientSlot] = matches;
+        if (matches)
+        {
+            IWriteMessage reply = VostokNet.StartFrame();
+            reply.WriteByte(Version);
+            VostokNet.SendFrame(NetworkId, reply, client.Connection);
+        }
+        else
+            GameMain.Server.KickClient(client,
+                "Black October Vehicles: incompatible mod protocol or vehicle configuration. Install the same mod version, vehicle packages and configuration as the server.");
     }
 #else
     private static void Receive(IReadMessage message)
@@ -155,11 +204,12 @@ internal static class VehicleConfigChannel
             IsReady = message.ReadByte() == Version && PrepareHash();
             if (IsReady)
                 for (int i = 0; i < Expected.Length; i++) IsReady &= Expected[i] == hash[i];
-            if (IsReady) VehicleSeatChannel.FlushPending();
+            if (IsReady) { requestNeeded = false; VehicleSeatChannel.FlushPending(); }
             return;
         }
         if (bits != 264) return;
         IsReady = false;
+        requestNeeded = false;
         byte version = message.ReadByte();
         for (int i = 0; i < Expected.Length; i++) Expected[i] = message.ReadByte();
         pending = version == Version;

@@ -47,7 +47,52 @@ namespace Vostok.Docs {
             registered.Add(type);
         }
 
-        private const string File = "docs.bin";
+        private static readonly string File = "docs.bin";
+
+        internal readonly record struct StorageScope(SaveUtil.SaveType SaveType, string SaveFolder, string FileName) {
+            internal bool IsBound => !string.IsNullOrWhiteSpace(SaveFolder) && !string.IsNullOrWhiteSpace(FileName);
+            internal bool Matches(in StorageScope other) =>
+                IsBound && other.IsBound && SaveType == other.SaveType &&
+                string.Equals(System.IO.Path.GetFullPath(SaveFolder).TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar),
+                    System.IO.Path.GetFullPath(other.SaveFolder).TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar),
+                    StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(FileName, other.FileName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static StorageScope activeScope;
+        internal static StorageScope ActiveStorageScope => activeScope;
+
+        internal static StorageScope ResolveStorageScope(Func<SaveUtil.SaveType, string> folderResolver, string fileName, bool isDedicatedServerHost = true) {
+            ArgumentNullException.ThrowIfNull(folderResolver);
+            if (string.IsNullOrWhiteSpace(fileName)) { throw new ArgumentException("Document file name is required", nameof(fileName)); }
+            // Dedicated server host (VostokModServer.dll) is structurally always Multiplayer,
+            // even during GameMain.Init() before StartServer() assigns GameMain.NetworkMember.
+            SaveUtil.SaveType saveType = isDedicatedServerHost ? SaveUtil.SaveType.Multiplayer : SaveUtil.SaveType.Singleplayer;
+            string folder = folderResolver(saveType);
+            if (string.IsNullOrWhiteSpace(folder)) { throw new InvalidOperationException($"Resolved empty save folder for {saveType}"); }
+            return new StorageScope(saveType, folder, fileName);
+        }
+
+        private static void BindStorageScope(StorageScope scope) {
+            if (!scope.IsBound) { throw new InvalidOperationException("Cannot bind uninitialized DocNet StorageScope"); }
+            if (activeScope.IsBound && !activeScope.Matches(in scope)) {
+                throw new InvalidOperationException($"Refusing to switch DocNet StorageScope mid-session ({activeScope.SaveType}:{activeScope.SaveFolder} -> {scope.SaveType}:{scope.SaveFolder})");
+            }
+            activeScope = scope;
+        }
+
+        internal static void ResetStorageScopeForTest() => activeScope = default;
+        internal static void BindStorageScopeForTest(in StorageScope scope) { activeScope = default; BindStorageScope(scope); }
+        internal static bool WriteToScopeForTest(in StorageScope targetScope, ReadOnlySpan<byte> data, out string error) {
+            if (!activeScope.IsBound) { error = "DocNet StorageScope is not initialized"; return false; }
+            if (!activeScope.Matches(in targetScope)) {
+                error = $"StorageScope mismatch ({activeScope.SaveType}:{activeScope.SaveFolder} != {targetScope.SaveType}:{targetScope.SaveFolder})";
+                return false;
+            }
+            DocFile.WriteStored(ModStorage.For(activeScope.SaveFolder), activeScope.FileName, data, () => 0.0);
+            error = null;
+            return true;
+        }
 
         private static DocStore store;
         private static bool frozen;
@@ -192,6 +237,7 @@ namespace Vostok.Docs {
 
         public void Attach(Harmony harmony) {
             frozen = false;
+            BindStorageScope(ResolveStorageScope(SaveUtil.GetSaveFolder, File, isDedicatedServerHost: true));
             store = new DocStore();
             for (int i = 0; i < registered.Count; i++) { store.Register(registered[i]); }
             Load();
@@ -218,6 +264,7 @@ namespace Vostok.Docs {
             Flush();
             server = null;
             store = null;
+            activeScope = default;
             pushes.Clear();
             outgoingChunks.Clear();
             outgoingChunkBytes = 0;
@@ -282,10 +329,10 @@ namespace Vostok.Docs {
             }
         }
 
-        private static string SaveFolder() =>
-            SaveUtil.GetSaveFolder(GameMain.NetworkMember != null ? SaveUtil.SaveType.Multiplayer : SaveUtil.SaveType.Singleplayer);
-
-        private static string Path() => ModStorage.ReadPath(SaveFolder(), File);
+        private static string Path() {
+            if (!activeScope.IsBound) { throw new InvalidOperationException("DocNet StorageScope is not initialized"); }
+            return ModStorage.ReadPath(activeScope.SaveFolder, activeScope.FileName);
+        }
 
         private static void Load() {
             string path = Path();
@@ -312,10 +359,14 @@ namespace Vostok.Docs {
 
         public static bool Flush() {
             if (!Writable) { return false; }
+            if (!activeScope.IsBound) {
+                ModLog.Error("documents cannot be saved: StorageScope is not initialized");
+                return false;
+            }
             try {
                 store.Save(disk);
-                string root = DocFile.WriteStored(ModStorage.For(SaveFolder()), File, disk.Span, () => Timing.TotalTime);
-                if (ModStorage.Moved(root)) { ModLog.Error($"{File}: the usual folder refuses writes, saving to {root}"); }
+                string root = DocFile.WriteStored(ModStorage.For(activeScope.SaveFolder), activeScope.FileName, disk.Span, () => Timing.TotalTime);
+                if (ModStorage.Moved(root)) { ModLog.Error($"{activeScope.FileName}: the usual folder refuses writes, saving to {root}"); }
                 return true;
             } catch (Exception error) {
                 ModLog.Error($"documents cannot be saved: {error.Message}");

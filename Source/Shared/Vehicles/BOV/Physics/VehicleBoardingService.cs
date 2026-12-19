@@ -30,7 +30,11 @@ internal static class VehicleBoardingService
         internal float FinishWait, StunnedSeconds, Held;
         internal bool ReturningSeat, Truck;
         internal Vector2 Recovery;
-        internal uint Revision;
+        internal uint Revision, Route;
+        internal float Tempo, TurnAge, PreviousTime;
+        internal readonly bool Rewind => Truck && Reverse && !ReturningSeat;
+        internal readonly bool ExitPath => Reverse && !Rewind;
+        internal readonly float Path(float t) => Rewind ? 1f - t : t;
         internal double PublishAt;
         internal double SupportAt, Deadline;
         internal C4310Phase Phase;
@@ -76,7 +80,61 @@ internal static class VehicleBoardingService
         foreach (var (fixture, group) in climb.Decoupled) if (fixture?.Body != null) fixture.CollisionGroup = group;
         climb.Decoupled = null;
     }
-    private static float DurationOf(in Climb climb) => climb.Plan.Door ? climb.Plan.Duration(climb.Reverse) : climb.Reverse ? EmergeDuration : climb.Seat == VehicleSeats.Deck ? DeckClimbDuration : Duration;
+    internal static float Tempo = 1f;
+
+    private static float TravelStep(ref Climb climb, float dt)
+    {
+        if (!climb.Rewind || climb.TurnAge >= .18f) return dt;
+        // Integral of smoothstep. Ease into backwards travel without resetting
+        // the velocities stored in the limb springs.
+        static float Travel(float seconds)
+        {
+            float u = Math.Clamp(seconds / .18f, 0f, 1f);
+            return .18f * u * u * u * (1f - .5f * u) + MathF.Max(0f, seconds - .18f);
+        }
+        float old = climb.TurnAge;
+        climb.TurnAge += dt;
+        return Travel(climb.TurnAge) - Travel(old);
+    }
+
+    private static float PresentationTime(in Climb climb)
+    {
+#if CLIENT
+        if (climb.Truck) return MathHelper.Lerp(climb.PreviousTime, climb.Elapsed, (float)Timing.Alpha);
+#endif
+        return climb.Elapsed;
+    }
+
+    internal static bool TruckPath(Character worker, out float seconds, out bool exit)
+    {
+        int i = Find(worker);
+        seconds = 0;
+        exit = false;
+        if (i < 0 || !Climbs.At(i).Active || !Climbs.At(i).Truck) return false;
+        ref readonly Climb climb = ref Climbs.At(i);
+        exit = climb.ExitPath;
+        seconds = climb.Plan.Transit.Seconds(climb.Path(PresentationTime(in climb) / DurationOf(in climb)), exit);
+        return true;
+    }
+
+    internal static void Diagnostics()
+    {
+        int count = 0;
+        for (int i = 0; i < Climbs.Count; i++)
+        {
+            ref readonly Climb climb = ref Climbs.At(i);
+            if (!TruckPath(climb.Worker, out float seconds, out bool exit)) continue;
+            float duration = DurationOf(in climb);
+            string driver = HumanoidPoseDriver.IsDriven(climb.Worker) ? "HumanoidPoseDriver" : "native";
+            Vostok.Core.ModLog.Message($"K4310 id={climb.Worker.ID} driver={driver} phase={C4310Transit.Phase(seconds, exit)} " +
+                $"t={climb.Path(climb.Elapsed / duration):F3} duration={duration / climb.Tempo:F2}s speed={climb.Tempo:F2} " +
+                $"rewind={climb.Rewind} remote={climb.Following} blocked={climb.Clock.BlockedSeconds:F2}s");
+            count++;
+        }
+        Vostok.Core.ModLog.Message($"K4310 traversals={count} default={Tempo:F2} {HumanoidPoseDriver.Diagnostics}");
+    }
+
+    private static float DurationOf(in Climb climb) => climb.Plan.Door ? climb.Plan.Duration(climb.ExitPath) : climb.Reverse ? EmergeDuration : climb.Seat == VehicleSeats.Deck ? DeckClimbDuration : Duration;
     private static double traceUntil;
     private static void Trace(string message)
     {
@@ -117,7 +175,7 @@ internal static class VehicleBoardingService
             float t = Math.Clamp(climb.Elapsed / DurationOf(in climb), 0, 1);
             HumanoidPose next = default;
             bool entering = climb.OnDeck && climb.Seat < VehicleSeats.Max;
-            climb.Plan.Pose(climb.Vehicle, character, skeleton, t, entering && t >= .4f, entering && t >= .34f, ref next, climb.Reverse, climb.Held);
+            climb.Plan.Pose(climb.Vehicle, character, skeleton, climb.Path(t), entering && t >= .4f, entering && t >= .34f, ref next, climb.ExitPath, climb.Held);
             pose = next;
             return true;
         }
@@ -183,7 +241,7 @@ internal static class VehicleBoardingService
         if (index < 0) return held;
         ref readonly Climb climb = ref Climbs.At(index);
         float duration = DurationOf(in climb), approach = climb.Plan.ApproachSeconds;
-        if (climb.Plan.TryLeafOpening(climb.Elapsed / duration, climb.Reverse, out float fraction))
+        if (climb.Plan.TryLeafOpening(climb.Path(PresentationTime(in climb) / duration), climb.ExitPath, out float fraction))
             return MathF.Max(climb.Held, fraction);
         float begin = climb.Reverse ? 0f : approach;
         float end = climb.Reverse ? duration - approach : duration;
@@ -205,12 +263,16 @@ internal static class VehicleBoardingService
         if (!VehicleFleetStore.IsAuthoritative || index < 0) return false;
         ref Climb climb = ref Climbs.At(index);
         if (!climb.Active || climb.Vehicle != vehicle || climb.Reverse) return false;
-        if (climb.Truck && C4310Passage.Outside(vehicle, worker, climb.Recovery))
+        if (climb.Truck)
         {
-            float reverse = Math.Clamp(1 - climb.Elapsed / climb.Plan.Duration(), 0, 1);
-            climb.Clock.Synchronize(reverse * climb.Plan.Duration(true));
+            // Keep the original route, floor samples, pose binding and grip. X only
+            // changes the direction of its clock, including inside the silhouette.
+            float duration = climb.Plan.Duration();
             climb.Reverse = true;
-            climb.Deadline = Timing.TotalTime + climb.Plan.Duration(true) - climb.Elapsed + 3;
+            climb.Clock.Synchronize(Math.Clamp(duration - climb.Elapsed, 0, duration));
+            climb.PreviousTime = climb.Elapsed;
+            climb.TurnAge = 0;
+            climb.Deadline = Timing.TotalTime + (duration - climb.Elapsed) / climb.Tempo + 3;
             Publish(in climb, 0, true);
         }
         else Cancel(worker);
@@ -240,6 +302,12 @@ internal static class VehicleBoardingService
         seat = index >= 0 && Climbs.At(index).Active ? Climbs.At(index).Seat : -1;
         return (uint)seat < VehicleSeats.Max;
     }
+    internal static Character Traversing(Item vehicle, int seat)
+    {
+        int i = SeatClimb(vehicle, seat);
+        return i < 0 ? null : Climbs.At(i).Worker;
+    }
+
     internal static ulong ActiveSeatMask(Item vehicle)
     {
         ulong mask = 0UL;
@@ -377,7 +445,9 @@ internal static class VehicleBoardingService
             , Owner = VehicleCharacterOwnership.OwnerFor(worker)
 #endif
         };
-        created.Deadline = Timing.TotalTime + DurationOf(in created) + 3;
+        created.Route = created.Revision;
+        created.Tempo = truck ? Tempo : 1f;
+        created.Deadline = Timing.TotalTime + DurationOf(in created) / created.Tempo + 3;
         created.Decoupled = Decouple(worker, vehicle);
         HumanoidPoseDriver.Acquire(worker, PoseSource);
         Publish(in created, 0, reliable: true);
@@ -413,7 +483,9 @@ internal static class VehicleBoardingService
             , Owner = VehicleCharacterOwnership.OwnerFor(worker)
 #endif
         };
-        created.Deadline = Timing.TotalTime + DurationOf(in created) + 3;
+        created.Route = created.Revision;
+        created.Tempo = truck ? Tempo : 1f;
+        created.Deadline = Timing.TotalTime + DurationOf(in created) / created.Tempo + 3;
         created.Decoupled = Decouple(worker, vehicle);
         HumanoidPoseDriver.Acquire(worker, PoseSource);
         Publish(in created, 0, reliable: true);
@@ -447,7 +519,7 @@ internal static class VehicleBoardingService
     private static void PublishProgress(ref Climb climb)
     {
         if (Timing.TotalTime < climb.PublishAt) return;
-        climb.PublishAt = Timing.TotalTime + .1;
+        climb.PublishAt = Timing.TotalTime + (climb.Truck ? .22 : .1);
         Publish(in climb, 0);
     }
     private static void Release(ref Climb climb, bool recover = false)
@@ -518,6 +590,7 @@ internal static class VehicleBoardingService
                 if (Climbs.OwnerAt(i).Removed) Climbs.RemoveAt(i);
                 continue;
             }
+            climb.PreviousTime = climb.Elapsed;
             if (climb.Truck && authoritative && (Timing.TotalTime > climb.Deadline || climb.Worker.Removed || climb.Worker.IsRagdolled ||
                 climb.Worker.DisabledByEvent || climb.Worker.IsIncapacitated))
             {
@@ -540,7 +613,7 @@ internal static class VehicleBoardingService
                     Timing.TotalTime - climb.Follower.ReceivedAt > ClientSilenceLimit)
                 { Release(ref climb); continue; }
                 float duration = DurationOf(in climb);
-                climb.Follower.Advance(dt, duration, Timing.TotalTime);
+                climb.Follower.Advance(TravelStep(ref climb, dt), duration, Timing.TotalTime);
                 if (climb.Completing && climb.Elapsed >= MathF.Min(duration, climb.Follower.Authoritative))
                 {
                     Item vehicle = climb.Vehicle; Character worker = climb.Worker; byte seat = climb.Seat;
@@ -600,16 +673,17 @@ internal static class VehicleBoardingService
                     Publish(in climb, 2); Release(ref climb, true); continue;
                 }
             }
-            float nextT = climb.Clock.Next(dt, targetDuration) / targetDuration;
+            float travel = TravelStep(ref climb, dt) * climb.Tempo;
+            float nextT = climb.Path(climb.Clock.Next(travel, targetDuration) / targetDuration);
             {
-                float previousT = climb.Elapsed / targetDuration;
-                climb.Plan.Evaluate(climb.Vehicle, previousT, out Vector2 previousLocal, points, climb.Reverse, climb.Held);
-                climb.Plan.Evaluate(climb.Vehicle, nextT, out Vector2 nextLocal, points, climb.Reverse, climb.Held);
+                float previousT = climb.Path(climb.Elapsed / targetDuration);
+                climb.Plan.Evaluate(climb.Vehicle, previousT, out Vector2 previousLocal, points, climb.ExitPath, climb.Held);
+                climb.Plan.Evaluate(climb.Vehicle, nextT, out Vector2 nextLocal, points, climb.ExitPath, climb.Held);
                 Vector2 from = VehicleAccessGeometry.World(climb.Vehicle, previousLocal);
                 Vector2 to = VehicleAccessGeometry.World(climb.Vehicle, nextLocal);
                 float collisionT = climb.Reverse && !climb.Plan.Door ? 1f - nextT : nextT;
-                if (!climb.Plan.SweepClear(climb.Vehicle, climb.Clearance, previousT, nextT, climb.Reverse, climb.Held) ||
-                    !climb.Clearance.CanMove(from, to, climb.Vehicle.body.Rotation, climb.Plan.ColliderIndex(collisionT, climb.Reverse)))
+                if (!climb.Plan.SweepClear(climb.Vehicle, climb.Clearance, previousT, nextT, climb.ExitPath, climb.Held) ||
+                    !climb.Clearance.CanMove(from, to, climb.Vehicle.body.Rotation, climb.Plan.ColliderIndex(collisionT, climb.ExitPath)))
                 {
                     climb.Clock.Advance(dt, targetDuration, false);
                     PublishProgress(ref climb);
@@ -623,22 +697,24 @@ internal static class VehicleBoardingService
                     continue;
                 }
             }
-            climb.Clock.Advance(dt, targetDuration, true);
+            climb.Clock.Advance(travel, targetDuration, true);
             if (climb.Truck)
             {
-                var phase = C4310Transit.Phase(climb.Plan.Transit.Seconds(nextT, climb.Reverse), climb.Reverse);
+                var phase = C4310Transit.Phase(climb.Plan.Transit.Seconds(nextT, climb.ExitPath), climb.ExitPath);
                 if (phase != climb.Phase)
                 {
                     climb.Phase = phase;
                     Publish(in climb, 0, true);
-                    climb.PublishAt = Timing.TotalTime + .1;
+                    climb.PublishAt = Timing.TotalTime + (climb.Truck ? .22 : .1);
                 }
             }
             PublishProgress(ref climb);
             if (climb.Elapsed < targetDuration) continue;
             if (climb.Reverse)
             {
-                bool committed = (!climb.Truck || C4310Passage.SafeLanding(climb.Vehicle, climb.Worker, climb.Recovery)) &&
+                bool committed = (!climb.Truck || (climb.Rewind
+                    ? climb.Clearance.Fits(VehicleAccessGeometry.World(climb.Vehicle, climb.Start), 0, 0)
+                    : C4310Passage.SafeLanding(climb.Vehicle, climb.Worker, climb.Recovery))) &&
                     HumanoidPoseDriver.Commit(climb.Worker, PoseSource, dt);
                 Ended(climb.Worker, committed ? "exited" : "exit pose failed");
                 Publish(in climb, committed ? (byte)1 : (byte)2);
@@ -670,11 +746,11 @@ internal static class VehicleBoardingService
     {
         VehicleBoardingChannel.Publish(climb.Vehicle, climb.Worker, climb.Seat, phase, climb.Elapsed, ++revision, climb.Start, climb.OnDeck,
             climb.Plan.StandingHeight, climb.Reverse, phase == 0 && (climb.Clock.BlockedSeconds > 0 || climb.StunnedSeconds > 0), reliable || phase != 0,
-            climb.Plan.GroundAnchored ? climb.Plan.Frame : null, climb.Plan.Transit.Profile, climb.Held, climb.Plan.Heading);
+            climb.Plan.GroundAnchored ? climb.Plan.Frame : null, climb.Plan.Transit.Profile, climb.Held, climb.Plan.Heading, climb.Tempo, climb.Rewind, climb.Route);
     }
 
     internal static void Receive(Item vehicle, Character worker, byte seat, byte phase, float elapsed, uint incoming,
-        Vector2 start, bool onDeck, float standingHeight, bool reverse = false, bool paused = false, VehicleDoorFrame? frame = null, Vector2 profile = default, float held = 0, float heading = 0)
+        Vector2 start, bool onDeck, float standingHeight, bool reverse = false, bool paused = false, VehicleDoorFrame? frame = null, Vector2 profile = default, float held = 0, float heading = 0, float tempo = 1, float sent = 0, bool rewind = false, uint route = 0)
     {
         if (phase == 3)
         {
@@ -693,12 +769,21 @@ internal static class VehicleBoardingService
         if (known && !VehicleClimbFollower.IsNewer(incoming, record.Follower.Revision)) return;
         bool wasActive = record.Active;
         int identity = HashCode.Combine(VehicleClimbFollower.IdentityOf(vehicle.ID, seat, onDeck, reverse, start.X, start.Y), standingHeight,
-            frame.GetValueOrDefault().Origin, frame.GetValueOrDefault().Rotation, frame.GetValueOrDefault().Direction);
+            frame.GetValueOrDefault().Origin, frame.GetValueOrDefault().Rotation, frame.GetValueOrDefault().Direction, route);
         bool continuing = wasActive && record.Follower.Identity == identity && record.Plan.StandingHeight == standingHeight;
         VehicleClimbPlan plan = continuing ? record.Plan : new VehicleClimbPlan(vehicle, worker, start, seat, onDeck, standingHeight, frame, profile, heading);
-        float duration = plan.Door ? plan.Duration(reverse) : reverse ? EmergeDuration : seat == VehicleSeats.Deck ? DeckClimbDuration : Duration;
+        float duration = plan.Door ? plan.Duration(reverse && !rewind) : reverse ? EmergeDuration : seat == VehicleSeats.Deck ? DeckClimbDuration : Duration;
         if (!float.IsFinite(elapsed) || elapsed < 0 || elapsed > duration + .001f) return;
-        VehicleClimbUpdate update = record.Follower.Receive(incoming, phase, elapsed, paused, identity, Timing.TotalTime, known);
+        bool turning = wasActive && rewind && !record.Reverse && record.Vehicle == vehicle && record.Seat == seat && record.Route == route;
+        float turnTime = turning ? Math.Clamp(duration - record.Elapsed, 0, duration) : 0;
+        VehicleClimbUpdate update = record.Follower.Receive(incoming, phase, elapsed, paused, identity, Timing.TotalTime, known, tempo, sent);
+        if (turning)
+        {
+            record.Follower.Turn(turnTime);
+            record.PreviousTime = turnTime;
+            record.TurnAge = 0;
+            record.Reverse = true;
+        }
         record.Worker = worker;
         record.Revision = record.Follower.Revision;
         switch (update)
@@ -720,16 +805,11 @@ internal static class VehicleBoardingService
                 return;
         }
         VehicleClimbFollower started = record.Follower;
-        if (wasActive && reverse && !record.Reverse && record.Vehicle == vehicle && record.Seat == seat && record.Truck)
-        {
-            record.Reverse = true;
-            record.Completing = false;
-            record.Plan = plan;
-            return;
-        }
+        if (turning) return;
         if (wasActive) Release(ref record);
         record = new Climb { Vehicle = vehicle, Worker = worker, Seat = seat, Start = start, Follower = started, Following = true,
             Revision = started.Revision, Active = true, OnDeck = onDeck, Reverse = reverse,
+            Route = route, Tempo = tempo, ReturningSeat = reverse && !rewind, PreviousTime = started.Elapsed,
             Recovery = VehicleAccessGeometry.World(vehicle, start), Held = held,
             Truck = C4310Passage.IsTruck(vehicle),
             Clearance = new VehicleWorldClearance(worker, vehicle, Skin),

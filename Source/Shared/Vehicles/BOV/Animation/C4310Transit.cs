@@ -106,6 +106,10 @@ internal readonly struct C4310Transit
     internal static float GroundWeight(float seconds, bool exiting) =>
         exiting ? C4310CabMotion.GroundWeightExit(seconds) : C4310CabMotion.GroundWeightEnter(seconds);
 
+    internal static float Interior(float seconds, bool exiting) => exiting
+        ? 1f - ProceduralCurves.MinimumJerk(ProceduralCurves.Window(seconds, .70f, 1.65f))
+        : ProceduralCurves.MinimumJerk(ProceduralCurves.Window(seconds, 1.80f, 2.75f));
+
     internal bool Moving(float from, float to, bool exiting) =>
         Opening(Seconds(from, exiting), exiting) != Opening(Seconds(to, exiting), exiting);
 
@@ -178,7 +182,7 @@ internal readonly struct C4310Transit
         return new C4310CabMotion.Sample
         {
             Root = root, Hip = hip, Hand = hand, Support = brace, Boot = a, Trail = b,
-            Direction = s < -.12f && start.X < stance ? 1f : -1f,
+            Direction = -1f,
             Normal = Vector2.UnitY, TrailNormal = Vector2.UnitY,
             Plant = Math.Clamp(plant, 0f, 1f), Rest = Math.Clamp(rest, 0f, 1f),
             Grip = (held ? 0f : ProceduralCurves.Pin(s, 0.34f, 0.82f, 0.14f)) * 0.75f,
@@ -267,10 +271,6 @@ internal readonly struct C4310Transit
 
         float plant = 1f - ProceduralCurves.Pin(e, 1.02f, 1.48f, 0.14f) - ProceduralCurves.Pin(e, 1.54f, 2.04f, 0.14f) - ProceduralCurves.Pin(e, 2.48f, 3.08f, 0.14f);
         float rest = 1f - ProceduralCurves.Pin(e, 1.66f, 2.24f, 0.14f) - ProceduralCurves.Pin(e, 2.70f, 3.30f, 0.14f);
-        float away = start.X > stance ? 1f : -1f;
-        // Face outward while stepping down, turn toward the rear door while shutting it, then face walk direction.
-        float exitDir = e > 3.16f ? away : (!held && e > 2.22f ? -1f : 1f);
-
         Span<(float T, float V)> exitGazeTrack = stackalloc (float, float)[]
         {
             (0.00f, 0.00f), (1.50f, 0.30f), (2.40f, 0.06f), (3.25f, 0.00f), (C4310CabMotion.ExitFinish, 0.00f)
@@ -279,7 +279,7 @@ internal readonly struct C4310Transit
         return new C4310CabMotion.Sample
         {
             Root = root, Hip = hip, Hand = hand, Support = brace, Boot = a, Trail = b,
-            Direction = exitDir,
+            Direction = -1f,
             Normal = Vector2.UnitY, TrailNormal = Vector2.UnitY,
             Plant = Math.Clamp(plant, 0f, 1f), Rest = Math.Clamp(rest, 0f, 1f),
             Grip = (held ? 0f : ProceduralCurves.Pin(e, 0.28f, 0.82f, 0.14f) + ProceduralCurves.Pin(e, 2.46f, 3.12f, 0.14f)) * 0.75f,
@@ -303,7 +303,7 @@ internal readonly struct C4310Transit
 
         if (!exiting)
         {
-            float walk = Math.Clamp((s + Approach) / MathF.Max(.01f, Approach - .20f), 0f, 1f);
+            float walk = ProceduralCurves.MinimumJerk(ProceduralCurves.Window(s, -Approach, -.20f));
             float atDoor = MathHelper.Lerp(first, Profile.X / U, walk);
             float floor = MathHelper.Lerp(atDoor, Profile.Y / U, ProceduralCurves.MinimumJerk(ProceduralCurves.Window(s, 0.55f, 1.32f)));
             floorShift = floor - first;
@@ -316,7 +316,7 @@ internal readonly struct C4310Transit
         }
         else
         {
-            float walkOut = Math.Clamp((s - C4310CabMotion.ExitFinish) / MathF.Max(.01f, Approach - .20f), 0f, 1f);
+            float walkOut = ProceduralCurves.MinimumJerk(ProceduralCurves.Window(s, C4310CabMotion.ExitFinish, ExitDuration - .20f));
             float atDoor = MathHelper.Lerp(Profile.Y / U, Profile.X / U, ProceduralCurves.MinimumJerk(ProceduralCurves.Window(s, 2.20f, 3.05f)));
             float floor = MathHelper.Lerp(atDoor, first, walkOut);
             floorShift = floor - first;
@@ -330,9 +330,7 @@ internal readonly struct C4310Transit
 
         float projection = MathF.Abs(MathF.Cos(yaw));
         float seatedX = seat.X * (projection - 1f) + MathF.Sin(yaw) * depth * (MathF.Cos(yaw) < 0 ? -1f : 1f);
-        float planeBlend = exiting
-            ? 1f - ProceduralCurves.MinimumJerk(ProceduralCurves.Window(s, 0.70f, 1.65f))
-            : ProceduralCurves.MinimumJerk(ProceduralCurves.Window(s, 1.80f, 2.75f));
+        float planeBlend = Interior(s, exiting);
         float offset = MathHelper.Lerp(DoorOffset(Index, yaw) / U, seatedX, planeBlend);
 
         p.Root.X += offset; p.Hip.X += offset; p.Boot.X += offset; p.Trail.X += offset;
@@ -366,7 +364,7 @@ internal readonly struct C4310Transit
     {
         var p = Evaluate(s, exiting, in relative, yaw, opening, held, steering);
         C4310CabMotion.Compose(rig, in p, scale, direction, rotation, origin, ref pose);
-        pose.BehindVehicle = exiting ? s <= C4310CabMotion.ExitCross : s >= C4310CabMotion.Cross;
+        pose.BehindVehicle = Interior(s, exiting) >= .5f;
         pose.ColliderIndex = C4310CabMotion.Collider(s, exiting);
         pose.VisibleBones = pose.CollidingBones = HumanoidBones.All;
         bool limitHead = exiting ? s <= C4310CabMotion.ExitCross + 0.35f : s >= 1.65f;

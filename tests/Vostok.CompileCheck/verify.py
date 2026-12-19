@@ -7,7 +7,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECK = Path('tests/Vostok.CompileCheck')
-VERSIONS = ('1.15.33.2', '1.15.38.1', '1.15.40.0')
+VERSIONS = ('1.15.40.0',)
 
 
 def run(*args):

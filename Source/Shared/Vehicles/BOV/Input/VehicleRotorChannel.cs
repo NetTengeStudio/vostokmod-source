@@ -13,7 +13,14 @@ internal static class VehicleRotorChannel
 {
     private const string InputId = "vostok.vehicles.rotorinput.v4", StateId = "vostok.vehicles.rotor.v14";
     internal const uint IntervalTicks = 3u;
-    private const uint FarIntervalTicks = 6u, DistantIntervalTicks = 30u;
+#if SERVER
+    private const uint DistantIntervalTicks = 30u;
+    internal const uint FarEverySends = 2u, DistantEverySends = 10u;
+    private static uint sendSlot;
+
+    internal static bool ShouldSendForPeer(uint slot, int peerIndex, uint everySends) =>
+        everySends <= 1u || unchecked(slot + (uint)peerIndex) % everySends == 0u;
+#endif
     private const float NearSquared = 6000f * 6000f, DistantSquared = 14000f * 14000f;
     private static bool active;
     internal const int PayloadBudget = 1024, MaximumEntries = (PayloadBudget - 4) / (6 + RotorcraftWire.StateBytes);
@@ -45,6 +52,7 @@ internal static class VehicleRotorChannel
     {
         active = false;
 #if SERVER
+        sendSlot = 0;
         Snapshots.Clear(); ExpiredClients.Clear();
 #endif
     }
@@ -113,6 +121,7 @@ internal static class VehicleRotorChannel
         }
         if (rotorCount == 0) return;
 
+        uint slot = sendSlot++;
         for (int c = 0; c < clients.Count; c++)
         {
             Client client = clients[c];
@@ -122,7 +131,6 @@ internal static class VehicleRotorChannel
             if (!VehicleConfigChannel.IsVerified(client)) { cache.Entities.Clear(); continue; }
             IWriteMessage message = null;
             int count = 0;
-            uint phaseTick = tick + (uint)c;
             for (int r = 0; r < rotorCount; r++)
             {
                 Item item = encodedRotorItems[r];
@@ -130,7 +138,7 @@ internal static class VehicleRotorChannel
                 gate.SeenAt = tick;
                 float distance = VehicleViewChannel.InterestDistanceSquared(client, item.WorldPosition);
                 bool aboard = client.Character != null && VostokVehicleRiderComponent.TryGetSeat(client.Character, out Item seated, out _) && seated == item;
-                if (!aboard && distance > NearSquared && phaseTick % (distance > DistantSquared ? DistantIntervalTicks : FarIntervalTicks) != 0) continue;
+                if (!aboard && distance > NearSquared && !ShouldSendForPeer(slot, c, distance > DistantSquared ? DistantEverySends : FarEverySends)) continue;
                 uint generation = encodedRotorGens[r];
                 ReadOnlySpan<byte> bytes = encodedRotorScratch.AsSpan(r * RotorcraftWire.StateBytes, RotorcraftWire.StateBytes);
                 if (!gate.ShouldSend(generation, tick, bytes, 2 * DistantIntervalTicks, 2 * DistantIntervalTicks)) continue;

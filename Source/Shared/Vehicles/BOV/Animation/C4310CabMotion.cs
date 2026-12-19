@@ -41,7 +41,9 @@ internal readonly struct C4310CabMotion
         scale = Units * metresPerUnit;
         float distance = MathF.Abs(start.X - StanceX);
         strides = Math.Max(1, (int)MathF.Ceiling(distance / (height * .56f)));
-        walk = distance < .001f ? 0f : MathF.Max(strides * .48f, distance * scale / WalkMps);
+        // Do not insert a full extra stride for a centimetre of stance correction.
+        float metres = distance * scale;
+        walk = distance < .001f ? 0f : MathF.Max(MathF.Min(metres * 2f, strides * .48f), metres / WalkMps);
         Approach = walk + .20f;
         Duration = Approach + Finish;
         ExitDuration = ExitFinish + Approach;
@@ -108,12 +110,12 @@ internal readonly struct C4310CabMotion
     /// </summary>
     private Vector2 WalkFoot(float cycle, bool first, float spread, float fromX, float toX, float floorY, out float plant)
     {
-        float clampedCycle = Math.Clamp(cycle, 0f, strides);
+        float clampedCycle = Math.Clamp(cycle, 0f, strides + .5f);
         float stepDist = (toX - fromX) / strides;
         float offset = first ? 0f : 0.5f;
         float shifted = clampedCycle - offset;
         int n = Math.Clamp((int)MathF.Floor(shifted), -1, strides - 1);
-        float phase = shifted - n;
+        float phase = Math.Clamp(shifted - n, 0f, 1f);
 
         float baseIndex = Math.Clamp(n, 0, strides);
         float nextIndex = Math.Clamp(n + 1, 0, strides);
@@ -150,12 +152,12 @@ internal readonly struct C4310CabMotion
         float floor = start.Y - height, spread = .11f * height;
         float standHipY = floor + height * .772f;
 
-        float strideRaw = walk <= 0f ? 1f : Math.Clamp(1f + (s + .20f) / walk, 0f, 1f);
+        float strideRaw = walk <= 0f ? 1f : ProceduralCurves.Window(s, -Approach, -.20f);
         float stride = ProceduralCurves.MinimumJerk(strideRaw);
-        float cycle = stride * strides;
+        float cycle = stride * (strides + .5f);
         float gait = MathF.Sin(cycle * MathF.Tau) * (1f - ProceduralCurves.MinimumJerk(ProceduralCurves.Window(s, -0.18f, 0.05f)));
         float toDoor = start.X < StanceX ? 1f : -1f;
-        float direction = s < -.16f ? toDoor : -1f;
+        const float direction = -1f; // Back-step to the handle without flipping the physical rig.
 
         float grounded = GroundWeightEnter(s);
         float stretch = Math.Clamp((1.13f - height) * 12.2f, .12f, .965f);
@@ -180,6 +182,9 @@ internal readonly struct C4310CabMotion
         };
         float enterU = ProceduralCurves.MinimumJerk(ProceduralCurves.Window(s, -0.05f, 0.12f));
         Vector2 hip = Vector2.Lerp(walkHip, ProceduralCurves.EvalVec2(hipTrack, s), enterU);
+        // Load the supporting leg, then compress the cushion after the pelvis clears the sill.
+        hip.Y -= .038f * ProceduralCurves.Impulse(s, 1.02f, 1.48f)
+            + .032f * ProceduralCurves.Impulse(s, 2.62f, 3.13f);
         hip = Vector2.Lerp(hip, Ground(hip, in relative), grounded);
 
         // 2. Smooth monotone splines for Torso Lean, Pelvis Tilt, and Gaze (calm human posture, zero bobblehead).
@@ -218,7 +223,7 @@ internal readonly struct C4310CabMotion
         float gaze = ProceduralCurves.EvalScalar(gazeTrack, s);
 
         float rootSeatU = ProceduralCurves.MinimumJerk(ProceduralCurves.Window(s, 2.15f, 2.95f));
-        Vector2 root = Vector2.Lerp(hip + new Vector2(0f, height * .246f), seated, rootSeatU);
+        Vector2 root = Vector2.Lerp(hip + new Vector2(0f, height * .228f), seated, rootSeatU);
 
         // 3. Feet: continuous walk -> step in -> climb onto Step & Sill -> tuck into Footwell.
         Vector2 a = WalkFoot(cycle, toDoor > 0f, -spread + .07f * stretch, start.X, StanceX, floor, out float plant);
@@ -319,10 +324,10 @@ internal readonly struct C4310CabMotion
 
         float walkRaw = walk <= 0f ? 1f : Math.Clamp((e - ExitFinish) / walk, 0f, 1f);
         float walkU = ProceduralCurves.MinimumJerk(walkRaw);
-        float cycle = walkU * strides;
+        float cycle = walkU * (strides + .5f);
         float walkFade = ProceduralCurves.MinimumJerk(ProceduralCurves.Window(e, ExitFinish - 0.12f, ExitFinish + 0.12f));
         float gait = MathF.Sin(cycle * MathF.Tau) * walkFade;
-        float direction = e > ExitFinish - 0.10f ? awayDir : -1f;
+        const float direction = -1f;
         float grounded = GroundWeightExit(e);
 
         // 1. Single continuous monotone cubic Hermite spline for Exit Hip (seat -> sill -> snow cushion -> clean standing!).
@@ -371,12 +376,13 @@ internal readonly struct C4310CabMotion
             (3.30f,  0.00f),                 // neutral level gaze
             (ExitFinish, 0.00f)
         };
+        hip.Y -= .035f * ProceduralCurves.Impulse(e, 1.99f, 2.52f);
         float lean = ProceduralCurves.EvalScalar(exitLeanTrack, e);
         float pelvis = ProceduralCurves.EvalScalar(exitPelvisTrack, e);
         float gaze = ProceduralCurves.EvalScalar(exitGazeTrack, e);
 
         float rootRiseU = ProceduralCurves.MinimumJerk(ProceduralCurves.Window(e, 0.65f, 1.45f));
-        Vector2 root = Vector2.Lerp(seated, hip + new Vector2(0f, height * .246f), rootRiseU);
+        Vector2 root = Vector2.Lerp(seated, hip + new Vector2(0f, height * .228f), rootRiseU);
 
         // 3. Feet exit sequence: Footwell -> Step/Sill -> Snow -> Stance -> Walk.
         bool mirrored = heading < 0f;
@@ -498,6 +504,6 @@ internal readonly struct C4310CabMotion
         pose.RightFoot.Angle -= facing * (sample.Tip + sample.Push);
         pose.LeftArmAngle = pose.RightArmAngle = pose.LeftThighAngle = pose.RightThighAngle = rotation;
         pose.AuthoredTrajectory = pose.ExtendedHipFlexion = true;
-        pose.FreeLimbAngularSpeed = 11f;
+        pose.FreeLimbAngularSpeed = 7.5f;
     }
 }

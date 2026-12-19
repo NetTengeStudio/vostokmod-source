@@ -29,9 +29,9 @@ internal readonly struct SecondOrderParams
 
 internal struct SecondOrderScalar
 {
-    private const float MaxFrameDt = 0.1f;
+    private const float MaxFrameDt = 0.15f;
     private const float MaxSubstep = 1f / 120f;
-    private const int MaxSubsteps = 12;
+    private const int MaxSubsteps = 18;
 
     internal float Value;
     internal float Velocity;
@@ -117,9 +117,9 @@ internal struct SecondOrderVector2
 
 internal struct SecondOrderAngle
 {
-    private const float MaxFrameDt = 0.1f;
+    private const float MaxFrameDt = 0.15f;
     private const float MaxSubstep = 1f / 120f;
-    private const int MaxSubsteps = 12;
+    private const int MaxSubsteps = 18;
 
     internal float Value;
     internal float Velocity;

@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <BuildTarget Condition="'$(BuildTarget)' == ''">Server</BuildTarget>
-    <GameVersion Condition="'$(GameVersion)' == ''">1.15.38.1</GameVersion>
+    <GameVersion Condition="'$(GameVersion)' == ''">1.15.40.0</GameVersion>
     <OutputType>Exe</OutputType>
     <StartupObject>Vostok.ArchTests.Program</StartupObject>
     <ProduceReferenceAssembly>false</ProduceReferenceAssembly>

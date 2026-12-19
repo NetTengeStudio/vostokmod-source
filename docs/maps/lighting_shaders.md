@@ -9,12 +9,12 @@
 | `VehicleMeshRenderer` (class) | 1219 | `Source/Client/Vehicles/BOV/Presentation/VehicleMeshLighting.cs:22-1240` |
 | `VehicleProjectileFlight` (class) | 1052 | `Source/Shared/Vehicles/BOV/Physics/VehicleProjectileFlight.cs:17-1068` |
 | `SnowFlights` (class) | 934 | `Source/Shared/Weather/SnowFlights.cs:23-956` |
-| `WeatherClient` (class) | 766 | `Source/Client/Weather/WeatherClient.cs:20-785` |
+| `WeatherClient` (class) | 781 | `Source/Client/Weather/WeatherClient.cs:20-800` |
 | `SkyLightRenderer` (class) | 569 | `Source/Client/Weather/SkyLightRenderer.cs:13-581` |
 | `RotorcraftFlightModel` (class) | 349 | `Source/Shared/Vehicles/BOV/Rotorcraft/RotorcraftFlightModel.cs:73-421` |
 | `GpuPipelineProbe` (class) | 335 | `Source/Client/Diagnostics/LightXray.cs:60-394` |
 | `RotorcraftFlightControl` (class) | 309 | `Source/Shared/Vehicles/BOV/Rotorcraft/RotorcraftFlightControl.cs:21-329` |
-| `StationLights` (class) | 298 | `Source/Client/Weather/StationLights.cs:14-311` |
+| `StationLights` (class) | 258 | `Source/Client/Weather/StationLights.cs:13-270` |
 | `SpatialLightIndex` (class) | 238 | `Source/Client/Vehicles/BOV/Presentation/VehicleMeshLighting.cs:137-374` |
 | `MotionBlurRenderer` (class) | 236 | `Source/Client/Rendering/MotionBlurRenderer.cs:23-258` |
 | `WeatherLight` (class) | 218 | `Source/Client/Weather/WeatherLight.cs:13-230` |
@@ -27,6 +27,7 @@
 | `GraphicsPass` (struct) | 136 | `Source/Client/Rendering/GraphicsPass.cs:9-144` |
 | `BloomPass` (class) | 129 | `Source/Client/Rendering/VostokPostProcess.cs:480-608` |
 | `DepthPassScope` (struct) | 128 | `Source/Client/Vehicles/BOV/Presentation/VehicleMeshLighting.cs:376-503` |
+| `VehicleMeshRenderer` (class) | 123 | `Source/Client/Vehicles/BOV/Presentation/TruckHeadlights.cs:10-132` |
 | `VanillaWorldHighlights` (class) | 111 | `Source/Client/Core/VanillaWorldHighlights.cs:13-123` |
 | `PostProcessPipeline` (class) | 110 | `Source/Client/Rendering/VostokPostProcess.cs:119-228` |
 | `BloomShader` (class) | 108 | `Source/Client/Rendering/VostokPostProcess.cs:285-392` |
@@ -34,6 +35,7 @@
 | `BloomTargets` (class) | 85 | `Source/Client/Rendering/VostokPostProcess.cs:394-478` |
 | `LiveBackdrop` (class) | 79 | `Source/Client/Rendering/LiveBackdrop.cs:9-87` |
 | `LocalLightAccumulator` (struct) | 76 | `Source/Client/Vehicles/BOV/Presentation/VehicleMeshLighting.cs:60-135` |
+| `TruckLenses` (class) | 75 | `Source/Client/Vehicles/BOV/Presentation/TruckHeadlights.cs:14-88` |
 | `MotionBlur` (class) | 68 | `Source/Client/Rendering/MotionBlurRenderer.cs:260-327` |
 | `VostokPostProcess` (class) | 64 | `Source/Client/Rendering/VostokPostProcess.cs:14-77` |
 | `PolarAtmosphere` (class) | 63 | `Source/Shared/Weather/PolarAtmosphere.cs:10-72` |
@@ -49,8 +51,6 @@
 | `SubmarineFrameTable` (struct) | 35 | `Source/Shared/Vehicles/BOV/Physics/VehicleProjectileFlight.cs:643-677` |
 | `BloomSettings` (struct) | 32 | `Source/Client/Rendering/VostokPostProcess.cs:79-110` |
 | `SpriteBatchPause` (struct) | 26 | `Source/Client/Rendering/SpriteBatchPause.cs:6-31` |
-| `WindowFade` (class) | 26 | `Source/Client/Rendering/WindowFade.cs:8-33` |
-| `CinematicLightLease` (class) | 26 | `Source/Shared/Cinematics/Game/CinematicLightLease.cs:6-31` |
 
 ## Harmony Hooks (6)
 

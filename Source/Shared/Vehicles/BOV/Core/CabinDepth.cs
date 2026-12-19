@@ -8,22 +8,25 @@ internal static class CabinDepth
     private const float MergeTolerance = .24f, QuantStep = .02f, InvQuantStep = 50f;
     private const int MaxPlanes = 3;
 
-    internal static int Plan(ReadOnlySpan<Vector3> seats, in Matrix orientation, Span<float> planes, Span<byte> bands)
+    internal static int Plan(ReadOnlySpan<Vector3> seats, in Matrix orientation, Span<float> planes, Span<byte> bands, bool traversingTruck = false)
     {
         if (seats.Length > VehicleSeats.Max || planes.Length < seats.Length || bands.Length < seats.Length) throw new ArgumentException("Cabin depth buffers do not cover the seats");
         if (seats.Length == 0) return 0;
+        // A moving door must not inherit a neighbouring seat's depth up to
+        // 24 cm before crossing it. Keep the existing budget for static crews.
+        float mergeTolerance = traversingTruck ? .001f : MergeTolerance;
         Span<float> depths = stackalloc float[seats.Length];
         int count = 0;
         for (int seat = 0; seat < seats.Length; seat++)
         {
             float raw = Vector3.Transform(seats[seat], orientation).Z;
             if (!float.IsFinite(raw)) throw new ArgumentException("Invalid cabin seat transform");
-            float depth = MathF.Round(raw * InvQuantStep) * QuantStep;
+            float depth = traversingTruck ? raw : MathF.Round(raw * InvQuantStep) * QuantStep;
             depths[seat] = depth;
             int at = 0;
             while (at < count && planes[at] < depth) at++;
-            if (at < count && MathF.Abs(planes[at] - depth) <= MergeTolerance) continue;
-            if (at > 0 && MathF.Abs(planes[at - 1] - depth) <= MergeTolerance) continue;
+            if (at < count && MathF.Abs(planes[at] - depth) <= mergeTolerance) continue;
+            if (at > 0 && MathF.Abs(planes[at - 1] - depth) <= mergeTolerance) continue;
             for (int i = count; i > at; i--) planes[i] = planes[i - 1];
             planes[at] = depth; count++;
         }

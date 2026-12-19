@@ -6,23 +6,23 @@
 
 | Type | Lines | Location |
 | --- | ---: | --- |
-| `VehicleMeshRenderer` (class) | 2594 | `Source/Client/Vehicles/BOV/Presentation/VehicleMeshRenderer.cs:20-2613` |
+| `VehicleMeshRenderer` (class) | 2612 | `Source/Client/Vehicles/BOV/Presentation/VehicleMeshRenderer.cs:20-2631` |
 | `VehicleMeshRenderer` (class) | 1219 | `Source/Client/Vehicles/BOV/Presentation/VehicleMeshLighting.cs:22-1240` |
-| `VehicleBodySystem` (class) | 1131 | `Source/Shared/Vehicles/BOV/Physics/Fleet/VehicleBodySystem.cs:18-1148` |
+| `VehicleBodySystem` (class) | 1179 | `Source/Shared/Vehicles/BOV/Physics/Fleet/VehicleBodySystem.cs:18-1196` |
 | `VehicleProjectileFlight` (class) | 1052 | `Source/Shared/Vehicles/BOV/Physics/VehicleProjectileFlight.cs:17-1068` |
 | `VehicleOptics` (class) | 1026 | `Source/Client/Vehicles/BOV/Presentation/VehicleOptics.cs:23-1048` |
 | `VehicleProjectileCatalog` (class) | 888 | `Source/Shared/Vehicles/BOV/Physics/VehicleProjectileCatalog.cs:18-905` |
+| `HumanoidPoseDriver` (class) | 886 | `Source/Shared/Vehicles/BOV/Animation/HumanoidPoseDriver.cs:15-900` |
 | `FxSpectacle` (class) | 868 | `Source/Client/Vehicles/BOV/Effects/FxSpectacle.cs:8-875` |
-| `HumanoidPoseDriver` (class) | 834 | `Source/Shared/Vehicles/BOV/Animation/HumanoidPoseDriver.cs:15-848` |
+| `VehicleBoardingService` (class) | 818 | `Source/Shared/Vehicles/BOV/Physics/VehicleBoardingService.cs:15-832` |
 | `RotorcraftCockpitRenderer` (class) | 814 | `Source/Client/Vehicles/BOV/Presentation/Cockpit/RotorcraftCockpitRenderer.cs:9-822` |
 | `FireComputerRenderer` (class) | 807 | `Source/Client/Vehicles/BOV/Presentation/FireComputerRenderer.cs:87-893` |
-| `Plugin` (class) | 749 | `Source/Shared/Vehicles/BOV/Plugin.cs:19-767` |
-| `VehicleBoardingService` (class) | 738 | `Source/Shared/Vehicles/BOV/Physics/VehicleBoardingService.cs:15-752` |
+| `Plugin` (class) | 775 | `Source/Shared/Vehicles/BOV/Plugin.cs:19-793` |
 | `VehicleFleet` (class) | 664 | `Source/Shared/Vehicles/BOV/Physics/VehicleFleet.cs:21-684` |
 | `VehicleFireComputer` (class) | 605 | `Source/Client/Vehicles/BOV/Presentation/VehicleFireComputer.cs:28-632` |
 | `VostokVehicleRiderComponent` (class) | 557 | `Source/Shared/Vehicles/BOV/Physics/VehicleRiderComponent.cs:12-568` |
-| `FxRenderer` (class) | 510 | `Source/Client/Vehicles/BOV/Effects/FxRenderer.cs:12-521` |
-| `C4310CabMotion` (struct) | 497 | `Source/Shared/Vehicles/BOV/Animation/C4310CabMotion.cs:7-503` |
+| `FxRenderer` (class) | 532 | `Source/Client/Vehicles/BOV/Effects/FxRenderer.cs:12-543` |
+| `C4310CabMotion` (struct) | 503 | `Source/Shared/Vehicles/BOV/Animation/C4310CabMotion.cs:7-509` |
 | `VehicleTowService` (class) | 484 | `Source/Shared/Vehicles/BOV/Physics/VehicleTowService.cs:11-494` |
 | `WheeledDynamics` (class) | 483 | `Source/Shared/Vehicles/BOV/Physics/WheeledDynamics.cs:13-495` |
 | `WheeledDrive` (class) | 466 | `Source/Shared/Vehicles/BOV/Physics/WheeledDrive.cs:31-496` |
@@ -37,17 +37,17 @@
 | `VehicleMotionChannel` (class) | 380 | `Source/Shared/Vehicles/BOV/Presentation/VehicleMotionChannel.cs:13-392` |
 | `SightReticleBlkParser` (class) | 373 | `Source/Shared/Vehicles/BOV/Presentation/SightReticleBlk.cs:90-462` |
 | `VehiclePresentationChannel` (class) | 370 | `Source/Shared/Vehicles/BOV/Presentation/VehiclePresentationChannel.cs:12-381` |
-| `VehicleMeshRenderer` (class) | 357 | `Source/Client/Vehicles/BOV/Presentation/VehicleMeshPose.cs:9-365` |
 | `RotorcraftDynamics` (class) | 357 | `Source/Shared/Vehicles/BOV/Physics/RotorcraftDynamics.cs:11-367` |
 | `VehicleDoorMotion` (struct) | 355 | `Source/Shared/Vehicles/BOV/Animation/VehicleDoorMotion.cs:7-361` |
-| `C4310Transit` (struct) | 352 | `Source/Shared/Vehicles/BOV/Animation/C4310Transit.cs:29-380` |
+| `C4310Transit` (struct) | 350 | `Source/Shared/Vehicles/BOV/Animation/C4310Transit.cs:29-378` |
 | `LivingCrewMotion` (class) | 350 | `Source/Shared/Vehicles/BOV/Animation/LivingCrewMotion.cs:15-364` |
 | `RotorcraftFlightModel` (class) | 349 | `Source/Shared/Vehicles/BOV/Rotorcraft/RotorcraftFlightModel.cs:73-421` |
+| `VehicleMeshRenderer` (class) | 342 | `Source/Client/Vehicles/BOV/Presentation/VehicleMeshPose.cs:9-350` |
 | `VehicleTacticalVisuals` (class) | 337 | `Source/Client/Vehicles/BOV/Presentation/VehicleTacticalVisuals.cs:14-350` |
 | `VostokVehicleComponent` (class) | 331 | `Source/Shared/Vehicles/BOV/Physics/TrackedVehicleComponent.cs:10-340` |
 | `VehicleReconRaster` (class) | 327 | `Source/Client/Vehicles/BOV/Presentation/VehicleReconRaster.cs:8-334` |
+| `VehicleCrushSystem` (class) | 324 | `Source/Shared/Vehicles/BOV/Physics/VehicleCrushSystem.cs:35-358` |
 | `VehicleCrewHud` (class) | 320 | `Source/Client/Vehicles/BOV/Presentation/VehicleCrewHud.cs:12-331` |
-| `VehicleCrushSystem` (class) | 319 | `Source/Shared/Vehicles/BOV/Physics/VehicleCrushSystem.cs:35-353` |
 | `VehicleImpactAudio` (class) | 318 | `Source/Client/Vehicles/BOV/Presentation/VehicleImpactAudio.cs:14-331` |
 | `RotorcraftFlightControl` (class) | 309 | `Source/Shared/Vehicles/BOV/Rotorcraft/RotorcraftFlightControl.cs:21-329` |
 | `RotorcraftCockpitModel` (class) | 303 | `Source/Shared/Vehicles/BOV/Cockpit/RotorcraftCockpit.cs:112-414` |
@@ -59,43 +59,43 @@
 | `(manual).( AccessTools.PropertyGetter(typeof(Item), nameof(Item.InteractionRect)), postfix: new HarmonyMethod` | `Postfix` | `Source/Shared/Vehicles/BOV/Physics/VehicleInteractionGeometry.cs:11` |
 | `(manual).( AccessTools.PropertySetter(typeof(Ragdoll), nameof(Ragdoll.ColliderIndex)), prefix: new HarmonyMet` | `Prefix+Postfix` | `Source/Shared/Vehicles/BOV/Physics/VehiclePostureCollision.cs:16` |
 | `(manual).(AccessTools.Method(typeof(PlayerInput), method, new[] { typeof(InputType) }), prefix: new HarmonyMe` | `Prefix` | `Source/Client/Vehicles/BOV/Input/VehicleInputOwnership.cs:15` |
-| `(manual).(AccessTools.Method(typeof(Ragdoll), method) ?? throw new MissingMethodException(typeof(Ragdoll).Ful` | `Prefix` | `Source/Shared/Vehicles/BOV/Animation/HumanoidPoseDriver.cs:96` |
-| `(manual).(controllerUpdate, prefix: new HarmonyMethod(typeof(Plugin), nameof(CrewControllerUpdatePrefix)))` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:146` |
-| `(manual).(crewInteraction, prefix: new HarmonyMethod(typeof(Plugin), nameof(CrewInteractionPrefix)))` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:143` |
+| `(manual).(AccessTools.Method(typeof(Ragdoll), method) ?? throw new MissingMethodException(typeof(Ragdoll).Ful` | `Prefix` | `Source/Shared/Vehicles/BOV/Animation/HumanoidPoseDriver.cs:102` |
+| `(manual).(controllerUpdate, prefix: new HarmonyMethod(typeof(Plugin), nameof(CrewControllerUpdatePrefix)))` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:150` |
+| `(manual).(crewInteraction, prefix: new HarmonyMethod(typeof(Plugin), nameof(CrewInteractionPrefix)))` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:147` |
 | `(manual).(filter, transpiler: massPolicy)` | `Transpiler` | `Source/Shared/Vehicles/BOV/Physics/VehicleProjectileContactPolicy.cs:22` |
-| `(manual).(gameScreenUpdate, postfix: new HarmonyMethod(typeof(VehicleOptics), nameof(VehicleOptics.UpdateInpu` | `Postfix` | `Source/Shared/Vehicles/BOV/Plugin.cs:178` |
-| `(manual).(guiUpdateList, prefix: new HarmonyMethod(typeof(VehicleCrewHud), nameof(VehicleCrewHud.AddToGUIUpda` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:183` |
+| `(manual).(gameScreenUpdate, postfix: new HarmonyMethod(typeof(VehicleOptics), nameof(VehicleOptics.UpdateInpu` | `Postfix` | `Source/Shared/Vehicles/BOV/Plugin.cs:182` |
+| `(manual).(guiUpdateList, prefix: new HarmonyMethod(typeof(VehicleCrewHud), nameof(VehicleCrewHud.AddToGUIUpda` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:187` |
 | `(manual).(impact, transpiler: massPolicy)` | `Transpiler` | `Source/Shared/Vehicles/BOV/Physics/VehicleProjectileContactPolicy.cs:23` |
-| `(manual).(impactSound, prefix: new HarmonyMethod(typeof(VehicleContactAudio), nameof(VehicleContactAudio.Ragd` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:208` |
+| `(manual).(impactSound, prefix: new HarmonyMethod(typeof(VehicleContactAudio), nameof(VehicleContactAudio.Ragd` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:212` |
 | `(manual).(inventoryKey, prefix: new HarmonyMethod(typeof(VehicleInputOwnership), nameof(InventoryInput)))` | `Prefix` | `Source/Client/Vehicles/BOV/Input/VehicleInputOwnership.cs:18` |
-| `(manual).(isKeyDown, prefix: new HarmonyMethod(typeof(Plugin), nameof(CrewRagdollPrefix)))` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:150` |
-| `(manual).(isKeyHit, prefix: new HarmonyMethod(typeof(Plugin), nameof(CrewKeyHitPrefix)))` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:155` |
-| `(manual).(itemRemove, postfix: new HarmonyMethod(typeof(Plugin), nameof(ItemRemovedPostfix)))` | `Postfix` | `Source/Shared/Vehicles/BOV/Plugin.cs:139` |
+| `(manual).(isKeyDown, prefix: new HarmonyMethod(typeof(Plugin), nameof(CrewRagdollPrefix)))` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:154` |
+| `(manual).(isKeyHit, prefix: new HarmonyMethod(typeof(Plugin), nameof(CrewKeyHitPrefix)))` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:159` |
+| `(manual).(itemRemove, postfix: new HarmonyMethod(typeof(Plugin), nameof(ItemRemovedPostfix)))` | `Postfix` | `Source/Shared/Vehicles/BOV/Plugin.cs:143` |
 | `(manual).(method, postfix: new HarmonyMethod(typeof(VehicleHoverFit), nameof(IsMouseOnPostfix)))` | `Postfix` | `Source/Client/Vehicles/BOV/Presentation/VehicleHoverFit.cs:18` |
 | `(manual).(method, transpiler: patch)` | `Transpiler` | `Source/Client/Vehicles/BOV/Presentation/TruckRoadCamera.cs:49` |
 | `(manual).(moveCamera, prefix: new HarmonyMethod(typeof(VehicleOptics), nameof(MoveCameraPrefix)), postfix: ne` | `Prefix+Postfix` | `Source/Client/Vehicles/BOV/Presentation/VehicleOptics.cs:158` |
-| `(manual).(projectileImpact, prefix: new HarmonyMethod(typeof(Plugin), nameof(ProjectileImpactPrefix)), postfi` | `Prefix+Postfix` | `Source/Shared/Vehicles/BOV/Plugin.cs:161` |
-| `(manual).(projectileLaunch, postfix: new HarmonyMethod(typeof(Plugin), nameof(ProjectileLaunchPostfix)))` | `Postfix` | `Source/Shared/Vehicles/BOV/Plugin.cs:167` |
-| `(manual).(shouldDrawInventory, prefix: new HarmonyMethod(typeof(Plugin), nameof(ShouldDrawInventoryPrefix)))` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:188` |
-| `(manual).(step, prefix: new HarmonyMethod(typeof(Plugin), nameof(WorldStepPrefix)), postfix: new HarmonyMetho` | `Prefix+Postfix` | `Source/Shared/Vehicles/BOV/Plugin.cs:134` |
+| `(manual).(projectileImpact, prefix: new HarmonyMethod(typeof(Plugin), nameof(ProjectileImpactPrefix)), postfi` | `Prefix+Postfix` | `Source/Shared/Vehicles/BOV/Plugin.cs:165` |
+| `(manual).(projectileLaunch, postfix: new HarmonyMethod(typeof(Plugin), nameof(ProjectileLaunchPostfix)))` | `Postfix` | `Source/Shared/Vehicles/BOV/Plugin.cs:171` |
+| `(manual).(shouldDrawInventory, prefix: new HarmonyMethod(typeof(Plugin), nameof(ShouldDrawInventoryPrefix)))` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:192` |
+| `(manual).(step, prefix: new HarmonyMethod(typeof(Plugin), nameof(WorldStepPrefix)), postfix: new HarmonyMetho` | `Prefix+Postfix` | `Source/Shared/Vehicles/BOV/Plugin.cs:138` |
 | `(manual).(target, postfix: new HarmonyMethod(typeof(VehicleCabinVoice), nameof(Colour)))` | `Postfix` | `Source/Client/Vehicles/BOV/Presentation/VehicleCabinVoice.cs:28` |
 | `(manual).(target, prefix: new HarmonyMethod(typeof(ForeignHits), nameof(Intercept)))` | `Prefix` | `Source/Shared/Vehicles/BOV/Damage/ForeignHits.cs:16` |
 | `(manual).(target, prefix: new HarmonyMethod(typeof(VehicleCrewScreen), prefix))` | `Prefix` | `Source/Client/Vehicles/BOV/Presentation/VehicleCrewScreen.cs:37` |
 | `(manual).(target, prefix: new HarmonyMethod(typeof(VehiclePlatformMotion), nameof(BeforeStanding)), postfix: ` | `Finalizer` | `Source/Shared/Vehicles/BOV/Physics/VehiclePlatformMotion.cs:36` |
-| `(manual).(updateNetPosition, prefix: new HarmonyMethod(typeof(Plugin), nameof(VehiclePositionPrefix)))` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:205` |
+| `(manual).(updateNetPosition, prefix: new HarmonyMethod(typeof(Plugin), nameof(VehiclePositionPrefix)))` | `Prefix` | `Source/Shared/Vehicles/BOV/Plugin.cs:209` |
 | `Barotrauma.Sounds.VoipSound.ApplyFilters` | `Prefix` | `Source/Client/Vehicles/BOV/Presentation/VehicleRadioAudio.cs:67` |
 | `Character.CanAccessInventory` | `Prefix` | `Source/Shared/Vehicles/BOV/Physics/VehicleCrewInteraction.cs:10` |
 | `Character.CanSeeTarget` | `Postfix` | `Source/Shared/Vehicles/BOV/Physics/VehicleSmokeSystem.cs:21` |
 | `Character.DoVisibilityCheck` | `Postfix` | `Source/Client/Vehicles/BOV/Presentation/VehicleThermalMask.cs:37` |
-| `Character.Draw` | `Prefix` | `Source/Client/Vehicles/BOV/Presentation/VehicleBoardingOcclusion.cs:32` |
+| `Character.Draw` | `Prefix` | `Source/Client/Vehicles/BOV/Presentation/VehicleBoardingOcclusion.cs:33` |
 | `Character.Remove` | `Prefix` | `Source/Client/Vehicles/BOV/Presentation/VehicleThermalMask.cs:39` |
 | `Explosion.DamageCharacters` | `Finalizer` | `Source/Shared/Vehicles/BOV/Physics/VehicleCrewProtection.cs:11` |
+| `FarseerPhysics.Dynamics.Contacts.Contact.Update` | `Prefix+Postfix` | `Source/Shared/Vehicles/BOV/Plugin.cs:120` |
 | `GameScreen.Draw` | `Prefix` | `Source/Client/Vehicles/BOV/Presentation/VehicleThermalMask.cs:34` |
-| `GameScreen.DrawMap` | `Prefix` | `Source/Client/Vehicles/BOV/Presentation/VehicleMeshRenderer.cs:684` |
-| `GameScreen.DrawMap` | `Prefix` | `Source/Client/Vehicles/BOV/Effects/FxRenderer.cs:46` |
 | `GameScreen.DrawMap` | `Transpiler` | `Source/Client/Vehicles/BOV/Presentation/VehicleScenePostProcess.cs:17` |
-| `HumanoidAnimController.UpdateAnim` | `Prefix+Postfix` | `Source/Shared/Vehicles/BOV/Animation/HumanoidPoseDriver.cs:92` |
-| `Item.Draw` | `Finalizer` | `Source/Client/Vehicles/BOV/Presentation/VehicleBoardingOcclusion.cs:39` |
+| `GameScreen.DrawMap` | `Prefix` | `Source/Client/Vehicles/BOV/Presentation/VehicleMeshRenderer.cs:688` |
+| `GameScreen.DrawMap` | `Prefix` | `Source/Client/Vehicles/BOV/Effects/FxRenderer.cs:46` |
+| `HumanoidAnimController.UpdateAnim` | `Prefix+Postfix` | `Source/Shared/Vehicles/BOV/Animation/HumanoidPoseDriver.cs:98` |
 
 ## Shaders & Key Uniforms
 
